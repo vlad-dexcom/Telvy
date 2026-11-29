@@ -488,6 +488,9 @@ Consumers:
 - `library`, `settings-feature`: observe `accounts`/`activeAccount`; settings shows account list, switch, sign-out.
 - `app-shells`: constructs `DefaultAuthRepository` (single instance) with `PlatformSecureStorage`, a plain
   `createHttpClient` for OAuth and `InnerTubeAccountProfileSource`; registers the sign-in route.
+  *Done in the auth impl PR (auth merged after app-shells):* `authModule` in `:app:shared` (qualified
+  `OAuthHttpClient`/`GoogleApiHttpClient`, unqualified client stays plain) and `SignInRoute` in `:core:navigation`;
+  see app-shells §3.2.
 - `sponsorblock`/`ryd`/`dearrow`/`updater`: must keep using plain `createHttpClient` (no `GoogleAuth`).
 - `security-tests`: reuses AC-26…31 as the §3.3 regression suite.
 

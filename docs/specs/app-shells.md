@@ -115,6 +115,15 @@ destinations)` lets tests use stateful destinations. The vertical layouts have a
 `MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
 `features-public`.
+The `NavHost` also registers `SignInRoute` (`:core:navigation`, a non-top-level `@Serializable data object`, no deep
+link per §7 decision 4) → `SignInScreen(koinViewModel<SignInViewModel>(), onSignedIn/onClose = popBackStack())`.
+Nothing navigates to it yet; `settings-feature` adds the entry point (account list → "Add account").
+
+**Auth wiring rules** (auth spec §5/§6, plan §3.3): the **unqualified** `HttpClient` stays the plain
+`createHttpClient` — third-party services (`sponsorblock`, `ryd`, `dearrow`, `updater`) inject it and can never get
+`GoogleAuth`; only consumers that explicitly ask for `GoogleApiHttpClient` (InnerTube) send `Authorization`, and only
+to the allow-listed hosts. The Google API client resolves its token provider lazily (`DeferredAccessTokenProvider`),
+because the repository depends on the same client for the profile lookup.
 
 ```kotlin
 // ---- DI (commonMain) ----
@@ -141,7 +150,19 @@ public val coreModule: Module
 public expect fun platformModule(): Module
 
 /** Everything the app needs, in override-safe order. [extra] lets an app module add flavor/test modules last. */
-public fun appModules(vararg extra: Module): List<Module>   // = listOf(platformModule(), coreModule) + extra
+public fun appModules(vararg extra: Module): List<Module>   // = listOf(platformModule(), coreModule, authModule) + extra
+
+// ---- Auth wiring (added by the `auth` implementation PR, which merged after this task) ----
+
+/** Qualifier of the plain `createHttpClient` used only for the OAuth endpoints. */
+public val OAuthHttpClient: Qualifier                       // named("oauth")
+/** Qualifier of `createGoogleApiClient(…)` (core:network client + GoogleAuth) for Google APIs / InnerTube. */
+public val GoogleApiHttpClient: Qualifier                   // named("googleApi")
+
+/** single DefaultAuthRepository(storage, get(OAuthHttpClient), InnerTubeAccountProfileSource(get(GoogleApiHttpClient)),
+ *  Clock, DispatcherProvider, app scope) bound as AuthRepository and AccessTokenProvider (one instance);
+ *  both qualified clients closed onClose; viewModel { SignInViewModel(get(), get()) }. */
+public val authModule: Module
 
 /** Location of the non-secret settings DataStore file (core-modules §3.5). */
 public data class SettingsPath(val path: okio.Path)
@@ -365,7 +386,7 @@ Each AC maps to at least one test named/annotated with its ID. AC-22 is the only
 |---|---|---|
 | 3.1 Network | Yes | `usesCleartextTraffic="false"` + `network_security_config` (cleartext off, system trust anchors only, no debug overrides) enforced per variant (AC-15, AC-16, AC-19). The only `HttpClient` binding is `core:network`'s `createHttpClient` (HTTPS-only); no engine/TLS customization in app modules (detekt `ForbiddenSecurityApi` from core-modules). |
 | 3.2 Tokens | Yes (wiring) | `SecureStorage` is bound only to `PlatformSecureStorage` (Keystore / OS keyring, refusal fallback); no plaintext alternative is registered (AC-10). Created lazily, so the keyring is not touched at startup (AC-11). |
-| 3.3 Auth-header isolation | No | No auth plugin in this task; the bound `HttpClient` adds no `Authorization` (core-modules AC-11). |
+| 3.3 Auth-header isolation | Yes (wiring, from the `auth` PR) | The unqualified `HttpClient` stays plain (core-modules AC-11); `GoogleAuth` exists only on the `GoogleApiHttpClient`-qualified client and the OAuth client is a separate plain one (`AuthWiringTest`). |
 | 3.4 Backups | Yes | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules` excluding all domains; enforced by the `backup` rule in all variants (AC-15, AC-16). |
 | 3.5 Android components | Yes | **Exception: `MainActivity` is `exported="true"`** — Android requires it for the `LAUNCHER`/`LEANBACK_LAUNCHER` intent filter, and §3.5 allows the launcher activity explicitly; it reads no intent extras/data, so no action can be triggered from outside. Every other component is not exported: AndroidX `ProfileInstallReceiver` is removed with `tools:node="remove"`, any other library-merged component must be `exported="false"`; no exported providers; permissions allow-listed (AC-15…AC-17). No deep link filters in this task (§7 decision 4); the incoming intent is replaced before NavHost can act on it (AC-22). |
 | 3.6 Updates | No | `updater` task; the `full` flavor module is its extension point. |
@@ -390,7 +411,8 @@ Module graph (all `implementation` unless noted):
 ```
 core:navigation                     (api navigation-compose)
 app:shared  → core:navigation (api), core:designsystem (api), core:resources,
-              core:common, core:model, core:network, core:security, core:settings, core:database
+              core:common, core:model, core:network, core:security, core:settings, core:database,
+              data:auth, feature:auth   (added by the `auth` PR; app/* is the only place implementations are wired)
 app:android → app:shared, koin-android, androidx.activity-compose
 app:desktop → app:shared, core:resources (window title), koin-core, compose.desktop.currentOs
 ```
@@ -413,7 +435,8 @@ Consumers / impact:
   `NavHost` of `:app:shared`, and binds its ViewModels/repositories in Koin modules passed to `appModules`.
 - `updater`, `crash-reporting`: add bindings to the `full` `flavorModule` (and no-ops in `foss`); their artifacts
   must keep `checkFossDependencies` green.
-- `auth`, `youtube-newpipe`, `potoken`, `player-*`: provide Koin modules that the app modules include; feature
+- `auth` (wired): `authModule` in `:app:shared`, included by `appModules`; `SignInRoute` in `:core:navigation`.
+- `youtube-newpipe`, `potoken`, `player-*`: provide Koin modules that the app modules include; feature
   modules keep depending only on `*-api`, `player/api`, `core/*` (plan §2).
 - The dependency rule (plan §2) is unchanged: `core:navigation` is a leaf core module; `:app:shared` is an
   `app/*` module and is the only common place where implementations are wired.
