@@ -1,26 +1,29 @@
 package tv.telvy
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import tv.telvy.core.common.appTitle
+import androidx.activity.enableEdgeToEdge
+import tv.telvy.app.TelvyApp
 
-/** Placeholder screen until the `app-shells` task. */
-class MainActivity : ComponentActivity() {
+/**
+ * The only exported component (LAUNCHER + LEANBACK_LAUNCHER). Security §3.5: it accepts no extras or data. The
+ * incoming intent is replaced with a clean launcher intent before composition, because NavHost's NavController reads
+ * `activity.intent` for deep links (`deepLinkIds` extras, `data`); new intents are never forwarded.
+ */
+public class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        intent = launcherIntent()
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent {
-            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                BasicText(appTitle(), style = TextStyle(color = Color.White))
-            }
-        }
+        setContent { TelvyApp() }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(launcherIntent())
+    }
+
+    private fun launcherIntent(): Intent =
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity::class.java)
 }

@@ -13,6 +13,7 @@ tasks.register("prePr") {
     // `check` (detekt incl. per-source-set tasks, lint, tests, SQLDelight migration verification) is listed explicitly.
     val modules = allprojects.filter { it.buildFile.exists() }
     dependsOn(modules.map { if (it == rootProject) ":check" else "${it.path}:check" })
+    // app-shells AC-16/AC-17 (check*ManifestSecurity), AC-18, AC-19, AC-21 (all variants incl. R8 release + desktop).
     dependsOn(
         "koverXmlReport",
         "koverHtmlReport",
@@ -21,5 +22,12 @@ tasks.register("prePr") {
         ":app:android:assembleFullRelease",
         ":app:android:assembleFossRelease",
         ":app:desktop:createDistributable",
+        ":app:android:checkFullDebugManifestSecurity",
+        ":app:android:checkFossDebugManifestSecurity",
+        ":app:android:checkFullReleaseManifestSecurity",
+        ":app:android:checkFossReleaseManifestSecurity",
+        ":app:android:checkFossDependencies",
+        ":app:android:checkNetworkSecurityConfig",
     )
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
 }

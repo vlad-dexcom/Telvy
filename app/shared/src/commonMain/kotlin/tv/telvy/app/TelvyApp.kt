@@ -1,0 +1,145 @@
+package tv.telvy.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.adaptive.rememberDeviceType
+import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.navigation.LibraryRoute
+import tv.telvy.core.navigation.SearchRoute
+import tv.telvy.core.navigation.SettingsRoute
+import tv.telvy.core.navigation.TopLevelDestination
+import tv.telvy.core.navigation.currentTopLevelDestinationAsState
+import tv.telvy.core.navigation.navigateToTopLevel
+
+/**
+ * Root composable of both apps: TelvyRoot(deviceType) { AdaptiveScaffold(navigation = top-level navigation) {
+ * NavHost(startDestination = HomeRoute) } }. Resolves dependencies with koinInject()/koinViewModel(), so a
+ * Koin application must be started before composition.
+ */
+@Composable
+public fun TelvyApp(
+    modifier: Modifier = Modifier,
+    deviceType: DeviceType = rememberDeviceType(),
+    navController: NavHostController = rememberNavController(),
+) {
+    TelvyAppContent(modifier, deviceType, navController, NavGraphBuilder::placeholderDestinations)
+}
+
+/** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
+@Composable
+internal fun TelvyAppContent(
+    modifier: Modifier,
+    deviceType: DeviceType,
+    navController: NavHostController,
+    destinations: NavGraphBuilder.() -> Unit,
+) {
+    // Movable: a layout switch (e.g. phone rotation across 600dp moves between AdaptiveScaffold's Column and Row)
+    // must move the NavHost, not recreate it, or every rememberSaveable in its destinations would be lost.
+    val navHost = remember(navController) {
+        movableContentOf { padding: PaddingValues ->
+            NavHost(
+                navController = navController,
+                startDestination = TopLevelDestination.Start.route,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                builder = destinations,
+            )
+        }
+    }
+    TelvyRoot(deviceType = deviceType) {
+        val selected by navController.currentTopLevelDestinationAsState()
+        val scaffold: @Composable () -> Unit = {
+            AdaptiveScaffold(
+                navigation = { layout ->
+                    TopLevelNavigation(
+                        layout = layout,
+                        selected = selected,
+                        onSelect = navController::navigateToTopLevel,
+                        focusSelectedOnStart = deviceType != DeviceType.Phone,
+                    )
+                },
+                // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
+                modifier = modifier.fillMaxSize().safeDrawingPadding(),
+                content = navHost,
+            )
+        }
+        if (deviceType == DeviceType.Desktop) EscapeToBack(navController, scaffold) else scaffold()
+    }
+}
+
+private fun NavGraphBuilder.placeholderDestinations() {
+    composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }
+    composable<SearchRoute> { PlaceholderScreen(TopLevelDestination.Search) }
+    composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
+    composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
+}
+
+/**
+ * Desktop back: an `Esc` that no focused child consumed pops the back stack unless only the start destination is
+ * left. While a text field in [content] has an active text input session it keeps `Esc` (Compose text fields do not
+ * consume it themselves). `Backspace` is deliberately not a back key.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun EscapeToBack(navController: NavController, content: @Composable () -> Unit) {
+    val textInput = remember { TextInputTracker() }
+    Box(
+        Modifier.onKeyEvent { event ->
+            if (event.key != Key.Escape || textInput.isActive || navController.previousBackStackEntry == null) {
+                return@onKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) navController.popBackStack()
+            true
+        },
+    ) {
+        InterceptPlatformTextInput(textInput, content)
+    }
+}
+
+/** Counts text input sessions started by text fields below it (one is active while a text field is focused). */
+@OptIn(ExperimentalComposeUiApi::class)
+private class TextInputTracker : PlatformTextInputInterceptor {
+    private var sessions by mutableIntStateOf(0)
+
+    val isActive: Boolean get() = sessions > 0
+
+    override suspend fun interceptStartInputMethod(
+        request: PlatformTextInputMethodRequest,
+        nextHandler: PlatformTextInputSession,
+    ): Nothing {
+        sessions++
+        try {
+            nextHandler.startInputMethod(request)
+        } finally {
+            sessions--
+        }
+    }
+}

@@ -1,0 +1,75 @@
+package tv.telvy
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.ComposeNavigator
+import androidx.navigation.compose.composable
+import androidx.navigation.createGraph
+import androidx.navigation.navDeepLink
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.navigation.SearchRoute
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Security §3.5 / app-shells §3.3: MainActivity is exported but external intents cannot drive navigation.
+ * A plain Application keeps Koin out of these tests; TelvyApp itself resolves nothing at startup (AC-11).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class MainActivityIntentTest {
+    private val hostile = Intent(Intent.ACTION_VIEW, Uri.parse(DEEP_LINK))
+        .putExtra("android-support-nav:controller:deepLinkIds", intArrayOf(1, 2))
+        .putExtra("payload", "x")
+
+    @Test
+    fun ac22IncomingIntentIsReplacedWithCleanLauncherIntent() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(hostile)).setup()
+        assertClean(controller.get().intent)
+
+        controller.newIntent(Intent(hostile))
+        assertClean(controller.get().intent)
+    }
+
+    @Test
+    fun ac22DeepLinkIntentDoesNotChangeStartDestination() {
+        // Control: an activity that keeps the intent is navigated by it.
+        val unsafe = Robolectric.buildActivity(ComponentActivity::class.java, Intent(hostile)).create().get()
+        assertTrue(startDestinationFor(unsafe).hasRoute(SearchRoute::class))
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java, Intent(hostile)).setup().get()
+        assertTrue(startDestinationFor(activity).hasRoute(HomeRoute::class))
+    }
+
+    /** What a NavController bound to [activity] shows after setting a graph that has a deep link to Search. */
+    private fun startDestinationFor(activity: ComponentActivity) = NavHostController(activity).run {
+        navigatorProvider.addNavigator(ComposeNavigator())
+        graph = createGraph(startDestination = HomeRoute) {
+            composable<HomeRoute> {}
+            composable<SearchRoute>(deepLinks = listOf(navDeepLink { uriPattern = DEEP_LINK })) {}
+        }
+        currentDestination!!
+    }
+
+    private fun assertClean(intent: Intent) {
+        assertEquals(Intent.ACTION_MAIN, intent.action)
+        assertEquals(setOf(Intent.CATEGORY_LAUNCHER), intent.categories)
+        assertNull(intent.data)
+        assertNull(intent.extras)
+        assertEquals(MainActivity::class.java.name, intent.component?.className)
+    }
+
+    private companion object {
+        const val DEEP_LINK = "https://telvy.tv/search"
+    }
+}

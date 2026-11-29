@@ -1,0 +1,20 @@
+/** Plan §3.9: the `foss` flavor ships no Google/Firebase proprietary artifacts. */
+object FossDependencyRules {
+    /** Forbidden groups; their subgroups (e.g. `com.google.firebase.crashlytics`) are forbidden too. */
+    val ForbiddenGroups: List<String> = listOf(
+        "com.google.firebase",
+        "com.google.android.gms",
+        "com.google.android.play",
+        "com.google.mlkit",
+        // Beyond the spec list: Firebase's transport layer and the legacy Fabric/Crashlytics SDKs.
+        "com.google.android.datatransport",
+        "com.crashlytics.sdk.android",
+        "io.fabric.sdk.android",
+    )
+
+    /** Returns the `group:name:version` coordinates of [modules] (as `group:name[:version]`) in forbidden groups. */
+    fun violations(modules: Collection<String>): List<String> = modules.filter { coordinates ->
+        val group = coordinates.substringBefore(':')
+        ForbiddenGroups.any { group == it || group.startsWith("$it.") }
+    }.sorted()
+}

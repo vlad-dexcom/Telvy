@@ -5,10 +5,21 @@ plugins {
 }
 
 dependencies {
-    implementation(projects.core.common)
+    implementation(projects.app.shared)
+    implementation(projects.core.resources)
+    implementation(platform(libs.koin.bom))
+    implementation(libs.koin.core)
     implementation(compose.desktop.currentOs)
-    implementation(libs.compose.foundation)
     implementation(libs.kotlinx.coroutines.swing)
+
+    testImplementation(projects.core.testing)
+    testImplementation(libs.koin.test)
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.compose.ui.test)
+    // Types that Koin verify() cannot see as definitions (constructor arguments built inside a definition).
+    testImplementation(libs.okio)
+    testImplementation(libs.ktor.client.core)
+    testImplementation(libs.sqldelight.coroutines.extensions)
     // Only for regenerating gradle/verification-metadata.xml: resolve native artifacts of every desktop OS.
     if (providers.gradleProperty("telvy.allDesktopTargets").isPresent) {
         with(compose.desktop) {

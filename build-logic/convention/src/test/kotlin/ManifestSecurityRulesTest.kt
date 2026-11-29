@@ -1,0 +1,195 @@
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** AC-15: the real-world-shaped fixture is valid and each rule fixture yields exactly that rule's violation. */
+class ManifestSecurityRulesTest {
+    private val valid = javaClass.getResource("/manifest/valid-foss-release.xml")!!.readText()
+    private val appId = "tv.telvy.foss"
+
+    private fun rules(xml: String, isRelease: Boolean = true, applicationId: String = appId): List<String> =
+        ManifestSecurityRules.check(xml, applicationId, isRelease).map { it.rule }
+
+    private fun String.replacing(old: String, new: String): String {
+        check(old in this) { "fixture does not contain: $old" }
+        return replace(old, new)
+    }
+
+    private fun String.addToApplication(xml: String) = replacing("</application>", "$xml\n</application>")
+
+    @Test
+    fun ac15ValidFixtureHasNoViolations() {
+        assertEquals(emptyList(), rules(valid))
+        assertEquals(emptyList(), rules(valid, isRelease = false))
+    }
+
+    @Test
+    fun ac15ApplicationIdMustMatch() {
+        assertEquals(listOf("applicationId"), rules(valid.replacing("package=\"tv.telvy.foss\"", "package=\"tv.telvy\"")))
+    }
+
+    @Test
+    fun ac15BackupRule() {
+        assertEquals(listOf("backup"), rules(valid.replacing("android:allowBackup=\"false\"", "android:allowBackup=\"true\"")))
+        assertEquals(listOf("backup"), rules(valid.replacing("android:fullBackupContent=\"false\"", "")))
+        assertEquals(
+            listOf("backup"),
+            rules(valid.replacing("android:dataExtractionRules=\"@xml/data_extraction_rules\"", "")),
+        )
+    }
+
+    @Test
+    fun ac15CleartextRule() {
+        assertEquals(
+            listOf("cleartext"),
+            rules(valid.replacing("android:usesCleartextTraffic=\"false\"", "android:usesCleartextTraffic=\"true\"")),
+        )
+        assertEquals(
+            listOf("cleartext"),
+            rules(valid.replacing("android:networkSecurityConfig=\"@xml/network_security_config\"", "")),
+        )
+    }
+
+    @Test
+    fun ac15CleartextRuleRejectsOtherNetworkSecurityConfig() {
+        // e.g. a build-type manifest using tools:replace to point at an unchecked file.
+        val xml = valid.replacing("@xml/network_security_config", "@xml/dev_network_security_config")
+        assertEquals(listOf("cleartext"), rules(xml))
+    }
+
+    @Test
+    fun ac15LauncherRuleMissingLeanback() {
+        val xml = valid.replacing("<category android:name=\"android.intent.category.LEANBACK_LAUNCHER\" />", "")
+        assertEquals(listOf("launcher"), rules(xml))
+    }
+
+    @Test
+    fun ac15LauncherRuleSecondLauncherOrWrongClass() {
+        val second = valid.addToApplication(
+            """
+            <activity android:name="tv.telvy.OtherActivity" android:exported="false">
+                <intent-filter>
+                    <action android:name="android.intent.action.MAIN" />
+                    <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+            </activity>
+            """,
+        )
+        assertEquals(listOf("launcher"), rules(second))
+        val renamed = valid.replacing("android:name=\"tv.telvy.MainActivity\"", "android:name=\"tv.telvy.foss.MainActivity\"")
+        assertEquals(listOf("launcher", "exported"), rules(renamed))
+    }
+
+    @Test
+    fun ac15ExportedRuleExplicit() {
+        val xml = valid.addToApplication("<receiver android:name=\"lib.Receiver\" android:exported=\"true\" />")
+        assertEquals(listOf("exported"), rules(xml))
+    }
+
+    @Test
+    fun ac15ExportedRuleFailsClosedOnNonLiteralBooleans() {
+        for (value in listOf("TRUE", "True", "@bool/exported", "1")) {
+            val xml = valid.addToApplication("<service android:name=\"lib.Service\" android:exported=\"$value\" />")
+            assertEquals(listOf("exported"), rules(xml), value)
+        }
+    }
+
+    @Test
+    fun ac15ExportedRuleImplicitViaIntentFilter() {
+        val xml = valid.addToApplication(
+            """
+            <service android:name="lib.Service">
+                <intent-filter><action android:name="lib.ACTION" /></intent-filter>
+            </service>
+            """,
+        )
+        assertEquals(listOf("exported"), rules(xml))
+        val notExported = xml.replacing("android:name=\"lib.Service\"", "android:name=\"lib.Service\" android:exported=\"false\"")
+        assertEquals(emptyList(), rules(notExported))
+    }
+
+    @Test
+    fun ac15ProviderRule() {
+        val exported = valid.addToApplication(
+            "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:exported=\"true\" />",
+        )
+        assertEquals(listOf("provider"), rules(exported))
+        val grants = valid.addToApplication(
+            "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:grantUriPermissions=\"true\" />",
+        )
+        assertEquals(listOf("provider"), rules(grants))
+        for (value in listOf("TRUE", "@bool/grant")) {
+            val lenient = valid.addToApplication(
+                "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:grantUriPermissions=\"$value\" />",
+            )
+            assertEquals(listOf("provider"), rules(lenient), value)
+        }
+        val exportedUpper = valid.addToApplication(
+            "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:exported=\"TRUE\" />",
+        )
+        assertEquals(listOf("provider"), rules(exportedUpper))
+    }
+
+    @Test
+    fun ac15PermissionsRule() {
+        val xml = valid.replacing(
+            "<uses-permission android:name=\"android.permission.INTERNET\" />",
+            "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" />",
+        )
+        assertEquals(listOf("permissions"), rules(xml))
+        // The allow-list entry with {applicationId} is bound to this variant's ID.
+        val foreign = valid.replace("tv.telvy.foss.DYNAMIC_RECEIVER", "tv.telvy.DYNAMIC_RECEIVER")
+        assertEquals(listOf("permissions"), rules(foreign))
+        for (tag in listOf("uses-permission-sdk-23", "uses-permission-sdk-m")) {
+            val sdk = valid.addToApplication("").replacing(
+                "<uses-permission android:name=\"android.permission.INTERNET\" />",
+                "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                    "<$tag android:name=\"android.permission.CAMERA\" />",
+            )
+            assertEquals(listOf("permissions"), rules(sdk), tag)
+        }
+    }
+
+    @Test
+    fun ac15FeaturesRule() {
+        val xml = valid.replacing(
+            "android:name=\"android.software.leanback\"\n        android:required=\"false\"",
+            "android:name=\"android.software.leanback\"\n        android:required=\"true\"",
+        )
+        assertEquals(listOf("features"), rules(xml))
+    }
+
+    @Test
+    fun ac15ReleaseRule() {
+        val debuggable = valid.replacing("<application", "<application android:debuggable=\"true\"")
+        assertEquals(listOf("release"), rules(debuggable))
+        assertEquals(emptyList(), rules(debuggable, isRelease = false))
+        val testOnly = valid.replacing("<application", "<application android:testOnly=\"true\"")
+        assertEquals(listOf("release"), rules(testOnly))
+        for (value in listOf("True", "TRUE", "@bool/debug")) {
+            assertEquals(listOf("release"), rules(valid.replacing("<application", "<application android:debuggable=\"$value\"")))
+            assertEquals(listOf("release"), rules(valid.replacing("<application", "<application android:testOnly=\"$value\"")))
+        }
+        assertEquals(emptyList(), rules(valid.replacing("<application", "<application android:debuggable=\"false\"")))
+    }
+
+    @Test
+    fun ac15ProfileInstallReceiverAsShippedByAndroidXIsRejected() {
+        // What androidx.profileinstaller merges in unless the app removes it (app-shells §7 decision 3).
+        val xml = valid.addToApplication(
+            """
+            <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver"
+                android:directBootAware="false" android:enabled="true" android:exported="true"
+                android:permission="android.permission.DUMP">
+                <intent-filter><action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" /></intent-filter>
+            </receiver>
+            """,
+        )
+        assertEquals(listOf("exported", "removed"), rules(xml))
+        // Even a non-exported copy must stay removed.
+        val notExported = valid.addToApplication(
+            "<receiver android:name=\"androidx.profileinstaller.ProfileInstallReceiver\" android:exported=\"false\" />",
+        )
+        assertEquals(listOf("removed"), rules(notExported))
+    }
+}

@@ -15,6 +15,8 @@ dependencies {
     implementation(libs.compose.gradle.plugin)
     implementation(libs.detekt.gradle.plugin)
     implementation(libs.kover.gradle.plugin)
+
+    testImplementation(libs.kotlin.test.junit)
 }
 
 gradlePlugin {

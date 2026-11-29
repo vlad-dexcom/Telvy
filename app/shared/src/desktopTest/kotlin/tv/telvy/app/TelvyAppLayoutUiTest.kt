@@ -1,0 +1,113 @@
+package tv.telvy.app
+
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.adaptive.NavigationLayout
+import tv.telvy.core.navigation.TopLevelDestination
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class TelvyAppLayoutUiTest : TelvyAppUiTest() {
+    private val labels = listOf("Home", "Search", "Library", "Settings")
+
+    private fun ComposeUiTest.assertLayout(layout: NavigationLayout) {
+        onNodeWithTag(navigationTestTag(layout)).assertExists()
+        NavigationLayout.entries.filter { it != layout }.forEach {
+            onAllNodesWithTag(navigationTestTag(it)).assertCountEquals(0)
+        }
+        TopLevelDestination.entries.forEachIndexed { index, destination ->
+            item(destination).assertTextEquals(labels[index])
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        }
+    }
+
+    /** AC-5: TV → side menu with four localized items. */
+    @Test
+    fun ac5TvRendersSideMenu() = runComposeUiTest {
+        start()
+        app(DeviceType.Tv, 960.dp, 540.dp)
+        assertLayout(NavigationLayout.SideMenu)
+    }
+
+    /** AC-5: compact phone → bottom bar. */
+    @Test
+    fun ac5CompactPhoneRendersBottomBar() = runComposeUiTest {
+        start()
+        app(DeviceType.Phone, 360.dp, 640.dp)
+        assertLayout(NavigationLayout.BottomBar)
+    }
+
+    /** AC-5: desktop at 1280dp → side menu. */
+    @Test
+    fun ac5WideDesktopRendersSideMenu() = runComposeUiTest {
+        start()
+        app(DeviceType.Desktop, 1280.dp, 800.dp)
+        assertLayout(NavigationLayout.SideMenu)
+    }
+
+    /** AC-5: desktop at 800dp → rail. */
+    @Test
+    fun ac5MediumDesktopRendersRail() = runComposeUiTest {
+        start()
+        app(DeviceType.Desktop, 800.dp, 600.dp)
+        assertLayout(NavigationLayout.NavigationRail)
+    }
+
+    /** AC-6: click and Enter navigate and only the chosen item is selected. */
+    @Test
+    fun ac6ClickAndEnterSelectOnlyThatItem() = runComposeUiTest {
+        start()
+        app(DeviceType.Desktop, 1024.dp, 768.dp)
+        assertOnlySelected(TopLevelDestination.Home)
+        item(TopLevelDestination.Library).performClick()
+        waitForIdle()
+        assertEquals(TopLevelDestination.Library, currentDestination())
+        assertOnlySelected(TopLevelDestination.Library)
+
+        item(TopLevelDestination.Settings).requestFocus()
+        press(Key.Enter)
+        assertEquals(TopLevelDestination.Settings, currentDestination())
+        assertOnlySelected(TopLevelDestination.Settings)
+    }
+
+    private fun ComposeUiTest.assertOnlySelected(selected: TopLevelDestination) {
+        TopLevelDestination.entries.forEach {
+            if (it == selected) item(it).assertIsSelected() else item(it).assertIsNotSelected()
+        }
+    }
+
+    /** AC-7: on TV the selected Home item is focused without pointer input; Down/Enter/Up work with the remote. */
+    @Test
+    fun ac7TvRemoteNavigation() = runComposeUiTest {
+        start()
+        app(DeviceType.Tv, 960.dp, 540.dp)
+        item(TopLevelDestination.Home).assertIsFocused()
+        press(Key.DirectionDown)
+        item(TopLevelDestination.Search).assertIsFocused()
+        press(Key.Enter)
+        assertEquals(TopLevelDestination.Search, currentDestination())
+        item(TopLevelDestination.Search).assertIsSelected()
+        press(Key.DirectionUp)
+        item(TopLevelDestination.Home).assertIsFocused()
+        press(Key.DirectionUp)
+        item(TopLevelDestination.Home).assertIsFocused()
+    }
+}
