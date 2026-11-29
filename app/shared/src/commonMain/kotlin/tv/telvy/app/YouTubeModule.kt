@@ -23,14 +23,15 @@ internal fun interface YouTubeSourceFactory {
 
 /**
  * The single [YouTubeSource] binding of the app (features-public §6.2), shared by every feature screen: NewPipe on
- * [YouTubeHttpClient], locale and country from the app locale (fallback `en-US`), and [UnavailablePoTokenProvider]
+ * [YouTubeHttpClient], language and country from the bound [ContentLocale] (fallback `en-US`), and
+ * [UnavailablePoTokenProvider]
  * (no `potoken` task, §2). The bound [LazyYouTubeSource] creates the client and NewPipe on the first request, on
  * `DispatcherProvider.io`, so Koin start and the first composition stay free of I/O (app-shells AC-11).
  */
 public val youtubeModule: Module = module {
     single<HttpClient>(YouTubeHttpClient) { createHttpClient(get<NetworkConfig>()) } onClose { it?.close() }
     single<PoTokenProvider> { UnavailablePoTokenProvider }
-    single<YouTubeSourceFactory> { NewPipeSourceFactory }
+    single<YouTubeSourceFactory> { newPipeSourceFactory(get<ContentLocale>()) }
     single<YouTubeSource> {
         val koin = getKoin()
         LazyYouTubeSource(get<DispatcherProvider>().io) {
@@ -39,5 +40,8 @@ public val youtubeModule: Module = module {
     }
 }
 
-/** `NewPipeYouTubeSourceFactory.create` with a `NewPipeConfig` from the system locale (JVM-only module). */
-internal expect val NewPipeSourceFactory: YouTubeSourceFactory
+/**
+ * `NewPipeYouTubeSourceFactory.create` with a `NewPipeConfig` from the explicit [ContentLocale] (JVM-only module):
+ * the effective app language and the original system country (settings-feature §3.7).
+ */
+internal expect fun newPipeSourceFactory(locale: ContentLocale): YouTubeSourceFactory

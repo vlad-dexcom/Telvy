@@ -16,11 +16,16 @@ import java.io.File
  * `UpdateService` the app modules bind (the updater is never contacted in tests), and a fake `YouTubeSource` (NewPipe
  * is never initialised or contacted).
  */
-internal fun testModule(dir: File, fakeYouTube: Boolean = true): Module = module {
+internal fun testModule(
+    dir: File,
+    fakeYouTube: Boolean = true,
+    contentLocale: ContentLocale = ContentLocale("en", "US"),
+): Module = module {
     single { AppInfo(versionName = "1.2.3", distribution = Distribution.Desktop, isDebug = false) }
     single<SecureStorage> { InMemorySecureStorage() }
     single { DatabaseDriverFactory(File(dir, "telvy.db")) }
     single { SettingsPath(File(dir, "telvy.preferences_pb").toOkioPath()) }
     single<UpdateService> { UpdateService.Disabled }
+    single { contentLocale }
     if (fakeYouTube) single<YouTubeSource> { FakeYouTubeSource() }
 }

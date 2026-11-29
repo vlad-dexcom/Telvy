@@ -1,5 +1,7 @@
 package tv.telvy.core.security
 
+import org.bouncycastle.crypto.generators.Argon2BytesGenerator
+import org.bouncycastle.crypto.params.Argon2Parameters
 import org.bouncycastle.math.ec.rfc8032.Ed25519
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
@@ -74,3 +76,26 @@ internal actual fun platformEd25519Verify(publicKey: ByteArray, message: ByteArr
 }
 
 internal actual fun platformSha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)
+
+@Suppress("LongParameterList")
+internal actual fun platformArgon2id(
+    password: ByteArray,
+    salt: ByteArray,
+    params: Argon2Params,
+    outputBytes: Int,
+    secret: ByteArray,
+    associatedData: ByteArray,
+): ByteArray {
+    val parameters = Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
+        .withVersion(Argon2Parameters.ARGON2_VERSION_13)
+        .withSalt(salt)
+        .withSecret(secret)
+        .withAdditional(associatedData)
+        .withMemoryAsKB(params.memoryKiB)
+        .withIterations(params.iterations)
+        .withParallelism(params.parallelism)
+        .build()
+    val generator = Argon2BytesGenerator()
+    generator.init(parameters)
+    return ByteArray(outputBytes).also { generator.generateBytes(password, it) }
+}

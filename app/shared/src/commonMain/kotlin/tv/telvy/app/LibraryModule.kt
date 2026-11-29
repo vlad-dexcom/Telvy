@@ -24,7 +24,8 @@ import tv.telvy.feature.library.LocalWatchHistory
 public val libraryModule: Module = module {
     single<AuthenticatedYouTube> {
         val auth = get<DefaultAuthRepository>()
-        InnerTubeFactory.create(null, get<NetworkConfig>(), defaultInnerTubeConfig(), auth, auth, get(), get())
+        val config = innerTubeConfig(get<ContentLocale>())
+        InnerTubeFactory.create(null, get<NetworkConfig>(), config, auth, auth, get(), get())
     }
     single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }
     single<PlaybackHistory>(createdAtStart = false) {
@@ -41,5 +42,8 @@ public val libraryModule: Module = module {
     viewModel { LibraryViewModel(get(), get(), get()) }
 }
 
-/** hl/gl from the app locale, with the same rule and fallbacks (`en-US`, `US`) as the NewPipe source. */
-internal expect fun defaultInnerTubeConfig(): InnerTubeConfig
+/**
+ * hl/gl from the bound [ContentLocale] (settings-feature §3.7), with the same rule and fallbacks (`en-US`, `US`) as
+ * the NewPipe source.
+ */
+internal expect fun innerTubeConfig(locale: ContentLocale): InnerTubeConfig

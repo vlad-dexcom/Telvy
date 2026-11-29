@@ -29,7 +29,8 @@ Android phones/tablets and Desktop:
 - Screen-specific components (video card content, player overlay, settings rows) — built in `feature/*`.
 - Locale-aware number/date formatting (plan §2 lists it under `core/resources`; deferred, see Resolved decisions).
 - Material 3 / `androidx.tv:tv-material` (see Resolved decisions).
-- Runtime language switch inside the app (system locale is used).
+- Runtime language switch inside the app (system locale is used). *Update:* settings-feature provides it (System /
+  English / Русский; Android recreates the activity, Desktop applies it on the next start).
 - Roborazzi golden screenshots (see Resolved decisions); visual checks use in-test pixel comparison instead.
 
 ## 3. Public interfaces

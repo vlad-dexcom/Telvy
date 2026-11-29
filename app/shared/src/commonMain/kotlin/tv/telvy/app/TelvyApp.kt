@@ -64,7 +64,6 @@ import tv.telvy.core.navigation.LibraryRoute
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.PlaylistRoute
 import tv.telvy.core.navigation.SearchRoute
-import tv.telvy.core.navigation.SettingsRoute
 import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.UpdateRoute
@@ -250,7 +249,7 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
         )
     }
-    composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
+    settingsDestinations(navController)
     channelAndPlaylistDestinations(navController)
     // No deep link (§7 decision 4): only reachable by in-app navigation.
     composable<SignInRoute> {

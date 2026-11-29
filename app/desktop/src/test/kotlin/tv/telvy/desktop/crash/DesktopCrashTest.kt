@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 import org.koin.core.context.stopKoin
 import org.koin.dsl.koinApplication
 import tv.telvy.core.crash.CrashReporter
@@ -11,7 +12,9 @@ import tv.telvy.core.crash.CrashReporting
 import tv.telvy.core.crash.CrashReportingCapability
 import tv.telvy.core.settings.SettingKey
 import tv.telvy.core.settings.Settings
+import tv.telvy.desktop.DesktopCrashLogActions
 import tv.telvy.desktop.desktopAppModule
+import tv.telvy.feature.settings.CrashLogActions
 import java.lang.Thread.UncaughtExceptionHandler
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,6 +26,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -102,5 +106,24 @@ class DesktopCrashTest {
         assertSame<Any>(crash.reporting, koin.get<CrashReporter>())
         assertEquals(CrashReportingCapability.LocalLogs, koin.get<CrashReporting>().capability)
         assertEquals(logDir.resolve("crashes"), crash.reporting.localLogs.directory)
+    }
+
+    /** settings-feature AC-18: the bound CrashLogActions delegate to DesktopCrashReporting.localLogs. */
+    @Test
+    fun settingsAc18CrashLogActionsDelegateToLocalLogs() {
+        val crash = createDesktopCrash(logDir, "1.0")
+        crash.installHandlers()
+        crash.settings.bind(MapSettings())
+        val actions = koinApplication { modules(desktopAppModule(crash.reporting)) }.koin.get<CrashLogActions>()
+        assertIs<DesktopCrashLogActions>(actions)
+        assertEquals(0, runBlocking { actions.count() })
+        crashOnThread()
+        crashOnThread()
+        assertEquals(2, crashFiles().size)
+        assertEquals(2, runBlocking { actions.count() })
+        assertEquals(runBlocking { crash.reporting.localLogs.list().size }, runBlocking { actions.count() })
+        runBlocking { actions.clear() }
+        assertTrue(crashFiles().isEmpty())
+        assertEquals(0, runBlocking { actions.count() })
     }
 }

@@ -70,7 +70,8 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
     /**
      * AC-11: starting Koin and composing TelvyApp creates no SecureStorage, HttpClient or TelvyDatabase; neither does
      * visiting the destinations, except that Search opens the database for its local history (features-public §3.5)
-     * and Library reads the account state and the local watch history (library §3.8, TelvyAppLibraryUiTest).
+     * and Library reads the account state and the local watch history (library §3.8, TelvyAppLibraryUiTest),
+     * and Settings reads the accounts and the SponsorBlock categories (settings-feature, TelvyAppSettingsUiTest).
      */
     @Test
     fun ac11StartupCreatesNoIoResources() = runComposeUiTest {
@@ -83,7 +84,7 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
             },
         )
         app(DeviceType.Desktop, 1024.dp, 768.dp)
-        val readsData = setOf(TopLevelDestination.Search, TopLevelDestination.Library)
+        val readsData = setOf(TopLevelDestination.Search, TopLevelDestination.Library, TopLevelDestination.Settings)
         TopLevelDestination.entries.filter { it !in readsData }.forEach {
             item(it).performClick()
             waitForIdle()

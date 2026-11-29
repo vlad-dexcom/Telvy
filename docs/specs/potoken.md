@@ -135,6 +135,8 @@ public object PoTokenSettings {
     /** Default true. Name avoids "token" because core:settings rejects secret-looking key names. */
     public val BotGuardEnabled: SettingKey.BooleanKey   // name = "botguard_enabled"
 }
+// settings-feature §3.1: the key now lives in :core:settings; implement this as
+// `PoTokenSettings.BotGuardEnabled = AppSettings.BotGuardEnabled` (one key object per name).
 ```
 
 Internal pipeline types (run inside the isolated process; shapes may change, behaviour is fixed by ACs):

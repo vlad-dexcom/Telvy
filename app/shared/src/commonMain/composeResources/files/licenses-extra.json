@@ -1,0 +1,100 @@
+{
+  "libraries": [
+    {
+      "uniqueId": "tv.telvy:telvy",
+      "name": "Telvy",
+      "licenses": ["GPL-3.0-only"],
+      "website": "https://github.com/vlad-dexcom/Telvy",
+      "platforms": ["android", "desktop"]
+    },
+    {
+      "uniqueId": "com.google:material-symbols",
+      "name": "Material Symbols (icon paths)",
+      "licenses": ["Apache-2.0"],
+      "website": "https://github.com/google/material-design-icons",
+      "platforms": ["android", "desktop"]
+    },
+    {
+      "uniqueId": "native:mpv",
+      "name": "mpv",
+      "artifactVersion": "0.42.0",
+      "licenses": ["GPL-2.0-or-later"],
+      "website": "https://mpv.io",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:ffmpeg",
+      "name": "FFmpeg",
+      "artifactVersion": "9.1",
+      "licenses": ["LGPL-2.1-or-later"],
+      "website": "https://ffmpeg.org",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:libplacebo",
+      "name": "libplacebo",
+      "artifactVersion": "7.387.0",
+      "licenses": ["LGPL-2.1-or-later"],
+      "website": "https://code.videolan.org/videolan/libplacebo",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:dav1d",
+      "name": "dav1d",
+      "artifactVersion": "1.5.5",
+      "licenses": ["BSD-2-Clause"],
+      "website": "https://code.videolan.org/videolan/dav1d",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:libass",
+      "name": "libass",
+      "artifactVersion": "0.17.5",
+      "licenses": ["ISC"],
+      "website": "https://github.com/libass/libass",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:freetype",
+      "name": "FreeType",
+      "artifactVersion": "2.15.0",
+      "licenses": ["FTL"],
+      "website": "https://freetype.org",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:fribidi",
+      "name": "GNU FriBidi",
+      "artifactVersion": "1.0.18",
+      "licenses": ["LGPL-2.1-or-later"],
+      "website": "https://github.com/fribidi/fribidi",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:harfbuzz",
+      "name": "HarfBuzz",
+      "artifactVersion": "15.2.0",
+      "licenses": ["MIT"],
+      "website": "https://harfbuzz.github.io",
+      "platforms": ["desktop"]
+    },
+    {
+      "uniqueId": "native:openssl",
+      "name": "OpenSSL",
+      "artifactVersion": "3.5.9",
+      "licenses": ["Apache-2.0"],
+      "website": "https://www.openssl.org",
+      "platforms": ["desktop"]
+    }
+  ],
+  "licenses": {
+    "GPL-3.0-only": { "name": "GNU General Public License v3.0", "url": "https://www.gnu.org/licenses/gpl-3.0.html" },
+    "GPL-2.0-or-later": { "name": "GNU General Public License v2.0 or later", "url": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html" },
+    "LGPL-2.1-or-later": { "name": "GNU Lesser General Public License v2.1 or later", "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html" },
+    "Apache-2.0": { "name": "Apache License 2.0", "url": "https://www.apache.org/licenses/LICENSE-2.0" },
+    "BSD-2-Clause": { "name": "BSD 2-Clause License", "url": "https://opensource.org/license/bsd-2-clause" },
+    "ISC": { "name": "ISC License", "url": "https://opensource.org/license/isc-license-txt" },
+    "FTL": { "name": "Freetype Project License", "url": "https://freetype.org/license.html" },
+    "MIT": { "name": "MIT License", "url": "https://opensource.org/license/mit" }
+  }
+}

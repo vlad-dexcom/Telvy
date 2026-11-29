@@ -141,8 +141,8 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
     }
 
     /**
-     * AC-27: Koin start, Home and Settings create no AuthenticatedYouTube, PlaybackHistory or database; Library
-     * resolves PlaybackHistory once, off the main thread.
+     * AC-27: Koin start and Home create no AuthenticatedYouTube, PlaybackHistory or database; Settings creates only
+     * the database (SponsorBlock categories); Library resolves PlaybackHistory once, off the main thread.
      */
     @Test
     fun ac27LibraryResourcesAreCreatedLazily() = runComposeUiTest {
@@ -165,9 +165,11 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
             },
         )
         app(DeviceType.Desktop, 1024.dp, 768.dp)
-        item(TopLevelDestination.Settings).performClick()
         waitForIdle()
         assertEquals(emptyList(), created.toList())
+        item(TopLevelDestination.Settings).performClick()
+        waitForIdle()
+        assertEquals(listOf("TelvyDatabase"), created.toList())
 
         item(TopLevelDestination.Library).performClick()
         awaitReal { created.any { it.startsWith("PlaybackHistory") } }

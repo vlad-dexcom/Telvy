@@ -496,7 +496,12 @@ public class PlayerViewModel(
         return PlaybackPreferences(
             quality = VideoQualityPreference.Auto(maxHeight.takeIf { it > 0 }),
             codec = codec,
-            allowSoftwareDecoding = engine.defaults.allowSoftwareDecoding,
+            // settings-feature §6: "auto" (or anything unknown) keeps the engine default.
+            allowSoftwareDecoding = when (settings.get(AppSettings.SoftwareDecoding)) {
+                "on" -> true
+                "off" -> false
+                else -> engine.defaults.allowSoftwareDecoding
+            },
             preferHdr = engine.defaults.preferHdr,
             audio = if (audioLanguage.isNotEmpty()) {
                 AudioPreference.Language(

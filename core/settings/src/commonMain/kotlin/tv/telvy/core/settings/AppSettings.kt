@@ -60,4 +60,42 @@ public object AppSettings {
     /** Desktop: local crash logs (never uploaded). Default true (crash-reporting §7 decision 2). */
     public val LocalCrashLogsEnabled: SettingKey.BooleanKey =
         SettingKey.BooleanKey("local_crash_logs_enabled", true)
+
+    /** potoken §3.2/§7 decision 10. Same name and default as potoken's PoTokenSettings.BotGuardEnabled. */
+    public val BotGuardEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("botguard_enabled", true)
+
+    /** updater §7 decision 9. Same name and default as the former UpdateSettings.AutoCheck (stored values survive). */
+    public val UpdateAutoCheck: SettingKey.BooleanKey = SettingKey.BooleanKey("update_auto_check", true)
+
+    /** "auto" (engine default: off on TV, on elsewhere, player-api §7 decision 3), "on" or "off". */
+    public val SoftwareDecoding: SettingKey.StringKey = SettingKey.StringKey("software_decoding", "auto")
+
+    /** "" = system language; otherwise a language tag that has a values-<lang> directory ("en", "ru"). */
+    public val UiLanguage: SettingKey.StringKey = SettingKey.StringKey("ui_language", "")
+
+    /** Every key declared above, in declaration order. A JVM test keeps it complete (settings-feature AC-2). */
+    public val all: List<SettingKey<*>> = listOf(
+        SponsorBlockEnabled,
+        SponsorBlockSendViews,
+        ReturnDislikeEnabled,
+        DeArrowEnabled,
+        DeArrowThumbnailsEnabled,
+        PlaybackSpeed,
+        PreferredCodec,
+        SearchSuggestionsEnabled,
+        SearchHistoryEnabled,
+        PreferredMaxHeight,
+        PreferredAudioLanguage,
+        SubtitleLanguage,
+        AfrEnabled,
+        AfrPauseMs,
+        AutoplayNext,
+        RecordWatchHistory,
+        CrashReportingEnabled,
+        LocalCrashLogsEnabled,
+        BotGuardEnabled,
+        UpdateAutoCheck,
+        SoftwareDecoding,
+        UiLanguage,
+    )
 }

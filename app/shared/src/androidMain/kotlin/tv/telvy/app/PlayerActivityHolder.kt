@@ -39,6 +39,9 @@ import tv.telvy.player.media3.PictureInPictureHelper
 @Suppress("TooManyFunctions") // the MainActivity callbacks plus the player-window state it owns
 public class PlayerActivityHolder {
     private var activity: ComponentActivity? = null
+
+    /** The attached activity (settings-feature: recreated after a UI language change). */
+    internal val currentActivity: ComponentActivity? get() = activity
     private var controller: Media3PlayerController? = null
     private var pipEnabled = false
     private var session: Media3MediaSession? = null

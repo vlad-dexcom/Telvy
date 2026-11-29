@@ -15,6 +15,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import okio.Path
 
+/** Applies several changes in one atomic write ([Settings.edit]). */
+public interface SettingsEditor {
+    public operator fun <T> set(key: SettingKey<T>, value: T)
+
+    public fun reset(key: SettingKey<*>)
+}
+
 /** Non-secret settings. */
 public interface Settings {
     public fun <T> observe(key: SettingKey<T>): Flow<T>
@@ -24,6 +31,27 @@ public interface Settings {
     public suspend fun <T> set(key: SettingKey<T>, value: T)
 
     public suspend fun reset(key: SettingKey<*>)
+
+    /**
+     * Runs [block] and commits all its changes at once, or none if it throws. The default implementation applies the
+     * changes one by one, in order (for test fakes). [DataStoreSettings] overrides it with a single DataStore edit.
+     */
+    public suspend fun edit(block: SettingsEditor.() -> Unit) {
+        val changes = RecordingEditor().apply(block).changes
+        changes.forEach { it(this) }
+    }
+}
+
+private class RecordingEditor : SettingsEditor {
+    val changes = mutableListOf<suspend Settings.() -> Unit>()
+
+    override fun <T> set(key: SettingKey<T>, value: T) {
+        changes += { set(key, value) }
+    }
+
+    override fun reset(key: SettingKey<*>) {
+        changes += { reset(key) }
+    }
 }
 
 public class DataStoreSettings(private val dataStore: DataStore<Preferences>) : Settings {
@@ -38,6 +66,21 @@ public class DataStoreSettings(private val dataStore: DataStore<Preferences>) : 
 
     override suspend fun reset(key: SettingKey<*>) {
         dataStore.edit { it.remove(key.preferencesKey()) }
+    }
+
+    override suspend fun edit(block: SettingsEditor.() -> Unit) {
+        dataStore.edit { preferences ->
+            val editor = object : SettingsEditor {
+                override fun <T> set(key: SettingKey<T>, value: T) {
+                    preferences[key.preferencesKey()] = value
+                }
+
+                override fun reset(key: SettingKey<*>) {
+                    preferences.remove(key.preferencesKey())
+                }
+            }
+            editor.block()
+        }
     }
 }
 

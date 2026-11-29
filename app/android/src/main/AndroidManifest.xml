@@ -8,6 +8,18 @@
         android:name="android.permission.WAKE_LOCK"
         tools:node="remove" />
 
+    <!-- settings-feature §3.7: Backup checks that a SAF picker exists (package visibility, API 30+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.CREATE_DOCUMENT" />
+            <data android:mimeType="application/octet-stream" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.OPEN_DOCUMENT" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />

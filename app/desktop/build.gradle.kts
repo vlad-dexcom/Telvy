@@ -2,6 +2,7 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     alias(libs.plugins.telvy.desktop.application)
+    alias(libs.plugins.aboutlibraries)
 }
 
 dependencies {
@@ -12,6 +13,7 @@ dependencies {
     implementation(projects.core.settings)
     implementation(projects.core.crash)
     implementation(projects.feature.playerUi)
+    implementation(projects.feature.settings)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
     implementation(compose.desktop.currentOs)
@@ -108,3 +110,25 @@ val verifyRuntimeModules by tasks.registering(RuntimeModulesCheckTask::class) {
     report.set(layout.buildDirectory.file("reports/runtimeModules.txt"))
 }
 tasks.named("check") { dependsOn(verifyRuntimeModules) }
+// settings-feature §3.8: license metadata of the runtime classpath, generated offline at build time and packaged as
+// the `aboutlibraries.json` resource (read by the LicenseCatalog together with app/shared licenses-extra.json).
+val generatedLicenses = layout.buildDirectory.dir("generated/aboutlibraries")
+aboutLibraries {
+    offlineMode = true
+    collect {
+        fetchRemoteLicense = false
+        fetchRemoteFunding = false
+    }
+    export {
+        outputFile = generatedLicenses.map { it.file("aboutlibraries.json") }
+        variant = "runtimeClasspath"
+        excludeFields.addAll("developers", "funding", "organization", "scm")
+    }
+    library {
+        duplicationMode = com.mikepenz.aboutlibraries.plugin.DuplicateMode.MERGE
+    }
+}
+val exportLicenses = tasks.named("exportLibraryDefinitions")
+sourceSets.main {
+    resources.srcDir(files(generatedLicenses).builtBy(exportLicenses))
+}

@@ -12,6 +12,7 @@ import tv.telvy.core.crash.LocalCrashLogWriter
 import tv.telvy.core.crash.installRedactingUncaughtExceptionHandler
 import tv.telvy.core.settings.SettingKey
 import tv.telvy.core.settings.Settings
+import tv.telvy.core.settings.SettingsEditor
 import java.nio.file.Path
 
 /**
@@ -32,6 +33,8 @@ internal class DeferredSettings : Settings {
     override suspend fun <T> set(key: SettingKey<T>, value: T) = target.await().set(key, value)
 
     override suspend fun reset(key: SettingKey<*>) = target.await().reset(key)
+
+    override suspend fun edit(block: SettingsEditor.() -> Unit) = target.await().edit(block)
 }
 
 /** The eagerly created crash reporting (outside Koin) and the settings Koin binds into it later. */
