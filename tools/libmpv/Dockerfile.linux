@@ -1,0 +1,15 @@
+# Linux x64 libmpv build environment (spec player-mpv §7 decision 6): glibc 2.31 baseline (Ubuntu 20.04), so the
+# library runs on every distro with glibc >= 2.31. Pinned by digest; rebuild = new digest in a reviewed PR.
+FROM ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils patch perl make pkg-config nasm \
+        gcc-10 g++-10 python3.9 python3.9-venv \
+        libasound2-dev libpulse-dev libva-dev libdrm-dev \
+    && rm -rf /var/lib/apt/lists/*
+# meson/ninja from PyPI pinned by version + hash (Ubuntu 20.04's meson is too old for mpv 0.42).
+RUN python3.9 -m venv /opt/meson && /opt/meson/bin/pip install --no-cache-dir --require-hashes \
+        "meson==1.12.1" --hash=sha256:930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02 \
+        "ninja==1.13.2" --hash=sha256:65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c
+ENV PATH=/opt/meson/bin:$PATH CC=gcc-10 CXX=g++-10
+WORKDIR /work

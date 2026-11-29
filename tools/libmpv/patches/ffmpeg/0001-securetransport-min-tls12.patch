@@ -1,0 +1,11 @@
+--- a/libavformat/tls_securetransport.c
++++ b/libavformat/tls_securetransport.c
+@@ -289,6 +289,8 @@
+     if (s->cert_file)
+         if ((ret = load_cert(h)) < 0)
+             goto fail;
++    /* Telvy: never negotiate below TLS 1.2. */
++    CHECK_ERROR(SSLSetProtocolVersionMin, c->ssl_context, kTLSProtocol12);
+     CHECK_ERROR(SSLSetPeerDomainName, c->ssl_context, s->host, strlen(s->host));
+     CHECK_ERROR(SSLSetIOFuncs, c->ssl_context, tls_read_cb, tls_write_cb);
+     CHECK_ERROR(SSLSetConnection, c->ssl_context, h);
