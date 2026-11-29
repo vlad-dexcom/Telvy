@@ -21,6 +21,7 @@ import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 
 class KoinGraphTest {
@@ -62,8 +63,10 @@ class KoinGraphTest {
                 PlaylistId::class,
                 PlayerArgs::class,
                 PlayerEngine::class,
-                // PlayerEngineLoader's factory lambda (it resolves PlayerEngine lazily).
+                // PlayerEngineLoader's and PlaybackHistoryLoader's factory lambdas (they resolve lazily).
                 Function0::class,
+                // PlaybackHistoryLoader's background context (dispatchers.io, library §3.8).
+                CoroutineContext::class,
             ) + flavorVerifyExtraTypes,
         )
     }

@@ -44,6 +44,8 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.VideoBrandingProvider
+import tv.telvy.data.youtube.api.PlaybackHistory
+import tv.telvy.data.youtube.testing.FakePlaybackHistory
 import tv.telvy.player.api.SubtitleCue
 import tv.telvy.player.testing.FakePlayerController
 import java.util.Locale
@@ -51,7 +53,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @Suppress("TooManyFunctions") // one test per AC-32/33/34/38/41/49 case
 class PlayerScreenTest {
@@ -72,9 +76,10 @@ class PlayerScreenTest {
         engine: PlayerEngine = FakeEngine(),
         details: Boolean = deviceType == DeviceType.Tv,
         branding: VideoBrandingProvider = VideoBrandingProvider.None,
+        history: PlaybackHistory = PlaybackHistory.None,
     ): PlayerHarness {
         // The screen runs on the test's Main dispatcher (the Compose UI test clock drives the coroutines).
-        val h = runOnIdle { PlayerHarness(engine = engine) }
+        val h = runOnIdle { PlayerHarness(engine = engine, history = history) }
         val (width, height) = when (deviceType) {
             DeviceType.Tv -> 1920 to 1080
             DeviceType.Phone -> 360 to 640
@@ -369,6 +374,48 @@ class PlayerScreenTest {
             calls += value
             state.value = value
         }
+    }
+
+    /** library AC-31 (TV): Start over after play/pause while resumed; Enter seeks to 0 and hides it; message once. */
+    @Test
+    fun libraryAc31StartOverTv() = runComposeUiTest {
+        val h = player(DeviceType.Tv, history = FakePlaybackHistory(mapOf(PlayerTestData.videoId to 125.seconds)))
+        onNodeWithText("Resumed at 2:05").assertExists()
+        onNodeWithTag(PlayerTags.PLAY_PAUSE).assertIsFocused()
+        press(Key.DirectionRight)
+        onNodeWithTag(PlayerTags.START_OVER).assertIsFocused()
+        press(Key.Enter)
+        assertEquals("seekTo(0s, User)", h.controller.commands.last())
+        assertFalse(onAllNodes(PlayerTags.START_OVER))
+        assertFalse(onAllNodes(PlayerTags.RESUMED), "hidden with the resume state")
+    }
+
+    /** library AC-31 (Desktop): the message is shown once; Start over is absent without a resume position. */
+    @Test
+    fun libraryAc31StartOverDesktop() = runComposeUiTest {
+        val h = player(DeviceType.Desktop, history = FakePlaybackHistory(mapOf(PlayerTestData.videoId to 125.seconds)))
+        onNodeWithText("Resumed at 2:05").assertExists()
+        mainClock.advanceTimeBy(ResumedMessageDuration.inWholeMilliseconds + 100)
+        assertFalse(onAllNodes(PlayerTags.RESUMED))
+        runOnIdle {
+            h.viewModel.hideOverlay()
+            h.viewModel.onUserActivity()
+        }
+        waitForIdle()
+        assertFalse(onAllNodes(PlayerTags.RESUMED), "shown once")
+        onNodeWithTag(PlayerTags.START_OVER).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertEquals("seekTo(0s, User)", h.controller.commands.last())
+        assertFalse(onAllNodes(PlayerTags.START_OVER))
+    }
+
+    /** library AC-31: no resume position → no Start over and no message. */
+    @Test
+    fun libraryAc31NoStartOverWithoutResume() = runComposeUiTest {
+        player(DeviceType.Desktop, history = FakePlaybackHistory())
+        onNodeWithTag(PlayerTags.PLAY_PAUSE).assertExists()
+        assertFalse(onAllNodes(PlayerTags.START_OVER))
+        assertFalse(onAllNodes(PlayerTags.RESUMED))
     }
 
     private class CueController(

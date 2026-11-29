@@ -26,6 +26,7 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -81,8 +82,10 @@ class PlayerEngineWiringTest {
                 ChannelId::class,
                 PlaylistId::class,
                 PlayerArgs::class,
-                // PlayerEngineLoader's factory lambda (it resolves PlayerEngine lazily).
+                // PlayerEngineLoader's and PlaybackHistoryLoader's factory lambdas (they resolve lazily).
                 Function0::class,
+                // PlaybackHistoryLoader's background context (dispatchers.io, library §3.8).
+                CoroutineContext::class,
             ) + flavorVerifyExtraTypes,
         )
     }

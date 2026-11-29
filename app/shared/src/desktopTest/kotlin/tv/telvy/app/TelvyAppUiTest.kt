@@ -17,9 +17,11 @@ import androidx.navigation.compose.rememberNavController
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.module.Module
+import org.koin.dsl.module
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.topLevelDestination
+import tv.telvy.data.youtube.api.PlaybackHistory
 import java.nio.file.Files
 import kotlin.test.AfterTest
 
@@ -31,7 +33,16 @@ abstract class TelvyAppUiTest {
     protected lateinit var nav: NavHostController
 
     protected fun start(vararg extra: Module, fakeYouTube: Boolean = true) {
-        startKoin { modules(appModules(testModule(dir, fakeYouTube), *extra)) }
+        startKoin { modules(appModules(testModule(dir, fakeYouTube), noHistoryModule, *extra)) }
+    }
+
+    /**
+     * Player and Library tests run without playback history, resolved synchronously, unless a test binds its own
+     * (library AC-27, AC-32).
+     */
+    private val noHistoryModule = module {
+        single<PlaybackHistory> { PlaybackHistory.None }
+        single { PlaybackHistoryLoader(null) { get<PlaybackHistory>() } }
     }
 
     @AfterTest

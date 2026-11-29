@@ -68,6 +68,7 @@ import tv.telvy.core.resources.player_seek_bar
 import tv.telvy.core.resources.player_settings
 import tv.telvy.core.resources.player_skip_segment
 import tv.telvy.core.resources.player_skipped
+import tv.telvy.core.resources.player_start_over
 import tv.telvy.core.resources.player_time
 import tv.telvy.core.resources.player_up_next
 import tv.telvy.core.resources.player_up_next_countdown
@@ -143,6 +144,13 @@ internal fun BoxScope.Overlay(
                 modifier = Modifier.focusRequester(playPauseFocus),
                 onClick = actions.withActivity(vm::togglePlayPause),
             )
+            if (state.resumedFrom != null) {
+                TelvyButton(
+                    onClick = actions.withActivity(vm::startOver),
+                    style = TelvyButtonStyle.Secondary,
+                    modifier = Modifier.testTag(PlayerTags.START_OVER),
+                ) { TelvyText(stringResource(Res.string.player_start_over), style = TelvyTheme.typography.labelLarge) }
+            }
             ControlButton(TelvyIcon.Replay10, stringResource(Res.string.player_replay), PlayerTags.REPLAY) {
                 vm.onUserActivity()
                 vm.seekBy(-PlayerViewModel.SeekStep)

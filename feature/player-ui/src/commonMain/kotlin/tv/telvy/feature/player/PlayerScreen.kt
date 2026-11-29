@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,10 +14,13 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -34,17 +38,29 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyLoading
+import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.core.resources.Res
+import tv.telvy.core.resources.player_resumed_at
+import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.player.api.PlaybackStatus
 import tv.telvy.player.api.ui.ScaleMode
 import tv.telvy.player.api.ui.VideoSurfaceRenderer
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Full-window player (features-public §3.7). [onOpenDetails] is non-null on TV only (§3.1): the overlay's Details
@@ -77,6 +93,7 @@ public fun PlayerScreen(
     }
     actions.onBack = onBack
     val keys = remember(actions) { PlayerKeyHandler(stateHolder, actions) }
+    val resumedMessage = rememberResumedMessage(state.resumedFrom)
 
     // Keys reach the root while the overlay is hidden; when it opens, play/pause takes focus (TV remote first).
     LaunchedEffect(state.overlayVisible, state.menu, state.error) {
@@ -116,9 +133,31 @@ public fun PlayerScreen(
                 pictureInPicture = pictureInPicture?.takeIf { it.isSupported },
                 fullscreen = fullscreen,
                 isFullscreen = isFullscreen?.value == true,
+                resumedMessage = resumedMessage,
             )
         }
     }
+}
+
+/**
+ * The "Resumed at" message: shown once per screen (saved across recomposition and back-stack returns) when playback
+ * starts from a resume position, for [ResumedMessageDuration]; hidden at once by "Start over".
+ */
+@Composable
+private fun rememberResumedMessage(resumedFrom: Duration?): Duration? {
+    var message by remember { mutableStateOf<Duration?>(null) }
+    var shown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(resumedFrom) {
+        if (resumedFrom == null) {
+            message = null
+        } else if (!shown) {
+            shown = true
+            message = resumedFrom
+            delay(ResumedMessageDuration)
+            message = null
+        }
+    }
+    return message
 }
 
 /** Everything above the video while there is no error: loading, cues, overlay, prompts and menus. */
@@ -135,6 +174,7 @@ private fun BoxScope.PlayingLayers(
     pictureInPicture: PictureInPictureControl?,
     fullscreen: FullscreenControl?,
     isFullscreen: Boolean,
+    resumedMessage: Duration?,
 ) {
     val status = state.player.status
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
@@ -153,10 +193,25 @@ private fun BoxScope.PlayingLayers(
             isFullscreen = isFullscreen,
         )
     }
+    resumedMessage?.let { ResumedMessage(it) }
     SidePrompts(state, actions)
     state.menu?.let { menu ->
         PlayerMenuPanel(state, menu, actions, asBottomSheet = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone)
     }
+}
+
+/** The transient "Resumed at m:ss" message (library §3.7 step 3). */
+@Composable
+private fun BoxScope.ResumedMessage(position: Duration) {
+    val spacing = TelvyTheme.spacing
+    TelvyText(
+        stringResource(Res.string.player_resumed_at, TelvyFormat.duration(position)),
+        color = Color.White,
+        modifier = Modifier.align(Alignment.TopCenter).padding(LocalAdaptiveInfo.current.contentPadding)
+            .padding(spacing.m).background(Color.Black.copy(alpha = ScrimAlpha)).padding(spacing.s)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(PlayerTags.RESUMED),
+    )
 }
 
 /** User-facing actions; every one counts as user activity (§3.7.4). */
@@ -338,6 +393,8 @@ internal object PlayerTags {
     const val CUES = "player_cues"
     const val SKIP = "player_skip"
     const val SKIPPED = "player_skipped"
+    const val START_OVER = "player_start_over"
+    const val RESUMED = "player_resumed"
     const val UP_NEXT = "player_up_next"
     const val UP_NEXT_PLAY = "player_up_next_play"
     const val ERROR = "player_error"
@@ -360,3 +417,4 @@ internal val MenuWidth = 360.dp
 internal val UpNextWidth = 320.dp
 internal val LiveRed = Color(0xFFCC0000)
 internal val SeekFlashDuration = 1500.milliseconds
+internal val ResumedMessageDuration = 3.seconds

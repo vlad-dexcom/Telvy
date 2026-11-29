@@ -554,6 +554,7 @@ public data class PlayerUiState(
     val isResolving: Boolean,
     val hasNext: Boolean = false,            // a next video exists: overlay "next" button, Media Next (PR-C)
     val skipped: Segment? = null,            // transient "Skipped: <category>" after SegmentEvent.Skipped (PR-C)
+    val resumedFrom: Duration? = null,       // library §3.7: resume position; shows "Start over" while non-null
 )
 
 public class PlayerViewModel(
@@ -563,6 +564,7 @@ public class PlayerViewModel(
     settings: Settings,
     segments: SegmentSkipSource,
     clock: Clock,
+    history: PlaybackHistory = PlaybackHistory.None,   // library §3.7 (PR-L2)
 ) : ViewModel() {
     public val controller: PlayerController            // for VideoSurface
     public val state: StateFlow<PlayerUiState>
@@ -578,6 +580,7 @@ public class PlayerViewModel(
     public fun selectSpeed(speed: Float)
     public fun selectSubtitles(preference: SubtitlePreference)
     public fun skipSegment()
+    public fun startOver()                             // library §3.7: seek to 0, clear resumedFrom
     public fun playUpNext(); public fun cancelUpNext()
     public fun retry()
     /** Result for the screen: navigate to this route (replacing the player) when autoplay fires. */
@@ -619,7 +622,10 @@ Back only), because `Playback(UnsupportedFormat)` would wrongly blame the video 
    - subtitles: `Language(SubtitleLanguage)` if non-blank, else `Off`
    - speed: `PlaybackSpeed`, or 1.0 if outside 0.25..4
 
-   Then `controller.load(item, prefs, startPosition, playWhenReady = true)`.
+   Then `controller.load(item, prefs, startPosition, playWhenReady = true)`. *library PR-L2:* with
+   `startPosition == 0` and a non-live item, `startPosition` is `history.resumePosition(...)` (bounded by
+   `PlaybackHistory.ResumeLookupTimeout` in the VM too), and playback is recorded through `PlaybackHistory`
+   ([library §3.7](library.md)).
 3. **AFR**: the VM creates `AutoFrameRate(controller, engine.frameRateController, afrSettings, viewModelScope)`.
    `afrSettings` maps `AfrEnabled` and `AfrPauseMs` to a `StateFlow<AfrSettings>`. It is closed in `onCleared`
    before `controller.release()`. Display-mode restore relies on `AutoFrameRate` (player-api §3.6).

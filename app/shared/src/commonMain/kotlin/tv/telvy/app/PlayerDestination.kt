@@ -37,9 +37,14 @@ internal const val PlayerEngineLoadingTag = "player_engine_loading"
 internal fun PlayerDestination(navController: NavController, route: PlayerRoute, id: VideoId) {
     val loader = koinInject<PlayerEngineLoader>()
     val engine by remember(loader) { loader.start() }.collectAsState()
-    when (val loaded = engine) {
-        null -> TelvyLoading(Modifier.fillMaxSize().background(Color.Black).testTag(PlayerEngineLoadingTag))
-        else -> PlayerWithEngine(navController, route, id, loaded)
+    // library §3.8: PlaybackHistory is created off the main thread before the ViewModel binding resolves it.
+    val historyLoader = koinInject<PlaybackHistoryLoader>()
+    val history by remember(historyLoader) { historyLoader.start() }.collectAsState()
+    val loaded = engine
+    if (loaded == null || history == null) {
+        TelvyLoading(Modifier.fillMaxSize().background(Color.Black).testTag(PlayerEngineLoadingTag))
+    } else {
+        PlayerWithEngine(navController, route, id, loaded)
     }
 }
 
