@@ -78,9 +78,9 @@ public fun <T> ContentRow(
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-            modifier = Modifier.fillMaxWidth().dpadFocusGroup(restoreFocus = true),
+            modifier = Modifier.fillMaxWidth().focusMemory(memory).dpadFocusGroup(restoreFocus = true),
         ) {
-            items(state.items.size, key = { key(state.items[it]) }) { index ->
+            items(state.items.size, key = { lazyKey(key(state.items[it])) }) { index ->
                 val value = state.items[index]
                 Box(Modifier.width(cardWidth).rememberFocus(memory, key(value).toString())) { item(value) }
             }
@@ -113,10 +113,10 @@ public fun <T> ContentGrid(
             state = gridState,
             horizontalArrangement = Arrangement.spacedBy(spacing.m),
             verticalArrangement = Arrangement.spacedBy(spacing.m),
-            modifier = Modifier.dpadFocusGroup(restoreFocus = true),
+            modifier = Modifier.focusMemory(memory).dpadFocusGroup(restoreFocus = true),
         ) {
             if (header != null) item(key = HeaderKey, span = { GridItemSpan(maxLineSpan) }) { header() }
-            items(state.items.size, key = { key(state.items[it]) }) { index ->
+            items(state.items.size, key = { lazyKey(key(state.items[it])) }) { index ->
                 val value = state.items[index]
                 Box(Modifier.rememberFocus(memory, key(value).toString())) { item(value) }
             }
@@ -126,6 +126,12 @@ public fun <T> ContentGrid(
         }
     }
 }
+
+/**
+ * Lazy-layout key for a caller key: always a String, because Android saves lazy keys in a Bundle and natural keys
+ * such as `VideoId` (a value class) are not Bundle-able. The prefix keeps it apart from the status/header keys.
+ */
+private fun lazyKey(key: Any): String = "item:$key"
 
 /** Adds the trailing loading or error item through [add] (called with its key and content). */
 private inline fun statusItem(
@@ -179,10 +185,14 @@ private class FocusMemory(focusedKey: String?, stamp: Long) {
     }
 }
 
-/** UI-thread only: increasing focus order across containers, and the containers restored in the current frame. */
+/**
+ * UI-thread only: increasing focus order across containers, the containers restored in the current frame, and the
+ * composed containers that currently hold focus.
+ */
 private object FocusRestore {
     var lastStamp = 0L
     val pending = mutableListOf<FocusMemory>()
+    val focused = mutableSetOf<FocusMemory>()
 }
 
 @Composable
@@ -196,7 +206,8 @@ private fun rememberFocusMemory(): FocusMemory {
             // The restored scroll position composes the item within a few frames.
             repeat(RestoreFrames) {
                 withFrameNanos { }
-                if (memory !in FocusRestore.pending) return@LaunchedEffect
+                // A row scrolled back into view (e.g. inside a LazyColumn) must not take focus from the row in use.
+                if (memory !in FocusRestore.pending || FocusRestore.focused.isNotEmpty()) return@LaunchedEffect
                 if (FocusRestore.pending.maxBy { it.stamp } !== memory) return@repeat
                 val requester = memory.focusedKey?.let { memory.requesters[it] }
                 if (requester != null && requester.requestFocus()) {
@@ -208,7 +219,13 @@ private fun rememberFocusMemory(): FocusMemory {
             FocusRestore.pending -= memory
         }
     }
+    DisposableEffect(memory) { onDispose { FocusRestore.focused -= memory } }
     return memory
+}
+
+/** Container side of [FocusMemory]: tracks whether focus is currently inside this composed row/grid. */
+private fun Modifier.focusMemory(memory: FocusMemory): Modifier = onFocusChanged {
+    if (it.hasFocus) FocusRestore.focused += memory else FocusRestore.focused -= memory
 }
 
 @Composable

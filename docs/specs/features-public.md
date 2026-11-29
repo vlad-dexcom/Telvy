@@ -196,7 +196,9 @@ public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail?
  * Titled horizontal LazyRow wrapped in dpadFocusGroup(restoreFocus = true). Card width = LocalAdaptiveInfo.minCardWidth.
  * Calls [onLoadMore] when the last 3 items become visible and [state] can load more. Shows TelvyLoading or an
  * inline error item with Retry at the end. Its LazyListState and last focused key are saved (rememberSaveable)
- * so returning from a detail route restores scroll and focus (AC-10).
+ * so returning from a detail route restores scroll and focus (AC-10). Focus is restored only while no other row/grid
+ * holds focus, so a row scrolled back into view (LazyColumn) never steals it. Lazy keys are `key(item).toString()`
+ * (Android saves them in a Bundle; `VideoId` is not Bundle-able).
  */
 @Composable public fun <T> ContentRow(
     title: String, state: PagedList<T>, key: (T) -> Any, onLoadMore: () -> Unit, onRetry: () -> Unit,

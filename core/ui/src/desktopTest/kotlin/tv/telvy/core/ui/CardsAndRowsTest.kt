@@ -2,8 +2,11 @@ package tv.telvy.core.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -32,6 +35,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.runBlocking
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.component.TelvyCard
 import tv.telvy.core.designsystem.theme.TelvyRoot
@@ -160,6 +164,43 @@ class CardsAndRowsTest {
         onNodeWithTag("r1-item3").assertIsFocused()
         assertEquals(left, onNodeWithTag("r1-item3").getBoundsInRoot().left)
     }
+
+    /** AC-10 (TV): a row that scrolls back into view in a LazyColumn does not take focus from the current row. */
+    @Test
+    fun ac10RowScrolledBackIntoViewDoesNotStealFocus() = runComposeUiTest {
+        val column = LazyListState()
+        setContent {
+            Box(Modifier.requiredSize(1000.dp, 500.dp)) {
+                TelvyRoot(deviceType = DeviceType.Tv) {
+                    LazyColumn(state = column) {
+                        items(6, key = { "row$it" }) { row ->
+                            ContentRow("r$row", rowItems, key = { VideoKey(it) }, onLoadMore = {}, onRetry = {}) { item ->
+                                TelvyCard(onClick = {}, modifier = Modifier.height(200.dp).testTag("r$row-$item")) {
+                                    BasicText(item)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("r0-item0").requestFocus()
+        repeat(4) { press(Key.DirectionDown) }
+        onNodeWithTag("r0-item0").assertDoesNotExist()
+        repeat(3) { press(Key.DirectionUp) }
+        onNodeWithTag("r1-item0").assertIsFocused()
+        // Row 0 composes again while row 1 keeps focus.
+        runOnIdle { runBlocking { column.scrollToItem(0) } }
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        onNodeWithTag("r0-item0").assertExists()
+        onNodeWithTag("r1-item0").assertIsFocused()
+    }
+
+    /** A value-class key like VideoId: lazy keys are converted to Strings (Android Bundle-safe). */
+    @JvmInline
+    private value class VideoKey(val value: String)
 }
 
 internal fun ImageBitmap.samePixels(other: ImageBitmap): Boolean {
