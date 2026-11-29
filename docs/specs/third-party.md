@@ -4,7 +4,7 @@ Task `third-party` from [`telvy-plan.md`](../../telvy-plan.md) §7: SponsorBlock
 DeArrow. Depends on `features-public` ([spec](features-public.md)), and through it on `player-api`
 ([spec](player-api.md)) and `core-modules` ([spec](core-modules.md)). The settings screen that renders the keys in
 §3.7 is specified in parallel by `settings-feature`.
-Status: **draft**. The open questions in §7 have proposed answers and need a decision. The implementation PR must
+Status: **accepted** (decisions in §7; the user accepted every proposal). The implementation PR must
 reference the acceptance-criteria IDs (`AC-n`) below in test names or KDoc and in its description.
 
 ## 1. Goal
@@ -41,8 +41,8 @@ storage, and pinned to its service's host.
   SponsorBlock "viewed" ping (§3.3.3).
 - SponsorBlock action types other than `skip`: `mute`, `full` (whole-video labels), `poi` (highlight) and `chapter`.
   Categories other than the 8 in `SegmentCategory` (`poi_highlight`, `exclusive_access`, `chapter`) are not requested.
-- Custom or self-hosted server URLs and API mirrors. The hosts are fixed constants (§7 Q7).
-- A persistent on-disk cache of responses (§7 Q4). Caches are in memory only.
+- Custom or self-hosted server URLs and API mirrors. The hosts are fixed constants (§7 decision 7).
+- A persistent on-disk cache of responses (§7 decision 4). Caches are in memory only.
 - DeArrow title auto-formatting (title case, capitalisation styles). Titles are shown as returned, without the `>`
   markers.
 - Rendering DeArrow thumbnails locally from the video stream (the extension's fallback). An unavailable thumbnail
@@ -143,7 +143,7 @@ and `:player:api` (`SegmentProvider`, `SegmentAction`). It has no Ktor, serializ
 ```kotlin
 // In each implementation module (internal); the hosts are constants, not configuration.
 internal const val SPONSORBLOCK_HOST = "sponsor.ajay.app"
-internal const val DEARROW_HOST = "sponsor.ajay.app"          // same server, separate client (§7 Q6)
+internal const val DEARROW_HOST = "sponsor.ajay.app"          // same server, separate client (§7 decision 6)
 internal const val DEARROW_THUMB_HOST = "dearrow-thumb.ajay.app"
 internal const val RYD_HOST = "returnyoutubedislikeapi.com"
 ```
@@ -216,7 +216,7 @@ A missing row means the default:
 | Interaction | Ask | MusicOfftopic | Off |
 | Intro | Show | Filler | Off |
 
-(§7 Q2.) `Show` only draws timeline markers, so it still requests that category.
+(§7 decision 2.) `Show` only draws timeline markers, so it still requests that category.
 
 #### 3.3.3 "Viewed" ping (opt-in)
 
@@ -237,7 +237,7 @@ public class RydService(
 ```
 
 - `GET https://returnyoutubedislikeapi.com/votes?videoId={id}`. **RYD has no hash-prefix endpoint**, so this is the
-  only third-party request that carries the full video ID. Because of that, RYD is off by default (§3.7, §7 Q1), it
+  only third-party request that carries the full video ID. Because of that, RYD is off by default (§3.7, §7 decision 1), it
   is only called from the video details screen (one request per opened video, never for cards), and the settings
   description must say that the video ID is sent.
 - The response must have `id == videoId.value` and `dislikes ≥ 0`; `likes` < 0 or missing → `null`. Otherwise
@@ -271,7 +271,7 @@ parameters (no `returnUserID`, no `fetchAll`).
 #### 3.5.2 Thumbnails (opt-in, full video ID)
 
 The DeArrow thumbnail service renders a frame for `(videoID, time)` and has **no hash-prefix endpoint**. So
-`thumbnailUrl()` returns `null` unless `DeArrowEnabled` and `DeArrowThumbnailsEnabled` are both true (§7 Q3). When
+`thumbnailUrl()` returns `null` unless `DeArrowEnabled` and `DeArrowThumbnailsEnabled` are both true (§7 decision 3). When
 enabled it returns
 `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID={id}&time={seconds}&redirectUrl={ytimg}`, where
 `seconds` is formatted locale-independently with `.` as the separator (up to 3 decimals) and `redirectUrl` is
@@ -359,9 +359,25 @@ public object DeArrowThumbnailPolicy : ImageUrlPolicy
 | `DeArrowEnabled` | `dearrow_enabled` | Boolean, **`false`** (changed from `true`) | DeArrow titles (and thumbnail choice) by hash prefix |
 | `DeArrowThumbnailsEnabled` (new) | `dearrow_thumbnails_enabled` | Boolean, **`false`** | Rendered frames from `dearrow-thumb.ajay.app`; sends the full video ID |
 
-Defaults are proposals (§7 Q1). Category actions are **not** settings keys. `settings-feature` reads and writes
-them through `SponsorBlockCategories` (§3.1), and "Reset" calls `resetToDefaults()`. Sub-options
-(`SponsorBlockSendViews`, categories, `DeArrowThumbnailsEnabled`) are shown disabled while their parent toggle is off.
+The defaults were decided in §7 decision 1 and are normative for `settings-feature`. Exact declarations in
+`AppSettings`:
+
+```kotlin
+public val SponsorBlockEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("sponsorblock_enabled", true)
+public val SponsorBlockSendViews: SettingKey.BooleanKey = SettingKey.BooleanKey("sponsorblock_send_views", false)
+public val ReturnDislikeEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("return_dislike_enabled", false)
+public val DeArrowEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("dearrow_enabled", false)
+public val DeArrowThumbnailsEnabled: SettingKey.BooleanKey =
+    SettingKey.BooleanKey("dearrow_thumbnails_enabled", false)
+```
+
+Parent toggles: `SponsorBlockSendViews` and the category actions depend on `SponsorBlockEnabled`, and
+`DeArrowThumbnailsEnabled` depends on `DeArrowEnabled`. Sub-options are shown disabled while their parent is off, and
+they keep their stored value. The services read both keys and act only when both are true.
+
+Category actions are **not** settings keys. `settings-feature` reads and writes them through
+`SponsorBlockCategories` (§3.1): it observes `actions`, calls `setAction`, and its "Reset" calls `resetToDefaults()`.
+There are 8 categories (§3.3.2 table), and each can be set to `Skip`, `Ask`, `Show` or `Off`.
 
 `settings-feature` must show these strings, which this task adds to `:core:resources` (en + ru):
 `thirdparty_sponsorblock_desc`, `thirdparty_sponsorblock_views_desc`, `thirdparty_ryd_desc` (says that the video ID is
@@ -531,13 +547,13 @@ Each AC maps to at least one test named or annotated with its ID. Unless noted, 
 | 3.1 Network | Yes | All three clients come from `createHttpClient` (HTTPS-only, TLS 1.2+, system trust, no custom TrustManager). Host pinning per client, including redirects (AC-9). DeArrow thumbnails go through the existing HTTPS-only image client with a fail-closed exact-host policy (AC-28). |
 | 3.2 Tokens | No | No credentials. The services' user IDs are not used, because submissions are out of scope. |
 | 3.3 Auth-header isolation | Yes | Separate qualified clients without `GoogleAuth` and without cookie storage; tests with a signed-in account show no `Authorization`/`Cookie` (AC-7, AC-8). |
-| 3.4 Backups | Yes | Only category actions are persisted, in the existing non-secret `TelvyDatabase` (backups disabled by app-shells). Response caches are memory-only, so no viewing history is written to disk (§7 Q4). |
+| 3.4 Backups | Yes | Only category actions are persisted, in the existing non-secret `TelvyDatabase` (backups disabled by app-shells). Response caches are memory-only, so no viewing history is written to disk (§7 decision 4). |
 | 3.5 Android components | No | No components, intents or permissions. |
 | 3.6 Updates | No | — |
 | 3.7 Remote JS / content | Yes | No WebView or JS. DeArrow titles are untrusted text: cleaned (control and bidi characters) and rendered as plain text (AC-20). Thumbnails use only Coil bitmap decoders. |
 | 3.8 Logs | Yes | No video IDs, prefixes, UUIDs, titles or URLs in logs (AC-29). Errors are logged by type through `Redactor`. |
 | 3.9 Privacy | Yes | SponsorBlock and DeArrow branding use only the 4-character SHA-256 prefix (AC-1…AC-5). Each service has its own toggle, and a disabled service sends nothing (AC-6). The two endpoints that need the full ID (RYD, DeArrow thumbnails) default to off, say so in settings, and are tested to be the only ones with the ID (AC-5). The "viewed" ping is opt-in (AC-16). |
-| 3.10 Supply chain | Yes | No new third-party artifacts: Ktor, kotlinx.serialization, SQLDelight and Coil are already in the catalog. No `sponsorblock-kt`/`dearrow-kt` libraries (§7 Q8). Verification metadata is updated if new variants resolve (AC-33). |
+| 3.10 Supply chain | Yes | No new third-party artifacts: Ktor, kotlinx.serialization, SQLDelight and Coil are already in the catalog. No `sponsorblock-kt`/`dearrow-kt` libraries (§7 decision 8). Verification metadata is updated if new variants resolve (AC-33). |
 | 3.11 R8 / debuggable | Yes | Release builds with R8 in `prePr`. Serializable DTOs are kept (AC-33). |
 | 3.12 DIAL / cast | No | — |
 
@@ -559,7 +575,7 @@ Each AC maps to at least one test named or annotated with its ID. Unless noted, 
 - `settings.gradle.kts`: include `:data:thirdparty-api`, `:data:sponsorblock`, `:data:ryd`, `:data:dearrow`,
   `:data:thirdparty-testing`.
 - `:core:settings` `AppSettings`: add `SponsorBlockSendViews` and `DeArrowThumbnailsEnabled`. **Change** the
-  defaults of `ReturnDislikeEnabled` and `DeArrowEnabled` to `false` if §7 Q1 is accepted. Update
+  defaults of `ReturnDislikeEnabled` and `DeArrowEnabled` to `false` (§7 decision 1). Update
   `core-modules.md` §3.5 and any default assertions in `DataStoreSettingsTest`. No migration is needed, because the
   app is unreleased and defaults only apply to unset keys.
 - `:core:ui`: `VideoBranding`, `VideoBrandingProvider`, `LocalVideoBranding`, `DeArrowThumbnailPolicy`, the
@@ -587,48 +603,50 @@ feature:video, feature:player-ui → data:thirdparty-api (video only), core:ui
 app:shared → data:sponsorblock, data:ryd, data:dearrow
 ```
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
 
-1. **Default of each toggle.** *Proposal*: SponsorBlock **on**; the "viewed" ping, RYD, DeArrow and DeArrow
+The user accepted every proposal below as written (decision 1 confirmed explicitly).
+
+1. **Default of each toggle.** *Decision*: SponsorBlock **on**; the "viewed" ping, RYD, DeArrow and DeArrow
    thumbnails **off**. SponsorBlock sends only a 4-character prefix (about 1 in 65 536 buckets, which hold dozens to
    hundreds of videos) and only when a video is played, and skipping sponsors is a core reason people use
    SmartTube-like clients. RYD can only be queried by the full video ID, so enabling it by default would send part
    of every user's viewing history to a third party without consent. DeArrow is prefix-based, but it changes
    YouTube's titles (surprising if the user did not choose it) and makes one request per visible card bucket, so it
    should be opt-in. Its thumbnails need the full ID. This changes the current `true` defaults of
-   `ReturnDislikeEnabled` and `DeArrowEnabled` (§6.2). Alternative: all three on, as in core-modules today.
-2. **Default category actions.** *Proposal*: the §3.3.2 table: Sponsor = Skip, SelfPromo and Interaction = Ask,
+   `ReturnDislikeEnabled` and `DeArrowEnabled` (§6.2). Rejected alternative: all three on, as in core-modules today.
+2. **Default category actions.** *Decision*: the §3.3.2 table: Sponsor = Skip, SelfPromo and Interaction = Ask,
    Intro/Outro/Preview = Show (markers only), MusicOfftopic and Filler = Off. Auto-skipping only paid promotion is
    the least surprising behaviour. The others are one click away, and filler is subjective and often wrong.
 3. **DeArrow thumbnails.** The branding lookup is prefix-based, but rendering a chosen frame needs
-   `dearrow-thumb.ajay.app` with the full video ID, once per card. *Proposal*: implement them behind a separate
+   `dearrow-thumb.ajay.app` with the full video ID, once per card. *Decision*: implement them behind a separate
    opt-in `DeArrowThumbnailsEnabled` (default off, with a disclosure), with `redirectUrl` to the YouTube thumbnail
-   and a `fallback` on 204. Alternatives: titles only (drop thumbnails), or thumbnails on whenever DeArrow is on.
-4. **Persistent cache.** *Proposal*: memory only, for all three services. A disk cache keyed by video ID or prefix
+   and a `fallback` on 204. Rejected alternatives: titles only (drop thumbnails), or thumbnails on whenever DeArrow is on.
+4. **Persistent cache.** *Decision*: memory only, for all three services. A disk cache keyed by video ID or prefix
    would record viewing history on disk. The data changes with votes, and the hit rate across app restarts is low.
    TTLs: SponsorBlock and DeArrow 1 h, RYD 10 min. The existing `sponsorblock_category` table is used only for
    category actions.
 5. **Prefix length 4 vs 5.** The SponsorBlock docs recommend 5 characters. Plan §3 item 9 says 4, and both endpoints
    accepted 4 in a manual check on 2026-11-29 (200 with 45 videos in the bucket for SponsorBlock and 143 for DeArrow).
-   *Proposal*: 4, a single constant `VideoIdHash.PREFIX_LENGTH`. If the server ever rejects 4 (400), the service
+   *Decision*: 4, a single constant `VideoIdHash.PREFIX_LENGTH`. If the server ever rejects 4 (400), the service
    returns no data. It never falls back to a longer prefix or the full ID without a spec change.
-6. **One client per service, even though SponsorBlock and DeArrow share `sponsor.ajay.app`?** *Proposal*: yes, three
+6. **One client per service, even though SponsorBlock and DeArrow share `sponsor.ajay.app`?** *Decision*: yes, three
    clients (the task requirement). Each service can be disabled and closed independently, and a bug in one cannot
-   share connection state with the other. The cost is one extra connection pool. Alternative: one shared
+   share connection state with the other. The cost is one extra connection pool. Rejected alternative: one shared
    `sponsor.ajay.app` client.
-7. **Custom SponsorBlock/DeArrow server URL** (SmartTube allows an alternative server). *Proposal*: not in MVP. Fixed
+7. **Custom SponsorBlock/DeArrow server URL** (SmartTube allows an alternative server). *Decision*: not in MVP. Fixed
    hosts keep the host pin and the image policy exact. It can be added later as a validated https-only setting.
-8. **Use `sponsorblock-kt` / `dearrow-kt` client libraries?** *Proposal*: no. Each client is two GET endpoints and a
+8. **Use `sponsorblock-kt` / `dearrow-kt` client libraries?** *Decision*: no. Each client is two GET endpoints and a
    small DTO. A library would bring its own HttpClient configuration (bypassing the pinned, auth-free client), plus
    new supply-chain surface for very little code.
 9. **Where does the "viewed" report come from?** The ping needs to know when a skip happened, but `SegmentSkipSource`
-   only exposes provider + actions. *Proposal*: the additive `SegmentSkipSource.onSkipped` hook with a default no-op
+   only exposes provider + actions. *Decision*: the additive `SegmentSkipSource.onSkipped` hook with a default no-op
    (§3.6.1), called by `PlayerViewModel`. This is a two-line change in features-public code, recorded in its spec.
-   Alternative: drop the ping from MVP.
-10. **Where are dislikes shown?** *Proposal*: only on the video details screen (on TV via the overlay's Details
+   Rejected alternative: drop the ping from MVP.
+10. **Where are dislikes shown?** *Decision*: only on the video details screen (on TV via the overlay's Details
     button). Cards and the overlay would multiply full-ID RYD requests. A later task could show them in the overlay.
 11. **Licence of the community data.** The SponsorBlock/DeArrow database and API are CC BY-NC-SA 4.0 and "free to use
-    for non-browser-extensions" with attribution. *Proposal*: Telvy is non-commercial GPL-3.0 software, so it qualifies.
+    for non-browser-extensions" with attribution. *Decision*: Telvy is non-commercial GPL-3.0 software, so it qualifies.
     Attribution goes in settings and `NOTICE` (AC-31). Telvy does not redistribute the database; the recorded test
     fixtures are small excerpts and keep the attribution in a `README` next to them. If Telvy is ever monetised,
     this must be revisited.
