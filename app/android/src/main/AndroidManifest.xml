@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Merged from Media3; Telvy never sets an ExoPlayer wake mode (the SurfaceView keeps the screen on). -->
+    <uses-permission
+        android:name="android.permission.WAKE_LOCK"
+        tools:node="remove" />
 
     <uses-feature
         android:name="android.software.leanback"
@@ -23,10 +27,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Telvy"
         android:usesCleartextTraffic="false"
+        tools:ignore="PictureInPictureIssue"
         tools:targetApi="31">
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|smallestScreenSize|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -40,6 +47,16 @@
             adb/benchmark broadcast triggers are lost. MissingClass: the class comes from a transitive dependency
             that lint does not resolve for a removed node.
         -->
+        <!--
+            features-public PR-C: media3-session exports this activity for Bluetooth media-button validation of a
+            MediaSessionService. Telvy's MediaSession is activity-scoped without a service (player-media3 §7 decision 7),
+            so the exported component is removed. PiP auto-enter is set by PictureInPictureHelper (:player:media3), which
+            lint cannot see from this module (PictureInPictureIssue on <application>).
+        -->
+        <activity
+            android:name="androidx.media3.session.BluetoothValidationActivity"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
         <receiver
             android:name="androidx.profileinstaller.ProfileInstallReceiver"
             tools:ignore="MissingClass"

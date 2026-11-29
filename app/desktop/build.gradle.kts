@@ -11,6 +11,7 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.settings)
     implementation(projects.core.crash)
+    implementation(projects.feature.playerUi)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
     implementation(compose.desktop.currentOs)
@@ -18,6 +19,7 @@ dependencies {
 
     testImplementation(projects.core.testing)
     testImplementation(projects.data.youtubeTesting)
+    testImplementation(projects.core.model)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.koin.test)
     testImplementation(libs.kotlin.test.junit)
@@ -35,10 +37,24 @@ dependencies {
     }
 }
 
+// player-mpv AC-33: the verified libmpv natives of this OS ship as app resources (`natives/mpv`), where MpvRuntime
+// finds them through `compose.application.resources.dir` (set by `run` and by the packaged launchers).
+val mpvNatives by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named("telvy-mpv-natives")) }
+}
+dependencies { mpvNatives(projects.player.mpv) }
+val mpvAppResources by tasks.registering(Sync::class) {
+    from(mpvNatives) { into("common/natives/mpv") }
+    into(layout.buildDirectory.dir("mpvAppResources"))
+}
+
 compose.desktop {
     application {
         mainClass = "tv.telvy.desktop.MainKt"
         nativeDistributions {
+            appResourcesRootDir.set(layout.buildDirectory.dir("mpvAppResources"))
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Telvy"
             packageVersion = "0.1.0"
@@ -63,3 +79,5 @@ compose.desktop {
         }
     }
 }
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(mpvAppResources) }

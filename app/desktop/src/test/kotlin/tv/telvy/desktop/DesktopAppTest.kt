@@ -28,6 +28,7 @@ import tv.telvy.app.AppInfo
 import tv.telvy.app.Distribution
 import tv.telvy.app.appModules
 import tv.telvy.core.crash.LocalCrashLogWriter
+import tv.telvy.core.model.VideoId
 import tv.telvy.core.security.SecureStorage
 import tv.telvy.core.testing.InMemorySecureStorage
 import tv.telvy.data.updater.AppVersion
@@ -38,11 +39,16 @@ import tv.telvy.data.updater.UpdateState
 import tv.telvy.data.youtube.api.YouTubeSource
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.desktop.crash.createDesktopCrash
+import tv.telvy.feature.player.PlaybackDefaults
+import tv.telvy.feature.player.PlayerArgs
+import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.player.UnavailablePlayerEngine
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -77,7 +83,21 @@ class DesktopAppTest {
                 CoroutineScope::class,
                 // HomeViewModel's categories parameter has a default value.
                 List::class,
+                // features-public: route arguments passed as Koin parameters (VideoRoute, PlayerRoute).
+                VideoId::class,
+                PlayerArgs::class,
             ),
+        )
+    }
+
+    /** features-public AC-38 / AC-42: until :player:mpv merges, Desktop binds UnavailablePlayerEngine. */
+    @Test
+    fun featuresAc38DesktopBindsUnavailablePlayerEngine() {
+        val koin = startKoin { modules(appModules(desktopAppModule)) }.koin
+        assertSame(UnavailablePlayerEngine, koin.get<PlayerEngine>())
+        assertEquals(
+            PlaybackDefaults(allowSoftwareDecoding = true, preferHdr = false),
+            koin.get<PlayerEngine>().defaults
         )
     }
 

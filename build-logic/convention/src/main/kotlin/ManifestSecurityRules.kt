@@ -60,6 +60,8 @@ object ManifestSecurityRules {
     val RemovedComponents: Map<String, String> = mapOf(
         "androidx.profileinstaller.ProfileInstallReceiver" to
             "exported by default (DUMP permission); app-shells §7 decision 3",
+        "androidx.media3.session.BluetoothValidationActivity" to
+            "exported by media3-session for a MediaSessionService; Telvy's session is activity-scoped (features-public)",
     )
 
     const val NETWORK_SECURITY_CONFIG = "@xml/network_security_config"

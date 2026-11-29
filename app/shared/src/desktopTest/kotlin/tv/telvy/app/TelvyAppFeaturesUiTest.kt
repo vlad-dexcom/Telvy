@@ -127,16 +127,6 @@ class TelvyAppFeaturesUiTest : TelvyAppUiTest() {
         onNode(hasContentDescription("Search query")).assertExists()
     }
 
-    /** AC-23: until PR-C registers VideoRoute/PlayerRoute, card callbacks are no-ops (no crash, no navigation). */
-    @Test
-    fun ac23CardCallbacksAreNoOpsWithoutDetailRoutes() = runComposeUiTest {
-        startWithSource()
-        app(DeviceType.Tv, 1920.dp, 1080.dp)
-        awaitCard()
-        clickCard()
-        assertEquals(listOf("Home"), stack())
-    }
-
     /** AC-51 (TV): Enter on a Home card opens PlayerRoute directly, with no VideoRoute on the stack. */
     @Test
     fun ac51TvHomeCardOpensPlayer() = runComposeUiTest {

@@ -24,6 +24,9 @@ kotlin {
             implementation(projects.data.youtubeApi)
             implementation(projects.feature.home)
             implementation(projects.feature.search)
+            implementation(projects.feature.video)
+            implementation(projects.feature.playerUi)
+            implementation(projects.player.api)
             implementation(project.dependencies.platform(libs.koin.bom))
             api(libs.koin.core)
             implementation(libs.koin.compose)
@@ -32,12 +35,18 @@ kotlin {
         getByName("jvmCommonMain").dependencies {
             implementation(projects.data.youtubeNewpipe)
         }
+        getByName("desktopMain").dependencies {
+            implementation(projects.player.mpv)
+        }
         androidMain.dependencies {
             implementation(libs.koin.android)
+            implementation(projects.player.media3)
+            implementation(libs.androidx.activity)
         }
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)
             implementation(projects.data.youtubeTesting)
+            implementation(projects.player.testing)
             implementation(libs.koin.test)
             implementation(libs.ktor.client.mock)
             implementation(libs.compose.ui.test)

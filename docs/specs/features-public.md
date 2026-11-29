@@ -503,9 +503,11 @@ public enum class PlayerMenu { Main, Quality, Codec, AudioTrack, Speed, Subtitle
 public sealed interface PlayerScreenError {
     public data class Resolve(val error: AppError) : PlayerScreenError      // videoDetails/streams failed
     public data class Playback(val error: PlayerError) : PlayerScreenError  // incl. SourceExpired after one re-resolve
+    public data object EngineUnavailable : PlayerScreenError                // UnavailablePlayerEngine bound (AC-38; PR-C)
 }
 
-public data class UpNext(val video: Video, val countdown: Duration?)   // countdown null = shown, not counting
+public data class UpNext(val video: Video, val countdown: Duration?)   // countdown null = shown, not counting;
+                                                                      // toString() prints only the video ID (AC-40)
 
 public data class PlayerUiState(
     val videoId: VideoId,
@@ -521,6 +523,8 @@ public data class PlayerUiState(
     val upNext: UpNext?,
     val error: PlayerScreenError?,
     val isResolving: Boolean,
+    val hasNext: Boolean = false,            // a next video exists: overlay "next" button, Media Next (PR-C)
+    val skipped: Segment? = null,            // transient "Skipped: <category>" after SegmentEvent.Skipped (PR-C)
 )
 
 public class PlayerViewModel(
@@ -560,10 +564,17 @@ public class PlayerViewModel(
 @Composable public fun PlayerScreen(viewModel: PlayerViewModel, surfaceRenderer: VideoSurfaceRenderer,
                                     onNavigate: (PlayerRoute) -> Unit, onOpenChannel: (ChannelId) -> Unit,
                                     onBack: () -> Unit,
+                                    modifier: Modifier = Modifier,   // first optional parameter (Compose lint; PR-C)
                                     /** Non-null on TV only (§3.1): the overlay's Details button; pauses first. */
                                     onOpenDetails: ((VideoId) -> Unit)? = null,
-                                    modifier: Modifier = Modifier)
+                                    /** From the bound PlayerEngine (AC-41; PR-C: the screen does not see the engine). */
+                                    pictureInPicture: PictureInPictureControl? = null,
+                                    fullscreen: FullscreenControl? = null)
 ```
+
+PR-C notes: `PlayerError.localizedMessage()` is `internal` to `:feature:player-ui` (only the screen uses it). With
+`UnavailablePlayerEngine` the VM makes no data request and shows `EngineUnavailable` (localized "player unavailable",
+Back only), because `Playback(UnsupportedFormat)` would wrongly blame the video format.
 
 #### 3.7.3 Playback flow (normative)
 
@@ -722,6 +733,26 @@ way.
 binding shared by every feature PR. `PlayerEngine` is bound per platform:
 `androidMain` uses Media3 (`MainActivity`-scoped holder for `Window`/`MediaSession`/PiP), `desktopMain` uses mpv
 (`UnavailablePlayerEngine` when `MpvLoadResult.Unavailable`).
+
+PR-C/PR-E (Android) wiring: `:app:shared` `androidMain` has `public class PlayerActivityHolder` (bound in Koin) with
+`attach(activity)`/`detach(activity)` (called from `MainActivity.onCreate`/`onDestroy`),
+`onPictureInPictureModeChanged(Boolean)` and `onUserLeaveHint()` (API 28–30 enter PiP while playing). Each controller
+the Media3 engine creates gets a `Media3MediaSession` and, on TV, a `PictureInPictureHelper` with auto-enter; both are
+closed (auto-enter off) when that controller is released, so PiP never triggers outside the player. AFR uses a
+`DisplayFrameRateController` on the attached window (TV only). `MainActivity` declares `supportsPictureInPicture` and
+`resizeableActivity`; the merged manifest drops Media3's exported `BluetoothValidationActivity` (no
+`MediaSessionService`; added to `ManifestSecurityRules.RemovedComponents`) and `WAKE_LOCK` (no ExoPlayer wake mode), and
+`foss` drops `ACCESS_NETWORK_STATE` (Media3 then reports an unknown network type; `full` allows it for Firebase).
+
+Desktop (PR-C, as PR-E): `desktopMain` includes `mpvPlayerModule` and binds an mpv `PlayerEngine` when
+`MpvLoadResult.Loaded` (controllers from its `PlayerController` factory, `MpvVideoSurfaceRenderer`,
+`NoOpFrameRateController`, `allowSoftwareDecoding = true, preferHdr = false`, `fullscreen` = `DesktopFullscreenControl`,
+which the window applies to `WindowPlacement`), else `UnavailablePlayerEngine`. `:app:desktop` syncs the
+`mpvNativesElements` directory into `appResources` as `common/natives/mpv` (player-mpv AC-33).
+
+Back keys (PR-C): an unconsumed remote/system `Back` key event (and `Esc` on Desktop) pops the back stack in
+`TelvyApp`. Without it Compose on Android spends unconsumed `Back` presses moving focus out of nested focus groups,
+so leaving a detail screen with a remote took several presses.
 
 ## 4. Acceptance criteria
 

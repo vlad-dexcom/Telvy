@@ -42,9 +42,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -68,16 +71,28 @@ import tv.telvy.core.navigation.VideoRoute
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.navigation.openPlayer
 import tv.telvy.core.navigation.openVideo
+import tv.telvy.core.navigation.playlistIdOrNull
+import tv.telvy.core.navigation.replacePlayer
+import tv.telvy.core.navigation.startPosition
+import tv.telvy.core.navigation.videoIdOrNull
+import tv.telvy.core.ui.ValidArgument
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
 import tv.telvy.feature.home.HomeViewModel
+import tv.telvy.feature.player.PlayerArgs
+import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.player.PlayerScreen
+import tv.telvy.feature.player.PlayerViewModel
 import tv.telvy.feature.search.SearchScreen
 import tv.telvy.feature.search.SearchViewModel
 import tv.telvy.feature.update.UpdateBanner
 import tv.telvy.feature.update.UpdateScreen
 import tv.telvy.feature.update.UpdateViewModel
+import tv.telvy.feature.video.VideoScreen
+import tv.telvy.feature.video.VideoViewModel
 
 /**
  * Root composable of both apps: TelvyRoot(deviceType) { AdaptiveScaffold(navigation = top-level navigation) {
@@ -155,7 +170,10 @@ internal fun TelvyAppContent(
             }
         }
         val content: @Composable () -> Unit = { FallbackFocus(destination, deviceType, scaffold) }
-        if (deviceType == DeviceType.Desktop) EscapeToBack(navController, content) else content()
+        // Back keys no focused child consumed pop the back stack. Without this, Compose on Android uses an unconsumed
+        // remote Back to move focus out of nested focus groups first, so leaving a detail screen took several presses.
+        val backKeys = if (deviceType == DeviceType.Desktop) DesktopBackKeys else RemoteBackKeys
+        EscapeToBack(navController, backKeys, content)
     }
 }
 
@@ -182,6 +200,9 @@ private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, 
 }
 
 private const val FallbackFocusFrames = 2
+
+private val DesktopBackKeys = setOf(Key.Escape, Key.Back)
+private val RemoteBackKeys = setOf(Key.Back)
 
 internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     composable<HomeRoute> {
@@ -212,6 +233,50 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     }
     composable<UpdateRoute> {
         UpdateScreen(viewModel = koinViewModel<UpdateViewModel>(), onClose = { navController.popBackStack() })
+    }
+    videoDestinations(navController)
+}
+
+/** features-public PR-C: video details and the player (§3.1, §3.10). */
+private fun NavGraphBuilder.videoDestinations(navController: NavController) {
+    composable<VideoRoute> { entry ->
+        val isTv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+        ValidArgument(entry.toRoute<VideoRoute>().videoIdOrNull()) { id ->
+            VideoScreen(
+                viewModel = koinViewModel<VideoViewModel> { parametersOf(id) },
+                onPlay = { videoId, start ->
+                    navController.openPlayer(PlayerRoute(videoId.value, startPositionMs = start.inWholeMilliseconds))
+                },
+                onOpenVideo = { navController.openVideoCard(it, directToPlayer = isTv) },
+                onOpenChannel = { navController.openChannel(it) },
+                onOpenPlaylist = { navController.openPlaylist(it) },
+            )
+        }
+    }
+    composable<PlayerRoute> { entry ->
+        val route = entry.toRoute<PlayerRoute>()
+        val isTv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+        ValidArgument(route.videoIdOrNull()) { id ->
+            val engine = koinInject<PlayerEngine>()
+            // Scoped to this PlayerRoute entry: survives configuration changes and VideoRoute pushed above it (TV).
+            val viewModel = koinViewModel<PlayerViewModel> {
+                parametersOf(PlayerArgs(id, route.playlistIdOrNull(), route.startPosition))
+            }
+            PlayerScreen(
+                viewModel = viewModel,
+                surfaceRenderer = engine.surfaceRenderer,
+                onNavigate = navController::replacePlayer,
+                onOpenChannel = { navController.openChannel(it) },
+                onBack = { navController.popBackStack() },
+                onOpenDetails = if (isTv) {
+                    { videoId -> navController.navigate(VideoRoute(videoId.value)) }
+                } else {
+                    null
+                },
+                pictureInPicture = engine.pictureInPicture,
+                fullscreen = engine.fullscreen,
+            )
+        }
     }
 }
 
@@ -246,17 +311,23 @@ private fun AppUpdateBanner(navController: NavController) {
 }
 
 /**
- * Desktop back: an `Esc` that no focused child consumed pops the back stack unless only the start destination is
- * left. While a text field in [content] has an active text input session it keeps `Esc` (Compose text fields do not
- * consume it themselves). `Backspace` is deliberately not a back key.
+ * Key back: a key in [backKeys] (`Esc` on Desktop, the remote/system `Back` key everywhere) that no focused child
+ * consumed pops the back stack unless only the start destination is left. While a text field in [content] has an
+ * active text input session it keeps `Esc` (Compose text fields do not consume it themselves); `Back` is left to the
+ * IME, which consumes it while shown. `Backspace` is deliberately not a back key.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun EscapeToBack(navController: NavController, content: @Composable () -> Unit) {
+internal fun EscapeToBack(
+    navController: NavController,
+    backKeys: Set<Key> = DesktopBackKeys,
+    content: @Composable () -> Unit,
+) {
     val textInput = remember { TextInputTracker() }
     Box(
         Modifier.onKeyEvent { event ->
-            if (event.key != Key.Escape || textInput.isActive || navController.previousBackStackEntry == null) {
+            val keptByTextField = event.key == Key.Escape && textInput.isActive
+            if (event.key !in backKeys || keptByTextField || navController.previousBackStackEntry == null) {
                 return@onKeyEvent false
             }
             if (event.type == KeyEventType.KeyDown) navController.popBackStack()

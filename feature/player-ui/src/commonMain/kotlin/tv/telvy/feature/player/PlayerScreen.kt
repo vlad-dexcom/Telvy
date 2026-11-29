@@ -1,0 +1,351 @@
+package tv.telvy.feature.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
+import tv.telvy.core.designsystem.component.TelvyLoading
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.VideoId
+import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.player.api.PlaybackStatus
+import tv.telvy.player.api.ui.ScaleMode
+import tv.telvy.player.api.ui.VideoSurfaceRenderer
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Full-window player (features-public §3.7). [onOpenDetails] is non-null on TV only (§3.1): the overlay's Details
+ * button pauses first. [pictureInPicture] and [fullscreen] come from the bound [PlayerEngine]; their buttons are
+ * shown only when non-null (and, for PiP, supported).
+ */
+@Suppress("LongParameterList", "LongMethod")
+@Composable
+public fun PlayerScreen(
+    viewModel: PlayerViewModel,
+    surfaceRenderer: VideoSurfaceRenderer,
+    onNavigate: (PlayerRoute) -> Unit,
+    onOpenChannel: (ChannelId) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenDetails: ((VideoId) -> Unit)? = null,
+    pictureInPicture: PictureInPictureControl? = null,
+    fullscreen: FullscreenControl? = null,
+) {
+    val stateHolder = viewModel.state.collectAsState()
+    val state by stateHolder
+    val navigate by rememberUpdatedState(onNavigate)
+    LaunchedEffect(viewModel) { viewModel.navigateTo.collect { navigate(it) } }
+    val isFullscreen = fullscreen?.isFullscreen?.collectAsState()
+    val rootFocus = remember { FocusRequester() }
+    val playPauseFocus = remember { FocusRequester() }
+    var seekFlash by remember { mutableIntStateOf(0) }
+    val actions = remember(viewModel, fullscreen) {
+        PlayerActions(viewModel, fullscreen) { seekFlash++ }
+    }
+    actions.onBack = onBack
+    val keys = remember(actions) { PlayerKeyHandler(stateHolder, actions) }
+
+    // Keys reach the root while the overlay is hidden; when it opens, play/pause takes focus (TV remote first).
+    LaunchedEffect(state.overlayVisible, state.menu, state.error) {
+        // After (re-)entering composition the targets attach only once this frame is applied.
+        withFrameNanos { }
+        if (state.overlayVisible && state.menu == null && state.error == null) {
+            runCatching { playPauseFocus.requestFocus() }.onFailure { rootFocus.requestFocus() }
+        } else if (!state.overlayVisible || state.error != null) {
+            rootFocus.requestFocus()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .testTag(PlayerTags.ROOT)
+            .onPreviewKeyEvent(keys::onKeyEvent)
+            .focusRequester(rootFocus)
+            .focusable()
+            .pointerInput(actions) { detectPlayerTaps(stateHolder, actions) }
+            .pointerInput(actions) { detectMouseMoves(actions) },
+    ) {
+        surfaceRenderer.VideoSurface(viewModel.controller, Modifier.fillMaxSize(), ScaleMode.Fit)
+        val error = state.error
+        if (error != null) {
+            ErrorOverlay(error, viewModel::retry, onBack)
+        } else {
+            PlayingLayers(
+                state = state,
+                actions = actions,
+                playPauseFocus = playPauseFocus,
+                seekFlash = seekFlash,
+                onSeekFlashDone = { seekFlash = 0 },
+                onOpenChannel = onOpenChannel,
+                onOpenDetails = onOpenDetails,
+                pictureInPicture = pictureInPicture?.takeIf { it.isSupported },
+                fullscreen = fullscreen,
+                isFullscreen = isFullscreen?.value == true,
+            )
+        }
+    }
+}
+
+/** Everything above the video while there is no error: loading, cues, overlay, prompts and menus. */
+@Suppress("LongParameterList")
+@Composable
+private fun BoxScope.PlayingLayers(
+    state: PlayerUiState,
+    actions: PlayerActions,
+    playPauseFocus: FocusRequester,
+    seekFlash: Int,
+    onSeekFlashDone: () -> Unit,
+    onOpenChannel: (ChannelId) -> Unit,
+    onOpenDetails: ((VideoId) -> Unit)?,
+    pictureInPicture: PictureInPictureControl?,
+    fullscreen: FullscreenControl?,
+    isFullscreen: Boolean,
+) {
+    val status = state.player.status
+    val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
+    if (loading) TelvyLoading(Modifier.testTag(PlayerTags.LOADING))
+    Cues(state)
+    if (!state.overlayVisible && seekFlash > 0) SeekFlash(state, seekFlash, onSeekFlashDone)
+    if (state.overlayVisible) {
+        Overlay(
+            state = state,
+            actions = actions,
+            playPauseFocus = playPauseFocus,
+            onOpenChannel = onOpenChannel,
+            onOpenDetails = onOpenDetails,
+            pictureInPicture = pictureInPicture,
+            fullscreen = fullscreen,
+            isFullscreen = isFullscreen,
+        )
+    }
+    SidePrompts(state, actions)
+    state.menu?.let { menu ->
+        PlayerMenuPanel(state, menu, actions, asBottomSheet = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone)
+    }
+}
+
+/** User-facing actions; every one counts as user activity (§3.7.4). */
+internal class PlayerActions(
+    val viewModel: PlayerViewModel,
+    val fullscreen: FullscreenControl?,
+    val onSeekFlash: () -> Unit,
+) {
+    var onBack: () -> Unit = {}
+
+    fun activity() = viewModel.onUserActivity()
+
+    fun withActivity(block: () -> Unit): () -> Unit = {
+        viewModel.onUserActivity()
+        block()
+    }
+
+    fun seekHidden(forward: Boolean) {
+        viewModel.seekBy(if (forward) PlayerViewModel.SeekStep else -PlayerViewModel.SeekStep)
+        onSeekFlash()
+    }
+
+    fun toggleFullscreen() {
+        val control = fullscreen ?: return
+        control.setFullscreen(!control.isFullscreen.value)
+    }
+}
+
+/** Key table of §3.7.4. Consumes only the keys in the table (and their KeyUp), so others reach the FocusSystem. */
+internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private val actions: PlayerActions) {
+    private val consumedDown = mutableSetOf<Key>()
+
+    fun onKeyEvent(event: KeyEvent): Boolean = when (event.type) {
+        KeyEventType.KeyDown -> onKeyDown(event.key).also { if (it) consumedDown += event.key }
+        KeyEventType.KeyUp -> consumedDown.remove(event.key)
+        else -> false
+    }
+
+    @Suppress("CyclomaticComplexMethod", "ReturnCount")
+    private fun onKeyDown(key: Key): Boolean {
+        val s = state.value
+        val vm = actions.viewModel
+        val menuOpen = s.menu != null
+        if (key == Key.Back || key == Key.Escape) {
+            onBackKey(s)
+            return true
+        }
+        when (key) {
+            Key.MediaPlayPause, Key.Spacebar, Key.K -> {
+                vm.onUserActivity()
+                vm.togglePlayPause()
+                return true
+            }
+            Key.MediaPlay -> {
+                if (!s.player.playWhenReady || s.player.status == PlaybackStatus.Ended) vm.togglePlayPause()
+                return true
+            }
+            Key.MediaPause -> {
+                if (s.player.playWhenReady) vm.togglePlayPause()
+                return true
+            }
+        }
+        if (menuOpen) {
+            vm.onUserActivity()
+            return false
+        }
+        when (key) {
+            Key.MediaFastForward, Key.L -> {
+                actions.seekHidden(forward = true)
+                return true
+            }
+            Key.MediaRewind, Key.J -> {
+                actions.seekHidden(forward = false)
+                return true
+            }
+            Key.MediaNext -> {
+                if (s.hasNext) vm.playUpNext()
+                return true
+            }
+            Key.F -> if (actions.fullscreen != null) {
+                actions.toggleFullscreen()
+                return true
+            }
+        }
+        if (s.error != null) return false
+        if (!s.overlayVisible) {
+            when (key) {
+                Key.DirectionLeft -> actions.seekHidden(forward = false)
+                Key.DirectionRight -> actions.seekHidden(forward = true)
+                Key.DirectionUp, Key.DirectionDown, Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
+                    vm.onUserActivity()
+                else -> return false
+            }
+            return true
+        }
+        vm.onUserActivity()
+        return false
+    }
+
+    private fun onBackKey(s: PlayerUiState) {
+        val vm = actions.viewModel
+        val fullscreen = actions.fullscreen
+        when {
+            s.menu != null && s.menu != PlayerMenu.Main -> vm.openMenu(PlayerMenu.Main)
+            s.menu != null -> vm.closeMenu()
+            s.overlayVisible && s.error == null -> vm.hideOverlay()
+            fullscreen?.isFullscreen?.value == true -> fullscreen.setFullscreen(false)
+            else -> actions.onBack()
+        }
+    }
+}
+
+private suspend fun PointerInputScope.detectPlayerTaps(
+    state: State<PlayerUiState>,
+    actions: PlayerActions,
+) {
+    detectTapGestures(
+        onTap = {
+            val s = state.value
+            val vm = actions.viewModel
+            when {
+                s.menu != null -> vm.closeMenu()
+                s.overlayVisible -> vm.hideOverlay()
+                else -> vm.onUserActivity()
+            }
+        },
+        onDoubleTap = { offset ->
+            val third = size.width / SeekZones
+            when {
+                offset.x < third -> actions.seekHidden(forward = false)
+                offset.x > size.width - third -> actions.seekHidden(forward = true)
+            }
+        },
+    )
+}
+
+private suspend fun PointerInputScope.detectMouseMoves(actions: PlayerActions) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Move && event.changes.any { it.type == PointerType.Mouse }) {
+                actions.activity()
+            }
+        }
+    }
+}
+
+internal object PlayerTags {
+    const val ROOT = "player_root"
+    const val LOADING = "player_loading"
+    const val OVERLAY = "player_overlay"
+    const val OVERLAY_TOP = "player_overlay_top"
+    const val CONTROLS = "player_controls"
+    const val PLAY_PAUSE = "player_play_pause"
+    const val REPLAY = "player_replay"
+    const val FORWARD = "player_forward"
+    const val NEXT = "player_next"
+    const val DETAILS = "player_details"
+    const val SETTINGS = "player_settings"
+    const val SUBTITLES = "player_subtitles"
+    const val PIP = "player_pip"
+    const val FULLSCREEN = "player_fullscreen"
+    const val CHANNEL = "player_channel"
+    const val LIVE = "player_live"
+    const val SEEK_BAR = "player_seek_bar"
+    const val SEEK_FLASH = "player_seek_flash"
+    const val TIME = "player_time"
+    const val CUES = "player_cues"
+    const val SKIP = "player_skip"
+    const val SKIPPED = "player_skipped"
+    const val UP_NEXT = "player_up_next"
+    const val UP_NEXT_PLAY = "player_up_next_play"
+    const val ERROR = "player_error"
+    const val RETRY = "player_retry"
+    const val BACK = "player_back"
+    const val MENU_PANEL = "player_menu_panel"
+    const val MENU_SHEET = "player_menu_sheet"
+
+    fun menuEntry(index: Int): String = "player_menu_entry_$index"
+}
+
+internal const val ScrimAlpha = 0.6f
+internal const val CueScrimAlpha = 0.6f
+internal const val MaxCueLines = 3
+internal const val SeekZones = 3
+internal val SeekBarHeight = 24.dp
+internal val CuePadding = 32.dp
+internal val CueLiftedPadding = 180.dp
+internal val MenuWidth = 360.dp
+internal val UpNextWidth = 320.dp
+internal val LiveRed = Color(0xFFCC0000)
+internal val SeekFlashDuration = 1500.milliseconds
