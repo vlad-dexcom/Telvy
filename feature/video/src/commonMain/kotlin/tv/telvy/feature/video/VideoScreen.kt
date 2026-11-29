@@ -1,14 +1,5 @@
 package tv.telvy.feature.video
 
-import tv.telvy.core.ui.rememberCountFormatter
-import tv.telvy.core.ui.VideoBranding
-import tv.telvy.core.ui.LocalVideoBranding
-import tv.telvy.core.resources.video_dislikes_estimate
-import tv.telvy.core.resources.video_dislikes
-import tv.telvy.core.resources.video_likes
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +16,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -47,6 +41,9 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.format_separated
 import tv.telvy.core.resources.video_chapters
+import tv.telvy.core.resources.video_dislikes
+import tv.telvy.core.resources.video_dislikes_estimate
+import tv.telvy.core.resources.video_likes
 import tv.telvy.core.resources.video_play
 import tv.telvy.core.resources.video_premieres_soon
 import tv.telvy.core.resources.video_related
@@ -54,11 +51,14 @@ import tv.telvy.core.resources.video_show_less
 import tv.telvy.core.resources.video_show_more
 import tv.telvy.core.ui.ChannelCard
 import tv.telvy.core.ui.ErrorState
+import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyImage
+import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.relativeTimeText
+import tv.telvy.core.ui.rememberCountFormatter
 import tv.telvy.core.ui.viewCountText
 import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.data.youtube.api.ContentItem

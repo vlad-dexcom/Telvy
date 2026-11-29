@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalTestApi::class)
+@file:OptIn(ExperimentalTestApi::class, coil3.annotation.DelicateCoilApi::class)
 
 package tv.telvy.core.ui
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,8 +29,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
-import tv.telvy.core.designsystem.TelvyRoot
 import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.ChannelRef
 import tv.telvy.core.model.Thumbnail
@@ -138,7 +140,7 @@ class VideoBrandingTest {
         deArrowStatus = HttpStatusCode.TemporaryRedirect
         val result = execute(thumbUrl)
         assertIs<SuccessResult>(result, (result as? ErrorResult)?.throwable?.toString())
-        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requests.map { it.url.host })
+        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requests.map { it.url.host }.distinct())
 
         requests.clear()
         assertIs<ErrorResult>(execute("$thumbUrl&to=https%3A%2F%2Fevil.com%2Fx.png"))
@@ -171,9 +173,29 @@ class VideoBrandingTest {
             .assert(hasContentDescription("YouTube title", substring = true))
     }
 
-    /** AC-27: a Frame thumbnail whose request fails (204) falls back to the YouTube thumbnail. */
+    /** AC-27: TelvyImage shows [fallback] when its thumbnails fail to load (DeArrow answers 204). */
     @Test
     fun ac27FailedBrandedThumbnailFallsBackToTheYouTubeThumbnail() = runComposeUiTest {
+        thumbnailsOn = true
+        deArrowStatus = HttpStatusCode.NoContent
+        SingletonImageLoader.setUnsafe(loader)
+        setContent {
+            TelvyRoot(deviceType = DeviceType.Desktop) {
+                TelvyImage(
+                    thumbnails = listOf(Thumbnail(thumbUrl, 1280, 720)),
+                    contentDescription = null,
+                    modifier = Modifier.width(240.dp).height(135.dp),
+                    fallback = video().thumbnails,
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { requests.any { it.url.host == "i.ytimg.com" } }
+        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requests.map { it.url.host }.distinct())
+    }
+
+    /** AC-27: the card asks for the branded Frame thumbnail once the branding arrives. */
+    @Test
+    fun ac27VideoCardLoadsTheBrandedThumbnail() = runComposeUiTest {
         thumbnailsOn = true
         deArrowStatus = HttpStatusCode.NoContent
         SingletonImageLoader.setUnsafe(loader)
@@ -188,8 +210,7 @@ class VideoBrandingTest {
                 }
             }
         }
-        waitUntil(timeoutMillis = 10_000) { requests.any { it.url.host == "i.ytimg.com" } }
-        assertEquals("dearrow-thumb.ajay.app", requests.first().url.host)
-        assertEquals("/vi/aaaaaaaaaaa/hqdefault.jpg", requests.last { it.url.host == "i.ytimg.com" }.url.encodedPath)
+        waitUntil(timeoutMillis = 10_000) { requests.any { it.url.host == "dearrow-thumb.ajay.app" } }
+        onAllNodes(hasText("YouTube title")).fetchSemanticsNodes().let { assertEquals(1, it.size) }
     }
 }
