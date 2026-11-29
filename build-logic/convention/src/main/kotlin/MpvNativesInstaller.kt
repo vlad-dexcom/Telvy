@@ -18,6 +18,8 @@ import java.util.zip.GZIPInputStream
  */
 class MpvNativesInstaller(
     private val cacheDir: File,
+    /** Re-signs one macOS Mach-O in place; replaced by a recorder in tests (fixtures are not real Mach-O files). */
+    private val resignMachO: (File) -> Unit = ::adHocResign,
     /** Opens an `https` URL; replaced by a local fixture in tests (no network). */
     private val open: (URI) -> InputStream = ::httpsGet,
 ) {
@@ -60,6 +62,12 @@ class MpvNativesInstaller(
         }
         if (!File(destination, entry.library).isFile) {
             throw NativesVerificationException("${entry.library} missing in the ${entry.platform} natives")
+        }
+        // jpackage (createDistributable, even unsigned) runs `codesign --remove-signature` + `codesign -s -` on every
+        // .dylib of the app image. Doing the same deterministic re-sign here makes that a no-op, so the manifest
+        // below still matches the packaged bytes (otherwise the runtime check rejects them as NativesTampered).
+        if (entry.platform.startsWith("macos")) {
+            destination.walkTopDown().filter { it.isFile && it.name.endsWith(".dylib") }.forEach(resignMachO)
         }
         manifest.parentFile.mkdirs()
         manifest.writeText(manifestText(entry, destination))
@@ -210,6 +218,19 @@ class MpvNativesInstaller(
 }
 
 class NativesVerificationException(message: String) : RuntimeException(message)
+
+/** The ad-hoc re-sign jpackage applies to an unsigned app image's dylibs; identical input gives identical bytes. */
+private fun adHocResign(file: File) {
+    for (args in listOf(listOf("--remove-signature"), listOf("-s", "-"))) {
+        val process = ProcessBuilder(listOf("/usr/bin/codesign") + args + file.absolutePath)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() != 0) {
+            throw NativesVerificationException("codesign ${args.first()} failed for ${file.name}: ${output.trim()}")
+        }
+    }
+}
 
 private fun httpsGet(uri: URI): InputStream {
     require(uri.scheme == "https")
