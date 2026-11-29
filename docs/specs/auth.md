@@ -2,7 +2,7 @@
 
 Task `auth` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `core-modules` (spec #3) and, for
 `feature/auth`, on `designsystem` (spec #2).
-Status: **draft** — open questions in §7 await a decision. The implementation PR must reference the
+Status: **accepted** (decisions in §7). The implementation PR must reference the
 acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -280,7 +280,7 @@ public class QrMatrix(public val size: Int, private val modules: BooleanArray) {
 public fun interface QrEncoder {
     /** Error correction level M, byte mode, smallest version that fits. */
     public fun encode(text: String): QrMatrix
-    public companion object { public val Default: QrEncoder }   // ZXing core, jvmCommon actual
+    public companion object { public val Default: QrEncoder }   // zxing:core only, jvmCommon actual
 }
 
 /** Draws [matrix] on Canvas: black on white, 4-module quiet zone, regardless of theme. */
@@ -405,7 +405,7 @@ tests where Java APIs are needed) with Ktor `MockEngine`, `InMemorySecureStorage
   no token value.
 
 **Feature (`:feature:auth`)**
-- AC-34 `QrEncoder.Default` output decodes (ZXing reader, test-only) back to the input for a 60-char https URL and
+- AC-34 `QrEncoder.Default` output decodes (zxing:core reader via an in-test `LuminanceSource`, no AWT/javase) back to the input for a 60-char https URL and
   for `verification_uri_complete`-style URLs; `QrCodeImage` renders dark modules black and light white with a
   4-module quiet zone under both light and dark `TelvyColors` (pixel check of `captureToImage`).
 - AC-35 `SignInViewModel` maps `DeviceFlowState`/`AuthError` to `SignInUiState` (all `SignInErrorReason` values);
@@ -434,7 +434,7 @@ tests where Java APIs are needed) with Ktor `MockEngine`, `InMemorySecureStorage
 | 3.4 Backups | Yes | Nothing in DataStore/SQLDelight (AC-18); Android `SecureStorage` lives in `noBackupFilesDir`, Desktop in the OS keyring; settings export cannot contain tokens. |
 | 3.5 Android components | Yes (negative) | No Activity/Service/Receiver/Provider; "Open in browser" uses `LocalUriHandler` with a validated https URL only, no intent handling. |
 | 3.6 Updates | No | Client rotation only via a signed release (plan §6). |
-| 3.7 Remote JS | No | No WebView/JCEF; QR generated locally by ZXing, no external services. |
+| 3.7 Remote JS | No | No WebView/JCEF; QR generated locally by `zxing:core` (pure Java, no AWT/ImageIO), drawn with Compose, no external services. |
 | 3.8 Logs | Yes | Only `Log` with `Redactor`; no tokens, codes, client secret, email in logs (AC-32); `Secret`-based `toString()` (AC-33); revoke uses body, not query (AC-24). |
 | 3.9 Privacy | Yes | Account profile fetched only from YouTube; QR without third-party services; sign-out of the active account goes to guest, never silently to another identity. |
 | 3.10 Supply chain | Yes | New artifacts pinned in the catalog and `verification-metadata.xml` (AC-41). |
@@ -457,7 +457,7 @@ New modules and graph (`implementation` unless noted):
 tests            ← :core:testing, ktor-client-mock, turbine, compose ui-test
 ```
 
-New catalog entries: `com.google.zxing:core` 3.5.x (Apache-2.0, no transitive deps),
+New catalog entries: `com.google.zxing:core` 3.5.x only (Apache-2.0, pure Java, no transitive deps; no `javase`/`android-*` artifacts),
 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose` 2.9.x (if not yet added by `app-shells`).
 
 Shared-file changes (append-only): `settings.gradle.kts` (3 includes), `gradle/libs.versions.toml`,
@@ -473,30 +473,34 @@ Consumers:
 - `sponsorblock`/`ryd`/`dearrow`/`updater`: must keep using plain `createHttpClient` (no `GoogleAuth`).
 - `security-tests`: reuses AC-26…31 as the §3.3 regression suite.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
 
-1. **OAuth endpoints**: `oauth2.googleapis.com` (`/device/code`, `/token`, `/revoke`, standard RFC 8628 grant type)
-   or the TV client's legacy `www.youtube.com/o/oauth2/*` with grant type `http://oauth.net/grant_type/device/1.0`?
-   **Proposal:** `oauth2.googleapis.com` (documented, explicitly on the allow-list); the implementation PR confirms
-   with one manual live sign-in and, only if Google rejects the TV client there, switches the constants to the
-   `youtube.com/o/oauth2` variant (still allow-listed) and updates this spec.
-2. **Module split**: plan §2 lists only `data/auth`. **Proposal:** `:data:auth-api` + `:data:auth`, mirroring
-   `youtube-api`, so `feature/*` depend only on contracts (plan §2 dependency rule).
-3. **Account profile source**: who calls `account/accounts_list`? **Proposal:** `:data:auth` owns this single call
-   (needed for names, avatars and duplicate detection at sign-in); `innertube` may later replace
-   `InnerTubeAccountProfileSource` via DI. Failure falls back to an unnamed account (AC-13) so a YouTube format
-   change does not block sign-in.
-4. **What is persisted**: refresh token only, or refresh + access token? **Proposal:** both (avoids a refresh on
-   every cold start); access token is short-lived and protected identically.
-5. **Sign-out of the active account**: switch to another account or to guest? **Proposal:** guest — never silently
-   change identity; the user picks another account in settings.
-6. **App wiring**: auth may merge before or after `app-shells`. **Proposal:** the auth implementation PR does not
-   touch `app/*`; whichever of `auth`/`app-shells` merges second wires DI and the sign-in route.
-7. **QR library and location**: ZXing core vs. `qrose` (Compose MP) vs. own encoder; `feature/auth` vs.
-   `designsystem`. **Proposal:** ZXing core behind `QrEncoder` in `:feature:auth` (mature, small, also gives a
-   decoder for AC-34); move to `designsystem` when `remote-control` needs QR.
-8. **Account limit**: **Proposal:** 10 accounts (keeps the index within keyring limits, AC-16); configurable later.
-9. **Feature strings location**: **Proposal:** `:core:resources` (single place, covered by the existing ru/en parity
-   test) rather than per-feature resources.
-10. **"Open in browser" on Phone/Desktop**: **Proposal:** include it (sign-in on the same device is common on
-    phones/desktops); hidden on TV.
+All proposals were accepted (decided by the coordinator on behalf of the user), with the clarifications noted.
+
+1. **OAuth endpoints**: `oauth2.googleapis.com` (`/device/code`, `/token`, `/revoke`, RFC 8628 grant type
+   `urn:ietf:params:oauth:grant-type:device_code`). The implementation PR confirms this with one manual live sign-in.
+   Only if Google rejects the TV client there are the constants switched to the TV client's legacy
+   `https://www.youtube.com/o/oauth2/*` (grant type `http://oauth.net/grant_type/device/1.0`), and this spec is
+   updated. **Clarification:** any endpoint, including the fallback, must stay within the §3.3 auth-header
+   allow-list; `www.youtube.com` matches `*.youtube.com` and `oauth2.googleapis.com` matches `*.googleapis.com`,
+   so both are covered. Any other host requires a spec change first.
+2. **Module split**: `:data:auth-api` + `:data:auth`, mirroring `youtube-api`, so `feature/*` depend only on
+   contracts (plan §2 dependency rule).
+3. **Account profile source**: `:data:auth` owns the single `account/accounts_list` call (names, avatars, duplicate
+   detection at sign-in); `innertube` may later replace `InnerTubeAccountProfileSource` via DI. Failure falls back
+   to an unnamed account (AC-13), so a YouTube format change does not block sign-in.
+4. **What is persisted**: both refresh and access token (avoids a refresh on every cold start); the access token is
+   short-lived and protected identically.
+5. **Sign-out of the active account**: switch to guest, never silently to another identity; the user picks another
+   account in settings.
+6. **App wiring**: the auth implementation PR does not touch `app/*`; whichever of `auth`/`app-shells` merges
+   second wires DI and the sign-in route.
+7. **QR library and location**: ZXing behind `QrEncoder` in `:feature:auth`; move to `designsystem` when
+   `remote-control` needs QR. **Clarification:** only `com.google.zxing:core` (pure Java) is used, in production
+   and in tests — no `zxing:android-*` or `zxing:javase` artifacts and no AWT/ImageIO/`BufferedImage`. The encoder
+   produces a ZXing `BitMatrix`, which is copied into `QrMatrix` and drawn with Compose `Canvas`
+   (`QrCodeImage`). The AC-34 decode test feeds the matrix to the `core` reader through a small in-test
+   `LuminanceSource`.
+8. **Account limit**: 10 accounts (keeps the index within keyring limits, AC-16); configurable later.
+9. **Feature strings location**: `:core:resources` (single place, covered by the existing ru/en parity test).
+10. **"Open in browser"**: included on Phone/Desktop, hidden on TV.
