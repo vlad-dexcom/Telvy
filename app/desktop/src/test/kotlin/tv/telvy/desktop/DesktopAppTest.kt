@@ -50,6 +50,8 @@ import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
 import tv.telvy.feature.player.UnavailablePlayerEngine
+import tv.telvy.feature.settings.BackupCrypto
+import tv.telvy.feature.settings.SettingsEnvironment
 import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
@@ -101,6 +103,9 @@ class DesktopAppTest {
                 // PlayerEngineLoader: the background dispatcher and the factory lambda.
                 CoroutineContext::class,
                 Function0::class,
+                // settings-feature: the environment is built from AppInfo; SettingsBackup's crypto has a default.
+                SettingsEnvironment::class,
+                BackupCrypto::class,
             ),
         )
     }

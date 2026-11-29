@@ -300,6 +300,8 @@ public object Crypto {
     /** RFC 8032 Ed25519; returns false (never throws) for bad lengths, non-canonical or invalid signatures. */
     public fun ed25519Verify(publicKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean
     public fun sha256(data: ByteArray): ByteArray
+    /** Added by settings-feature §3.2: Argon2id (BouncyCastle, v0x13) within Argon2Params.isAllowed, else throws. */
+    public fun argon2id(password: CharArray, salt: ByteArray, params: Argon2Params, outputBytes: Int = 32): ByteArray
 }
 public class CryptoException(message: String, cause: Throwable? = null) : Exception
 
@@ -351,6 +353,8 @@ public interface Settings {
     public suspend fun <T> get(key: SettingKey<T>): T
     public suspend fun <T> set(key: SettingKey<T>, value: T)
     public suspend fun reset(key: SettingKey<*>)
+    /** Added by settings-feature §3.1: all changes in one atomic write (DataStoreSettings: one DataStore edit). */
+    public suspend fun edit(block: SettingsEditor.() -> Unit)
 }
 public class DataStoreSettings(dataStore: DataStore<Preferences>) : Settings
 public fun createSettingsDataStore(path: okio.Path, scope: CoroutineScope): DataStore<Preferences>

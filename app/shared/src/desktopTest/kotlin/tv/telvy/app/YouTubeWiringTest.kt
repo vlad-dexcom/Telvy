@@ -12,6 +12,7 @@ import tv.telvy.data.youtube.api.PoTokenProvider
 import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.UnavailablePoTokenProvider
 import tv.telvy.data.youtube.api.YouTubeSource
+import tv.telvy.data.youtube.newpipe.NewPipeConfig
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.feature.home.HomeViewModel
 import tv.telvy.feature.search.DatabaseSearchHistoryRepository
@@ -46,7 +47,8 @@ class YouTubeWiringTest {
         var received: Pair<HttpClient, PoTokenProvider>? = null
         val fake = FakeYouTubeSource()
         val koin = startKoin { modules(appModules(testModule(dir, fakeYouTube = false))) }.koin
-        assertSame(NewPipeSourceFactory, koin.get<YouTubeSourceFactory>())
+        // The production factory (NewPipeSourceFactory) is checked by settingsAc22…: resolving it here would leave
+        // the instance cached in the shared youtubeModule definition once loadModules below replaces it.
         koin.loadModules(
             listOf(
                 module {
@@ -92,6 +94,29 @@ class YouTubeWiringTest {
         val root = newPipeConfig(Locale.ROOT)
         assertEquals("en-US", root.languageTag)
         assertEquals("US", root.country)
+    }
+
+    /**
+     * settings-feature AC-22: the NewPipe config built by youtubeModule takes the language from UiLanguage and the
+     * country from the original system locale, both varied independently; "" follows the system language.
+     */
+    @Test
+    fun settingsAc22ContentLocaleDrivesNewPipeConfig() {
+        val cases = listOf(
+            ContentLocale.of("en", "ru", "RU") to NewPipeConfig("en-RU", "RU"),
+            ContentLocale.of("", "ru", "RU") to NewPipeConfig("ru-RU", "RU"),
+            ContentLocale.of("ru", "en", "US") to NewPipeConfig("ru-US", "US"),
+            ContentLocale.of("ru", "de", "DE") to NewPipeConfig("ru-DE", "DE"),
+            ContentLocale.of("", "", "") to NewPipeConfig("en-US", "US"),
+        )
+        cases.forEach { (locale, expected) ->
+            val koin = startKoin {
+                modules(appModules(testModule(dir, fakeYouTube = false, contentLocale = locale)))
+            }.koin
+            val factory = assertIs<NewPipeSourceFactory>(koin.get<YouTubeSourceFactory>())
+            assertEquals(expected, factory.config, "$locale")
+            stopKoin()
+        }
     }
 
     /** A failing creation is reported as AppError.Unknown (the contract never throws) and retried on the next call. */

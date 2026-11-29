@@ -1,7 +1,11 @@
 package tv.telvy.core.settings
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class AppSettingsTest {
     /** features-public AC-13: §3.3 keys have their names and defaults (construction passes the secret-name guard). */
@@ -47,5 +51,58 @@ class AppSettingsTest {
         assertEquals("record_watch_history", AppSettings.RecordWatchHistory.name)
         assertEquals(true, AppSettings.RecordWatchHistory.default)
         assertEquals(false, looksSecret(AppSettings.RecordWatchHistory.name))
+    }
+
+    /** settings-feature AC-1: the §3.1 keys have their names and defaults and pass the secret-name guard. */
+    @Test
+    fun settingsAc1KeysHaveSpecNamesAndDefaults() {
+        val expected = listOf(
+            AppSettings.RecordWatchHistory to ("record_watch_history" to true),
+            AppSettings.BotGuardEnabled to ("botguard_enabled" to true),
+            AppSettings.UpdateAutoCheck to ("update_auto_check" to true),
+            AppSettings.SoftwareDecoding to ("software_decoding" to "auto"),
+            AppSettings.UiLanguage to ("ui_language" to ""),
+        )
+        expected.forEach { (key, nameAndDefault) ->
+            assertEquals(nameAndDefault.first, key.name)
+            assertEquals(nameAndDefault.second, key.default)
+            assertEquals(false, looksSecret(key.name), key.name)
+        }
+    }
+
+    /** settings-feature AC-4: the default [Settings.edit] applies changes in order, and none if the block throws. */
+    @Test
+    fun settingsAc4DefaultEditAppliesChangesInOrder() = runTest {
+        val settings = RecordingSettings()
+        settings.edit {
+            this[AppSettings.PlaybackSpeed] = 1.5f
+            reset(AppSettings.PreferredCodec)
+            this[AppSettings.AutoplayNext] = false
+        }
+        val expected = listOf("set playback_speed=1.5", "reset preferred_codec", "set autoplay_next=false")
+        assertEquals(expected, settings.calls)
+        assertFailsWith<IllegalStateException> {
+            settings.edit {
+                this[AppSettings.PlaybackSpeed] = 2f
+                error("boom")
+            }
+        }
+        assertEquals(3, settings.calls.size)
+    }
+
+    private class RecordingSettings : Settings {
+        val calls = mutableListOf<String>()
+
+        override fun <T> observe(key: SettingKey<T>): Flow<T> = flowOf(key.default)
+
+        override suspend fun <T> get(key: SettingKey<T>): T = key.default
+
+        override suspend fun <T> set(key: SettingKey<T>, value: T) {
+            calls += "set ${key.name}=$value"
+        }
+
+        override suspend fun reset(key: SettingKey<*>) {
+            calls += "reset ${key.name}"
+        }
     }
 }

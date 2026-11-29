@@ -108,6 +108,24 @@ class PlayerViewModelTest {
         assertEquals(1, engine.created)
     }
 
+    /** settings-feature §6: SoftwareDecoding "on"/"off" override the engine default; "auto" keeps it. */
+    @Test
+    fun settingsSoftwareDecodingMapsToPreferences() {
+        listOf("on" to true, "off" to false, "auto" to false, "bogus" to false).forEach { (mode, expected) ->
+            test {
+                val settings = MapSettings(mapOf(AppSettings.SoftwareDecoding to mode))
+                val engine = FakeEngine(defaults = PlaybackDefaults(allowSoftwareDecoding = false, preferHdr = false))
+                val h = PlayerHarness(engine = engine, settings = settings)
+                assertEquals(expected, h.controller.state.value.preferences!!.allowSoftwareDecoding, mode)
+            }
+        }
+        test {
+            val engine = FakeEngine(defaults = PlaybackDefaults(allowSoftwareDecoding = true, preferHdr = false))
+            val h = PlayerHarness(engine = engine, settings = MapSettings(mapOf(AppSettings.SoftwareDecoding to "off")))
+            assertFalse(h.controller.state.value.preferences!!.allowSoftwareDecoding)
+        }
+    }
+
     /** AC-26: invalid codec → Auto, PlaybackSpeed 9 → 1.0, blank languages → Default/Off, no height cap. */
     @Test
     fun ac26InvalidAndBlankSettingsFallBack() = test {

@@ -1,10 +1,12 @@
 package tv.telvy.data.updater
 
+import tv.telvy.core.settings.AppSettings
 import tv.telvy.core.settings.SettingKey
 
 /** `:core:settings` keys of the updater (non-secret). */
 public object UpdateSettings {
-    public val AutoCheck: SettingKey.BooleanKey = SettingKey.BooleanKey("update_auto_check", true)
+    /** The shared settings-feature key (one key object per name, settings-feature §3.1). */
+    public val AutoCheck: SettingKey.BooleanKey = AppSettings.UpdateAutoCheck
 
     /** Epoch seconds of the last check that reached the network; empty = never. */
     public val LastCheckEpochSeconds: SettingKey.StringKey = SettingKey.StringKey("update_last_check", "")

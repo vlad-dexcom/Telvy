@@ -29,6 +29,9 @@ kotlin {
             implementation(projects.player.api)
             implementation(projects.feature.channel)
             implementation(projects.feature.playlist)
+            implementation(projects.feature.settings)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.compose.components.resources)
             implementation(projects.data.thirdpartyApi)
             implementation(projects.data.sponsorblock)
             implementation(projects.data.ryd)
@@ -58,8 +61,14 @@ kotlin {
             implementation(projects.data.thirdpartyTesting)
             implementation(libs.koin.test)
             implementation(libs.ktor.client.mock)
+            implementation(libs.sqldelight.sqlite.driver)
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
         }
     }
+}
+
+// settings-feature §3.8: licenses-extra.json (entries that are not Maven dependencies).
+compose.resources {
+    packageOfResClass = "tv.telvy.app.resources"
 }

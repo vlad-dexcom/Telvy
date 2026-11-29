@@ -13,6 +13,11 @@ import tv.telvy.core.ui.createTelvyImageLoader
 import java.io.File
 
 public actual fun platformModule(): Module = module {
+    single {
+        // The device locale, not Locale.getDefault() (MainActivity sets that to the app language).
+        val system = UiLanguageCache.systemLocale()
+        ContentLocale.of(UiLanguageCache.read(androidContext()), system.language, system.country)
+    }
     single<SecureStorage> { PlatformSecureStorage(androidContext()) }
     single { DatabaseDriverFactory(androidContext()) }
     single { SettingsPath(File(androidContext().filesDir, "datastore/telvy.preferences_pb").toOkioPath()) }

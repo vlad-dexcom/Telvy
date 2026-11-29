@@ -13,6 +13,8 @@ detekt = "1.23.8"
 # detekt 1.23.x is compiled against this Kotlin version and must run with it.
 detekt-kotlin = "2.0.21"
 kover = "0.9.11"
+# settings-feature §3.8: build-time license metadata only (no runtime UI library).
+aboutlibraries = "15.3.0"
 
 # Libraries
 androidx-activity = "1.13.0"
@@ -143,3 +145,5 @@ telvy-detekt = { id = "telvy.detekt" }
 telvy-kover = { id = "telvy.kover" }
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutlibraries" }
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }

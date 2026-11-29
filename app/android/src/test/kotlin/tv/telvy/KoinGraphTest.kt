@@ -14,6 +14,7 @@ import tv.telvy.app.coreModule
 import tv.telvy.app.featuresModule
 import tv.telvy.app.libraryModule
 import tv.telvy.app.platformModule
+import tv.telvy.app.settingsModule
 import tv.telvy.app.thirdPartyModule
 import tv.telvy.app.youtubeModule
 import tv.telvy.core.model.ChannelId
@@ -21,6 +22,9 @@ import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.settings.BackupCrypto
+import tv.telvy.feature.settings.CrashLogActions
+import tv.telvy.feature.settings.SettingsEnvironment
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 
@@ -42,6 +46,7 @@ class KoinGraphTest {
             youtubeModule,
             featuresModule,
             thirdPartyModule,
+            settingsModule,
             flavorModule,
         )
         module { includes(modules) }.verify(
@@ -67,6 +72,10 @@ class KoinGraphTest {
                 Function0::class,
                 // PlaybackHistoryLoader's background context (dispatchers.io, library §3.8).
                 CoroutineContext::class,
+                // settings-feature: built from AppInfo / defaults; Android binds no CrashLogActions (Desktop only).
+                SettingsEnvironment::class,
+                BackupCrypto::class,
+                CrashLogActions::class,
             ) + flavorVerifyExtraTypes,
         )
     }

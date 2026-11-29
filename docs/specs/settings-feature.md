@@ -748,3 +748,44 @@ that follows from decision 7, flagged for review in the PR.
 12. **SponsorBlock category actions in export and reset.** They are database rows behind `SponsorBlockCategories`,
     not `AppSettings` keys. *Decision*: not exported in format v1 (the backup stays an allow-list of settings keys;
     adding them later needs a `schema` bump); "Reset all settings" does reset them via `resetToDefaults()` (AC-39).
+
+## 8. Implementation notes
+
+Shape changes and additions made by the implementation PR (allowed by §3; behaviour is fixed by the ACs).
+
+1. **`BackupCrypto` / `DefaultBackupCrypto`** (`:feature:settings`, public): the seam named by the `SettingsBackup`
+   constructor — `randomBytes`, `deriveKey` (Argon2id), `seal`/`open` (AES-256-GCM). Tests capture the plaintext
+   (AC-25) and count derivations (AC-28) through it.
+2. **Strict JSON** is a small internal reader/writer in the feature (objects, strings, numbers, booleans; no arrays or
+   null; duplicate keys, trailing data and deep nesting rejected). kotlinx.serialization silently keeps the last of
+   duplicate keys, which §3.6 forbids. kotlinx.serialization is used only by `:app:shared` for the license JSON.
+3. **Export values**: a stored value that fails its validator is exported as the key default (the same effective value
+   the UI shows, AC-7), so every exported file is importable.
+4. **Messages**: `BackupResult.UnsupportedKdf` is shown as `NewerFormat` (parameters this version does not accept come
+   from a newer writer); an empty import password shows `PasswordTooShort`.
+5. **`SettingsViewModel.set`** also ignores the two consent keys (consent changes only through `setCrashReporting`,
+   AC-19), a sub-option while its parent is off (AC-52) and invalid values; `set(UiLanguage, …)` goes through
+   `setUiLanguage`. The view model runs on `dispatchers.main` when that is not the platform `Main` (tests).
+6. **Platform gateways** are public classes: `DesktopBackupFileGateway` and `SafBackupFileGateway(context)`.
+   The SAF one registers `CreateDocument`/`OpenDocument` on the screen's `ActivityResultRegistry`
+   (`register(registry)`, called by `SettingsScreen` from `LocalActivityResultRegistryOwner`) instead of
+   `rememberLauncherForActivityResult` — the same registry, testable with a test registry (AC-36). The app manifest
+   declares `<queries>` for the two SAF intents (package visibility on API 30+); no permission, provider or component.
+   `FileResult.Read` is a plain class (it holds a `ByteArray`).
+7. **UI language, Android**: `UiLanguageCache` (`:app:shared`, a private `SharedPreferences` copy written by the
+   applier) is read in `MainActivity.attachBaseContext`, which wraps the context **and** sets `Locale.getDefault()`
+   to the app language in the system country, because Compose resources and `displayLanguageName` read the default
+   locale. The content locale therefore uses the device locale from `Resources.getSystem()`.
+8. **Content locale**: `ContentLocale(language, country)` (`:app:shared`) drives `NewPipeConfig` (tag
+   `<language>-<country>`, the existing fallbacks kept). Android binds it in `platformModule()`; Desktop in the app's
+   `desktopAppModule`, resolved lazily after `main()` ran `applyStartupLocale`.
+9. **Licenses**: the AboutLibraries plugin runs offline, so most license *texts* are absent; the list shows license
+   names and the website, and the text view says the text is not included (the §3.8 fallback). Android reads the
+   variant's `res/raw/aboutlibraries.json` through `GeneratedLicenses` (bound by `:app:android`); Desktop packages
+   `aboutlibraries.json` as a classpath resource. `licenses-extra.json` entries carry a `platforms` list (the mpv
+   natives are Desktop-only).
+10. **Settings and startup I/O**: visiting Settings resolves `AuthRepository` (secure storage) and the SponsorBlock
+    categories (database), like Search and Library; app-shells AC-11's test exempts it, and a test checks that it
+    creates no `HttpClient`. AC-16 is tested with the SQLite database of the app test module (a temp file).
+11. `settingsModule` is public (`:app:android`'s Koin verify includes it). `AccountRow` and `Confirmation.SignOut`
+    redact account identifiers in `toString()` (AC-15).

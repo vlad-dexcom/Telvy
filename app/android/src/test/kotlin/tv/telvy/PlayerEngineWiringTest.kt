@@ -86,6 +86,10 @@ class PlayerEngineWiringTest {
                 Function0::class,
                 // PlaybackHistoryLoader's background context (dispatchers.io, library §3.8).
                 CoroutineContext::class,
+                // settings-feature: built from AppInfo / defaults; Android binds no CrashLogActions (Desktop only).
+                tv.telvy.feature.settings.SettingsEnvironment::class,
+                tv.telvy.feature.settings.BackupCrypto::class,
+                tv.telvy.feature.settings.CrashLogActions::class,
             ) + flavorVerifyExtraTypes,
         )
     }

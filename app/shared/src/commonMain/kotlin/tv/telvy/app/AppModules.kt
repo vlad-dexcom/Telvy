@@ -75,7 +75,10 @@ public val coreModule: Module = module {
     single<TelvyDatabase> { get<DatabaseHandle>().database }
 }
 
-/** Platform bindings: SecureStorage → PlatformSecureStorage, DatabaseDriverFactory, SettingsPath. */
+/**
+ * Platform bindings: SecureStorage → PlatformSecureStorage, DatabaseDriverFactory, SettingsPath; Android also the
+ * ContentLocale (Desktop: bound by the app, from the locale main() recorded before applying the app language).
+ */
 public expect fun platformModule(): Module
 
 /** The platform `PlayerEngine` (features-public §3.10): Media3 on Android, mpv on Desktop, else Unavailable. */
@@ -96,6 +99,7 @@ public fun appModules(vararg extra: Module): List<Module> =
         playerEngineModule(),
         featuresModule,
         thirdPartyModule,
+        settingsModule,
     ) + extra
 
 /**

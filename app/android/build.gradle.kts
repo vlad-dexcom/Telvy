@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.telvy.android.application)
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 android {
@@ -7,9 +8,31 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    // settings-feature §3.7: the in-app language needs every language's resources in the install.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
     testOptions {
         // Robolectric needs the merged manifest/resources of the variant under test.
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// settings-feature §3.8: per-variant license metadata (res/raw/aboutlibraries.json), generated offline, so `foss`
+// lists exactly its own runtime classpath (no Firebase). Read by the app's LicenseCatalog.
+aboutLibraries {
+    offlineMode = true
+    collect {
+        fetchRemoteLicense = false
+        fetchRemoteFunding = false
+    }
+    export {
+        excludeFields.addAll("developers", "funding", "organization", "scm")
+    }
+    library {
+        duplicationMode = com.mikepenz.aboutlibraries.plugin.DuplicateMode.MERGE
     }
 }
 
@@ -41,6 +64,8 @@ dependencies {
     testImplementation(projects.data.youtubeTesting)
     testImplementation(projects.feature.playerUi)
     testImplementation(projects.core.model)
+    testImplementation(projects.core.resources)
+    testImplementation(projects.feature.settings)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)

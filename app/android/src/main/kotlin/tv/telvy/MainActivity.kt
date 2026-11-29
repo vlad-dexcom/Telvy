@@ -1,5 +1,6 @@
 package tv.telvy
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -9,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import org.koin.android.ext.android.inject
 import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.app.TelvyApp
+import tv.telvy.app.UiLanguageCache
 
 /**
  * The only exported component (LAUNCHER + LEANBACK_LAUNCHER). Security §3.5: it accepts no extras or data. The
@@ -18,6 +20,11 @@ import tv.telvy.app.TelvyApp
 public class MainActivity : ComponentActivity() {
     /** Window (AFR), MediaSession and PiP for the Media3 player (features-public §7 decision 18). */
     private val player: PlayerActivityHolder by inject()
+
+    /** settings-feature §3.7: the stored app language (a small cached value, no DataStore read). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(UiLanguageCache.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         intent = launcherIntent()
