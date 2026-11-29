@@ -13,6 +13,9 @@ object ManifestSecurityRules {
 
     const val LAUNCHER_ACTIVITY = "tv.telvy.MainActivity"
 
+    /** applicationId of the `full` flavor (Crashlytics, self-update); `foss` is `tv.telvy.foss`. */
+    const val FULL_APPLICATION_ID = "tv.telvy"
+
     /**
      * Every permission the app may request, with the reason. Adding a permission is a security review item: extend
      * this map (one entry, with its justification) in the PR that needs it. `{applicationId}` is replaced per variant.
@@ -28,8 +31,10 @@ object ManifestSecurityRules {
      * addition to [AllowedPermissions]. Flavor-only permissions are added here, one entry with its justification.
      */
     val ApplicationIdPermissions: Map<String, Map<String, String>> = mapOf(
-        "tv.telvy" to mapOf(
+        FULL_APPLICATION_ID to mapOf(
             "android.permission.REQUEST_INSTALL_PACKAGES" to "self-update of the full flavor via PackageInstaller",
+            "android.permission.ACCESS_NETWORK_STATE" to
+                "Firebase datatransport checks connectivity before upload (crash-reporting §3.5)",
         ),
     )
 
@@ -37,6 +42,16 @@ object ManifestSecurityRules {
     fun allowedPermissions(applicationId: String): Set<String> =
         AllowedPermissions.keys.map { it.replace("{applicationId}", applicationId) }.toSet() +
             ApplicationIdPermissions[applicationId].orEmpty().keys
+
+    /**
+     * `meta-data` the `full` merged manifest must carry so Crashlytics is opt-in and Analytics/ad ID stay off
+     * (crash-reporting §3.3, AC-9).
+     */
+    val FullRequiredMetaData: Map<String, String> = mapOf(
+        "firebase_crashlytics_collection_enabled" to "false",
+        "firebase_analytics_collection_deactivated" to "true",
+        "google_analytics_adid_collection_enabled" to "false",
+    )
 
     /**
      * Library components that must be removed with `tools:node="remove"` even if a library update stops exporting
@@ -69,6 +84,7 @@ object ManifestSecurityRules {
             checkRemoved(application)
             checkPermissions(manifest, applicationId)
             checkFeatures(manifest)
+            if (applicationId == FULL_APPLICATION_ID) checkCrashlyticsOptIn(application)
             if (isRelease) checkRelease(application)
         }
     }
@@ -157,6 +173,13 @@ object ManifestSecurityRules {
             .mapNotNull { it.android("name") }
             .filter { it !in allowed }
             .forEach { add(Violation("permissions", "permission $it is not in the allow-list")) }
+    }
+
+    private fun MutableList<Violation>.checkCrashlyticsOptIn(application: Element) {
+        val values = application.children("meta-data").associate { it.android("name") to it.android("value") }
+        FullRequiredMetaData.filter { (name, value) -> values[name] != value }.forEach { (name, value) ->
+            add(Violation("crashlytics", "meta-data $name must be \"$value\", was ${values[name]}"))
+        }
     }
 
     private fun MutableList<Violation>.checkFeatures(manifest: Element) {

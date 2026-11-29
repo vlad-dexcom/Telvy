@@ -3,9 +3,12 @@ import org.gradle.api.GradleException
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
@@ -61,35 +64,136 @@ abstract class ManifestSecurityCheckTask : DefaultTask() {
 }
 
 /**
- * AC-18: fails if the foss release runtime classpath resolves any [FossDependencyRules.ForbiddenGroups] module or (updater
- * AC-28) any [FossDependencyRules.ForbiddenProjects] project.
+ * Components reachable from [root] (excluding [root] itself): `group:name:version` for modules, `project :path` for
+ * projects.
  */
-abstract class FossDependenciesCheckTask : DefaultTask() {
+internal fun reachableComponents(root: ResolvedComponentResult): Set<String> {
+    val components = mutableSetOf<String>()
+    val seen = mutableSetOf<ResolvedComponentResult>()
+    val queue = ArrayDeque(listOf(root))
+    while (queue.isNotEmpty()) {
+        val component = queue.removeFirst()
+        if (!seen.add(component)) continue
+        if (component !== root) {
+            when (val id = component.id) {
+                is ModuleComponentIdentifier -> components += "${id.group}:${id.module}:${id.version}"
+                is ProjectComponentIdentifier -> components += "project ${id.projectPath}"
+            }
+        }
+        component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { queue += it.selected }
+    }
+    return components
+}
+
+/** Resolves named configurations (configuration name → root component) and checks their component graphs. */
+abstract class DependencyGraphCheckTask : DefaultTask() {
     @get:Internal
-    abstract val rootComponent: Property<ResolvedComponentResult>
+    abstract val rootComponents: MapProperty<String, ResolvedComponentResult>
+
+    protected fun componentsByConfiguration(): Map<String, Set<String>> =
+        rootComponents.get().mapValues { (_, root) -> reachableComponents(root) }
+}
+
+/**
+ * app-shells AC-18 / crash-reporting AC-18: fails if any `foss` configuration ([FossDependencyRules.Configurations])
+ * resolves a [FossDependencyRules.ForbiddenGroups] module or (updater AC-28) a [FossDependencyRules.ForbiddenProjects]
+ * project.
+ */
+abstract class FossDependenciesCheckTask : DependencyGraphCheckTask() {
+    /** [FossDependencyRules.Configurations] that exist in the project. */
+    @get:Input
+    abstract val availableConfigurations: ListProperty<String>
 
     @TaskAction
     fun check() {
-        val modules = mutableSetOf<String>()
-        val projects = mutableSetOf<String>()
-        val seen = mutableSetOf<ResolvedComponentResult>()
-        val queue = ArrayDeque(listOf(rootComponent.get()))
-        while (queue.isNotEmpty()) {
-            val component = queue.removeFirst()
-            if (!seen.add(component)) continue
-            (component.id as? ModuleComponentIdentifier)?.let { modules += "${it.group}:${it.module}:${it.version}" }
-            (component.id as? ProjectComponentIdentifier)?.let { projects += it.projectPath }
-            component.dependencies
-                .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
-                .forEach { queue += it.selected }
+        val missing = FossDependencyRules.missingConfigurations(availableConfigurations.get())
+        if (missing.isNotEmpty()) {
+            throw GradleException("checkFossDependencies cannot check missing foss configurations: " + missing.joinToString())
         }
-        val violations = FossDependencyRules.violations(modules)
+        logger.info("checkFossDependencies resolved: " + rootComponents.get().keys.sorted().joinToString())
+        val violations = FossDependencyRules.violations(componentsByConfiguration())
         if (violations.isNotEmpty()) {
-            throw GradleException("foss must not contain proprietary Google/Firebase artifacts:\n" + violations.joinToString("\n"))
+            throw GradleException("foss must not contain proprietary Google/Firebase artifacts or full-only modules:\n" + violations.joinToString("\n"))
         }
-        val projectViolations = FossDependencyRules.projectViolations(projects)
-        if (projectViolations.isNotEmpty()) {
-            throw GradleException("foss must not contain full-only modules:\n" + projectViolations.joinToString("\n"))
+    }
+}
+
+/** crash-reporting AC-17: fails if fullReleaseRuntimeClasspath has a [FullDependencyRules.ForbiddenModules] module. */
+abstract class FullDependenciesCheckTask : DependencyGraphCheckTask() {
+    @TaskAction
+    fun check() {
+        val violations = componentsByConfiguration().values.flatMap { FullDependencyRules.violations(it) }.distinct()
+        if (violations.isNotEmpty()) {
+            throw GradleException("full must ship Crashlytics only (no Analytics/NDK/Perf/Remote Config):\n" + violations.joinToString("\n"))
+        }
+    }
+}
+
+/** crash-reporting AC-14: fails if a checked configuration resolves a networking library or `:core:network`. */
+abstract class NoNetworkDependenciesCheckTask : DependencyGraphCheckTask() {
+    @TaskAction
+    fun check() {
+        val violations = componentsByConfiguration().values.flatMap { NoNetworkDependencyRules.violations(it) }.distinct()
+        if (violations.isNotEmpty()) {
+            throw GradleException("crash reporting must have no network dependency:\n" + violations.joinToString("\n"))
+        }
+    }
+}
+
+/** crash-reporting AC-18: a `foss` variant has no Firebase/GMS manifest entry, resource or enabled task. */
+@CacheableTask
+abstract class FossNoGoogleServicesCheckTask : DefaultTask() {
+    @get:Input
+    abstract val variantName: Property<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mergedManifest: RegularFileProperty
+
+    /** The variant's runtime symbol list (R.txt): every resource the APK defines. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val symbolList: RegularFileProperty
+
+    /** Names of this variant's Google-services/Crashlytics tasks that are enabled. */
+    @get:Input
+    abstract val enabledFirebaseTasks: ListProperty<String>
+
+    @get:OutputFile
+    abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val violations = FossArtifactRules.violations(
+            variant = variantName.get(),
+            mergedManifestXml = mergedManifest.get().asFile.readText(),
+            symbolList = symbolList.get().asFile.readText(),
+            enabledTaskNames = enabledFirebaseTasks.get(),
+        )
+        val text = violations.joinToString("\n")
+        report.get().asFile.writeText(text.ifEmpty { "OK" })
+        if (violations.isNotEmpty()) throw GradleException("${variantName.get()} contains Google services:\n$text")
+    }
+}
+
+/**
+ * crash-reporting AC-22: fails if git tracks a google-services.json or GoogleService-Info.plist, and fails closed if
+ * `git ls-files` itself fails or lists nothing.
+ */
+abstract class FirebaseConfigCommittedCheckTask : DefaultTask() {
+    /** `git ls-files` output, one path per entry. */
+    @get:Input
+    abstract val trackedFiles: ListProperty<String>
+
+    @get:Input
+    abstract val gitExitCode: Property<Int>
+
+    @TaskAction
+    fun check() {
+        FirebaseConfigRules.gitProblem(gitExitCode.get(), trackedFiles.get())?.let { throw GradleException(it) }
+        val committed = FirebaseConfigRules.committedConfigs(trackedFiles.get())
+        if (committed.isNotEmpty()) {
+            throw GradleException("Firebase configs must not be committed (git-ignore them):\n" + committed.joinToString("\n"))
         }
     }
 }

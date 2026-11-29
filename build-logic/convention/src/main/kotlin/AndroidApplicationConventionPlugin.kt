@@ -1,8 +1,11 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+import com.google.gms.googleservices.GoogleServicesPlugin
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.plugins.ExtensionAware
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.register
@@ -12,8 +15,12 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
  * Android application (TV + mobile in one APK) using AGP built-in Kotlin.
  * Flavors: `full` (tv.telvy) and `foss` (tv.telvy.foss).
  *
- * Security checks (all part of `prePr`): `check<Variant>ManifestSecurity` for every variant, `checkFossDependencies`
- * and `checkNetworkSecurityConfig`.
+ * Security checks (all part of `prePr`): `check<Variant>ManifestSecurity` for every variant, `checkFossDependencies`,
+ * `checkNetworkSecurityConfig`, `check{FossDebug,FossRelease}NoGoogleServices`, `checkFullDependencies` and
+ * `checkNoFirebaseConfigCommitted`.
+ *
+ * Firebase (crash-reporting §3.5): the Google-services and Crashlytics plugins are applied only if
+ * `src/full/google-services.json` exists, which is never committed.
  */
 class AndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
@@ -68,7 +75,38 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             jvmToolchain(libs.intVersion("jvmToolchain"))
         }
         configureKotlinCompiler()
+        configureFirebase()
         registerSecurityChecks()
+    }
+
+    /**
+     * Applies the Firebase Gradle plugins only with a (git-ignored) `src/full/google-services.json`. The file's
+     * existence is read through a provider, so it is a configuration-cache input.
+     */
+    private fun Project.configureFirebase() {
+        val config = layout.projectDirectory.file(GOOGLE_SERVICES_JSON)
+        val configured = providers.fileContents(config).asBytes.isPresent
+        if (!configured) return
+        pluginManager.apply("com.google.gms.google-services")
+        pluginManager.apply("com.google.firebase.crashlytics")
+        extensions.configure<GoogleServicesPlugin.GoogleServicesPluginConfig> {
+            // foss variants have no JSON (it lives in src/full only) and must still build.
+            missingGoogleServicesStrategy = GoogleServicesPlugin.MissingGoogleServicesStrategy.IGNORE
+        }
+        // prePr never uploads: only packaging opts in with -Ptelvy.crashlytics.uploadMapping=true.
+        val uploadMapping = providers.gradleProperty(UPLOAD_MAPPING_PROPERTY).orNull == "true"
+        extensions.configure<ApplicationExtension> {
+            buildTypes.configureEach {
+                (this as ExtensionAware).extensions.configure<CrashlyticsExtension>("firebaseCrashlytics") {
+                    mappingFileUploadEnabled = uploadMapping
+                }
+            }
+        }
+        tasks.configureEach {
+            val fossTask = FOSS_VARIANTS.any { FossArtifactRules.isFirebaseTaskOf(it, name) }
+            val upload = name.startsWith("uploadCrashlytics")
+            if (fossTask || (upload && !uploadMapping)) enabled = false
+        }
     }
 
     private fun Project.registerSecurityChecks() {
@@ -86,12 +124,52 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 }
             }
         }
+        extensions.configure<ApplicationAndroidComponentsExtension> {
+            onVariants(selector().withFlavor("distribution" to "foss")) { variant ->
+                val name = variant.name.replaceFirstChar { it.uppercase() }
+                tasks.register<FossNoGoogleServicesCheckTask>("check${name}NoGoogleServices") {
+                    group = "verification"
+                    description = "Fails if ${variant.name} has a Firebase/GMS manifest entry, resource or enabled task."
+                    variantName.set(variant.name)
+                    mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+                    symbolList.set(variant.artifacts.get(SingleArtifact.RUNTIME_SYMBOL_LIST))
+                    // Evaluated after configuration, when the Firebase plugins (if applied) have registered theirs.
+                    enabledFirebaseTasks.set(
+                        provider {
+                            tasks.names.filter { FossArtifactRules.isFirebaseTaskOf(variant.name, it) }
+                                .filter { tasks.named(it).get().enabled }
+                        },
+                    )
+                    report.set(layout.buildDirectory.file("reports/security/${variant.name}-google-services.txt"))
+                }
+            }
+        }
         tasks.register<FossDependenciesCheckTask>("checkFossDependencies") {
             group = "verification"
-            description = "Fails if fossReleaseRuntimeClasspath contains Google/Firebase proprietary artifacts."
-            rootComponent.set(
-                configurations.named("fossReleaseRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent },
+            description = "Fails if any foss configuration contains Google/Firebase proprietary artifacts."
+            val available = FossDependencyRules.Configurations.mapNotNull { configurations.findByName(it) }
+            available.forEach { rootComponents.put(it.name, it.incoming.resolutionResult.rootComponent) }
+            availableConfigurations.set(available.map { it.name })
+        }
+        tasks.register<FullDependenciesCheckTask>("checkFullDependencies") {
+            group = "verification"
+            description = "Fails if fullReleaseRuntimeClasspath has Analytics, ad ID, NDK, Perf or Remote Config."
+            rootComponents.put(
+                "fullReleaseRuntimeClasspath",
+                configurations.named("fullReleaseRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent },
             )
+        }
+        tasks.register<FirebaseConfigCommittedCheckTask>("checkNoFirebaseConfigCommitted") {
+            group = "verification"
+            description = "Fails if git tracks a google-services.json or GoogleService-Info.plist."
+            val git = providers.exec {
+                commandLine("git", "ls-files", "-z")
+                workingDir = rootDir
+                // Checked by the task (fail closed), so a git failure is reported instead of aborting configuration.
+                isIgnoreExitValue = true
+            }
+            gitExitCode.set(git.result.map { it.exitValue })
+            trackedFiles.set(git.standardOutput.asText.map { text -> text.split('\u0000').filter { it.isNotEmpty() } })
         }
         tasks.register<NetworkSecurityConfigCheckTask>("checkNetworkSecurityConfig") {
             group = "verification"
@@ -105,5 +183,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
 
     private companion object {
         val EXPECTED_APPLICATION_IDS = mapOf("full" to "tv.telvy", "foss" to "tv.telvy.foss")
+        val FOSS_VARIANTS = listOf("fossDebug", "fossRelease")
+        const val GOOGLE_SERVICES_JSON = "src/full/google-services.json"
+        const val UPLOAD_MAPPING_PROPERTY = "telvy.crashlytics.uploadMapping"
     }
 }

@@ -14,7 +14,10 @@ import tv.telvy.app.platformModule
 import kotlin.test.Test
 
 class KoinGraphTest {
-    /** AC-10: platformModule() + coreModule + this variant's flavor module verify, with Context as an extra type. */
+    /**
+     * AC-10 (app-shells and crash-reporting): platformModule() + coreModule + this variant's flavor module verify,
+     * with Context as an extra type.
+     */
     @OptIn(KoinExperimentalAPI::class)
     @Test
     fun ac10AndroidGraphVerifies() {
@@ -29,7 +32,7 @@ class KoinGraphTest {
                 HttpClientEngine::class,
                 HttpClientConfig::class,
                 SqlDriver::class,
-            ),
+            ) + flavorVerifyExtraTypes,
         )
     }
 }

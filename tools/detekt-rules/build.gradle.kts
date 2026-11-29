@@ -26,5 +26,14 @@ dependencies {
     compileOnly(libs.detekt.api)
     testImplementation(libs.detekt.api)
     testImplementation(libs.detekt.test)
+    // Built-in rules configured in config/detekt/detekt.yml whose configuration is tested here.
+    testImplementation(libs.detekt.rules.style)
+    testImplementation(libs.detekt.core)
     testImplementation(kotlin("test"))
+}
+
+tasks.withType<Test>().configureEach {
+    val config = rootProject.file("config/detekt/detekt.yml")
+    inputs.file(config).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("telvy.detektConfig", config.absolutePath)
 }

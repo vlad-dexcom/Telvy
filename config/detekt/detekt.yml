@@ -31,6 +31,32 @@ style:
       - '**/androidInstrumentedTest/**'
       - '**/jvmTest/**'
 
+  # crash-reporting AC-14: crash data never leaves the machine on Desktop; no network API in crash code.
+  ForbiddenImport:
+    active: true
+    includes: ['**/core/crash/src/**', '**/app/desktop/src/**/crash/**']
+    imports:
+      - value: 'io.ktor.*'
+        reason: 'crash reporting must not upload anything (crash-reporting AC-14)'
+      - value: 'okhttp3.*'
+        reason: 'crash reporting must not upload anything (crash-reporting AC-14)'
+      - value: 'java.net.http.*'
+        reason: 'crash reporting must not upload anything (crash-reporting AC-14)'
+      - value: 'java.net.URL'
+        reason: 'crash reporting must not upload anything (crash-reporting AC-14)'
+      - value: 'java.net.HttpURLConnection'
+        reason: 'crash reporting must not upload anything (crash-reporting AC-14)'
+      - value: 'java.net.Socket'
+        reason: 'crash reporting must not upload anything (crash-reporting AC-14)'
+  # crash-reporting AC-9: no user identifiers and no breadcrumbs in Crashlytics reports.
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - value: 'com.google.firebase.crashlytics.FirebaseCrashlytics.setUserId'
+        reason: 'no user identifiers in crash reports (plan §3.9, crash-reporting AC-9)'
+      - value: 'com.google.firebase.crashlytics.FirebaseCrashlytics.log'
+        reason: 'no breadcrumbs in crash reports (plan §3.8, crash-reporting AC-9)'
+
 potential-bugs:
   UnsafeCallOnNullableType:
     excludes: *testSources

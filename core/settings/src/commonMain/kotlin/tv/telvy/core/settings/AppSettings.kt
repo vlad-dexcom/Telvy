@@ -34,4 +34,12 @@ public object AppSettings {
 
     /** "Up next" autoplay at the end of an item. */
     public val AutoplayNext: SettingKey.BooleanKey = SettingKey.BooleanKey("autoplay_next", true)
+
+    /** Android `full`: Crashlytics consent. Default false (opt-in, plan §3.9). */
+    public val CrashReportingEnabled: SettingKey.BooleanKey =
+        SettingKey.BooleanKey("crash_reporting_enabled", false)
+
+    /** Desktop: local crash logs (never uploaded). Default true (crash-reporting §7 decision 2). */
+    public val LocalCrashLogsEnabled: SettingKey.BooleanKey =
+        SettingKey.BooleanKey("local_crash_logs_enabled", true)
 }

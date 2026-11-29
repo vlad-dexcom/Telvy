@@ -14,18 +14,26 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.logger.EmptyLogger
 import org.koin.core.module.Module
+import org.koin.dsl.binds
 import org.koin.dsl.module
 import tv.telvy.app.AppInfo
 import tv.telvy.app.Distribution
 import tv.telvy.app.TelvyApp
 import tv.telvy.app.appModules
 import tv.telvy.app.configureLogging
+import tv.telvy.core.common.AppDirectories
+import tv.telvy.core.crash.CrashReporter
+import tv.telvy.core.crash.CrashReporting
+import tv.telvy.core.crash.DesktopCrashReporting
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.app_name
+import tv.telvy.core.settings.Settings
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.updater.UpdateState
 import tv.telvy.data.updater.updaterModule
+import tv.telvy.desktop.crash.createDesktopCrash
+import tv.telvy.desktop.crash.installHandlers
 import java.awt.Dimension
 
 /** Release-level logging unless `-Dtelvy.debug=true` is passed; the packaged app never sets it. */
@@ -34,10 +42,14 @@ internal fun isDebug(): Boolean = System.getProperty("telvy.debug") == "true"
 /** Set by jpackage launchers of the packaged app; absent when run from Gradle. */
 internal fun appVersion(): String = System.getProperty("jpackage.app-version") ?: "dev"
 
-/** Desktop app identity: [Distribution.Desktop], plus the self-updater ([updaterModule], updater spec §6). */
-internal val desktopAppModule: Module = module {
+/**
+ * Desktop app identity: [Distribution.Desktop], the self-updater ([updaterModule], updater spec §6) and
+ * [crashReporting] (created before Koin) as CrashReporting/CrashReporter (crash-reporting §3.4).
+ */
+internal fun desktopAppModule(crashReporting: DesktopCrashReporting): Module = module {
     includes(updaterModule)
     single { AppInfo(versionName = appVersion(), distribution = Distribution.Desktop, isDebug = isDebug()) }
+    single { crashReporting } binds arrayOf(CrashReporting::class, CrashReporter::class)
 }
 
 /** Window title: the localized `app_name`. */
@@ -59,16 +71,21 @@ internal suspend fun awaitInstallerHandOff(service: UpdateService): UpdateState 
     service.state.first { it == UpdateState.Installing }
 
 /**
- * configureLogging(isDebug); startKoin { modules(appModules(desktopAppModule)) }; application {
+ * Crash handlers first (crash-reporting §3.4: DesktopCrashReporting from AppDirectories.logDir, created outside
+ * Koin; its settings are bound once Koin is up); configureLogging(isDebug);
+ * startKoin { modules(appModules(desktopAppModule)) }; application {
  * Window(title = app_name, state = rememberWindowState(size = 1280×800 dp), onCloseRequest = ::exitApplication)
  * { window.minimumSize = 640×480; TelvyApp() } }; stopKoin() after application() returns.
  */
 public fun main() {
+    val crash = createDesktopCrash(AppDirectories.logDir, appVersion())
+    crash.installHandlers()
     configureLogging(isDebug())
-    startKoin {
+    val koin = startKoin {
         logger(EmptyLogger())
-        modules(appModules(desktopAppModule))
-    }
+        modules(appModules(desktopAppModule(crash.reporting)))
+    }.koin
+    crash.settings.bind(koin.get<Settings>())
     try {
         application {
             val updates = remember { GlobalContext.get().get<UpdateService>() }

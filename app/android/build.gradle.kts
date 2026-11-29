@@ -27,11 +27,19 @@ dependencies {
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.androidx.activity.compose)
+    implementation(projects.core.crash)
+    implementation(projects.core.settings)
+    implementation(libs.kotlinx.coroutines.core)
+
+    // crash-reporting §3.3: Firebase only in `full`; never implementation/fossImplementation.
+    "fullImplementation"(platform(libs.firebase.bom))
+    "fullImplementation"(libs.firebase.crashlytics)
 
     testImplementation(libs.koin.test)
     testImplementation(projects.feature.update)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
     robolectricSdk(libs.robolectric.android.all)
     // Types that Koin verify() cannot see as definitions (constructor arguments built inside a definition).
     testImplementation(libs.okio)

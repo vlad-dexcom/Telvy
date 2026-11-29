@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import okio.Path
 import org.koin.core.module.Module
+import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.onClose
@@ -37,8 +38,8 @@ public data class AppInfo(
 /** Location of the non-secret settings DataStore file (core-modules §3.5). */
 public data class SettingsPath(val path: Path)
 
-/** Qualifier of the app-wide [CoroutineScope]. */
-internal val AppScope = named("app")
+/** Qualifier of the app-wide [CoroutineScope]; public so flavor modules (crash reporting) can use the app scope. */
+public val AppScope: Qualifier = named("app")
 
 /** Owns the SQL driver so that closing Koin closes it; [database] is what the app injects. */
 internal class DatabaseHandle(private val driver: SqlDriver) : AutoCloseable {

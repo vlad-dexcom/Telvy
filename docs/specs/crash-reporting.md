@@ -74,22 +74,33 @@ public interface CrashReporting {
 public interface CrashReporter {
     /** Sanitized (CrashSanitizer) before it leaves the process or reaches disk; dropped when consent is off. */
     public fun recordNonFatal(throwable: Throwable)
-    /** Only allow-listed keys; the value is sanitized, must match [CrashKey.VALUE_PATTERN], else it is dropped. */
+    /** Only allow-listed keys; the value is sanitized and must pass [CrashKey.accept], else it is dropped. */
     public fun setKey(key: CrashKey, value: String)
 }
 
-/** The only custom keys that may be attached to a report. No user, account, video or query data. */
-public enum class CrashKey(public val wireName: String) {
-    Distribution("distribution"),     // Full / Foss / Desktop
-    DeviceType("device_type"),        // Tv / Phone / Desktop
-    TopLevelScreen("screen"),         // TopLevelDestination name
-    PlayerEngine("player_engine");    // media3 / mpv
+/** Desktop members in desktopMain; an empty actual on Android (localLogs is always null there). */
+public expect interface LocalCrashLogs
+
+/**
+ * The only custom keys that may be attached to a report. No user, account, video or query data. Every key has a
+ * closed value set mirroring the app enum it comes from (core:crash cannot depend on those modules; a test in
+ * app:shared keeps them in sync).
+ */
+public enum class CrashKey(public val wireName: String, public val allowedValues: Set<String>) {
+    Distribution("distribution", …),     // Distribution names: Full / Foss / Desktop
+    DeviceType("device_type", …),        // DeviceType names: Tv / Phone / Desktop
+    TopLevelScreen("screen", …),         // TopLevelDestination names: Home / Search / Library / Settings
+    PlayerEngine("player_engine", …);    // media3 / mpv
+    /** The sanitized value if it matches VALUE_PATTERN and is in allowedValues, else null (the key is dropped). */
+    public fun accept(value: String): String?
     public companion object { public val VALUE_PATTERN: Regex /* [A-Za-z0-9_.-]{1,32} */ }
 }
 
 /** No-op implementations: foss binds both, tests may use them. */
 public object NoCrashReporting : CrashReporting      // capability None, enabled = flowOf(false)
 public object NoOpCrashReporter : CrashReporter
+
+// ---- jvmCommonMain (JVM source set shared by Android and Desktop: copies stack traces) ----
 
 /** Makes a throwable safe to report or store (plan §3.8/§3.9). Pure, never throws. */
 public object CrashSanitizer {
@@ -99,7 +110,7 @@ public object CrashSanitizer {
      * Redactor.redact(…) + email addresses → "[EMAIL]" + [homeDir] (if given) → "~", truncated to
      * MAX_MESSAGE_LENGTH and prefixed with the original class name ("java.io.IOException: …"), so a report still
      * shows the real exception type. If sanitizing fails, returns a throwable with message "[REDACTED]" and the
-     * original stack trace.
+     * original stack trace. Idempotent: a throwable it returned is returned unchanged (handler chains).
      */
     public fun sanitize(throwable: Throwable, homeDir: String? = null): Throwable
     /** Same text rules for a single string (crash keys, thread names). */
@@ -115,7 +126,7 @@ public fun installRedactingUncaughtExceptionHandler(homeDir: String? = null)
 
 // ---- desktopMain ----
 
-public interface LocalCrashLogs {
+public actual interface LocalCrashLogs {
     /** AppDirectories.logDir/crashes; may not exist yet. */
     public val directory: java.nio.file.Path
     /** Newest first. */
@@ -209,6 +220,7 @@ internal fun firebaseCrashlyticsFacade(context: Context): CrashlyticsFacade?
 /** CrashReporting + CrashReporter for full; observes AppSettings.CrashReportingEnabled in the app scope. */
 internal class CrashlyticsCrashReporting(
     facade: CrashlyticsFacade?, settings: Settings, scope: CoroutineScope, distribution: Distribution,
+    reconcileDispatcher: CoroutineDispatcher = Dispatchers.IO,   // reconciliation never runs on the main thread
 ) : CrashReporting, CrashReporter
 ```
 
@@ -219,6 +231,7 @@ Behaviour of `CrashlyticsCrashReporting` (facade non-null):
 - `recordNonFatal`/`setKey` are dropped while consent is off. Otherwise they pass through `CrashSanitizer` and the
   `CrashKey` validation.
 - It never calls `setUserId`, `log` or `setCustomKeys` with anything outside `CrashKey`.
+- After each opt-in it sets `CrashKey.Distribution` (keys set while consent was off were dropped, not queued).
 
 `flavorModule` (app-shells §3.3):
 - `full` binds `CrashlyticsCrashReporting` as `CrashReporting` and `CrashReporter` (one instance) and starts it
@@ -274,8 +287,8 @@ logged. Nothing in `:core:crash` or `:app:desktop` sends crash data over the net
 
 **`foss` guard (extends app-shells §3.5 `checkFossDependencies` / `FossDependencyRules`)**
 - `checkFossDependencies` resolves **every** `foss` configuration, not only `fossReleaseRuntimeClasspath`:
-  `foss{Debug,Release}{Runtime,Compile}Classpath`, `foss{Debug,Release}UnitTestRuntimeClasspath`,
-  `fossDebugAndroidTestRuntimeClasspath` (if present). `FossDependencyRules.ForbiddenGroups` is unchanged.
+  `foss{Debug,Release}{Runtime,Compile}Classpath`, `fossDebugUnitTestRuntimeClasspath`,
+  `fossDebugAndroidTestRuntimeClasspath` (if present). Any other missing configuration fails the check (§8 note 14). `FossDependencyRules.ForbiddenGroups` is unchanged.
 - New `check{FossDebug,FossRelease}NoGoogleServices` (pure function `FossArtifactRules`, unit-tested) fails if:
   - the merged manifest has a component or `meta-data` whose name starts with `com.google.firebase.`,
     `com.google.android.gms.` or `com.google.android.datatransport.`;
@@ -504,3 +517,60 @@ the user).
 9. **Log directory on Desktop.** `AppDirectories.dataDir` is `~/.config/telvy` on Linux, which is meant for
    configuration. *Decision*: add `AppDirectories.logDir` (XDG state dir on Linux, `~/Library/Logs` on macOS,
    `%LOCALAPPDATA%` on Windows, which does not roam) and keep crash logs under `logDir/crashes`.
+
+## 8. Implementation notes (implementation PR)
+
+Shape changes allowed by §3, with the reason:
+
+1. `LocalCrashLogs` is an `expect interface` in `commonMain` (members in `desktopMain`, empty `actual` on Android),
+   because the `commonMain` `CrashReporting.localLogs` must name the type.
+2. `CrashSanitizer` and `installRedactingUncaughtExceptionHandler` are in `jvmCommonMain`: copying stack traces is
+   JVM-only. `sanitize` is idempotent so the Desktop handler chain sanitizes once. It walks the copy returned by
+   `Redactor.redact(Throwable)` and adds the email/home masking, truncation and class prefix.
+3. `CrashKey.allowedValues` and `CrashKey.accept(value)` (review note "restrict screen values to the enum"): every key
+   has a closed value set, so a pattern-valid free-form value (a video ID, a query word) is dropped. `accept` is
+   public so `:app:android` applies the same validation. `app:shared` tests that the sets equal the
+   `Distribution`/`DeviceType`/`TopLevelDestination` entries.
+4. `CrashlyticsCrashReporting.reconcileDispatcher` (default `Dispatchers.IO`, review note "reconcile consent off the
+   main thread"); `setEnabled` applies consent itself (serialized with the settings observer by a mutex, applied only
+   when it changes) so "applies it immediately" holds.
+5. `TelvyApplication.onCreate` delegates to `internal fun startTelvy(context, vararg modules)` so the startup order
+   (handler before Koin) is tested with Robolectric. `app:shared`'s `AppScope` qualifier is now public so the `full`
+   flavor module can use the app scope.
+6. Desktop: `desktopAppModule` became `desktopAppModule(crashReporting)`. `app:desktop` passes a `DeferredSettings`
+   (bound to Koin's `Settings` once Koin is up) to `DesktopCrashReporting`; until then reads suspend, so a crash before
+   Koin hits the 500 ms timeout. `main()` installs `installRedactingUncaughtExceptionHandler(user.home)` and then
+   `DesktopCrashReporting.install()`, so the chain is: log writer → redacting handler → previous handler/stderr
+   (review note "test the order of the handler chain": tested in `:core:crash`, `:app:desktop` and `:app:android`).
+   Desktop `setKey` validates and discards the value (the log format has no key section); `recordNonFatal` writes on
+   `Dispatchers.IO` (injected only through an internal constructor, note 16).
+7. `checkFullDependencies` allows two interface-only artifacts that `firebase-crashlytics` itself depends on:
+   `firebase-config-interop` and `firebase-measurement-connector`. They match the `firebase-config*` /
+   `firebase-measurement*` patterns, but contain no fetching or collection code, and excluding them breaks Crashlytics.
+   `firebase-config`, `firebase-config-ktx`, `firebase-measurement`, etc. still fail (AC-17).
+8. `checkFoss*NoGoogleServices` reads resources from `SingleArtifact.RUNTIME_SYMBOL_LIST` (the variant's R.txt, which
+   lists every resource the APK defines; `.` in a name appears as `_`).
+9. AC-9's merged-manifest check is a `ManifestSecurityRules` rule (`crashlytics`, `full` applicationId only), so it
+   runs in `check{FullDebug,FullRelease}ManifestSecurity`. The `ForbiddenMethodCall`/`ForbiddenImport` detekt config is
+   tested in `:tools:detekt-rules`. `ForbiddenMethodCall` needs type resolution, which `:app:android` does not get
+   (it only has the plain `detekt` task), so `CrashlyticsApiUsageTest` also asserts that Firebase is used only in
+   `CrashlyticsFacade.kt`, whose interface has no `setUserId`/`log`, and that no source calls them.
+10. AC-14's classpath assertion is the build check `:core:crash:checkNoNetworkDependencies` (pure function
+    `NoNetworkDependencyRules`), part of `:core:crash:check`.
+11. Decision 7: the Gradle-plugin path works with AGP 9.5 (`google-services` 4.6.0, `firebase-crashlytics-gradle`
+    3.0.8), so the manual-initialization fallback and `firebase.properties` were not needed. `uploadCrashlytics*` tasks
+    are also disabled unless `-Ptelvy.crashlytics.uploadMapping=true`.
+12. Flavor-aware permissions use the `ManifestSecurityRules.ApplicationIdPermissions` map introduced by the parallel
+    `updater` implementation (#21): `ACCESS_NETWORK_STATE` is one entry under `tv.telvy`; no second mechanism.
+13. `.gitignore` also lists `GoogleService-Info.plist`, which `checkNoFirebaseConfigCommitted` rejects too.
+14. Review round: `checkFossDependencies` fails closed when a listed configuration is missing (only
+    `fossDebugAndroidTestRuntimeClasspath` is optional). `fossReleaseUnitTestRuntimeClasspath` was dropped from the list:
+    AGP creates host-test configurations only for the tested build type (debug), so it never existed.
+    `checkNoFirebaseConfigCommitted` fails closed when `git ls-files` exits non-zero or lists nothing
+    (`FirebaseConfigRules.gitProblem`).
+15. Review round: `setEnabled(false)` applies the opt-out to Crashlytics (disable, then delete) before persisting it,
+    so a crash in between cannot leave cached reports for the next start; `setEnabled(true)` persists first.
+16. Review round: `DesktopCrashReporting` keeps the spec's public 3-parameter constructor; the I/O dispatcher is only in
+    an `internal` constructor (tests). Rotation and `clear()` also delete the writer's own leftover temp files
+    (`.crash-<digits>.tmp`, older than 1 minute, so a write in progress in another instance is not disturbed). This
+    widens AC-12's "only `crash-*.log` files are ever deleted" by exactly those temp files.
