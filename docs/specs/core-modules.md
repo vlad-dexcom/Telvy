@@ -102,9 +102,23 @@ public object Redactor {
 }
 ```
 
+// Desktop only (desktopMain): per-OS location of non-secret app data (settings, database).
+public object AppDirectories {
+    /** Not created by this call. macOS ~/Library/Application Support/Telvy, Windows %APPDATA%\Telvy,
+     *  Linux/other ${XDG_CONFIG_HOME:-~/.config}/telvy (a relative XDG_CONFIG_HOME is ignored, per the XDG spec). */
+    public val dataDir: java.nio.file.Path
+}
+```
+
+A throwable passed to `Log.w`/`Log.e` reaches the sink as a copy whose message, cause chain and suppressed exceptions
+are redacted (original class name and stack trace preserved), because exception messages often carry URLs.
+
 Redacted items: headers `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Goog-Visitor-Id`;
 query parameters and JSON/form fields `access_token`, `refresh_token`, `id_token`, `client_secret`, `device_code`,
-`code`, `sig`, `signature`, `lsig`, `pot`, `key`; `Bearer <token>` anywhere in text.
+`code`, `sig`, `signature`, `lsig`, `pot`, `key`; `Bearer <token>` anywhere in text. Parameters are also found
+after the encoded separators YouTube and nested URLs use (`\u0026`, `%26`, `\u003F`, `%3F`, with `=` as `%3D` or
+`\u003d`); JSON fields are masked when the closing quote is missing (truncated excerpts), inside escaped nested JSON
+(`{\"refresh_token\":\"…\"}`), and for the sensitive header names used as JSON keys (`{"Cookie": "…"}`).
 
 ### 3.2 `:core:model`
 
@@ -147,7 +161,8 @@ public data class NetworkConfig(
     val connectTimeout: Duration = 15.seconds,
     val requestTimeout: Duration = 30.seconds,
     val socketTimeout: Duration = 30.seconds,
-    val maxRetries: Int = 2,                       // retries on IOException and 5xx, exponential backoff
+    val maxRetries: Int = 2,                       // see "Retries" below
+
     val logLevel: HttpLogLevel = HttpLogLevel.None,
 )
 public enum class HttpLogLevel { None, Info, Headers }   // bodies are never logged
@@ -159,13 +174,22 @@ public fun createHttpClient(engine: HttpClientEngine, config: NetworkConfig, blo
 
 /** Ktor plugin installed by both factories; rejects any request (incl. redirects) whose scheme is not https. */
 public val HttpsOnly: ClientPlugin<Unit>
-public class CleartextRequestException(url: String) : IOException
+public class CleartextRequestException(url: String) : IOException   // message contains the redacted URL
+
+/** Marks a non-idempotent request (e.g. a read-only InnerTube POST /browse) as safe to retry automatically. */
+public fun HttpRequestBuilder.retryNonIdempotent()
 ```
 
 Engine configuration (both platforms): `connectionSpecs = [ConnectionSpec.RESTRICTED_TLS or MODERN_TLS limited to
 TLS 1.2/1.3]` (no `CLEARTEXT`), system default `SSLSocketFactory`/`TrustManager`/`HostnameVerifier` (never
-overridden), OkHttp redirect following disabled (Ktor `HttpRedirect` with `allowHttpsDowngrade = false`).
-Installed plugins: `HttpsOnly`, `HttpTimeout`, `HttpRequestRetry`, `HttpRedirect`, `ContentNegotiation`
+overridden), OkHttp `retryOnConnectionFailure(false)` (applied after Ktor's default engine `config`, which turns it
+on; otherwise OkHttp would silently replay POSTs and bypass the retry policy below), OkHttp redirect following disabled (Ktor `HttpRedirect` with `allowHttpsDowngrade = false`).
+Retries: on `IOException` (incl. timeouts) and 5xx, up to `maxRetries`, exponential backoff — only for idempotent
+methods (GET, HEAD, OPTIONS, PUT, DELETE, TRACE) or requests marked with `retryNonIdempotent()`, so likes, subscribe
+and OAuth token/device-code polling are never repeated implicitly. `CleartextRequestException` is never retried.
+`NetworkConfig` rejects negative `maxRetries` and non-positive timeouts.
+
+Installed plugins: `HttpsOnly`, `UserAgent` (`NetworkConfig.userAgent`), `HttpTimeout`, `HttpRequestRetry`, `HttpRedirect`, `ContentNegotiation`
 (kotlinx.serialization JSON, `ignoreUnknownKeys = true`), `Logging` (via `Redactor` + `Log`, sensitive headers
 sanitized). No `Authorization` header is ever added by `core:network`.
 
@@ -212,11 +236,21 @@ Implementation:
 - **Android**: AES-256-GCM key in `AndroidKeyStore` (`setIsStrongBoxBacked(true)` when
   `FEATURE_STRONGBOX_KEYSTORE`, falling back to TEE on `StrongBoxUnavailableException`), non-exportable,
   `setRandomizedEncryptionRequired(true)`. One encrypted file per key in `Context.noBackupFilesDir/secure_storage/`
-  (file name = hex SHA-256 of the key; AAD = key name; atomic write via temp file + rename). Keystore failure →
-  `SecureStorageUnavailableException`.
+  (file name = hex SHA-256 of the key; AAD = key name; atomic write via temp file + `fsync` + rename). Keystore
+  failure — key provider errors, any `GeneralSecurityException`, `ProviderException` or `IllegalStateException` from
+  the cipher — → `SecureStorageUnavailableException`; only a failed GCM tag check (`AEADBadTagException`) or a
+  malformed file → `SecureStorageCorruptedException`, so a transient Keystore error is never mistaken for tampering.
 - **Desktop**: `java-keyring` (macOS Keychain, Windows Credential Manager, Linux Secret Service); value stored
   Base64-encoded under (`serviceName`, key). `BackendNotSupportedException` or any backend error →
-  `SecureStorageUnavailableException`. Nothing is written to disk by Telvy.
+  `SecureStorageUnavailableException`. Nothing is written to disk by Telvy. Windows Credential Manager limits a
+  blob to 2560 bytes (UTF-16), so the encoded value is split into entries of at most 1200 Base64 characters: the
+  head entry `key` holds `v1:<slot>:<count>:<chunk0>`, further chunks live under `key#<slot>#<i>` with two fixed
+  slots `a`/`b`. A write fills the inactive slot, switches the head (the commit point), then best-effort deletes the
+  other slot's chunks — a cleanup failure is logged and never fails a committed `put`. Entry names are deterministic,
+  so `remove` deletes the head and every possible chunk of both slots, and throws
+  `SecureStorageUnavailableException` if any of them could not be deleted (erase is never silently partial). The same layout is used on every OS. Values above 16 KiB are rejected with `IllegalArgumentException`;
+  a missing chunk or malformed head → `SecureStorageCorruptedException`. java-keyring reports "not found" only via
+  exception messages; the adapter recognises the exact messages of 1.0.4 and treats anything else as a failure.
 - **Crypto**: `javax.crypto` AES/GCM/NoPadding; Ed25519 via BouncyCastle lightweight API
   (`org.bouncycastle.math.ec.rfc8032.Ed25519`) on both platforms, because Android < 33 has no platform Ed25519.
   JVM code shared by Android and Desktop lives in a `jvmCommon` intermediate source set.
@@ -232,8 +266,10 @@ public sealed class SettingKey<T>(public val name: String, public val default: T
     public class FloatKey(name: String, default: Float) : SettingKey<Float>
     public class StringKey(name: String, default: String) : SettingKey<String>
 }
-// Constructors throw IllegalArgumentException for names that look secret
-// (contain token, secret, password, cookie, credential, auth — case-insensitive).
+// Constructors throw IllegalArgumentException for blank names and names that look secret: containing token, secret,
+// password, cookie or credential, or having an `auth`/`oauth` word segment (case-insensitive; segments split on
+// non-alphanumerics, camelCase and letter/digit boundaries) — so `authState`/`oauth_code`/`oauth2_state` are
+// rejected but `show_author` is allowed.
 
 public interface Settings {
     public fun <T> observe(key: SettingKey<T>): Flow<T>
@@ -281,7 +317,7 @@ non-secret data is stored (no tokens/cookies).
 ```kotlin
 package tv.telvy.core.testing
 
-public class TestDispatcherProvider(dispatcher: TestDispatcher = StandardTestDispatcher()) : DispatcherProvider
+public class TestDispatcherProvider(val dispatcher: TestDispatcher = StandardTestDispatcher()) : DispatcherProvider
 public class FakeClock(var now: Instant = Instant.fromEpochMilliseconds(0)) : Clock { fun advanceBy(d: Duration) }
 public class InMemorySecureStorage : SecureStorage                 // test only
 public class UnavailableSecureStorage : SecureStorage             // always refuses
@@ -302,7 +338,8 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-3 Every message written through `Log` is passed through `Redactor` (a sink never receives a raw secret).
 - AC-4 `Redactor.redact` masks: `Authorization: Bearer x`, `Cookie`/`Set-Cookie` values, query params
   `access_token`, `refresh_token`, `sig`, `signature`, `pot`, `key`, JSON fields `"access_token"`/`"refresh_token"`,
-  form body `client_secret=…`; and leaves non-sensitive text (e.g. `?v=dQw4w9WgXcQ&t=10`) unchanged.
+  form body `client_secret=…`; parameters behind `\u0026`/`%26` separators and `%3D`; truncated and escaped nested
+  JSON; quoted header keys; and leaves non-sensitive text (e.g. `?v=dQw4w9WgXcQ&t=10`) unchanged.
 
 **model**
 - AC-5 `VideoId`/`ChannelId`/`PlaylistId` accept valid IDs and reject invalid ones (`parseOrNull` returns null).
@@ -314,7 +351,9 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
   default `HostnameVerifier` and system trust (no custom `TrustManager`).
 - AC-9 With `logLevel = Headers`, logged output contains no `Authorization`/`Cookie` values, no `access_token`
   query value and no request/response body.
-- AC-10 Requests are retried up to `maxRetries` on 5xx and not retried on 4xx; timeouts from `NetworkConfig` are applied.
+- AC-10 Idempotent requests are retried up to `maxRetries` on 5xx and `IOException` and not retried on 4xx;
+  non-idempotent requests (POST) are not retried unless marked with `retryNonIdempotent()`;
+  `CleartextRequestException` is never retried; timeouts from `NetworkConfig` are applied.
 - AC-11 `core:network` adds no `Authorization` header to any request.
 
 **security**
@@ -327,7 +366,8 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-17 Android storage (with a test key provider): stored file does not contain the plaintext; get returns the
   value; a tampered file raises `SecureStorageCorruptedException`; a blob copied to another key name fails (AAD).
 - AC-18 Android storage: when the key provider fails (Keystore unavailable), `put`/`get` throw
-  `SecureStorageUnavailableException` and no file is written.
+  `SecureStorageUnavailableException` and no file is written; a `ProviderException` or a non-authentication
+  `GeneralSecurityException` from the cipher is also `SecureStorageUnavailableException`, not Corrupted.
 - AC-19 Desktop storage (with a fake keyring backend): round-trip works; `remove` deletes.
 - AC-20 Desktop storage: when the keyring backend is unsupported or throws, `put`/`get` throw
   `SecureStorageUnavailableException`, `isAvailable()` is false, and no file is created in the app data dir.
@@ -337,7 +377,9 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-22 `get` returns the default for an unset key; `set` then `get` returns the value; `observe` emits the default
   then each update (Turbine); `reset` restores the default.
 - AC-23 Values persist across a new `DataStore` instance on the same file.
-- AC-24 Creating a `SettingKey` whose name contains `token`/`secret`/`password`/`cookie`/`credential`/`auth` throws.
+- AC-24 Creating a `SettingKey` whose name contains `token`/`secret`/`password`/`cookie`/`credential` or has an
+  `auth`/`oauth` word segment (incl. `oauth2_…`) throws; names that merely contain `auth` inside a word
+  (`show_author`) are allowed.
 
 **database**
 - AC-25 Schema creates on an in-memory driver; `verifyMigrations` passes.
@@ -360,9 +402,25 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-33 It does not report allowed APIs (`javax.net.ssl.SSLContext`, `TrustManagerFactory`, `HttpsURLConnection`
   without verifier/factory changes, `android.webkit.WebView`), and it runs as part of `./gradlew check`
   (the rule is wired into the detekt convention plugin for every module).
+  The per-source-set detekt tasks (`detektMetadataCommonMain`, `detektMetadataJvmCommonMain`, `detektAndroidMain`,
+  `detektDesktopMain`, test source sets, `detektMain`/`detektTest` for JVM modules) are also part of `check`, so
+  rules that need type resolution gate every module; generated code under `build/generated` is excluded. (detekt
+  1.23 resolves types only for platform source sets — `androidMain`, `desktopMain`, JVM `main` and the test sets;
+  `commonMain`/`jvmCommonMain` are analysed without type resolution by the metadata tasks.) Root `prePr` depends on
+  every project's `check`, not only the root project's.
 
 **build**
 - AC-34 `./gradlew prePr` passes with dependency verification metadata updated for every new artifact.
+
+**Added in the implementation PR (spec-review notes)**
+- AC-35 `AppDirectories.dataDir` resolves to the documented per-OS directory (macOS, Windows with/without
+  `APPDATA`, Linux with absolute/relative/unset `XDG_CONFIG_HOME`).
+- AC-36 Desktop storage splits values so every keyring entry fits the Windows Credential Manager blob limit,
+  round-trips them, deletes stale chunks on overwrite/remove, rejects values above 16 KiB with a clear
+  `IllegalArgumentException`, and reports a missing chunk or malformed head as `SecureStorageCorruptedException`.
+  A failed write keeps the previous value; `remove` erases chunks left by a failed write; a cleanup failure does not
+  fail a committed `put`, while an incomplete `remove` throws and a retry completes it.
+- AC-10 (engine) The Ktor OkHttp engine's effective client has `retryOnConnectionFailure = false`.
 
 ## 5. Plan §3 security checklist
 
@@ -396,7 +454,20 @@ Shared-file changes (kept minimal to merge with the parallel `designsystem` work
 - `gradle/libs.versions.toml`: append-only entries listed above + `sqldelight` plugin.
 - `gradle/verification-metadata.xml`: regenerated (additive).
 - `build-logic`: `KmpLibraryConventionPlugin` gains a `jvmCommon` intermediate source set (androidMain + desktopMain);
-  `DetektConventionPlugin` adds `detektPlugins(project(":tools:detekt-rules"))` to every project.
+  `DetektConventionPlugin` adds `detektPlugins(project(":tools:detekt-rules"))` to every project except the rule
+  module itself (no circular dependency), makes `check` depend on every per-source-set detekt task and excludes
+  `build/generated` from them.
+- `:tools:detekt-rules`: plain Kotlin/JVM module compiled with `languageVersion`/`apiVersion = 2.0` and the Kotlin
+  2.0.21 stdlib (`coreLibrariesVersion`), because it runs inside detekt 1.23.8. Besides the forms in AC-30…32 it
+  also reports `setHostnameVerifier`/`setSSLSocketFactory` calls, `defaultHostnameVerifier`/`defaultSSLSocketFactory`
+  assignments and `checkClientTrusted` overrides.
+- `KmpLibraryConventionPlugin` applies `com.android.lint`, so Android lint (`lintAnalyzeAndroidMain`, `lint`) runs for
+  every KMP library module as part of `check` — previously it ran only through `:app:android` `checkDependencies`.
+- Root `build.gradle.kts`: `prePr` depended on `"check"`, which selects only the root project's task, so module
+  detekt, lint and tests were not part of `prePr`; it now depends on every project's `check`.
+- Android test seams stay `internal`: `PlatformSecureStorage(directory, ioDispatcher, keyProvider)` with an internal
+  `SecretKeyProvider`; Desktop `PlatformSecureStorage(serviceName, ioDispatcher, backendFactory)` with an internal
+  `KeyringBackend`.
 - `config/detekt/detekt.yml`: the `ForbiddenImport` TLS/WebView entries are replaced by `telvy-security:
   ForbiddenSecurityApi`.
 - `:core:common`: the `Platform` placeholder from #1 is kept (still used by `app/*`).
@@ -434,5 +505,7 @@ All proposals below were accepted by the user during review of this spec.
    `public fun interface Clock { public fun now(): Instant }` (with `Clock.System`-equivalent default) and
    `FakeClock` implements it instead; no opt-in annotations are spread across modules. The implementation PR states
    which variant was used.
+   *Implementation:* `kotlin.time.Clock`/`Instant` need no opt-in on Kotlin 2.4.21, so they are used directly and the
+   fallback interface was not added.
 6. **History defaults**: search history is capped at the latest **100** distinct queries (AC-27); watch history is
    stored locally even when signed in (it backs resume positions and works offline/signed out).

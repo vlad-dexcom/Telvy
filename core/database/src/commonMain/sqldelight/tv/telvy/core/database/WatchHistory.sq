@@ -1,0 +1,26 @@
+CREATE TABLE watch_history (
+    video_id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    channel_name TEXT NOT NULL,
+    position_ms INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX watch_history_updated_at ON watch_history(updated_at_ms);
+
+upsert:
+INSERT OR REPLACE INTO watch_history(video_id, title, channel_name, position_ms, duration_ms, updated_at_ms)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectById:
+SELECT * FROM watch_history WHERE video_id = ?;
+
+selectRecent:
+SELECT * FROM watch_history ORDER BY updated_at_ms DESC LIMIT :limit;
+
+deleteById:
+DELETE FROM watch_history WHERE video_id = ?;
+
+deleteAll:
+DELETE FROM watch_history;

@@ -52,7 +52,7 @@ class FocusHighlightTest {
     private fun ComposeUiTest.capture(): ImageBitmap = onNodeWithTag("frame").captureToImage()
 
     private fun ComposeUiTest.focusedDiffersFromUnfocused(mode: InputMode): Boolean {
-        var current by mutableStateOf(mode)
+        val current by mutableStateOf(mode)
         setContent {
             TelvyTheme {
                 CompositionLocalProvider(LocalInputMode provides current) { Highlighted() }

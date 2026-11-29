@@ -1,0 +1,18 @@
+CREATE TABLE queue_item (
+    position INTEGER NOT NULL PRIMARY KEY,
+    video_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    channel_name TEXT NOT NULL
+);
+
+insert:
+INSERT OR REPLACE INTO queue_item(position, video_id, title, channel_name) VALUES (?, ?, ?, ?);
+
+selectAll:
+SELECT * FROM queue_item ORDER BY position;
+
+deleteAt:
+DELETE FROM queue_item WHERE position = ?;
+
+deleteAll:
+DELETE FROM queue_item;

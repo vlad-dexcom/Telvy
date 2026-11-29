@@ -1,34 +1,45 @@
 # Builds upon detekt's default config (buildUponDefaultConfig = true); only overrides live here.
 config:
   validation: true
+  # :tools:detekt-rules is linted without its own rule set, where `telvy-security` would be an unknown key.
+  excludes: 'telvy-security.*'
   warningsAsErrors: true
 
 naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    multiplatformTargets: ['android', 'desktop', 'jvm', 'jvmCommon', 'common']
   TopLevelPropertyNaming:
     constantPattern: '[A-Z][A-Za-z0-9]*'
 
 style:
-  # Security requirements §3.1 and §3.7 (telvy-plan.md): no custom TLS trust decisions, no JS bridges.
-  ForbiddenImport:
-    active: true
-    imports:
-      - value: 'javax.net.ssl.TrustManager'
-        reason: 'Custom TrustManager is forbidden (§3.1): use the system trust store.'
-      - value: 'javax.net.ssl.X509TrustManager'
-        reason: 'Custom TrustManager is forbidden (§3.1): use the system trust store.'
-      - value: 'javax.net.ssl.X509ExtendedTrustManager'
-        reason: 'Custom TrustManager is forbidden (§3.1): use the system trust store.'
-      - value: 'javax.net.ssl.HostnameVerifier'
-        reason: 'Custom HostnameVerifier is forbidden (§3.1).'
-      - value: 'android.webkit.JavascriptInterface'
-        reason: 'JS bridges into app code are forbidden (§3.7).'
-      - value: 'android.webkit.SslErrorHandler'
-        reason: 'Overriding WebView TLS errors is forbidden (§3.1).'
   MagicNumber:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
+    # detekt's default test excludes miss the KMP test source sets.
+    excludes: &testSources
+      - '**/test/**'
+      - '**/commonTest/**'
+      - '**/jvmCommonTest/**'
+      - '**/desktopTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jvmTest/**'
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    excludes: *testSources
+
+# Security requirements §3.1 and §3.7 (telvy-plan.md): no custom TLS trust decisions, no JS bridges.
+# Implemented in :tools:detekt-rules; catches imports (explicit, aliased, star), fully-qualified usages,
+# SAM-lambda configuration calls, setter assignments and trust/SSL-error overrides.
+telvy-security:
+  active: true
+  ForbiddenSecurityApi:
+    active: true
 
 formatting:
   active: true

@@ -9,8 +9,11 @@ plugins {
 tasks.register("prePr") {
     group = "verification"
     description = "Runs every pre-PR check: detekt/ktlint, lint, tests, Kover, all Android variants, desktop app."
+    // A task path without a project ("check") would only select the root project's task here, so every project's
+    // `check` (detekt incl. per-source-set tasks, lint, tests, SQLDelight migration verification) is listed explicitly.
+    val modules = allprojects.filter { it.buildFile.exists() }
+    dependsOn(modules.map { if (it == rootProject) ":check" else "${it.path}:check" })
     dependsOn(
-        "check",
         "koverXmlReport",
         "koverHtmlReport",
         ":app:android:assembleFullDebug",
