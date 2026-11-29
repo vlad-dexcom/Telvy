@@ -366,7 +366,9 @@ Each AC maps to at least one test named/annotated with its ID. AC-22 is the only
   `platformModule()` + `coreModule` + each flavor module (with `Context` as an extra type).
 - AC-11 Starting Koin with `appModules()` and composing `TelvyApp` does not create `SecureStorage`,
   `HttpClient` or `TelvyDatabase` (recording test overrides), so startup does no keyring access, file I/O for the
-  database, or network I/O.
+  database, or network I/O. (Since features-public PR-B, Home's eager trending load creates the YouTube client and
+  NewPipe source on its first request, on the io dispatcher, never during Koin start or composition; features-public
+  §6.2.)
 - AC-12 `stopKoin()` closes the `HttpClient`, the SQL driver and cancels the app `CoroutineScope`.
 - AC-13 `configureLogging(false)` sets `Log.minLevel = Warn`; `configureLogging(true)` sets `Debug`.
 - AC-14 Each flavor module binds `AppInfo.distribution` `Full` / `Foss` respectively (Android host unit test per

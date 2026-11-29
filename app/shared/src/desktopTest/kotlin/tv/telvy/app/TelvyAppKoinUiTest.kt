@@ -16,6 +16,7 @@ import io.ktor.client.HttpClient
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import org.koin.dsl.onClose
 import tv.telvy.core.database.TelvyDatabase
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
@@ -23,7 +24,12 @@ import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.network.NetworkConfig
+import tv.telvy.core.network.createHttpClient
 import tv.telvy.core.security.SecureStorage
+import tv.telvy.data.youtube.testing.FakeYouTubeSource
+import java.util.Collections
+import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -81,6 +87,35 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
             waitForIdle()
         }
         assertEquals(emptyList(), created)
+    }
+
+    /**
+     * AC-11 with the real youtubeModule (features-public review): starting Koin and composing Home create neither the
+     * YouTube client nor the source on the main thread; both are created off it, once, by Home's first request.
+     */
+    @Test
+    fun ac11YouTubeSourceIsCreatedOffTheMainThread() = runComposeUiTest {
+        val created = Collections.synchronizedList(mutableListOf<String>())
+        start(
+            module {
+                single<HttpClient>(YouTubeHttpClient) {
+                    created += "client(main=${SwingUtilities.isEventDispatchThread()})"
+                    createHttpClient(get<NetworkConfig>())
+                } onClose { it?.close() }
+                single<YouTubeSourceFactory> {
+                    YouTubeSourceFactory { _, _ ->
+                        created += "source(main=${SwingUtilities.isEventDispatchThread()})"
+                        FakeYouTubeSource()
+                    }
+                }
+            },
+            fakeYouTube = false,
+        )
+        assertEquals(emptyList(), created.toList())
+        app(DeviceType.Desktop, 1024.dp, 768.dp)
+        waitUntil(timeoutMillis = 5_000) { created.size == 2 }
+        waitForIdle()
+        assertEquals(listOf("client(main=false)", "source(main=false)"), created.toList())
     }
 
     /** features-public AC-23: Search reads its history from the database but creates no SecureStorage/HttpClient. */

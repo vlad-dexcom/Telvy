@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -153,6 +154,20 @@ class HomeScreenTest {
         waitUntil { !exists(HomeTags.row(Music)) }
         onNodeWithTag(HomeTags.row(Live)).assertExists()
         onNodeWithTag(HomeTags.row(TrendingCategory.Gaming)).assertExists()
+    }
+
+    /** AC-14a (UI, review): while other rows are visible, the Refresh action re-checks a hidden category. */
+    @Test
+    fun ac14aRefreshActionRestoresHiddenRowWhileOthersAreVisible() = runComposeUiTest {
+        source.first[Live] = AppResult.Failure(AppError.Parsing("cannot parse"))
+        home(DeviceType.Desktop, 1280, 800, awaitCards = false)
+        waitUntil { exists(HomeTags.card(video(1, "m").id)) }
+        onNodeWithTag(HomeTags.row(Live)).assertDoesNotExist()
+
+        source.first[Live] = page(1..5, "l")
+        onNodeWithTag(HomeTags.REFRESH).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil { exists(HomeTags.card(video(1, "l").id)) }
+        onNode(hasText("Live") and inRow(Live)).assertExists()
     }
 
     /** AC-14a (UI): with every category empty the screen shows the empty state; Refresh re-checks them. */

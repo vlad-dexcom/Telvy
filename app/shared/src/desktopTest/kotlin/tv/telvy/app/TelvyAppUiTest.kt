@@ -30,8 +30,8 @@ abstract class TelvyAppUiTest {
     private val dir = Files.createTempDirectory("telvy-ui").toFile()
     protected lateinit var nav: NavHostController
 
-    protected fun start(vararg extra: Module) {
-        startKoin { modules(appModules(testModule(dir), *extra)) }
+    protected fun start(vararg extra: Module, fakeYouTube: Boolean = true) {
+        startKoin { modules(appModules(testModule(dir, fakeYouTube), *extra)) }
     }
 
     @AfterTest

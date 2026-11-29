@@ -6,6 +6,7 @@ import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import tv.telvy.data.youtube.api.PoTokenProvider
@@ -22,14 +23,20 @@ internal fun interface YouTubeSourceFactory {
 
 /**
  * The single [YouTubeSource] binding of the app (features-public §6.2), shared by every feature screen: NewPipe on
- * [YouTubeHttpClient], locale and country from the system locale (country fallback `US`), and
- * [UnavailablePoTokenProvider] (no `potoken` task, §2). Created lazily on the first feature that needs it.
+ * [YouTubeHttpClient], locale and country from the app locale (fallback `en-US`), and [UnavailablePoTokenProvider]
+ * (no `potoken` task, §2). The bound [LazyYouTubeSource] creates the client and NewPipe on the first request, on
+ * `DispatcherProvider.io`, so Koin start and the first composition stay free of I/O (app-shells AC-11).
  */
 public val youtubeModule: Module = module {
     single<HttpClient>(YouTubeHttpClient) { createHttpClient(get<NetworkConfig>()) } onClose { it?.close() }
     single<PoTokenProvider> { UnavailablePoTokenProvider }
     single<YouTubeSourceFactory> { NewPipeSourceFactory }
-    single<YouTubeSource> { get<YouTubeSourceFactory>().create(get(YouTubeHttpClient), get()) }
+    single<YouTubeSource> {
+        val koin = getKoin()
+        LazyYouTubeSource(get<DispatcherProvider>().io) {
+            koin.get<YouTubeSourceFactory>().create(koin.get(YouTubeHttpClient), koin.get())
+        }
+    }
 }
 
 /** `NewPipeYouTubeSourceFactory.create` with a `NewPipeConfig` from the system locale (JVM-only module). */

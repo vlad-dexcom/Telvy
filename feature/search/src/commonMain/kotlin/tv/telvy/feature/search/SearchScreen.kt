@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -33,6 +34,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,23 +100,27 @@ public fun SearchScreen(
     val focus = remember { SearchFocus() }
     val hasEntries = state.suggestions.isNotEmpty() || state.history.isNotEmpty()
     val callbacks = ResultCallbacks(onOpenVideo, onOpenChannel, onOpenPlaylist)
+    val showResults = state.results != null && state.query == state.submittedQuery
+    // What is composed below the field decides the Down targets (a FocusRequester must be attached to be used).
+    val showEntries = hasEntries && (!compact || !showResults)
+    val showChips = !compact || showResults || !hasEntries
+    val chipsTarget = if (showChips) focus.chips else FocusRequester.Default
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
         SearchField(
             query = state.query,
             onQueryChange = viewModel::onQueryChange,
             onSubmit = { viewModel.submit() },
-            onDown = { (if (hasEntries) focus.entries else focus.chips).requestFocus() },
+            down = if (showEntries) focus.entries else chipsTarget,
             initialFocus = info.deviceType != DeviceType.Phone && state.results == null,
             modifier = Modifier.fillMaxWidth(),
         )
-        val showResults = state.results != null && state.query == state.submittedQuery
         when {
             !compact -> Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l)) {
-                Entries(state, viewModel, focus, Modifier.width(EntriesWidth).fillMaxHeight())
+                Entries(state, viewModel, focus.entries, chipsTarget, Modifier.width(EntriesWidth).fillMaxHeight())
                 Results(state, viewModel, focus, callbacks, Modifier.weight(1f))
             }
-            showResults || !hasEntries -> Results(state, viewModel, focus, callbacks, Modifier.fillMaxSize())
-            else -> Entries(state, viewModel, focus, Modifier.fillMaxSize())
+            showChips -> Results(state, viewModel, focus, callbacks, Modifier.fillMaxSize())
+            else -> Entries(state, viewModel, focus.entries, chipsTarget, Modifier.fillMaxSize())
         }
     }
 }
@@ -130,13 +136,13 @@ private class ResultCallbacks(
     val onOpenPlaylist: (PlaylistId) -> Unit,
 )
 
-@Suppress("LongParameterList") // Private: the field's state and its three callbacks.
+@Suppress("LongParameterList") // Private: the field's state, its callbacks and its Down target.
 @Composable
 private fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onDown: () -> Unit,
+    down: FocusRequester,
     initialFocus: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -146,6 +152,7 @@ private fun SearchField(
     val hint = stringResource(Res.string.search_field_hint)
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -159,11 +166,14 @@ private fun SearchField(
             .semantics { contentDescription = description }
             .then(if (initialFocus) Modifier.initialFocus(requester) else Modifier.focusRequester(requester))
             .onFocusChanged { focused = it.isFocused }
-            // A single-line text field consumes Down itself; hand it to the screen's focus order instead.
+            // Down goes to the first suggestion/history entry, else the filter chips (§3.5), whichever is composed.
+            .focusProperties { this.down = down }
+            // A single-line text field consumes Down (cursor to end) before the root dpadNavigation sees it, so the
+            // field forwards it to the same moveFocus first; consumed only if focus actually moved (§3.5 exception).
             .onPreviewKeyEvent { event ->
-                val down = event.key == Key.DirectionDown
-                if (down && event.type == KeyEventType.KeyDown) onDown()
-                down
+                event.key == Key.DirectionDown &&
+                    event.type == KeyEventType.KeyDown &&
+                    focusManager.moveFocus(FocusDirection.Down)
             },
         decorationBox = { field ->
             Row(
@@ -188,15 +198,22 @@ private fun SearchField(
 }
 
 @Composable
-private fun Entries(state: SearchUiState, viewModel: SearchViewModel, focus: SearchFocus, modifier: Modifier) {
+private fun Entries(
+    state: SearchUiState,
+    viewModel: SearchViewModel,
+    first: FocusRequester,
+    chips: FocusRequester,
+    modifier: Modifier,
+) {
     val removeLabel = Res.string.search_history_remove
-    val lastDown = Modifier.focusProperties { down = focus.chips }
+    val lastDown = Modifier.focusProperties { down = chips }
     LazyColumn(
         modifier = modifier.testTag(SearchTags.ENTRIES).dpadFocusGroup(),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
-        var first = true
-        fun Modifier.firstEntry(): Modifier = if (first) focusRequester(focus.entries).also { first = false } else this
+        var firstPending = true
+        fun Modifier.firstEntry(): Modifier =
+            if (firstPending) focusRequester(first).also { firstPending = false } else this
         if (state.suggestions.isNotEmpty()) {
             sectionTitle(Res.string.search_suggestions_title)
             state.suggestions.forEachIndexed { index, suggestion ->

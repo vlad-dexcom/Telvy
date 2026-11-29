@@ -190,6 +190,33 @@ class SearchScreenTest {
         waitUntil { onAllNodes(hasText("Showing results for cats")).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /**
+     * AC-21 (compact Desktop, review): Down from the field goes to what is composed below it: the history before a
+     * submit, the filter chips after it (the history list is not composed then). Down from the last entry, with no
+     * chips composed, does not crash or leave the list.
+     */
+    @Test
+    fun ac21CompactDownFollowsComposedContent() = runComposeUiTest {
+        search(DeviceType.Desktop, 500, 800)
+        onNodeWithTag(SearchTags.FIELD).assertIsFocused()
+        press(Key.DirectionDown)
+        onNodeWithTag(SearchTags.history("cat food")).assertIsFocused()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        onNodeWithTag(SearchTags.CLEAR_HISTORY).assertIsFocused()
+        press(Key.DirectionDown)
+        onNodeWithTag(SearchTags.CLEAR_HISTORY).assertIsFocused()
+
+        onNodeWithTag(SearchTags.FIELD).requestFocus()
+        typeAndSubmit("cat")
+        onNodeWithTag(SearchTags.ENTRIES).assertDoesNotExist()
+        onNodeWithTag(SearchTags.FIELD).requestFocus()
+        press(Key.DirectionDown)
+        onNodeWithTag(SearchTags.filter(SearchFilter.All)).assertIsFocused()
+        press(Key.DirectionDown)
+        onNodeWithTag(videoTag).assertIsFocused()
+    }
+
     /** Submitting a query with no results shows the localized empty message. */
     @Test
     fun noResultsMessage() = runComposeUiTest {

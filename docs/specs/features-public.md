@@ -32,7 +32,7 @@ Cross-cutting requirements (normative for every PR):
   abbreviations and the decimal separator (§3.2.5).
 - **Focus**: D-pad and arrow-key focus uses only the designsystem FocusSystem (`dpadFocusGroup`, `dpadFocusTrap`,
   `initialFocus`, `focusHighlight`, `TelvyCard`/`TelvyButton`/`TelvyChip`). No screen implements its own key-to-focus
-  mapping. The player's key handling (§3.7.4) maps keys to **player commands**, not to focus moves.
+  mapping. One documented exception: the search field forwards Down to `FocusManager.moveFocus` (§3.5, PR-B). The player's key handling (§3.7.4) maps keys to **player commands**, not to focus moves.
 - **Adaptive layouts**: every screen reads `LocalAdaptiveInfo` (device type, width class, `contentPadding` with TV
   overscan, `gridColumns`) and has a defined TV, phone (compact and expanded) and desktop layout (§3.9).
 - **Dependency rule (plan §2)**: `:feature:*` main code depends only on `:core:*`, `:data:*-api` and `:player:api`.
@@ -342,8 +342,9 @@ So that Home never shows empty or permanently broken rows, a category whose **fi
 error that retrying cannot fix (`AppError.Parsing`, or `Unavailable` other than `BotCheck`, i.e. `!isRetryable`), is
 removed from `HomeUiState.sections`; `loadMore` ignores it. Transient errors (`Network`, `Http`, `Unknown`, `BotCheck`,
 …) keep the row with the inline error and Retry (AC-14). `refresh()` also re-checks hidden categories, so a chart that
-YouTube fills again comes back. The order stays `DefaultCategories` (Live and Music first). When no section is left,
-Home shows a localized empty state (`home_empty`) with a **Refresh** action (`action_refresh`). TV overscan comes from
+YouTube fills again comes back. It is reachable at any time: a **Refresh** button (`action_refresh`) ends the row
+list, and when no section is left Home shows a localized empty state (`home_empty`) with the same action. A new app
+start (new `HomeViewModel`) checks every category again. The order stays `DefaultCategories` (Live and Music first). TV overscan comes from
 the app's content padding (`TelvyApp`), so `HomeScreen` adds none itself.
 
 ### 3.5 Search (`:feature:search`, package `tv.telvy.feature.search`)
@@ -408,9 +409,13 @@ Rules:
   submits X.
 - TV: the text field opens the system IME. Enter/Search on the IME submits. Down from the field moves to
   suggestions/history, then filters, then results (designsystem `dpadNavigation`). The field has `initialFocus` on
-  TV and Desktop when there are no results yet. A single-line text field consumes Down itself, so the field hands
-  Down to the first suggestion/history entry (or the filter chips when there is none), and the last entry's `down`
-  focus property points at the selected filter chip (PR-B; focus properties, not a key-to-focus mapping).
+  TV and Desktop when there are no results yet. The Down targets are focus properties chosen from what is composed:
+  the field's `down` is the first suggestion/history entry if that list is shown, else the selected filter chip if
+  the chips are shown; the last entry's `down` is the selected chip only when the chips are composed (on compact
+  phones the list and the chips are never shown together). **Exception to §1 (PR-B):** a single-line Compose text
+  field consumes Down (cursor to the end) before the root `dpadNavigation` sees it, so the field's
+  `onPreviewKeyEvent` forwards Down to `FocusManager.moveFocus(Down)`, the same call `dpadNavigation` makes, and
+  consumes the key only if focus moved. It names no target; the targets stay in focus properties.
 - On Desktop, `Esc` does not leave Search while the query field is focused (app-shells AC-8 text-field rule).
 - Compact phones show the suggestion/history list until a query is submitted and while the field text differs from
   the submitted query; otherwise the filters and results. A submitted query with no results shows `search_no_results`.
@@ -785,8 +790,8 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   unaffected. `refresh` reloads all loaded sections.
 - AC-14a (PR-B) A category whose first page is empty or fails with `Parsing`/non-retryable `Unavailable` is hidden
   (absent from `sections`, not requested again by `loadMore`); a transient error keeps the row. Live and Music stay
-  first. `refresh` re-checks hidden categories and shows the ones that have videos again. With no section left the
-  screen shows the empty state, and its Refresh reloads.
+  first. `refresh` re-checks hidden categories and shows the ones that have videos again; it is reachable from the
+  Refresh action at the end of the rows while other rows are visible, and from the empty state when none is left.
 - AC-15 (UI) Home on TV: rows titled from resources, focus starts on the first card of the first row,
   Down/Right/Left move between rows/cards, and Enter on a card calls `onOpenVideo` with its ID. Phone and Desktop
   render the same rows without overscan padding.
@@ -962,14 +967,20 @@ verification" as in player-mpv §7 decision 11). Check each of the following:
   `UnavailablePoTokenProvider`. *As implemented (PR-B)*: `youtubeModule` (`commonMain/YouTubeModule.kt`, included
   by `appModules()` before `featuresModule`) binds `HttpClient` qualified `YouTubeHttpClient` (`createHttpClient`,
   closed with Koin), `PoTokenProvider` → `UnavailablePoTokenProvider`, an internal `YouTubeSourceFactory` (the
-  `jvmCommonMain` actual calls `NewPipeYouTubeSourceFactory.create` once, lazily, on the first feature that needs
-  it; tests replace it because NewPipe is process-global) and `YouTubeSource`. Tests bind `FakeYouTubeSource`
-  instead. Until PR-C/PR-D register `VideoRoute`/`PlayerRoute`/`ChannelRoute`/`PlaylistRoute`, the card callbacks
+  `jvmCommonMain` actual calls `NewPipeYouTubeSourceFactory.create`; tests replace it because NewPipe is
+  process-global) and `YouTubeSource` → an internal `LazyYouTubeSource`. That wrapper creates the client and NewPipe
+  on the **first request**, on `DispatcherProvider.io`, once (a failed creation is returned as `AppError.Unknown` and
+  retried on the next call). So Koin start and the first composition do no I/O and touch no NewPipe state; Home's
+  eager Live/Music load (AC-14) then creates them off the main thread. The NewPipe locale is the app (system) locale,
+  with `en-US` when it has no language (`Locale.ROOT` gives "und") and country `US` when it has none. Most UI tests
+  bind `FakeYouTubeSource`; one AC-11 test uses the real module with a recording factory and client. Until PR-C/PR-D register `VideoRoute`/`PlayerRoute`/`ChannelRoute`/`PlaylistRoute`, the card callbacks
   check `NavGraph.findNode<Route>()` and do nothing (AC-23); once registered they use `openVideo(id, directToPlayer =
   deviceType == Tv)` and `navigate(ChannelRoute/PlaylistRoute)` unchanged. app-shells tests adjusted by PR-B: AC-7
   checks Up/Down in the menu before opening Search (the Search field then takes focus, AC-21); AC-8's `Esc` tests
-  use Library (the Search field keeps `Esc`); AC-11 still asserts that startup creates nothing, and visiting Search
-  opens only the database (search history).
+  use Library (the Search field keeps `Esc`); AC-11 still asserts that Koin start and composing the app create no
+  `SecureStorage`, unqualified `HttpClient` or database. The YouTube client and source are created by Home's first
+  request, off the main thread (`TelvyAppKoinUiTest.ac11YouTubeSourceIsCreatedOffTheMainThread`, real module), and
+  visiting Search opens only the database (search history).
 - `:app:android`: `MainActivity` gains `supportsPictureInPicture` and the PiP `configChanges` (player-media3 §6.3)
   in the PR that wires Media3 (PR-C or PR-E). The manifest checks (app-shells AC-15/16) keep passing.
 

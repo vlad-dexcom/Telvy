@@ -8,8 +8,11 @@ internal actual val NewPipeSourceFactory: YouTubeSourceFactory = YouTubeSourceFa
     NewPipeYouTubeSourceFactory.create(httpClient, newPipeConfig(Locale.getDefault()), poTokenProvider)
 }
 
-/** Language tag and country of [locale]; a missing or non-ISO-3166 alpha-2 country falls back to `US`. */
+/**
+ * Language tag and country of [locale]. Without a language (`Locale.ROOT` gives "und") the tag falls back to `en-US`;
+ * a missing or non-ISO-3166 alpha-2 country falls back to `US`.
+ */
 internal fun newPipeConfig(locale: Locale): NewPipeConfig = NewPipeConfig(
-    languageTag = locale.toLanguageTag(),
+    languageTag = locale.toLanguageTag().takeIf { locale.language.isNotEmpty() && it != "und" } ?: "en-US",
     country = locale.country.takeIf { it.length == 2 && it.all(Char::isLetter) } ?: "US",
 )

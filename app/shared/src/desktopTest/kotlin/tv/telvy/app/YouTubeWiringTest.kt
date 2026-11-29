@@ -1,10 +1,15 @@
 package tv.telvy.app
 
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.runBlocking
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
+import tv.telvy.core.common.AppError
+import tv.telvy.core.common.AppResult
+import tv.telvy.core.common.DefaultDispatcherProvider
 import tv.telvy.data.youtube.api.PoTokenProvider
+import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.UnavailablePoTokenProvider
 import tv.telvy.data.youtube.api.YouTubeSource
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
@@ -19,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class YouTubeWiringTest {
@@ -53,7 +59,11 @@ class YouTubeWiringTest {
                 },
             ),
         )
-        assertSame(fake, koin.get<YouTubeSource>())
+        assertIs<LazyYouTubeSource>(koin.get<YouTubeSource>())
+        assertNull(received, "resolving the binding creates nothing")
+        val result = runBlocking { koin.get<YouTubeSource>().trending(TrendingCategory.Live) }
+        assertEquals(fake.trendingResult, result)
+        assertEquals(listOf("trending(Live, false)"), fake.calls)
         val (client, poToken) = received!!
         assertSame(koin.get<HttpClient>(YouTubeHttpClient), client)
         assertNotSame(koin.get<HttpClient>(GoogleApiHttpClient), client)
@@ -79,5 +89,25 @@ class YouTubeWiringTest {
         assertEquals("RU", ru.country)
         assertEquals("US", newPipeConfig(Locale.forLanguageTag("en")).country)
         assertEquals("US", newPipeConfig(Locale.forLanguageTag("es-419")).country)
+        val root = newPipeConfig(Locale.ROOT)
+        assertEquals("en-US", root.languageTag)
+        assertEquals("US", root.country)
+    }
+
+    /** A failing creation is reported as AppError.Unknown (the contract never throws) and retried on the next call. */
+    @Test
+    fun lazySourceReportsCreationFailureAndRetries() = runBlocking {
+        var attempts = 0
+        val fake = FakeYouTubeSource()
+        val source = LazyYouTubeSource(DefaultDispatcherProvider.io) {
+            attempts++
+            if (attempts == 1) throw SecurityException("foreign Rhino ContextFactory") else fake
+        }
+        val failure = source.searchSuggestions("x")
+        assertIs<AppResult.Failure>(failure)
+        assertIs<AppError.Unknown>(failure.error)
+        assertEquals(fake.searchSuggestionsResult, source.searchSuggestions("x"))
+        source.searchSuggestions("y")
+        assertEquals(2, attempts)
     }
 }
