@@ -261,7 +261,10 @@ Internal components (names informative, behaviour normative):
   host allow-list (§7 decision 3): `youtube.com`, `*.youtube.com`, `youtube-nocookie.com`, `*.youtube-nocookie.com`,
   `*.googleapis.com`, `*.googlevideo.com`; other hosts fail with a `SecurityException` subclass (not an
   `IOException`, so the client's retry policy never repeats it; host logged, URL not). `*.google.com`
-  is not allowed (§8.2). A `User-Agent` set by NewPipe replaces the client's default agent (visionOS needs its own). Bodies larger
+  is not allowed (§8.2). A `User-Agent` set by NewPipe replaces the client's default agent (visionOS needs its own);
+  every other request is sent with a fixed desktop Firefox agent, never the app's `Telvy/<version>`: NewPipe expects a
+  browser agent, and with a non-browser one the suggestion endpoint answers in ISO-8859-1 with non-Latin text as HTML
+  numeric entities (Cyrillic suggestions became `&#1082;&#1086;…`). Bodies larger
   than `maxResponseBytes` are aborted. HTTP 429 → `ReCaptchaException` (NewPipe convention). No cookie storage
   (`HttpCookies` is not installed): only `Cookie` headers NewPipe sets on a request are sent.
 - **`PoTokenBridge : org.schabi.newpipe.extractor.services.youtube.PoTokenProvider`** — installed with
@@ -475,7 +478,8 @@ that fails on unexpected requests.
 
 **Downloader / network (§3.1, §3.3)**
 - AC-26 `KtorDownloader` forwards method, headers and body and maps status, headers, body and final URL; HTTP 429
-  maps to `Unavailable(BotCheck)`.
+  maps to `Unavailable(BotCheck)`. A request without a NewPipe `User-Agent` carries the browser agent, not the
+  client's default; a Cyrillic query (`котики`) returns results and UTF-8 suggestions (fixture `search-cyrillic`).
 - AC-27 Requests to hosts outside the allow-list and to `http://` URLs fail before reaching the engine.
 - AC-28 A response body larger than `maxResponseBytes` is aborted and the call fails.
 - AC-29 No request sent by the downloader carries `Authorization`; a `Set-Cookie` from one response is not sent on a

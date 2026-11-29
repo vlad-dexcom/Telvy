@@ -279,6 +279,13 @@ focus out of nested focus groups; `Back` is not blocked by text fields (the IME 
 `CrashReporting`/`CrashReporter`, crash-reporting §3.4): `versionName` = system property `jpackage.app-version` (set by the packaged
 launcher) or `dev`. Koin runs with `EmptyLogger` on Desktop too (§7 decision 7).
 
+The packaged app runs on a jlinked runtime that contains only `nativeDistributions.modules` (Compose's defaults are
+`java.base`, `java.desktop`, `java.logging`, `jdk.crypto.ec`), while `:app:desktop:run` uses the full JDK. A module
+missing from that list therefore fails only in the packaged app (for example `NoClassDefFoundError:
+java/sql/DriverManager` from the SQLite driver, first hit by the search history). `:app:desktop` declares every
+module `jdeps --print-module-deps` reports for the runtime classpath, and `verifyRuntimeModules` (build-logic
+`RuntimeModulesCheckTask`, part of `check`) fails when a dependency needs a module that is not declared (AC-21a).
+
 ### 3.5 Build checks (`build-logic`)
 
 ```kotlin
@@ -400,6 +407,9 @@ Each AC maps to at least one test named/annotated with its ID. AC-22 is the only
   succeeds with Koin/navigation/serialization (no missing-class warnings promoted to errors), dependency
   verification metadata is updated for every new artifact. The placeholder `Platform`/`appTitle` from #1 is no
   longer used by `app/*` (removed if nothing else uses it).
+- AC-21a `:app:desktop:verifyRuntimeModules` (in `check`) fails if `jdeps --print-module-deps` over the desktop
+  runtime classpath reports a JDK module absent from `nativeDistributions.modules`; parsing and the comparison are
+  unit-tested in build-logic (`RuntimeModulesRulesTest`).
 
 **intents**
 - AC-22 (Android host test, Robolectric) `MainActivity` started (or re-delivered via `onNewIntent`) with a hostile

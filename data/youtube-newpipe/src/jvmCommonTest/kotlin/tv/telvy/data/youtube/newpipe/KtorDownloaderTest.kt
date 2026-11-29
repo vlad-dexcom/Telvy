@@ -69,7 +69,21 @@ class KtorDownloaderTest : LogCheckingTest() {
         assertEquals(listOf("a", "b"), response.responseHeaders()["X-Test"])
         val redirected = downloader.execute(Request.newBuilder().get("https://www.youtube.com/redirect").build())
         assertEquals("https://www.youtube.com/final", redirected.latestUrl())
-        assertEquals(listOf("TelvyDefault/1"), requests.last().headers.getAll(HttpHeaders.UserAgent))
+        assertEquals(listOf(BROWSER_USER_AGENT), requests.last().headers.getAll(HttpHeaders.UserAgent))
+    }
+
+    /** Regression: with the app's `Telvy/<version>` agent, YouTube entity-escaped Cyrillic search suggestions. */
+    @Test
+    fun ac26RequestsWithoutANewPipeAgentSendABrowserAgentNotTheClientDefault() {
+        val downloader = downloader()
+        downloader.execute(
+            Request.newBuilder()
+                .get("https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&q=%D0%BA%D0%BE%D1%82")
+                .build(),
+        )
+        val agents = requests.single().headers.getAll(HttpHeaders.UserAgent).orEmpty()
+        assertEquals(listOf(BROWSER_USER_AGENT), agents)
+        assertTrue(agents.single().startsWith("Mozilla/5.0"))
     }
 
     @Test

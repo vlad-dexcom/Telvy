@@ -89,8 +89,8 @@ internal object FixtureSupport {
     }
 
     private const val SEED = 20_261_129L
-    private const val LIVE_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+    // The app's kind of agent: KtorDownloader must replace it (YouTube entity-escapes non-Latin text otherwise).
+    private const val LIVE_USER_AGENT = "Telvy/test"
 }
 
 /** Records the requests NewPipe sends, then forwards them. */

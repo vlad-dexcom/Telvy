@@ -123,6 +123,22 @@ class SearchViewModelTest {
         assertEquals("kotlin tv", vm.state.value.submittedQuery)
     }
 
+    /** AC-17: Cyrillic text is kept as typed (only whitespace is normalized) and reaches the source unchanged. */
+    @Test
+    fun ac17CyrillicQueryIsSubmittedUnchanged() = runTest {
+        source.searchSuggestionsResult = AppResult.Success(listOf("котики смешные"))
+        val vm = viewModel()
+        vm.type("  котики \t ")
+        advanceUntilIdle()
+        assertEquals("searchSuggestions(котики)", source.calls.last())
+        assertEquals(listOf("котики смешные"), vm.state.value.suggestions)
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals("search(котики, All, false)", source.calls.last())
+        assertEquals("котики", vm.state.value.submittedQuery)
+        assertEquals(listOf("котики"), history.entries.value)
+    }
+
     /** AC-18: nothing before SuggestionDebounce; a newer keystroke cancels the older request. */
     @Test
     fun ac18SuggestionsAreDebounced() = runTest {
