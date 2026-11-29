@@ -174,7 +174,13 @@ class CardsAndRowsTest {
                 TelvyRoot(deviceType = DeviceType.Tv) {
                     LazyColumn(state = column) {
                         items(6, key = { "row$it" }) { row ->
-                            ContentRow("r$row", rowItems, key = { VideoKey(it) }, onLoadMore = {}, onRetry = {}) { item ->
+                            ContentRow(
+                                title = "r$row",
+                                state = rowItems,
+                                key = { VideoKey(it) },
+                                onLoadMore = {},
+                                onRetry = {},
+                            ) { item ->
                                 TelvyCard(onClick = {}, modifier = Modifier.height(200.dp).testTag("r$row-$item")) {
                                     BasicText(item)
                                 }
