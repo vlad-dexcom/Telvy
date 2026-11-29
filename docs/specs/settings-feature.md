@@ -789,7 +789,8 @@ Shape changes and additions made by the implementation PR (allowed by §3; behav
    `aboutlibraries.json` as a classpath resource. `licenses-extra.json` entries carry a `platforms` list (the mpv
    natives are Desktop-only).
 10. **Settings and startup I/O**: visiting Settings resolves `AuthRepository` (secure storage) and the SponsorBlock
-    categories (database), like Search and Library; app-shells AC-11's test exempts it, library AC-27's test no longer
-    visits it, and a test checks that it creates no `HttpClient`. AC-16 is tested with the SQLite database of the app test module (a temp file).
+    categories (database), like Search and Library; app-shells AC-11's test exempts it, library AC-27's test asserts
+    that it creates only the database, and a test checks that it creates no `HttpClient`. AC-16 is tested with the
+    SQLite database of the app test module (a temp file).
 11. `settingsModule` is public (`:app:android`'s Koin verify includes it). `AccountRow` and `Confirmation.SignOut`
     redact account identifiers in `toString()` (AC-15).
