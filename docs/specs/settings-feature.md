@@ -4,7 +4,7 @@ Task `settings-feature` from [`telvy-plan.md`](../../telvy-plan.md) §7 ("featur
 export with a password and without tokens"). Depends on `features-public` ([spec](features-public.md)). It also
 collects the settings UI that merged specs deferred to it: `auth`, `innertube`, `crash-reporting`, `updater`,
 `potoken`, `player-api`, `features-public` and `core-modules`.
-Status: **proposed**. The implementation PR must reference the acceptance-criteria IDs (`AC-n`) below in test
+Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria IDs (`AC-n`) below in test
 names/KDoc and in its description.
 
 ## 1. Goal
@@ -21,7 +21,7 @@ Sections, in this order:
 | **Accounts** | Account list with the active marker; switch account; use as guest; sign out (with confirmation); "Add account" and "Sign in again" (both open `SignInRoute`); messages for "secure storage unavailable" and "account limit reached" | auth §2, §6; app-shells §3 (`SignInRoute` entry point) |
 | **Playback** | Quality cap, preferred codec, default speed, preferred audio language, subtitle language, software decoding (not on TV), AFR on/off and pause (only where AFR is supported), autoplay next | player-api §2; features-public §2, §3.3, §7 decision 7 |
 | **Search** | Search suggestions on/off, record search history on/off, "Clear search history" (with confirmation) | features-public §3.3 |
-| **Privacy** | SponsorBlock, Return YouTube Dislike and DeArrow on/off (toggles and keys only; their implementations come in `third-party`); BotGuard/PoToken on/off; record YouTube watch history on/off; crash reporting consent (Android `full`) or local crash logs with "Open folder" and "Clear" (Desktop) | plan §3.9; potoken §2, §6; innertube §7 decision 7; crash-reporting §2, §6, §7 decisions 2, 3, 6 |
+| **Privacy** | SponsorBlock (with its sub-options "send views" and the 8 per-category actions), Return YouTube Dislike, DeArrow (with its sub-option "thumbnails"), all exactly as fixed by third-party §3.7; BotGuard/PoToken on/off; record YouTube watch history on/off; crash reporting consent (Android `full`) or local crash logs with "Open folder" and "Clear" (Desktop) | plan §3.9; third-party §3.7; potoken §2, §6; innertube §7 decision 7; crash-reporting §2, §6, §7 decisions 2, 3, 6 |
 | **Language** | App language: System, English, Русский | this spec, §7 Q1 |
 | **Backup** | Encrypted export, encrypted import, reset all settings to defaults | plan §3.4; core-modules §2; auth §2 |
 | **About** | App name, version and distribution; GPL-3.0 notice and source URL; "Check for updates" (opens `UpdateRoute`) and the update auto-check toggle (not in `foss`); open-source licenses | updater §2, §6, §7 decision 14 |
@@ -39,10 +39,10 @@ FocusSystem; every screen reads `LocalAdaptiveInfo`; `:feature:settings` main co
 
 ## 2. Out of scope
 
-- SponsorBlock, RYD and DeArrow behaviour: HTTP clients, caches, SponsorBlock categories and skip modes
-  (skip / ask / show), DeArrow title/thumbnail options (`third-party`). This task shows only the three on/off
-  toggles that already exist in `AppSettings`. `third-party` adds its sub-settings to the Privacy section later
-  (§6).
+- SponsorBlock, RYD and DeArrow behaviour: HTTP clients, caches, segment lookup, the `SponsorBlockCategories`
+  repository and its storage (`third-party`). This task only renders the five third-party §3.7 keys, the category
+  actions through `SponsorBlockCategories`, and the §3.7 description and attribution strings (which `third-party`
+  adds to `:core:resources`).
 - The BotGuard runner itself (`potoken`). This task only adds the shared key (§3.1) and its toggle.
 - Wiring `RecordWatchHistory` into playback (`player-ui` checks it before `startWatchSession`, innertube §7
   decision 7) and wiring `SoftwareDecoding` into `PlaybackPreferences` — see §6 for who does it.
@@ -52,7 +52,8 @@ FocusSystem; every screen reads `LocalAdaptiveInfo`; `:feature:settings` main co
 - Content region/country and content language separate from the app language (§7 Q2).
 - Per-app language from the Android 13 system settings (`LocaleManager`, `localeConfig`) (§7 Q1).
 - Exporting or importing anything that is not an exportable `AppSettings` key: accounts, tokens, search history,
-  watch history, the database, crash logs, the updater's internal state, crash-reporting consent (§3.6).
+  watch history, the database (including SponsorBlock category actions, which are database rows, not settings
+  keys), crash logs, the updater's internal state, crash-reporting consent (§3.6, §7 decision 12).
 - Cloud sync of settings, QR transfer between devices, automatic backups.
 - Overlay timing, seek step and up-next countdown as settings (features-public §7 decision 16 keeps them constant).
 - HDR preference (`PlaybackPreferences.preferHdr` stays the engine default, §7 Q8).
@@ -104,6 +105,12 @@ public interface Settings {
     public suspend fun edit(block: SettingsEditor.() -> Unit)
 }
 ```
+
+The third-party keys are owned by third-party §3.7 and are normative here: `SponsorBlockEnabled` (`true`),
+`SponsorBlockSendViews` (`sponsorblock_send_views`, new, `false`), `ReturnDislikeEnabled` (default changed to
+`false`), `DeArrowEnabled` (default changed to `false`) and `DeArrowThumbnailsEnabled`
+(`dearrow_thumbnails_enabled`, new, `false`). Whichever of the two implementation PRs merges first adds the two new
+keys and changes the two defaults in `AppSettings` exactly as third-party §3.7 declares them; the other one reuses them.
 
 Owner keys that already exist elsewhere point to the shared definition, so there is one key object per name:
 
@@ -221,7 +228,15 @@ public data class PlaybackUiState(
 )
 public data class SearchUiState(val suggestionsEnabled: Boolean, val historyEnabled: Boolean)
 public data class PrivacyUiState(
-    val sponsorBlock: Boolean, val returnDislike: Boolean, val deArrow: Boolean, val botGuard: Boolean,
+    val sponsorBlock: Boolean,
+    /** Shown disabled (value kept) while sponsorBlock is false. */
+    val sponsorBlockSendViews: Boolean,
+    /** Every SegmentCategory (core:model) with its SegmentAction (player:api); shown disabled while sponsorBlock is false. */
+    val sponsorBlockCategories: Map<SegmentCategory, SegmentAction>,
+    val returnDislike: Boolean, val deArrow: Boolean,
+    /** Shown disabled (value kept) while deArrow is false. */
+    val deArrowThumbnails: Boolean,
+    val botGuard: Boolean,
     val recordWatchHistory: Boolean,
     val crash: CrashUiState,
 )
@@ -243,6 +258,7 @@ public sealed interface Confirmation {
     public data object ResetSettings : Confirmation
     /** Import would overwrite the shown number of settings. */
     public data class ApplyImport(val changedCount: Int) : Confirmation
+    public data object ResetSponsorBlockCategories : Confirmation
 }
 
 public enum class SettingsMessage {
@@ -254,6 +270,7 @@ public enum class SettingsMessage {
 public class SettingsViewModel(
     settings: Settings,
     auth: AuthRepository,
+    sponsorBlockCategories: SponsorBlockCategories,   // :data:thirdparty-api (third-party §3.1)
     crash: CrashReporting,
     crashLogs: CrashLogActions?,
     environment: SettingsEnvironment,
@@ -273,6 +290,9 @@ public class SettingsViewModel(
     public fun switchTo(accountId: String); public fun switchToGuest(); public fun requestSignOut(accountId: String)
     public fun requestClearSearchHistory(); public fun requestClearCrashLogs(); public fun openCrashLogFolder()
     public fun setCrashReporting(enabled: Boolean)
+    /** Ignored while SponsorBlockEnabled is false. */
+    public fun setSegmentAction(category: SegmentCategory, action: SegmentAction)
+    public fun requestResetSponsorBlockCategories()   // confirm() → SponsorBlockCategories.resetToDefaults()
     public fun setUiLanguage(tag: String)
     public fun export(password: CharArray, confirmation: CharArray)
     public fun import(password: CharArray)
@@ -326,7 +346,7 @@ Registry contents (validators in brackets):
 
 | Exportable | Keys |
 |---|---|
-| yes | `PreferredMaxHeight` [0, 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320], `PreferredCodec` ["", "auto" or a `VideoCodec` name], `PlaybackSpeed` [0.25..4, step 0.05], `PreferredAudioLanguage`, `SubtitleLanguage` [empty or a BCP-47 tag matching `[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}`, max 35 chars], `SoftwareDecoding` [auto/on/off], `AfrEnabled`, `AfrPauseMs` [0..5000, step 500], `AutoplayNext`, `SearchSuggestionsEnabled`, `SearchHistoryEnabled`, `SponsorBlockEnabled`, `ReturnDislikeEnabled`, `DeArrowEnabled`, `BotGuardEnabled`, `RecordWatchHistory`, `UiLanguage` ["", "en", "ru"], `UpdateAutoCheck` |
+| yes | `PreferredMaxHeight` [0, 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320], `PreferredCodec` ["", "auto" or a `VideoCodec` name], `PlaybackSpeed` [0.25..4, step 0.05], `PreferredAudioLanguage`, `SubtitleLanguage` [empty or a BCP-47 tag matching `[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}`, max 35 chars], `SoftwareDecoding` [auto/on/off], `AfrEnabled`, `AfrPauseMs` [0..5000, step 500], `AutoplayNext`, `SearchSuggestionsEnabled`, `SearchHistoryEnabled`, `SponsorBlockEnabled`, `SponsorBlockSendViews`, `ReturnDislikeEnabled`, `DeArrowEnabled`, `DeArrowThumbnailsEnabled`, `BotGuardEnabled`, `RecordWatchHistory`, `UiLanguage` ["", "en", "ru"], `UpdateAutoCheck` |
 | no (edited, never exported or imported) | `CrashReportingEnabled`, `LocalCrashLogsEnabled` — consent is given per device (plan §3.9) |
 | not in the registry | the updater's internal keys (`update_last_check`, `update_highest_seen_version` — importing it could weaken rollback protection, `update_skipped_version`) and any key a later task adds until it registers it |
 
@@ -486,9 +506,23 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
 - AC-16 "Clear search history" asks for confirmation; `confirm()` calls `SearchHistoryCleaner.clear()` once and shows
   `SearchHistoryCleared`. `:app:shared` binds the cleaner to `SearchHistoryRepository.clear()` (tested there with an
   in-memory database: the table is empty afterwards).
-- AC-17 The Privacy section shows SponsorBlock, Return YouTube Dislike, DeArrow, BotGuard and "Record watch history"
-  toggles, each with a description of what it sends and to whom (strings reviewed in the PR; BotGuard's says that
-  turning it off can break playback).
+- AC-17 The Privacy section shows, in this order: SponsorBlock with its sub-options "Send views"
+  (`SponsorBlockSendViews`) and "Segment categories"; Return YouTube Dislike; DeArrow with its sub-option
+  "Thumbnails" (`DeArrowThumbnailsEnabled`); BotGuard; "Record watch history". Each third-party row shows its
+  third-party §3.7 description string (`thirdparty_sponsorblock_desc`, `thirdparty_sponsorblock_views_desc`,
+  `thirdparty_ryd_desc`, `thirdparty_dearrow_desc`, `thirdparty_dearrow_thumbs_desc`), and the section shows
+  `thirdparty_attribution_sponsorblock` and `thirdparty_attribution_ryd`. BotGuard's description says that turning it
+  off can break playback. With empty storage the toggles show the §3.7 defaults: SponsorBlock on, every other
+  third-party toggle off.
+- AC-52 Parent toggles: while `SponsorBlockEnabled` is false, "Send views" and every category row are shown disabled
+  (not focusable on TV, `disabled()` semantics) with their stored values unchanged, and `setSegmentAction` writes
+  nothing; the same holds for "Thumbnails" while `DeArrowEnabled` is false. Turning a parent off never writes its
+  sub-options; turning it on again shows the previous values.
+- AC-53 "Segment categories" lists the 8 `SegmentCategory` values with `sponsorblock_category_*` names and the current
+  action from `SponsorBlockCategories.actions` (`sponsorblock_action_*` names). Choosing Skip/Ask/Show/Off calls
+  `setAction(category, action)` once (tested with third-party's `FakeSponsorBlockCategories`); a change made through
+  the repository elsewhere appears immediately. "Reset categories" shows `Confirmation.ResetSponsorBlockCategories`,
+  and only `confirm()` calls `resetToDefaults()`.
 - AC-18 Crash row by `CrashReporting.capability`: `None`/`Unavailable` → no row; `RemoteOptIn` → a toggle whose text
   names "a random installation ID, device model and OS version" (crash-reporting §7 decision 6) and calls
   `setEnabled`; `LocalLogs` → a toggle plus "Open folder" (`CrashLogActions.openFolder()`, false → `CannotOpenFolder`)
@@ -517,7 +551,7 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
 - AC-24 Export → decode with the same password round-trips every exportable key, including non-default values of each
   type.
 - AC-25 The exported plaintext (captured through a test `BackupCrypto`) contains exactly the exportable keys and
-  nothing else: no `CrashReportingEnabled`, `LocalCrashLogsEnabled`, updater state, account data or any value from
+  nothing else (no SponsorBlock category actions): no `CrashReportingEnabled`, `LocalCrashLogsEnabled`, updater state, account data or any value from
   `SecureStorage`. A test that seeds a fake `SecureStorage` with a token and an `AuthRepository` with accounts finds
   neither the token, the account IDs nor the emails in the exported bytes or in the plaintext.
 - AC-26 Two exports of the same settings with the same password differ (fresh salt and IV); the file header has
@@ -556,7 +590,8 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
 - AC-38 No log line during export or import (at `Verbose`) contains the password, the derived key, the plaintext, a
   file path or a content URI.
 - AC-39 "Reset all settings" asks for confirmation and then resets every exportable key to its default with one
-  `Settings.edit`; accounts, crash consent and search history are untouched. If `UiLanguage` changed, it then calls
+  `Settings.edit`, then calls `SponsorBlockCategories.resetToDefaults()`; accounts, crash consent and search history
+  are untouched. If `UiLanguage` changed, it then calls
   `UiLanguageApplier.apply("")` (same as import), so the Android startup cache and the next launch follow the system
   language.
 
@@ -606,7 +641,7 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
 | 3.6 Updates | Yes | Only the entry point and the auto-check toggle; the updater's rollback state (`update_highest_seen_version`) can never be imported (AC-29). Hidden in `foss` (AC-41). |
 | 3.7 Remote JS | No | License texts and descriptions are plain text; no WebView. The BotGuard toggle only gates the potoken runner. |
 | 3.8 Logs | Yes | No passwords, keys, plaintext, paths, URIs or account identifiers in logs (AC-15, AC-38). Errors are mapped to `SettingsMessage` without exception messages. |
-| 3.9 Privacy | **Core** | Each third-party service (SponsorBlock, RYD, DeArrow), BotGuard, YouTube watch-history recording, search suggestions and search history can be switched off; crash reporting stays opt-in with the Installation ID disclosed (AC-17…AC-19). Consent is never imported. |
+| 3.9 Privacy | **Core** | Each third-party service (SponsorBlock, RYD, DeArrow) and its sub-options (SponsorBlock views and categories, DeArrow thumbnails) are shown with the third-party §3.7 defaults (only SponsorBlock on; everything that sends the full video ID off) and descriptions of what is sent (AC-17, AC-52, AC-53); BotGuard, YouTube watch-history recording, search suggestions and search history can be switched off; crash reporting stays opt-in with the Installation ID disclosed (AC-17…AC-19). Consent is never imported. |
 | 3.10 Supply chain | Yes | One new build-time plugin (AboutLibraries) with dependency-verification entries; no new runtime library (BouncyCastle, kotlinx.serialization, activity-compose are already used). |
 | 3.11 R8 / debuggable | Yes | kotlinx.serialization models of the backup format keep their serializers (existing rules); release build is part of `prePr`. |
 | 3.12 DIAL / cast | No | — |
@@ -626,17 +661,22 @@ Tasks:
 - **`player-ui`** (features-public PR-C): maps `SoftwareDecoding` (`auto` → `engine.defaults.allowSoftwareDecoding`,
   `on` → true, `off` → false) and checks `RecordWatchHistory` before `startWatchSession`. If PR-C is merged before this
   implementation PR, this PR adds that mapping and its test to `PlayerViewModel`; otherwise PR-C does.
-- **`third-party`**: implements SponsorBlock/RYD/DeArrow behind the existing keys and adds its own sub-settings to
-  the Privacy section, registering new keys in `SettingsRegistry` (AC-2 forces a decision on exportability).
+- **`third-party`** (spec #29): provides `:data:thirdparty-api` (`SponsorBlockCategories`) with
+  `FakeSponsorBlockCategories` in `:data:thirdparty-testing`, the §3.7 keys and defaults, and the §3.7 strings.
+  The settings implementation PR needs `:data:thirdparty-api` on main. If third-party has not landed yet, the
+  settings PR lands without the categories rows (and without AC-53), and a follow-up adds them; the five keys are
+  added by whichever PR merges first (§3.1). New keys a later task adds must be registered in `SettingsRegistry`
+  (AC-2 forces a decision on exportability).
 - **`library`**: none; it observes `RecordWatchHistory` only if it writes history.
 
 Modules:
 
 ```
 feature:settings → core:settings, core:security (Crypto), core:crash, core:navigation, core:ui,
-                   core:designsystem, core:resources, core:common, core:model, data:auth-api
+                   core:designsystem, core:resources, core:common, core:model, data:auth-api,
+                   data:thirdparty-api, player:api (SegmentAction)
                    (androidMain) androidx.activity:activity-compose
-                   (test) core:testing, kotlinx-coroutines-test, turbine, compose ui-test
+                   (test) core:testing, data:thirdparty-testing, kotlinx-coroutines-test, turbine, compose ui-test
 app:shared       → feature:settings (destinations, SettingsEnvironment, SearchHistoryCleaner, LicenseCatalog,
                    UiLanguageApplier binding)
 ```
@@ -648,39 +688,47 @@ alias), `:app:shared`/`:app:android`/`:app:desktop` (wiring, `attachBaseContext`
 content locale in `youtubeModule`, `CrashLogActions` binding on Desktop, licenses generation). Spec notes in the same PR: `potoken.md` §3.2 (key alias), `core-modules.md` (`Settings.edit`,
 `Crypto.argon2id`), `designsystem.md` §2 (runtime language switch now provided by this task, via restart/recreate).
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+Decisions 1–6 and 8–11 were accepted by the user as proposed. Decision 7 follows the user's decision in third-party
+(#29) §3.7 / §7 decision 1. Decision 12 is new in this revision: an alignment detail
+that follows from decision 7, flagged for review in the PR.
 
 1. **Is an in-app language choice in scope?** The plan only fixes ru + en with system locale, and designsystem §2
    left runtime switching out. On Android TV the system language is hard to change and affects everything.
-   *Proposal*: yes, a minimal one — System / English / Русский in its own section, applied by activity recreate on
+   *Decision*: yes, a minimal one — System / English / Русский in its own section, applied by activity recreate on
    Android and on the next start on Desktop. Per-app language through Android 13 `LocaleManager` is not used: one
    code path for API 28+, testable with Robolectric, and TV launchers rarely expose per-app language UI.
-2. **Content language and region for YouTube** (NewPipe `NewPipeConfig`, InnerTube `hl`/`gl`). *Proposal*: content
+2. **Content language and region for YouTube** (NewPipe `NewPipeConfig`, InnerTube `hl`/`gl`). *Decision*: content
    language follows the effective app language at the next start; region stays the original system country
    (fallback `US`), passed explicitly instead of reading `Locale.getDefault()` (§3.7). A separate region picker is a
    follow-up.
-3. **Import: reject the whole file on one bad key, or skip it?** *Proposal*: reject the whole file (the task asks
+3. **Import: reject the whole file on one bad key, or skip it?** *Decision*: reject the whole file (the task asks
    for rejection, and partial imports are confusing). Forward compatibility comes from the `schema` number: a newer
    app that adds keys bumps `schema` only when old apps could misread them; otherwise new keys go out only after
    every supported version knows them. Files from a newer schema show "made by a newer version of Telvy".
 4. **Argon2id parameters.** The updater's offline key uses m = 64 MiB, which is risky on 1 GB Fire TV sticks inside
-   the app heap. *Proposal*: m = 19 MiB, t = 2, p = 1 (OWASP's minimum for Argon2id) for new exports; accept up to
+   the app heap. *Decision*: m = 19 MiB, t = 2, p = 1 (OWASP's minimum for Argon2id) for new exports; accept up to
    64 MiB / t = 4 on import so stronger params can be adopted later without a format change. PBKDF2 is not used.
-5. **Android TV devices without a SAF picker** (no DocumentsUI on some boxes, Fire TV). *Proposal*: SAF only, as plan
+5. **Android TV devices without a SAF picker** (no DocumentsUI on some boxes, Fire TV). *Decision*: SAF only, as plan
    §3.4 requires; when no picker resolves, Backup explains that the device has no file picker. No fallback to
    app-specific external storage (readable by other apps with storage permission on API 28) and no network transfer.
-6. **Export crash-reporting consent?** *Proposal*: no — consent must be given on each device (plan §3.9); the
+6. **Export crash-reporting consent?** *Decision*: no — consent must be given on each device (plan §3.9); the
    Desktop local-logs toggle is also excluded for consistency.
-7. **Defaults of SponsorBlock/RYD/DeArrow** (`true` in merged `AppSettings`). RYD receives the full video ID, while
-   SponsorBlock/DeArrow use hash prefixes. *Proposal*: keep the merged defaults (they are MVP features, and all three
-   only see public video IDs, no account data) but describe in each toggle exactly what is sent; `third-party` may
-   revisit the RYD default in its spec.
-8. **HDR preference.** *Proposal*: not a setting in MVP; engines keep `preferHdr` from `defaults`. Easy to add later
+7. **Defaults of SponsorBlock/RYD/DeArrow.** *Decision* (user, third-party §3.7): `sponsorblock_enabled = true`;
+   `sponsorblock_send_views`, `return_dislike_enabled`, `dearrow_enabled` and `dearrow_thumbnails_enabled` are
+   `false`. Views and categories sit under SponsorBlock, thumbnails under DeArrow, as sub-options that are disabled
+   (value kept) while the parent is off. Category actions (8 categories, each Skip/Ask/Show/Off, plus reset) come from
+   the `SponsorBlockCategories` repository, not from settings keys.
+8. **HDR preference.** *Decision*: not a setting in MVP; engines keep `preferHdr` from `defaults`. Easy to add later
    as one more key.
-9. **Settings rows in designsystem or the feature?** *Proposal*: in the feature (designsystem §2 says so). If
+9. **Settings rows in designsystem or the feature?** *Decision*: in the feature (designsystem §2 says so). If
    `third-party` or `library` need the same rows, they move to `:core:ui` then.
-10. **Licenses generator.** *Proposal*: AboutLibraries Gradle plugin in offline mode (plugin only), because reading
+10. **Licenses generator.** *Decision*: AboutLibraries Gradle plugin in offline mode (plugin only), because reading
     POM licenses of the resolved variant classpath, including parent POMs, is what it already does. Alternative: a
     custom `build-logic` task — more code to maintain. If the plugin cannot run with AGP 9.5 / configuration cache,
     fall back to the custom task with the same JSON shape and the same ACs.
-11. **Where does "Check for updates" live?** *Proposal*: in About (with the auto-check toggle), as most TV apps do.
+11. **Where does "Check for updates" live?** *Decision*: in About (with the auto-check toggle), as most TV apps do.
+12. **SponsorBlock category actions in export and reset.** They are database rows behind `SponsorBlockCategories`,
+    not `AppSettings` keys. *Decision*: not exported in format v1 (the backup stays an allow-list of settings keys;
+    adding them later needs a `schema` bump); "Reset all settings" does reset them via `resetToDefaults()` (AC-39).
