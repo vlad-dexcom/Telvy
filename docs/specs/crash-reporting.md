@@ -2,7 +2,7 @@
 
 Task `crash-reporting` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `app-shells`
 ([spec](app-shells.md)), which depends on `core-modules` ([spec](core-modules.md)).
-Status: **draft** (open questions in §7). The implementation PR must reference the acceptance-criteria IDs (`AC-n`)
+Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria IDs (`AC-n`)
 below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -24,12 +24,12 @@ Crash reporting that respects plan §3.8 (logs) and §3.9 (privacy):
 ## 2. Out of scope
 
 - The settings UI (toggle, explanation text, "open folder"/"clear" buttons) and its strings: `settings-feature`.
-- A first-run consent prompt (see §7 Q3).
+- A first-run consent prompt (see §7 decision 3).
 - Uploading R8 mapping files for real releases and providing the real `google-services.json` at release time:
   `packaging`. This task only provides the switch (AC-22).
 - Firebase Analytics, Performance, Remote Config and the Crashlytics NDK. They are not added, and AC-17 forbids them.
-- Crash reporting in `foss` of any kind, including local logs on Android (see §7 Q4).
-- Native crashes on Desktop (libmpv/JCEF `hs_err_pid*.log`, core dumps): see §7 Q8.
+- Crash reporting in `foss` of any kind, including local logs on Android (see §7 decision 4).
+- Native crashes on Desktop (libmpv/JCEF `hs_err_pid*.log`, core dumps): see §7 decision 8.
 - A rolling general-purpose app log file. `Log` keeps its current sinks (logcat/stderr).
 - Crash dialogs, "send report" buttons, user feedback forms.
 
@@ -186,7 +186,7 @@ public val logDir: java.nio.file.Path
 ```kotlin
 /** Android full: Crashlytics consent. Default false (opt-in, plan §3.9). */
 public val CrashReportingEnabled: SettingKey.BooleanKey   // "crash_reporting_enabled", false
-/** Desktop: local crash logs. Default per §7 Q2 (proposed true). */
+/** Desktop: local crash logs. Default true (§7 decision 2). */
 public val LocalCrashLogsEnabled: SettingKey.BooleanKey   // "local_crash_logs_enabled", true
 ```
 
@@ -402,7 +402,7 @@ Each AC maps to at least one test named/annotated with its ID.
 | 3.6 Updates | No | — |
 | 3.7 Remote JS | No | — |
 | 3.8 Logs | Yes | All crash text goes through `Redactor`, which also masks emails and the home path (AC-1, AC-11). There are no breadcrumbs: `Log` is not forwarded to Crashlytics, and `log()` is forbidden (AC-9). Desktop log files contain no environment variables or settings (AC-11). |
-| 3.9 Privacy | Yes (core of the task) | Crashlytics is opt-in, defaulting to off at both the manifest and settings level. Pre-consent caches are deleted. Opt-out deletes unsent reports (AC-5…AC-7). There is no `setUserId` and no free-form keys (AC-4, AC-9). No Analytics/ad-ID (AC-9, AC-17). `foss` has no Firebase/GMS artifact, resource, manifest entry or task (AC-18). Desktop never uploads (AC-14). The Firebase Installation ID, which Crashlytics attaches when enabled, is pseudonymous; settings-feature must disclose it in the toggle text (see §7 Q6). |
+| 3.9 Privacy | Yes (core of the task) | Crashlytics is opt-in, defaulting to off at both the manifest and settings level. Pre-consent caches are deleted. Opt-out deletes unsent reports (AC-5…AC-7). There is no `setUserId` and no free-form keys (AC-4, AC-9). No Analytics/ad-ID (AC-9, AC-17). `foss` has no Firebase/GMS artifact, resource, manifest entry or task (AC-18). Desktop never uploads (AC-14). The Firebase Installation ID, which Crashlytics attaches when enabled, is pseudonymous; settings-feature must disclose it in the toggle text (see §7 decision 6). |
 | 3.10 Supply chain | Yes | Firebase BOM, Crashlytics, google-services and Crashlytics Gradle plugins are pinned in the catalog and recorded in `verification-metadata.xml`. They are resolved even when not applied (AC-21). No credentials are committed (AC-22). Mapping upload is off by default (AC-22). |
 | 3.11 R8 / debuggable | Yes | `fullRelease` builds with R8 using the Firebase consumer rules (AC-21). Release manifest rules are unchanged. |
 | 3.12 DIAL / cast | No | — |
@@ -422,7 +422,7 @@ Tasks:
 - Other modules may inject `CrashReporter` to record non-fatals. It is optional and no existing module is changed
   to do so in this task.
 
-New catalog entries (latest stable at implementation time; must support AGP 9.5 and minSdk 28, see §7 Q7):
+New catalog entries (latest stable at implementation time; must support AGP 9.5 and minSdk 28, see §7 decision 7):
 - `com.google.firebase:firebase-bom`, `com.google.firebase:firebase-crashlytics` (BOM-managed; no `-ktx`, no `-ndk`).
 - Plugins: `com.google.gms:google-services` (≥ 4.4 for `missingGoogleServicesStrategy`) and
   `com.google.firebase:firebase-crashlytics-gradle`. Both are `implementation` dependencies of `build-logic`.
@@ -456,36 +456,39 @@ Shared-file changes:
 - [app-shells.md](app-shells.md) §3.3/§3.5 is updated in the implementation PR: flavor bindings, permission
   allow-list per flavor, new checks.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below and the credentials approach (§3.5, AC-20…AC-23) were accepted (decided by the coordinator on behalf of
+the user).
 
 1. **Where does the Crashlytics implementation live?**
-   *Proposal*: in `app/android/src/full`, behind `CrashlyticsFacade`.
+   *Decision*: in `app/android/src/full`, behind `CrashlyticsFacade`.
    - A separate Android library module would need a new Android-only convention and would still have to be added
      only as `fullImplementation`.
    - Keeping it in the `full` source set makes it structurally impossible for `foss` to compile against Firebase.
    - The platform-neutral API goes in a new `:core:crash`, so `feature/settings` depends only on `core/*`
      (plan §2 dependency rule).
 2. **Desktop local crash logs: on or off by default?** The plan requires opt-in only for Crashlytics.
-   *Proposal*: **on** by default (`LocalCrashLogsEnabled = true`). The logs never leave the machine, are redacted and
+   *Decision*: **on** by default (`LocalCrashLogsEnabled = true`). The logs never leave the machine, are redacted and
    capped at 2 MiB. They are only useful if they exist before the first crash. Users can turn them off and clear
    them in Settings.
-3. **First-run consent prompt on Android `full`?** *Proposal*: no prompt in MVP. The toggle lives in
+3. **First-run consent prompt on Android `full`?** *Decision*: no prompt in MVP. The toggle lives in
    Settings › Privacy (default off). A prompt can be added later without API changes: `CrashReporting` already
    exposes everything it needs.
-4. **Local crash logs on Android (`foss`, or `full` without consent)?** *Proposal*: no. Android has
+4. **Local crash logs on Android (`foss`, or `full` without consent)?** *Decision*: no. Android has
    `ApplicationExitInfo`/logcat for developers, and storing traces on TV devices adds surface without a way to
    view them. Revisit after MVP.
 5. **Keep redacted exception messages in Crashlytics reports, or send only class names and stack traces?**
-   *Proposal*: keep messages, but redacted, with emails and the home path masked and capped at 512 chars. Without
+   *Decision*: keep messages, but redacted, with emails and the home path masked and capped at 512 chars. Without
    messages most network/parsing crashes are undiagnosable. Code must not put user content (titles, queries,
    account names) into exception messages; this is a review rule added to the PR checklist.
 6. **Firebase Installation ID.** Crashlytics attaches a pseudonymous installation ID once enabled, and it cannot be
    disabled while Crashlytics is on.
-   *Proposal*: accept it. The consent text in settings-feature names it ("a random installation ID, device model
+   *Decision*: accept it. The consent text in settings-feature names it ("a random installation ID, device model
    and OS version"). Opt-out plus `deleteUnsentReports()` is the user's control. Server-side deletion is out of
    scope.
 7. **What if the Firebase Gradle plugins are incompatible with AGP 9.5 or cannot be kept out of `foss` variants?**
-   *Proposal*: fall back to manual initialization in `full`, without plugins:
+   *Decision*: fall back to manual initialization in `full`, without plugins:
    - `FirebaseApp.initializeApp(context, FirebaseOptions)` from an untracked `app/android/firebase.properties`,
      whose values are passed as `full`-only `resValue`s;
    - a `full`-only generated `com.google.firebase.crashlytics.mapping_file_id` resource;
@@ -494,10 +497,10 @@ Shared-file changes:
    All ACs stay valid; only §3.5's first bullet group changes. The implementation PR states which path was used.
 8. **Native crashes on Desktop (libmpv/JCEF, JVM `hs_err_pid*.log`).** HotSpot writes `hs_err` into the working
    directory, unredacted and including environment variables.
-   *Proposal*: out of scope here; a follow-up in `packaging`:
+   *Decision*: out of scope here; a follow-up in `packaging`:
    - pass `-XX:ErrorFile` pointing to a private staging dir;
    - on next start, move the file into `logDir/crashes` with the "Environment Variables" section stripped and
      `CrashSanitizer.sanitizeText` applied.
 9. **Log directory on Desktop.** `AppDirectories.dataDir` is `~/.config/telvy` on Linux, which is meant for
-   configuration. *Proposal*: add `AppDirectories.logDir` (XDG state dir on Linux, `~/Library/Logs` on macOS,
+   configuration. *Decision*: add `AppDirectories.logDir` (XDG state dir on Linux, `~/Library/Logs` on macOS,
    `%LOCALAPPDATA%` on Windows, which does not roam) and keep crash logs under `logDir/crashes`.
