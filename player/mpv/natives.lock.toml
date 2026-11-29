@@ -1,0 +1,36 @@
+# Pinned libmpv natives (spec player-mpv §3.6, plan §3.10). Built by tools/libmpv from tools/libmpv/sources.lock and
+# published as release assets of vlad-dexcom/Telvy. `prepareMpvNatives` verifies sha256 + size before extracting;
+# the runtime re-verifies every extracted file against the generated manifest. Updating = new entries in a reviewed PR.
+# `recipe` names the git tree of tools/libmpv the artifact was built from (later recipe edits need a rebuild).
+mpv = "0.42.0"
+ffmpeg = "9.1"
+release = "natives-libmpv-0.42.0-1"
+
+[platforms.macos-arm64]
+url = "https://github.com/vlad-dexcom/Telvy/releases/download/natives-libmpv-0.42.0-1/libmpv-macos-arm64.tar.gz"
+sha256 = "71515784096506e2a198c64957e8e6dbc8d3c8480d75e783909e05f67b1a439f"
+size = 6415365
+library = "libmpv.2.dylib"
+mpv = "0.42.0"
+ffmpeg = "9.1"
+recipe = "tree 505a67f1e38ed2b0992bb671981f86be8f31f005: tools/libmpv/build-macos.sh arm64"
+licenses = "licenses/"
+sources = "https://github.com/vlad-dexcom/Telvy/releases/download/natives-libmpv-0.42.0-1/libmpv-sources-0.42.0-1.tar"
+sources_sha256 = "5973fe6195c0edb14851c258557ff1a6c6f109113cf2f5034b25fd172951554d"
+
+[platforms.macos-x64]
+url = "https://github.com/vlad-dexcom/Telvy/releases/download/natives-libmpv-0.42.0-1/libmpv-macos-x64.tar.gz"
+sha256 = "9d9e5354aec0e2af7ab2398fe8836b737cb9ba4624e75b0937279ee2bf4a7cfc"
+size = 7442692
+library = "libmpv.2.dylib"
+mpv = "0.42.0"
+ffmpeg = "9.1"
+recipe = "tree 505a67f1e38ed2b0992bb671981f86be8f31f005: tools/libmpv/build-macos.sh x86_64"
+licenses = "licenses/"
+sources = "https://github.com/vlad-dexcom/Telvy/releases/download/natives-libmpv-0.42.0-1/libmpv-sources-0.42.0-1.tar"
+sources_sha256 = "5973fe6195c0edb14851c258557ff1a6c6f109113cf2f5034b25fd172951554d"
+
+# Pending (coordinator decision, spec §7 decision 11): built with tools/libmpv/build-windows.sh and build-linux.sh in
+# their pinned containers before `packaging` for those OSes. Until then the loader reports NativesMissing there.
+# [platforms.windows-x64]  library = "libmpv-2.dll"
+# [platforms.linux-x64]    library = "libmpv.so.2"

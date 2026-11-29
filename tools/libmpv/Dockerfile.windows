@@ -1,0 +1,9 @@
+# Windows x64 libmpv build environment: MinGW-w64 cross toolchain (win32 thread model, so no winpthread DLL) on
+# Debian trixie. Pinned by digest; rebuild = new digest in a reviewed PR. Works on amd64 and arm64 build hosts.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils patch perl make pkg-config nasm python3 meson ninja-build \
+        gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32 mingw-w64-tools binutils-mingw-w64-x86-64 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work

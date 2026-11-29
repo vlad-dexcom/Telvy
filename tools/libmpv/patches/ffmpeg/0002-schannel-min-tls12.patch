@@ -1,0 +1,15 @@
+--- a/libavformat/tls_schannel.c
++++ b/libavformat/tls_schannel.c
+@@ -1169,6 +1169,12 @@
+                                     SCH_CRED_IGNORE_NO_REVOCATION_CHECK |
+                                     SCH_CRED_IGNORE_REVOCATION_OFFLINE;
+         schannel_cred.dwFlags |= SCH_CRED_NO_DEFAULT_CREDS;
++        /* Telvy: TLS 1.2 or higher only, regardless of the system policy. */
++        schannel_cred.grbitEnabledProtocols = SP_PROT_TLS1_2_CLIENT
++#ifdef SP_PROT_TLS1_3_CLIENT
++                                            | SP_PROT_TLS1_3_CLIENT
++#endif
++                                            ;
+ 
+ #if CONFIG_DTLS_PROTOCOL
+         if (s->is_dtls)

@@ -1,0 +1,18 @@
+# Pinned sources for the libmpv natives (plan §3.10, spec player-mpv §3.6).
+# name version sha256 size url
+# Every tarball is verified (SHA-256 + size) by common.sh before it is extracted. Bump = new line here + new
+# natives.lock.toml entry in a reviewed PR.
+mpv 0.42.0 bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd 7515468 https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz
+ffmpeg 9.1 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433 12557532 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+libplacebo 7.387.0 f9e62d3774a9c4cfd198ec3abaa88294aaade2e31c04d5ab02bcf4abc98b1df5 972798 https://github.com/haasn/libplacebo/archive/refs/tags/v7.387.0.tar.gz
+dav1d 1.5.5 76ad07ab121d68407b64a6f50f540c90ca0b066d178bdc9adbea14acf4ce25a9 1770880 https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.gz
+libass 0.17.5 2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc 460148 https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz
+freetype 2.15.0 93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5 2716928 https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz
+fribidi 1.0.18 1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f 1222656 https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz
+harfbuzz 15.2.0 e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb 20761992 https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
+openssl 3.5.9 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a 53279637 https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz
+fast_float 8.4.0 0bf4277827259720028bbef6c11d400f07482608bea5952b289baaef6af141a4 159371 https://github.com/fastfloat/fast_float/archive/refs/tags/v8.4.0.tar.gz
+glad 2.0.8 44f06f9195427c7017f5028d0894f57eb216b0a8f7c4eda7ce883732aeb2d0fc 645593 https://github.com/Dav1dde/glad/archive/refs/tags/v2.0.8.tar.gz
+jinja 3.1.6 2074b22a72caa65474902234b320d73463d6d4c223ee49f4b433495758356337 276598 https://github.com/pallets/jinja/archive/refs/tags/3.1.6.tar.gz
+markupsafe 3.0.3 f1d9d06c34515dd3ad210ec769da613057b536d11d6c039183b87757a883a254 83819 https://github.com/pallets/markupsafe/archive/refs/tags/3.0.3.tar.gz
+vulkan-headers 1.4.369 a63c6efc6f611e46aa83d65947398d548a718d3a32075e7b2238a930b3a42ced 3459458 https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.369.tar.gz

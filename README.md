@@ -75,3 +75,9 @@ Review the fixture diff after recording: `FixtureScanTest` fails on cookies, `vi
 - `tools/detekt-rules` — custom detekt rule set `telvy-security` (forbids custom TrustManager/HostnameVerifier,
   SSL-error overrides and WebView JS bridges); applied to every module, and `check` runs every per-source-set
   detekt task.
+- `player/mpv` — Desktop player on libmpv. Its natives are pinned in `player/mpv/natives.lock.toml` and downloaded
+  (SHA-256-verified, Gradle-cached) by `:player:mpv:prepareMpvNatives`; while the repository is private, the first
+  download needs `GH_TOKEN=$(gh auth token) ./gradlew …`. Currently locked for macOS only (spec player-mpv §7
+  decision 14). `./gradlew :player:mpv:runMpvPrototype -PmpvArgs="<video> <audio|-> <auto|gl|sw> <measure|stress|focus|interactive>"`
+  opens the rendering prototype (media: `player/mpv/fixtures/generate.sh prototype`).
+- `tools/libmpv` — recipe that builds the libmpv natives from pinned sources (see its README).
