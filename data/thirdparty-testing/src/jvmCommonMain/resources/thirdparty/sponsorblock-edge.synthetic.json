@@ -1,0 +1,185 @@
+[
+ {
+  "videoID": "Synthetic_1",
+  "segments": [
+   {
+    "category": "sponsor",
+    "actionType": "skip",
+    "segment": [
+     10,
+     20
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-valid-sponsor"
+   },
+   {
+    "category": "sponsor",
+    "actionType": "mute",
+    "segment": [
+     21,
+     22
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-mute"
+   },
+   {
+    "category": "poi_highlight",
+    "actionType": "skip",
+    "segment": [
+     23,
+     24
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-poi"
+   },
+   {
+    "category": "chapter",
+    "actionType": "skip",
+    "segment": [
+     23,
+     24
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-chapter"
+   },
+   {
+    "category": "intro",
+    "actionType": "skip",
+    "segment": [
+     30,
+     30
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-empty"
+   },
+   {
+    "category": "intro",
+    "actionType": "skip",
+    "segment": [
+     35,
+     31
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-reversed"
+   },
+   {
+    "category": "outro",
+    "actionType": "skip",
+    "segment": [
+     -1,
+     5
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-negative"
+   },
+   {
+    "category": "outro",
+    "actionType": "skip",
+    "segment": [
+     40,
+     1e999
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-infinite"
+   },
+   {
+    "category": "outro",
+    "actionType": "skip",
+    "segment": [
+     "41",
+     "42"
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-strings"
+   },
+   {
+    "category": "filler",
+    "actionType": "skip",
+    "segment": [
+     43,
+     44
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": ""
+   },
+   {
+    "category": "selfpromo",
+    "actionType": "skip",
+    "segment": [
+     50,
+     60
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-valid-selfpromo"
+   }
+  ]
+ },
+ {
+  "videoID": "Synthetic_2",
+  "segments": [
+   {
+    "category": "sponsor",
+    "actionType": "skip",
+    "segment": [
+     1,
+     2
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-other-video"
+   }
+  ]
+ },
+ {
+  "videoID": "Synthetic_1",
+  "segments": [
+   {
+    "category": "interaction",
+    "actionType": "skip",
+    "segment": [
+     70,
+     80
+    ],
+    "votes": 0,
+    "locked": 0,
+    "videoDuration": 100.0,
+    "description": "",
+    "UUID": "uuid-valid-interaction"
+   }
+  ]
+ }
+]

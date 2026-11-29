@@ -94,6 +94,7 @@ public fun appModules(vararg extra: Module): List<Module> =
         youtubeModule,
         playerEngineModule(),
         featuresModule,
+        thirdPartyModule,
     ) + extra
 
 /**

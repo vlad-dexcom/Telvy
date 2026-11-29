@@ -228,4 +228,25 @@
     <string name="channel_no_tabs">This channel has no public content</string>
     <string name="playlist_play_all">Play all</string>
     <string name="playlist_empty">This playlist has no videos</string>
+    <!-- third-party §3.7 (rendered by settings-feature) and §3.6.2 -->
+    <string name="thirdparty_sponsorblock_desc">Skips or marks sponsors and other segments. Only the first 4 characters of a hash of the video ID are sent to SponsorBlock.</string>
+    <string name="thirdparty_sponsorblock_views_desc">Tells SponsorBlock which segment was skipped, so that its authors can see it was useful. Sends the segment ID, not the video ID.</string>
+    <string name="thirdparty_ryd_desc">Shows estimated dislikes from Return YouTube Dislike. The video ID of every video you open is sent to returnyoutubedislikeapi.com.</string>
+    <string name="thirdparty_dearrow_desc">Replaces clickbait titles with community titles from DeArrow. Only the first 4 characters of a hash of the video ID are sent.</string>
+    <string name="thirdparty_dearrow_thumbs_desc">Shows thumbnails chosen by the DeArrow community. The video ID of every thumbnail is sent to dearrow-thumb.ajay.app.</string>
+    <string name="thirdparty_attribution_sponsorblock">Segment and branding data from SponsorBlock / DeArrow, sponsor.ajay.app, CC BY-NC-SA 4.0</string>
+    <string name="thirdparty_attribution_ryd">Dislike estimates from returnyoutubedislike.com</string>
+    <string name="sponsorblock_category_sponsor">Sponsor</string>
+    <string name="sponsorblock_category_selfpromo">Unpaid/self promotion</string>
+    <string name="sponsorblock_category_interaction">Interaction reminder</string>
+    <string name="sponsorblock_category_intro">Intro</string>
+    <string name="sponsorblock_category_outro">Endcards/credits</string>
+    <string name="sponsorblock_category_preview">Preview/recap</string>
+    <string name="sponsorblock_category_music_offtopic">Non-music section</string>
+    <string name="sponsorblock_category_filler">Filler tangent</string>
+    <string name="sponsorblock_action_skip">Skip automatically</string>
+    <string name="sponsorblock_action_ask">Ask to skip</string>
+    <string name="sponsorblock_action_show">Show on the timeline</string>
+    <string name="sponsorblock_action_off">Off</string>
+    <string name="video_dislikes_estimate">%1$s dislikes (estimate from Return YouTube Dislike)</string>
 </resources>

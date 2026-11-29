@@ -12,6 +12,7 @@ import tv.telvy.app.Distribution
 import tv.telvy.app.coreModule
 import tv.telvy.app.featuresModule
 import tv.telvy.app.platformModule
+import tv.telvy.app.thirdPartyModule
 import tv.telvy.app.youtubeModule
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -24,12 +25,14 @@ class KoinGraphTest {
     /**
      * AC-10 (app-shells and crash-reporting): platformModule() + coreModule + this variant's flavor module verify,
      * with Context as an extra type;
-     * features-public AC-23: including youtubeModule and featuresModule.
+     * features-public AC-23: including youtubeModule and featuresModule; third-party AC-25: and thirdPartyModule.
      */
     @OptIn(KoinExperimentalAPI::class)
     @Test
     fun ac10AndroidGraphVerifies() {
-        module { includes(platformModule(), coreModule, youtubeModule, featuresModule, flavorModule) }.verify(
+        module {
+            includes(platformModule(), coreModule, youtubeModule, featuresModule, thirdPartyModule, flavorModule)
+        }.verify(
             extraTypes = listOf(
                 Context::class,
                 // Constructor arguments that definitions build themselves rather than inject.

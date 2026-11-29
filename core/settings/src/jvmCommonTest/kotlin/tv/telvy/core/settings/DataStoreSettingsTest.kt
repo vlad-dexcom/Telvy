@@ -53,16 +53,16 @@ class DataStoreSettingsTest {
     fun ac23ValuesPersistAcrossDataStoreInstances() = runTest {
         val first = newScope()
         DataStoreSettings(createSettingsDataStore(path, first)).apply {
-            set(AppSettings.DeArrowEnabled, false)
+            set(AppSettings.DeArrowEnabled, true)
             set(AppSettings.PlaybackSpeed, 1.25f)
         }
         first.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin()
 
         val second = newScope()
         DataStoreSettings(createSettingsDataStore(path, second)).apply {
-            assertEquals(false, get(AppSettings.DeArrowEnabled))
+            assertEquals(true, get(AppSettings.DeArrowEnabled))
             assertEquals(1.25f, get(AppSettings.PlaybackSpeed))
-            assertEquals(true, get(AppSettings.ReturnDislikeEnabled))
+            assertEquals(false, get(AppSettings.ReturnDislikeEnabled))
         }
         second.coroutineContext[kotlinx.coroutines.Job]!!.cancelAndJoin()
     }

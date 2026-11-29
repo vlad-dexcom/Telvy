@@ -82,4 +82,21 @@ class FeatureDependencyRulesTest {
             assertFalse(FeatureDependencyRules.isAllowedInMain(it), it)
         }
     }
+
+    /** third-party AC-32: :feature:video may use the third-party contracts, and its tests the third-party fakes. */
+    @Test
+    fun thirdPartyAc32ApiInMainAndTestingInTestsPass() {
+        val deps = mapOf(
+            "commonMainImplementation" to listOf(":data:thirdparty-api"),
+            "commonTestImplementation" to listOf(":data:thirdparty-testing"),
+        )
+        assertEquals(emptyList(), FeatureDependencyRules.violations(":feature:video", deps))
+        assertEquals(
+            listOf("commonMainImplementation -> :data:sponsorblock", "commonMainImplementation -> :data:thirdparty-testing"),
+            FeatureDependencyRules.violations(
+                ":feature:video",
+                mapOf("commonMainImplementation" to listOf(":data:sponsorblock", ":data:thirdparty-testing")),
+            ),
+        )
+    }
 }

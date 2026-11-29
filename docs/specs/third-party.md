@@ -149,13 +149,16 @@ internal const val RYD_HOST = "returnyoutubedislikeapi.com"
 ```
 
 1. **Client.** Each service gets its own `HttpClient` from `createHttpClient(config)` (core-modules §3.3), so it has
-   `HttpsOnly`, TLS 1.2+, the system trust store, the redacting logger and the core retry policy. Nothing else adds
+   `HttpsOnly`, TLS 1.2+, the system trust store and the core retry policy. Each implementation module builds it in its
+   public factory (`createSponsorBlockHttpClient`, `createRydHttpClient`, `createDeArrowHttpClient`, below), because
+   `ThirdPartyHostPin` is internal to the module. Nothing else adds
    headers. `GoogleAuth` (auth spec) is never installed, and the Ktor `HttpCookies` plugin is never installed, so
    `Set-Cookie` from RYD/Cloudflare is ignored. The only identifying header is the shared `User-Agent: Telvy/<version>`.
 2. **Host pinning.** Each client installs `ThirdPartyHostPin(host)`, an internal Ktor plugin in each module (≈20
    lines, duplicated on purpose so the modules stay independent). It fails any request whose host is not exactly
    the pinned host, including every redirect hop, with `ThirdPartyHostException` before the engine sees it.
-3. **Timeouts and limits.** `requestTimeout` = 10 s. Response bodies are read with a byte cap: SponsorBlock 2 MiB,
+3. **Timeouts and limits.** `requestTimeout` = 10 s. The core retry policy's exponential backoff ignores a 5xx
+   `Retry-After` on these clients (a `503` with `Retry-After: 86400` must not stall a call or hold a DeArrow slot). Response bodies are read with a byte cap: SponsorBlock 2 MiB,
    DeArrow 2 MiB, RYD 16 KiB. A larger body is a failure. JSON is decoded with `ignoreUnknownKeys = true`.
 4. **Rate limiting.** HTTP 429 suspends that service for 60 s, or for `Retry-After` seconds if present (capped at
    10 min). While suspended, calls return "no data" without a request. 429 is never retried.
@@ -163,9 +166,21 @@ internal const val RYD_HOST = "returnyoutubedislikeapi.com"
    are created lazily on the first request, on `DispatcherProvider.io`, as `LazyYouTubeSource` does (app-shells
    AC-11). Turning a service off clears its cache.
 6. **Logs.** Failures are logged at `Warn` with the service and the error type only: no video ID, no hash prefix, no
-   segment UUID, no title, no URL. Plan §3 item 8 does not cover video IDs; this rule protects viewing history.
+   segment UUID, no title, no URL. Plan §3 item 8 does not cover video IDs; this rule protects viewing history. The
+   client factories force `HttpLogLevel.None` whatever the app's `NetworkConfig` says, so a debug build with header
+   logging never logs RYD or DeArrow URLs (they contain the full video ID) or prefix URLs.
 7. **Concurrency.** Concurrent calls for the same cache key share one request (single-flight). DeArrow allows at
-   most 4 requests in flight, because a card grid triggers many lookups.
+   most 4 requests in flight, because a card grid triggers many lookups. The limit counts requests: callers that join
+   an in-flight request of the same key wait for it without taking a slot.
+
+```kotlin
+// One public factory per implementation module (tv.telvy.data.sponsorblock / .ryd / .dearrow). Each returns
+// createHttpClient(config.copy(requestTimeout = 10.seconds, logLevel = HttpLogLevel.None)) { install(ThirdPartyHostPin);
+// install(HttpRequestRetry) { exponentialDelay(respectRetryAfterHeader = false) } } with its service's host. [engine] is for tests (MockEngine); null = the production OkHttp engine.
+public fun createSponsorBlockHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient
+public fun createRydHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient
+public fun createDeArrowHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient
+```
 
 ### 3.3 `:data:sponsorblock` (package `tv.telvy.data.sponsorblock`)
 
@@ -233,6 +248,7 @@ segment was watched (§3.7).
 ```kotlin
 public class RydService(
     httpClient: () -> HttpClient, settings: Settings, dispatchers: DispatcherProvider, clock: Clock,
+    scope: CoroutineScope,                                 // app scope: observes ReturnDislikeEnabled (cache clearing)
 ) : DislikeSource
 ```
 
@@ -250,8 +266,13 @@ public class RydService(
 ```kotlin
 public class DeArrowService(
     httpClient: () -> HttpClient, settings: Settings, dispatchers: DispatcherProvider, clock: Clock,
+    scope: CoroutineScope,                                 // app scope: observes the two DeArrow toggles
 ) : BrandingSource
 ```
+
+`scope` was added during implementation: §3.2 rule 5 clears the cache when the service is turned off, which needs
+an observer (the UI adapter does not call a disabled source), and `thumbnailUrl()` is not `suspend`, so it reads the
+toggles from a `StateFlow` (fail-closed: `null` until the settings are loaded).
 
 #### 3.5.1 Branding lookup
 
@@ -260,9 +281,9 @@ parameters (no `returnUserID`, no `fetchAll`).
 
 - The response is a map from `videoID` to branding. Only the entry whose key equals `videoId.value` is used.
 - **Title**: the first element of `titles` is used only if `locked == true || votes >= 0` (API rule for "trusted")
-  **and** `original == false`. Otherwise the title is `null` (keep YouTube's). The title is cleaned: `>` markers
-  removed, control characters (Unicode `Cc`, bidi overrides U+202A–U+202E and U+2066–U+2069) removed, whitespace
-  collapsed, trimmed, and truncated to 200 characters. A blank result → `null`.
+  **and** `original == false`. Otherwise the title is `null` (keep YouTube's). The title is cleaned: control characters (Unicode `Cc`, bidi overrides U+202A–U+202E and U+2066–U+2069) removed
+  first (so they cannot hide a marker), then `>` markers removed, whitespace collapsed, trimmed, and truncated to 200
+  characters. A blank result → `null`.
 - **Thumbnail**: the first element of `thumbnails` with the same trust rule. `original == true` → `Original`;
   otherwise a finite `timestamp ≥ 0` → `Frame(timestamp)`; anything else → `null`.
 - If both are `null`, `branding()` returns `null`.
@@ -394,8 +415,8 @@ public val DeArrowHttpClient: Qualifier = named("dearrow")
 public val RydHttpClient: Qualifier = named("ryd")
 ```
 
-- Each qualified `single<HttpClient>` is `createHttpClient(get<NetworkConfig>().copy(requestTimeout = 10.seconds))
-  { install(ThirdPartyHostPin) { host = … } }` with `onClose { close() }`. The services receive
+- Each qualified `single<HttpClient>` is the module's factory (§3.2), e.g. `createSponsorBlockHttpClient(get())`, with
+  `onClose { close() }`. The services receive
   `{ koin.get(qualifier) }` lambdas, so the client exists only after the first enabled request (§3.2 rule 5).
 - `single<SponsorBlockCategories> { DatabaseSponsorBlockCategories(...) }`, `single<SponsorBlockSegments>`,
   `single<DislikeSource>`, `single<BrandingSource>`, `single<SegmentSkipSource> { SponsorBlockSegmentSkipSource(...) }`
@@ -423,8 +444,11 @@ public object ThirdPartyFixtures {
     public fun deArrowBucket(): String             // /api/branding/{prefix} 200 body (several videos)
     public fun rydVotes(): String                  // /votes 200 body
 }
-/** MockEngine wrapper that records every request (URL, headers, body) for the privacy assertions (AC-5, AC-7). */
-public class RecordingEngine(handler: MockRequestHandler) {
+/**
+ * MockEngine wrapper that records every request (URL, headers, body) for the privacy assertions (AC-5, AC-7).
+ * [dispatcher] (e.g. a test dispatcher) runs the engine, so `runTest` controls requests, delays and timeouts.
+ */
+public class RecordingEngine(handler: MockRequestHandler, dispatcher: CoroutineDispatcher? = null) {
     public val engine: MockEngine
     public val requests: List<HttpRequestData>
 }
@@ -434,7 +458,8 @@ Fixture tests run in `jvmCommonTest` with `MockEngine`. Each implementation modu
 `liveSmokeTest` Gradle tasks like `:data:youtube-newpipe`. They talk to the real services and are **not** part of
 `check`/`prePr`. Recorded files are stored without response headers (no `Set-Cookie`, no Cloudflare IDs).
 Hand-written edge-case fixtures (untrusted first title, `>` markers, bidi characters, non-finite segment bounds,
-unknown categories, `deleted: true`, oversize bodies) are kept next to the recorded ones and named `*.synthetic.json`.
+unknown categories, `deleted: true`) are kept next to the recorded ones and named `*.synthetic.json`. Oversize bodies
+are generated by the tests instead of being stored.
 
 ## 4. Acceptance criteria
 
@@ -449,7 +474,7 @@ Each AC maps to at least one test named or annotated with its ID. Unless noted, 
   and nothing else.
 - AC-3 DeArrow lookup requests exactly `https://sponsor.ajay.app/api/branding/{prefix}` with no query parameters.
 - AC-4 The "viewed" ping requests `POST /api/viewedVideoSponsorTime?UUID=…` with no body and no video ID.
-- AC-5 **Privacy test** (one parameterised test over 50 valid IDs generated from a fixed seed, including ones with `-` and `_`, and the
+- AC-5 **Privacy test** (`:app:shared` `desktopTest`, where all three modules meet; one parameterised test over 50 valid IDs generated from a fixed seed, including ones with `-` and `_`, and the
   fixture ID): across all SponsorBlock lookups, DeArrow lookups and "viewed" pings, no recorded request URL (raw and
   percent-decoded), header value or body contains the video ID, the full 64-character hash, or any hash prefix
   longer than 4 characters. The same test asserts that RYD requests and DeArrow thumbnail URLs are the only
@@ -505,7 +530,8 @@ Each AC maps to at least one test named or annotated with its ID. Unless noted, 
   it returns the §3.5.2 URL with the time formatted with `.` under a `ru` default locale (`12.5`, not `12,5`) and a
   `redirectUrl` on `i.ytimg.com`.
 - AC-23 Cache by prefix for 1 h, single-flight, at most 4 concurrent requests (20 simultaneous calls for different
-  prefixes never have more than 4 in the engine at once), 404 cached, errors not cached.
+  prefixes never have more than 4 in the engine at once), 404 cached, errors not cached. Callers waiting for an
+  in-flight request of the same prefix do not count against the limit and make no request of their own.
 
 **Integration and UI** (UI tests in `desktopTest` with `runComposeUiTest`, as in features-public §4.0)
 - AC-24 `SponsorBlockSegmentSkipSource`: `actions` equals `categories.actions` while enabled and all `Off` while
@@ -523,8 +549,9 @@ Each AC maps to at least one test named or annotated with its ID. Unless noted, 
 - AC-28 Image policy: a `dearrow-thumb.ajay.app/api/v1/getThumbnail` URL is rejected while thumbnails are off and
   allowed when on. Other paths/hosts on that domain are always rejected. A 307 to `i.ytimg.com` is followed and a
   307 to any other host is not requested.
-- AC-29 With `RecordingLogSink` at `Verbose` over all tests of the three data modules, no log entry contains a video
-  ID, a hash prefix, a segment UUID or a DeArrow title.
+- AC-29 With `RecordingLogSink` at `Verbose` and a `NetworkConfig` that asks for `HttpLogLevel.Headers` (as innertube
+  AC-30), the success, error, rate-limit and ping paths of each data module log no video ID, hash prefix, segment
+  UUID, DeArrow title or service URL, and no `HTTP` entry at all (the factories force `HttpLogLevel.None`).
 
 **Settings and resources**
 - AC-30 `AppSettings` has the §3.7 names and defaults (`sponsorblock_enabled = true`,

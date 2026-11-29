@@ -245,4 +245,25 @@
     <string name="channel_no_tabs">На этом канале нет общедоступного контента</string>
     <string name="playlist_play_all">Воспроизвести все</string>
     <string name="playlist_empty">В этом плейлисте нет видео</string>
+    <!-- third-party §3.7 (rendered by settings-feature) and §3.6.2 -->
+    <string name="thirdparty_sponsorblock_desc">Пропускает или отмечает спонсорские вставки и другие сегменты. В SponsorBlock передаются только первые 4 символа хеша ID видео.</string>
+    <string name="thirdparty_sponsorblock_views_desc">Сообщает SponsorBlock, какой сегмент был пропущен, чтобы авторы видели, что он пригодился. Передаётся ID сегмента, а не ID видео.</string>
+    <string name="thirdparty_ryd_desc">Показывает примерное число дизлайков от Return YouTube Dislike. ID каждого открытого видео передаётся на returnyoutubedislikeapi.com.</string>
+    <string name="thirdparty_dearrow_desc">Заменяет кликбейтные названия названиями от сообщества DeArrow. Передаются только первые 4 символа хеша ID видео.</string>
+    <string name="thirdparty_dearrow_thumbs_desc">Показывает превью, выбранные сообществом DeArrow. ID видео для каждого превью передаётся на dearrow-thumb.ajay.app.</string>
+    <string name="thirdparty_attribution_sponsorblock">Данные о сегментах и оформлении: SponsorBlock / DeArrow, sponsor.ajay.app, CC BY-NC-SA 4.0</string>
+    <string name="thirdparty_attribution_ryd">Оценка дизлайков: returnyoutubedislike.com</string>
+    <string name="sponsorblock_category_sponsor">Спонсор</string>
+    <string name="sponsorblock_category_selfpromo">Самореклама</string>
+    <string name="sponsorblock_category_interaction">Призыв подписаться</string>
+    <string name="sponsorblock_category_intro">Заставка</string>
+    <string name="sponsorblock_category_outro">Концовка/титры</string>
+    <string name="sponsorblock_category_preview">Превью/повтор</string>
+    <string name="sponsorblock_category_music_offtopic">Не музыка</string>
+    <string name="sponsorblock_category_filler">Отступление</string>
+    <string name="sponsorblock_action_skip">Пропускать автоматически</string>
+    <string name="sponsorblock_action_ask">Спрашивать</string>
+    <string name="sponsorblock_action_show">Показывать на шкале</string>
+    <string name="sponsorblock_action_off">Выключено</string>
+    <string name="video_dislikes_estimate">Дизлайков: %1$s (оценка Return YouTube Dislike)</string>
 </resources>

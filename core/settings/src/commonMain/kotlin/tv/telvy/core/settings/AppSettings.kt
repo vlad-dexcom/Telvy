@@ -2,9 +2,21 @@ package tv.telvy.core.settings
 
 /** Initial known keys; features add more. */
 public object AppSettings {
+    /** third-party §3.7: SponsorBlock segment lookups by hash prefix. */
     public val SponsorBlockEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("sponsorblock_enabled", true)
-    public val ReturnDislikeEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("return_dislike_enabled", true)
-    public val DeArrowEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("dearrow_enabled", true)
+
+    /** third-party §3.3.3: opt-in "viewed" ping; acts only while [SponsorBlockEnabled] is also true. */
+    public val SponsorBlockSendViews: SettingKey.BooleanKey = SettingKey.BooleanKey("sponsorblock_send_views", false)
+
+    /** third-party §3.4: Return YouTube Dislike; sends the full video ID, so it is opt-in. */
+    public val ReturnDislikeEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("return_dislike_enabled", false)
+
+    /** third-party §3.5: DeArrow titles (and thumbnail choice) by hash prefix; opt-in. */
+    public val DeArrowEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("dearrow_enabled", false)
+
+    /** third-party §3.5.2: rendered DeArrow frames; sends the full video ID. Acts only with [DeArrowEnabled]. */
+    public val DeArrowThumbnailsEnabled: SettingKey.BooleanKey =
+        SettingKey.BooleanKey("dearrow_thumbnails_enabled", false)
     public val PlaybackSpeed: SettingKey.FloatKey = SettingKey.FloatKey("playback_speed", 1.0f)
 
     /** One of `tv.telvy.core.model.VideoCodec` names, or empty for automatic selection. */

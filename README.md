@@ -80,6 +80,17 @@ TELVY_LIVE_VIDEO=<videoId> TELVY_LIVE_CHANNEL=<channelId> TELVY_LIVE_PLAYLIST=<p
 Review the diff after recording: `PrivacyTest` (AC-31) fails on credentials, cookies, `visitorData`/`cpn`/`ei`,
 e-mail addresses and the private terms.
 
+## Third-party fixtures and live smoke tests
+
+SponsorBlock, Return YouTube Dislike and DeArrow tests replay response bodies recorded once in
+`data/thirdparty-testing/src/jvmCommonMain/resources/thirdparty` (see its `README.md`). Developer-only tasks, not part
+of `check`/`prePr`:
+
+```bash
+./gradlew :data:sponsorblock:recordFixtures :data:ryd:recordFixtures :data:dearrow:recordFixtures  # optional TELVY_FIXTURE_VIDEO=<id>
+./gradlew :data:sponsorblock:liveSmokeTest :data:ryd:liveSmokeTest :data:dearrow:liveSmokeTest
+```
+
 ## Project layout
 
 - `build-logic/` — convention plugins: `telvy.kmp.library`, `telvy.compose`, `telvy.android.application`,

@@ -1,0 +1,211 @@
+{
+ "Untrusted01": {
+  "titles": [
+   {
+    "title": "Untrusted first",
+    "original": false,
+    "votes": -1,
+    "locked": false,
+    "UUID": "u"
+   },
+   {
+    "title": "Trusted later",
+    "original": false,
+    "votes": 5,
+    "locked": true,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u",
+    "timestamp": 5
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "OriginalT01": {
+  "titles": [
+   {
+    "title": "Original title",
+    "original": true,
+    "votes": 3,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [
+   {
+    "original": true,
+    "votes": 2,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "Markers0001": {
+  "titles": [
+   {
+    "title": ">iPhone  >Is \u202egreat\u202c\tand\n\u2066new\u2069\u0007 today >",
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "LongTitle01": {
+  "titles": [
+   {
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "original": false,
+    "votes": 1,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "LockedNeg01": {
+  "titles": [
+   {
+    "title": "Locked title",
+    "original": false,
+    "votes": -2,
+    "locked": true,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": -3,
+    "locked": true,
+    "UUID": "u",
+    "timestamp": 12.5
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "NegStamp001": {
+  "titles": [
+   {
+    "title": "Negative stamp",
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u",
+    "timestamp": -1
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "InfStamp001": {
+  "titles": [],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u",
+    "timestamp": 1e999
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "MissStamp01": {
+  "titles": [],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "UntrThumb01": {
+  "titles": [],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": -1,
+    "locked": false,
+    "UUID": "u",
+    "timestamp": 3
+   },
+   {
+    "original": false,
+    "votes": 9,
+    "locked": true,
+    "UUID": "u",
+    "timestamp": 4
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "BlankTitle1": {
+  "titles": [
+   {
+    "title": "\u202e \u0007 ",
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u"
+   }
+  ],
+  "thumbnails": [
+   {
+    "original": false,
+    "votes": 0,
+    "locked": false,
+    "UUID": "u",
+    "timestamp": 12.5
+   }
+  ],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ },
+ "NoBranding1": {
+  "titles": [],
+  "thumbnails": [],
+  "casualVotes": [],
+  "randomTime": 0.5,
+  "videoDuration": 100.0
+ }
+}
