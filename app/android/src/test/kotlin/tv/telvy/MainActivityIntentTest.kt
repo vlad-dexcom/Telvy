@@ -17,8 +17,8 @@ import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.app.updateUiModule
+import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.data.updater.UpdateService
 import kotlin.test.AfterTest

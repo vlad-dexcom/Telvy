@@ -37,7 +37,7 @@ class UpdaterFlavorTest {
         }
     }
 
-    /** updater AC-29: the full merged manifest has REQUEST_INSTALL_PACKAGES and a non-exported InstallStatusReceiver. */
+    /** updater AC-29: full merged manifest has REQUEST_INSTALL_PACKAGES and a non-exported InstallStatusReceiver. */
     @Test
     fun ac29FullManifestHasInstaller() {
         val context = RuntimeEnvironment.getApplication()
