@@ -14,6 +14,7 @@ import app.cash.sqldelight.db.SqlDriver
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -26,6 +27,7 @@ import org.koin.test.verify.verify
 import tv.telvy.app.AppInfo
 import tv.telvy.app.Distribution
 import tv.telvy.app.appModules
+import tv.telvy.core.crash.LocalCrashLogWriter
 import tv.telvy.core.security.SecureStorage
 import tv.telvy.core.testing.InMemorySecureStorage
 import tv.telvy.data.updater.AppVersion
@@ -33,6 +35,7 @@ import tv.telvy.data.updater.OsSignatureStatus
 import tv.telvy.data.updater.ReleaseInfo
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.updater.UpdateState
+import tv.telvy.desktop.crash.createDesktopCrash
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -42,13 +45,17 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class DesktopAppTest {
+    private val logDir = java.nio.file.Files.createTempDirectory("telvy-logs")
+    private val desktopAppModule = desktopAppModule(createDesktopCrash(logDir, "test").reporting)
+
     @AfterTest
     fun tearDown() {
         stopKoin()
         System.clearProperty("telvy.debug")
+        logDir.toFile().deleteRecursively()
     }
 
-    /** AC-10: Koin verify() passes for appModules() on Desktop. */
+    /** AC-10 (app-shells and crash-reporting): Koin verify() passes for appModules() on Desktop. */
     @OptIn(KoinExperimentalAPI::class)
     @Test
     fun ac10DesktopGraphVerifies() {
@@ -63,6 +70,9 @@ class DesktopAppTest {
                 HttpClientEngine::class,
                 HttpClientConfig::class,
                 SqlDriver::class,
+                // DesktopCrashReporting is created before Koin (crash-reporting §3.4).
+                LocalCrashLogWriter::class,
+                CoroutineScope::class,
             ),
         )
     }

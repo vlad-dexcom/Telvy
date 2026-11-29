@@ -28,6 +28,19 @@ public object AppDirectories {
             userHome = System.getProperty("user.home").orEmpty(),
             env = System::getenv,
         )
+
+    /**
+     * Per-OS log directory (crash logs live in `logDir/crashes`); not created by this call:
+     * macOS `~/Library/Logs/Telvy`, Windows `%LOCALAPPDATA%\Telvy\logs` (fallback `~/AppData/Local/Telvy/logs`; a
+     * relative value is ignored), Linux and others `${XDG_STATE_HOME:-~/.local/state}/telvy/logs` (relative
+     * `XDG_STATE_HOME` ignored).
+     */
+    public val logDir: Path
+        get() = resolveLogDir(
+            osName = System.getProperty("os.name").orEmpty(),
+            userHome = System.getProperty("user.home").orEmpty(),
+            env = System::getenv,
+        )
 }
 
 internal fun resolveDataDir(osName: String, userHome: String, env: (String) -> String?): Path {
@@ -65,6 +78,30 @@ internal fun resolveCacheDir(osName: String, userHome: String, env: (String) -> 
         else -> {
             val xdg = env("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() && Paths.get(it).isAbsolute }
             if (xdg != null) Paths.get(xdg, "telvy") else Paths.get(userHome, ".cache", "telvy")
+        }
+    }
+}
+
+internal fun resolveLogDir(osName: String, userHome: String, env: (String) -> String?): Path {
+    val os = osName.lowercase()
+    return when {
+        os.startsWith("mac") || os.startsWith("darwin") -> Paths.get(userHome, "Library", "Logs", "Telvy")
+        os.startsWith("windows") -> {
+            // Local (non-roaming) app data: crash logs must not be synced to other machines.
+            val localAppData = env("LOCALAPPDATA")?.takeIf { WindowsAbsolutePath.containsMatchIn(it) }
+            if (localAppData != null) {
+                Paths.get(localAppData, "Telvy", "logs")
+            } else {
+                Paths.get(userHome, "AppData", "Local", "Telvy", "logs")
+            }
+        }
+        else -> {
+            val xdg = env("XDG_STATE_HOME")?.takeIf { it.isNotBlank() && Paths.get(it).isAbsolute }
+            if (xdg != null) {
+                Paths.get(xdg, "telvy", "logs")
+            } else {
+                Paths.get(userHome, ".local", "state", "telvy", "logs")
+            }
         }
     }
 }

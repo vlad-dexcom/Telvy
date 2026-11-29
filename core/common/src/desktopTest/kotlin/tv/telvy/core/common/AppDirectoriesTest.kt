@@ -52,3 +52,50 @@ class AppDirectoriesTest {
         assert(AppDirectories.cacheDir.isAbsolute)
     }
 }
+
+/** crash-reporting AC-16: AppDirectories.logDir per OS, with the XDG/LOCALAPPDATA fallbacks; never created. */
+class AppDirectoriesLogDirTest {
+    private val home = "/home/u"
+
+    @Test
+    fun crashAc16MacOsUsesLibraryLogs() {
+        assertEquals(Paths.get(home, "Library", "Logs", "Telvy"), resolveLogDir("Mac OS X", home) { null })
+    }
+
+    @Test
+    fun crashAc16WindowsUsesLocalAppDataWithFallback() {
+        assertEquals(
+            Paths.get("L:/Local", "Telvy", "logs"),
+            resolveLogDir("Windows 11", home) { if (it == "LOCALAPPDATA") "L:/Local" else "R:/Roaming" },
+        )
+        assertEquals(Paths.get(home, "AppData", "Local", "Telvy", "logs"), resolveLogDir("Windows 11", home) { null })
+        assertEquals(Paths.get(home, "AppData", "Local", "Telvy", "logs"), resolveLogDir("Windows 11", home) { " " })
+        // A relative LOCALAPPDATA is ignored, as for cacheDir.
+        assertEquals(Paths.get(home, "AppData", "Local", "Telvy", "logs"), resolveLogDir("Windows 11", home) { "rel" })
+    }
+
+    @Test
+    fun crashAc16LinuxUsesXdgStateHomeOrLocalState() {
+        assertEquals(
+            Paths.get("/state", "telvy", "logs"),
+            resolveLogDir("Linux", home) { if (it == "XDG_STATE_HOME") "/state" else null },
+        )
+        assertEquals(Paths.get(home, ".local", "state", "telvy", "logs"), resolveLogDir("Linux", home) { null })
+        assertEquals(Paths.get(home, ".local", "state", "telvy", "logs"), resolveLogDir("Linux", home) { "relative" })
+    }
+
+    @Test
+    fun crashAc16LogDirIsAbsoluteAndNotCreated() {
+        val previous = System.getProperty("user.home")
+        val fakeHome = java.nio.file.Files.createTempDirectory("telvy-home")
+        try {
+            System.setProperty("user.home", fakeHome.toString())
+            val dir = AppDirectories.logDir
+            assert(dir.isAbsolute)
+            // XDG_STATE_HOME/LOCALAPPDATA of the real environment may point elsewhere; either way nothing is created.
+            assertEquals(false, java.nio.file.Files.exists(dir) && dir.startsWith(fakeHome))
+        } finally {
+            System.setProperty("user.home", previous)
+        }
+    }
+}

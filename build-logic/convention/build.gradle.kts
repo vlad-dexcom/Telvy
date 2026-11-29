@@ -15,6 +15,9 @@ dependencies {
     implementation(libs.compose.gradle.plugin)
     implementation(libs.detekt.gradle.plugin)
     implementation(libs.kover.gradle.plugin)
+    // crash-reporting §3.5: applied only when google-services.json exists, always resolved and verified.
+    implementation(libs.google.services.gradle.plugin)
+    implementation(libs.firebase.crashlytics.gradle.plugin)
 
     testImplementation(libs.kotlin.test.junit)
 }

@@ -160,13 +160,15 @@ class ManifestSecurityRulesTest {
             "<uses-permission android:name=\"android.permission.INTERNET\" />\n$install",
         ).addToApplication(receiver)
         assertEquals(listOf("permissions"), rules(foss))
-        val full = foss.replace("tv.telvy.foss", "tv.telvy")
+        // full also carries the Crashlytics opt-in meta-data (crash-reporting AC-9).
+        val full = foss.replace("tv.telvy.foss", "tv.telvy").addToApplication(crashlyticsMetaData)
         assertEquals(emptyList(), rules(full, applicationId = "tv.telvy"))
         assertEquals(
             setOf(
                 "android.permission.INTERNET",
                 "tv.telvy.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.ACCESS_NETWORK_STATE",
             ),
             ManifestSecurityRules.allowedPermissions("tv.telvy"),
         )
@@ -216,5 +218,73 @@ class ManifestSecurityRulesTest {
             "<receiver android:name=\"androidx.profileinstaller.ProfileInstallReceiver\" android:exported=\"false\" />",
         )
         assertEquals(listOf("removed"), rules(notExported))
+    }
+
+    private val crashlyticsMetaData = """
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+    """
+
+    /** The foss fixture as a `full` manifest with Firebase merged in (all components exported="false"). */
+    private val full = valid.replace("tv.telvy.foss", "tv.telvy").addToApplication(
+        crashlyticsMetaData + """
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="tv.telvy.firebaseinitprovider" android:directBootAware="true"
+            android:exported="false" android:initOrder="100" />
+        <service android:name="com.google.firebase.components.ComponentDiscoveryService"
+            android:directBootAware="true" android:exported="false" />
+        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            android:exported="false" />
+        """,
+    ).replacing(
+        "<uses-permission android:name=\"android.permission.INTERNET\" />",
+        "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+            "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+    )
+
+    /** crash-reporting AC-19: ACCESS_NETWORK_STATE passes for full (with Firebase merged), fails for foss. */
+    @Test
+    fun crashAc19NetworkStatePermissionIsFullOnly() {
+        assertEquals(emptyList(), rules(full, applicationId = "tv.telvy"))
+        assertEquals(emptyList(), rules(full, isRelease = false, applicationId = "tv.telvy"))
+        val fossWithPermission = valid.replacing(
+            "<uses-permission android:name=\"android.permission.INTERNET\" />",
+            "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+        )
+        assertEquals(listOf("permissions"), rules(fossWithPermission))
+        // Any other new permission still fails for full.
+        val other = full.replacing(
+            "android.permission.ACCESS_NETWORK_STATE\" />",
+            "android.permission.ACCESS_NETWORK_STATE\" />\n<uses-permission android:name=\"android.permission.WAKE_LOCK\" />",
+        )
+        assertEquals(listOf("permissions"), rules(other, applicationId = "tv.telvy"))
+    }
+
+    /** crash-reporting AC-19: a Firebase component that is exported still fails in full. */
+    @Test
+    fun crashAc19ExportedFirebaseComponentFails() {
+        val exported = full.replacing(
+            "android:directBootAware=\"true\" android:exported=\"false\" />",
+            "android:directBootAware=\"true\" android:exported=\"true\" />",
+        )
+        assertEquals(listOf("exported"), rules(exported, applicationId = "tv.telvy"))
+    }
+
+    /** crash-reporting AC-9: the full merged manifest must keep Crashlytics collection off by default. */
+    @Test
+    fun crashAc9FullRequiresCrashlyticsOptInMetaData() {
+        val enabled = full.replacing(
+            "firebase_crashlytics_collection_enabled\" android:value=\"false\"",
+            "firebase_crashlytics_collection_enabled\" android:value=\"true\"",
+        )
+        assertEquals(listOf("crashlytics"), rules(enabled, applicationId = "tv.telvy"))
+        val missing = full.replacing(crashlyticsMetaData, "")
+        assertEquals(listOf("crashlytics", "crashlytics", "crashlytics"), rules(missing, applicationId = "tv.telvy"))
+        // foss has no such requirement (it has no Firebase at all).
+        assertEquals(emptyList(), rules(valid))
     }
 }

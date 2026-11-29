@@ -1,0 +1,30 @@
+{
+  "_comment": "OBVIOUSLY FAKE Firebase config (project telvy-fake, all-zero IDs) for the crash-reporting AC-23 configured-mode check. Copy to app/android/src/full/google-services.json, never commit it there.",
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "telvy-fake",
+    "storage_bucket": "telvy-fake.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+        "android_client_info": {
+          "package_name": "tv.telvy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaFAKE0000000000000000000000000000000"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

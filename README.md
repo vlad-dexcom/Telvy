@@ -28,7 +28,17 @@ There is no CI. Before publishing or updating a pull request, run:
 It runs detekt/ktlint, Android lint, unit tests, Kover reports, dependency verification (on every resolved
 dependency), all four Android variants (`full`/`foss` × debug/release) and the desktop app image for the current OS,
 plus the Android security checks: `check<Variant>ManifestSecurity` (merged manifest rules), `checkFossDependencies`
-(no Google/Firebase proprietary artifacts in `foss`) and `checkNetworkSecurityConfig`, and the `build-logic` tests.
+(no Google/Firebase proprietary artifacts in any `foss` configuration), `checkNetworkSecurityConfig`,
+`checkFoss{Debug,Release}NoGoogleServices`, `checkFullDependencies` (Crashlytics only) and
+`checkNoFirebaseConfigCommitted`, and the `build-logic` tests.
+
+## Firebase Crashlytics (`full` only)
+
+No Firebase credentials are committed. Without `app/android/src/full/google-services.json` (the default) the build
+works and Crashlytics reports capability `Unavailable`. With that file (git-ignored) the Google-services and
+Crashlytics Gradle plugins are applied to `full`; mapping files are uploaded only with
+`-Ptelvy.crashlytics.uploadMapping=true`. `build-logic/convention/src/test/resources/google-services.fake.json` is a
+fake config for checking the configured build. See `docs/specs/crash-reporting.md`.
 A PR may only be published when `prePr` passes, and its description must say so, including the OS it was run on.
 OS-specific changes must additionally be checked by hand on the other desktop OSes.
 

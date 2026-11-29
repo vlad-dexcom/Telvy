@@ -33,6 +33,11 @@ tasks.register("prePr") {
         ":app:android:checkFossReleaseManifestSecurity",
         ":app:android:checkFossDependencies",
         ":app:android:checkNetworkSecurityConfig",
+        // crash-reporting AC-17, AC-18, AC-22.
+        ":app:android:checkFossDebugNoGoogleServices",
+        ":app:android:checkFossReleaseNoGoogleServices",
+        ":app:android:checkFullDependencies",
+        ":app:android:checkNoFirebaseConfigCommitted",
     )
     dependsOn(checkNoPrivateKeys)
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))

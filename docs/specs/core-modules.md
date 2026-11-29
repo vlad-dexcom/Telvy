@@ -106,6 +106,11 @@ public object Redactor {
     public fun redact(text: String): String
     public fun isSensitiveHeader(name: String): Boolean
 }
+
+// jvmCommonMain (added by crash-reporting): public entry point to the redaction Log applies to throwables. Returns a
+// copy (stack traces, cause chain and suppressed kept, cycles cut) whose messages are redacted; each copy's
+// toString() is "<original class name>" or "<original class name>: <redacted message>". Used by CrashSanitizer.
+public fun Redactor.redact(throwable: Throwable): Throwable
 ```
 
 // Desktop only (desktopMain): per-OS location of non-secret app data (settings, database).
@@ -117,6 +122,10 @@ public object AppDirectories {
      *  Linux/other ${XDG_CACHE_HOME:-~/.cache}/telvy (a relative XDG_CACHE_HOME is ignored). Added by
      *  features-public PR-A for the image disk cache: disposable data must not live next to settings/database. */
     public val cacheDir: java.nio.file.Path
+    /** Added by crash-reporting; not created by this call. macOS ~/Library/Logs/Telvy, Windows
+     *  %LOCALAPPDATA%\Telvy\logs (fallback ~/AppData/Local/Telvy/logs; relative ignored), Linux/other
+     *  ${XDG_STATE_HOME:-~/.local/state}/telvy/logs (a relative XDG_STATE_HOME is ignored). */
+    public val logDir: java.nio.file.Path
 }
 ```
 

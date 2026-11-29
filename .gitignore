@@ -17,6 +17,9 @@ local.properties
 *.keystore
 *.jks
 captures/
+# Firebase client configs are never committed (crash-reporting §3.5, AC-22).
+google-services.json
+GoogleService-Info.plist
 
 # OS
 .DS_Store

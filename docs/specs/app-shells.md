@@ -195,8 +195,11 @@ unless system property `telvy.debug=true`).
 /** Declared in the manifest as android:name. Starts Koin once; no Koin logger (EmptyLogger) to avoid leaking
  *  definitions/values into logcat (§3.8). */
 public class TelvyApplication : Application() {
-    override fun onCreate()   // configureLogging(isDebuggable); startKoin { androidContext(this); modules(appModules(flavorModule)) }
+    override fun onCreate()   // startTelvy(this, flavorModule)
 }
+// crash-reporting §3.3: installRedactingUncaughtExceptionHandler(); configureLogging(isDebuggable);
+// startKoin { androidContext(context); modules(appModules(*modules)) }; get<CrashReporting>() (starts consent reconciliation).
+internal fun startTelvy(context: Context, vararg modules: Module): Koin
 
 public class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?)   // intent = clean launcher intent; enableEdgeToEdge(); setContent { TelvyApp() }
@@ -205,7 +208,9 @@ public class MainActivity : ComponentActivity() {
 
 // src/full/kotlin/tv/telvy/FlavorModule.kt and src/foss/kotlin/tv/telvy/FlavorModule.kt
 /** Binds AppInfo with Distribution.Full / Distribution.Foss. updater and crash-reporting add their
- *  full-only bindings here; foss gets no-op alternatives where an interface must be satisfied. */
+ *  full-only bindings here; foss gets no-op alternatives where an interface must be satisfied.
+ *  crash-reporting: full binds one CrashlyticsCrashReporting as CrashReporting + CrashReporter (in the app scope,
+ *  `AppScope`, now public in app:shared); foss binds NoCrashReporting + NoOpCrashReporter. */
 internal val flavorModule: Module
 // Implementation: both flavor modules include an internal `appInfoModule(distribution)` from src/main that binds an
 // internal `BuildInfo(versionName, isDebug)` read from PackageManager/ApplicationInfo and maps it to AppInfo, so the
@@ -268,7 +273,8 @@ the key (text fields keep `Esc`). `Backspace` is not a back key. Compose text fi
 handler (internal `EscapeToBack` in `:app:shared`) also ignores `Esc` while a text field below it has an active text
 input session (tracked with `InterceptPlatformTextInput`).
 
-`AppInfo` (`desktopAppModule`, internal): `versionName` = system property `jpackage.app-version` (set by the packaged
+`AppInfo` (`desktopAppModule(crashReporting)`, internal; it also binds the eagerly created `DesktopCrashReporting` as
+`CrashReporting`/`CrashReporter`, crash-reporting §3.4): `versionName` = system property `jpackage.app-version` (set by the packaged
 launcher) or `dev`. Koin runs with `EmptyLogger` on Desktop too (§7 decision 7).
 
 ### 3.5 Build checks (`build-logic`)
@@ -278,12 +284,19 @@ launcher) or `dev`. Koin runs with `EmptyLogger` on Desktop too (§7 decision 7)
 object ManifestSecurityRules {
     data class Violation(val rule: String, val message: String)
     fun check(mergedManifestXml: String, applicationId: String, isRelease: Boolean): List<Violation>
+    val AllowedPermissions: Map<String, String>   // every flavor: permission → justification
+    /** Flavor-only permissions by applicationId (`tv.telvy` = full), in addition to AllowedPermissions (updater and
+     *  crash-reporting extend this one map). */
+    val ApplicationIdPermissions: Map<String, Map<String, String>>
+    fun allowedPermissions(applicationId: String): Set<String>
 }
 ```
 
 - `telvy.android.application` registers `check<Variant>ManifestSecurity` for every variant
   (`androidComponents.onVariants`, input `SingleArtifact.MERGED_MANIFEST`), failing on any violation.
-- It also registers `checkFossDependencies`: fails if `fossReleaseRuntimeClasspath` resolves any module in the
+- It also registers `checkFossDependencies`: fails if any `foss` configuration (crash-reporting §3.5:
+  `foss{Debug,Release}{Runtime,Compile}Classpath`, `foss{Debug,Release}UnitTestRuntimeClasspath`,
+  `fossDebugAndroidTestRuntimeClasspath` if present; originally only `fossReleaseRuntimeClasspath`) resolves any module in the
   groups `com.google.firebase`, `com.google.android.gms`, `com.google.android.play`, `com.google.mlkit` — and, added
   by the implementation, `com.google.android.datatransport` (Firebase's transport), `com.crashlytics.sdk.android`,
   `io.fabric.sdk.android` (legacy Crashlytics) — or any of their subgroups (pure function `FossDependencyRules`).
@@ -291,8 +304,10 @@ object ManifestSecurityRules {
 - It also registers `checkNetworkSecurityConfig`: fails if a `network_security_config.xml` exists in any source set
   other than `src/main`, or if the main one allows cleartext, trusts anything but `system` anchors, or has
   `debug-overrides`.
-- `prePr` depends on all four `check*ManifestSecurity` tasks, `checkFossDependencies`, `checkNetworkSecurityConfig` and
-  `gradle.includedBuild("build-logic").task(":convention:test")`.
+- crash-reporting adds `check{FossDebug,FossRelease}NoGoogleServices`, `checkFullDependencies`,
+  `checkNoFirebaseConfigCommitted` and the conditional Firebase plugins (crash-reporting §3.5).
+- `prePr` depends on all four `check*ManifestSecurity` tasks, `checkFossDependencies`, `checkNetworkSecurityConfig`,
+  the crash-reporting checks above and `gradle.includedBuild("build-logic").task(":convention:test")`.
 
 Rules enforced by `ManifestSecurityRules` (each has its own rule id):
 
@@ -305,7 +320,8 @@ Rules enforced by `ManifestSecurityRules` (each has its own rule id):
 | `exported` | no `activity`/`activity-alias`/`service`/`receiver` other than the launcher activity is exported: `exported` present with any value other than exactly `"false"` (`true`, `TRUE`, `@bool/…`), or no `exported` attribute and an `intent-filter` (implicitly exported). Providers are covered by `provider` only, so one fixture yields one rule |
 | `provider` | no `provider` is exported (explicitly or implicitly, as above), and none sets `grantUriPermissions` (any value other than exactly `"false"`) without an explicit `exported="false"` |
 | `removed` | none of `ManifestSecurityRules.RemovedComponents` (`androidx.profileinstaller.ProfileInstallReceiver`) is present |
-| `permissions` | `uses-permission`/`uses-permission-sdk-23`/`uses-permission-sdk-m` ⊆ `ManifestSecurityRules.AllowedPermissions` = { `INTERNET`, `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` }; later tasks extend that map (one entry with its justification) in the PR that needs the permission |
+| `permissions` | `uses-permission`/`uses-permission-sdk-23`/`uses-permission-sdk-m` ⊆ the `ManifestSecurityRules.AllowedPermissions` entries allowed for the variant's applicationId: every flavor { `INTERNET`, `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` }; `full` (`tv.telvy`) only, via `ApplicationIdPermissions`: `REQUEST_INSTALL_PACKAGES` (updater: self-update via PackageInstaller) and `ACCESS_NETWORK_STATE` (crash-reporting: Firebase datatransport checks connectivity before upload). Later tasks extend `AllowedPermissions`, or `ApplicationIdPermissions` for a flavor-only permission (one entry with its justification), in the PR that needs the permission |
+| `crashlytics` | `full` (`tv.telvy`) only: `meta-data` `firebase_crashlytics_collection_enabled="false"`, `firebase_analytics_collection_deactivated="true"`, `google_analytics_adid_collection_enabled="false"` (crash-reporting AC-9) |
 | `features` | `leanback` and `touchscreen` `uses-feature` present with `required="false"` |
 | `release` | for release variants: `debuggable` and `testOnly` absent or exactly `"false"` |
 

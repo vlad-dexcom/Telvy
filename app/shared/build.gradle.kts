@@ -14,6 +14,7 @@ kotlin {
             implementation(projects.core.network)
             implementation(projects.core.security)
             implementation(projects.core.settings)
+            api(projects.core.crash)
             implementation(projects.core.database)
             implementation(projects.core.ui)
             implementation(projects.data.auth)
