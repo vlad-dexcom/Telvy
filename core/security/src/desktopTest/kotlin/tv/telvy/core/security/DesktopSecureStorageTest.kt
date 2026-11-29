@@ -29,6 +29,25 @@ private class FakeKeyring : KeyringBackend {
     }
 }
 
+/** Delegates to [delegate]; can fail `set` after N successful calls or fail every `delete`. */
+private class FlakyKeyring(private val delegate: FakeKeyring) : KeyringBackend {
+    var failSetAfter = Int.MAX_VALUE
+    var failDeletes = false
+    private var sets = 0
+
+    override fun get(service: String, account: String): String? = delegate.get(service, account)
+
+    override fun set(service: String, account: String, value: String) {
+        if (sets++ >= failSetAfter) throw PasswordAccessException("write failed")
+        delegate.set(service, account, value)
+    }
+
+    override fun delete(service: String, account: String) {
+        if (failDeletes) throw PasswordAccessException("delete failed")
+        delegate.delete(service, account)
+    }
+}
+
 private class ThrowingKeyring : KeyringBackend {
     override fun get(service: String, account: String): String? = throw PasswordAccessException("locked")
 
@@ -115,6 +134,48 @@ class DesktopSecureStorageTest {
         assertFailsWith<SecureStorageCorruptedException> { storage.get("bundle") }
         keyring.entries["tv.telvy.test" to "other"] = "not-a-head"
         assertFailsWith<SecureStorageCorruptedException> { storage.get("other") }
+    }
+
+    @Test
+    fun ac36ChunkNamesAreDeterministicSoRemoveErasesLeftoversOfFailedWrites() = runTest {
+        // A put that fails after writing some chunks of the inactive slot (crash/backend error) leaves entries behind.
+        val flaky = FlakyKeyring(keyring)
+        val storage = PlatformSecureStorage("tv.telvy.test") { flaky }
+        flaky.failSetAfter = 3
+        assertFailsWith<SecureStorageUnavailableException> { storage.put("bundle", Crypto.randomBytes(10_000)) }
+        assertTrue(keyring.entries.isNotEmpty(), "precondition: orphaned chunks exist")
+        assertNull(storage.get("bundle"))
+        flaky.failSetAfter = Int.MAX_VALUE
+        storage.remove("bundle")
+        assertTrue(keyring.entries.isEmpty(), "remove erases every chunk: ${keyring.entries.keys}")
+    }
+
+    @Test
+    fun ac36CleanupFailureDoesNotFailACommittedPut() = runTest {
+        val flaky = FlakyKeyring(keyring)
+        val storage = PlatformSecureStorage("tv.telvy.test") { flaky }
+        storage.put("bundle", Crypto.randomBytes(10_000))
+        flaky.failDeletes = true
+        val second = Crypto.randomBytes(9_000)
+        storage.put("bundle", second)
+        assertContentEquals(second, storage.get("bundle"))
+
+        // remove reports an incomplete erase, then succeeds and leaves nothing once the backend recovers.
+        assertFailsWith<SecureStorageUnavailableException> { storage.remove("bundle") }
+        flaky.failDeletes = false
+        storage.remove("bundle")
+        assertTrue(keyring.entries.isEmpty(), "${keyring.entries.keys}")
+    }
+
+    @Test
+    fun ac36FailedWriteKeepsThePreviousValue() = runTest {
+        val flaky = FlakyKeyring(keyring)
+        val storage = PlatformSecureStorage("tv.telvy.test") { flaky }
+        val first = Crypto.randomBytes(5_000)
+        storage.put("bundle", first)
+        flaky.failSetAfter = 1
+        assertFailsWith<SecureStorageUnavailableException> { storage.put("bundle", Crypto.randomBytes(5_000)) }
+        assertContentEquals(first, storage.get("bundle"))
     }
 
     @Test

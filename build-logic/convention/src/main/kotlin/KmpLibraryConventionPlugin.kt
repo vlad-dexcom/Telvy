@@ -15,6 +15,8 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("org.jetbrains.kotlin.multiplatform")
         pluginManager.apply("com.android.kotlin.multiplatform.library")
+        // Lint for the Android target of KMP libraries only exists with the standalone lint plugin.
+        pluginManager.apply("com.android.lint")
         pluginManager.apply("telvy.detekt")
         pluginManager.apply("telvy.kover")
 
@@ -31,6 +33,9 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
                     warningsAsErrors = true
                     abortOnError = true
                     error += "NewApi"
+                    // Same policy as the app: versions are Dependabot's job; AndroidX lint jars may target another API.
+                    disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+                    disable += "ObsoleteLintCustomCheck"
                 }
             }
             jvm("desktop")

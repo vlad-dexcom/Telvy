@@ -7,10 +7,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.GeneralSecurityException
+import java.security.ProviderException
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -33,16 +36,16 @@ public actual class PlatformSecureStorage internal constructor(
 
     override suspend fun put(key: String, value: ByteArray): Unit = io {
         val secretKey = secretKey()
-        val cipher = initCipher(Cipher.ENCRYPT_MODE, secretKey, iv = null)
-        cipher.updateAAD(key.encodeToByteArray())
-        val sealed = try {
-            cipher.doFinal(value)
-        } catch (e: GeneralSecurityException) {
-            throw SecureStorageUnavailableException("Encryption failed", e)
+        val blob = keystoreOperation("Encryption with the Keystore key failed") {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+            cipher.updateAAD(key.encodeToByteArray())
+            val sealed = cipher.doFinal(value)
+            val iv = cipher.iv
+            check(iv.size == IV_BYTES) { "Unexpected IV size" }
+            byteArrayOf(FORMAT_VERSION) + iv + sealed
         }
-        val iv = cipher.iv
-        check(iv.size == IV_BYTES) { "Unexpected IV size" }
-        writeAtomically(fileFor(key), byteArrayOf(FORMAT_VERSION) + iv + sealed)
+        writeAtomically(fileFor(key), blob)
     }
 
     override suspend fun get(key: String): ByteArray? = io {
@@ -57,12 +60,16 @@ public actual class PlatformSecureStorage internal constructor(
         if (data.size < 1 + IV_BYTES + TAG_BYTES || data[0] != FORMAT_VERSION) {
             throw SecureStorageCorruptedException("Malformed secure storage entry")
         }
-        val cipher = initCipher(Cipher.DECRYPT_MODE, secretKey, iv = data.copyOfRange(1, 1 + IV_BYTES))
-        cipher.updateAAD(key.encodeToByteArray())
-        try {
-            cipher.doFinal(data, 1 + IV_BYTES, data.size - 1 - IV_BYTES)
-        } catch (e: GeneralSecurityException) {
-            throw SecureStorageCorruptedException("Secure storage entry failed authentication", e)
+        keystoreOperation("Decryption with the Keystore key failed") {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(TAG_BITS, data, 1, IV_BYTES))
+            cipher.updateAAD(key.encodeToByteArray())
+            try {
+                cipher.doFinal(data, 1 + IV_BYTES, data.size - 1 - IV_BYTES)
+            } catch (e: AEADBadTagException) {
+                // Only a failed tag check means tampering/wrong key name; anything else is a Keystore failure.
+                throw SecureStorageCorruptedException("Secure storage entry failed authentication", e)
+            }
         }
     }
 
@@ -95,12 +102,19 @@ public actual class PlatformSecureStorage internal constructor(
         throw SecureStorageUnavailableException("Android Keystore is unavailable", e)
     }
 
-    private fun initCipher(mode: Int, key: SecretKey, iv: ByteArray?): Cipher = try {
-        Cipher.getInstance(TRANSFORMATION).apply {
-            if (iv == null) init(mode, key) else init(mode, key, GCMParameterSpec(TAG_BITS, iv))
-        }
+    /**
+     * Runs a Keystore-backed cipher operation. Android Keystore reports failures as [GeneralSecurityException] or as
+     * the unchecked [ProviderException] (and some devices as [IllegalStateException]); all of them mean the backend is
+     * unusable right now, not that the data is corrupted.
+     */
+    private inline fun <T> keystoreOperation(message: String, block: () -> T): T = try {
+        block()
     } catch (e: GeneralSecurityException) {
-        throw SecureStorageUnavailableException("Cannot initialise cipher with the Keystore key", e)
+        throw SecureStorageUnavailableException(message, e)
+    } catch (e: ProviderException) {
+        throw SecureStorageUnavailableException(message, e)
+    } catch (e: IllegalStateException) {
+        throw SecureStorageUnavailableException(message, e)
     }
 
     private fun fileFor(key: String): File = File(directory, Crypto.sha256(key.encodeToByteArray()).toHexString())
@@ -110,7 +124,11 @@ public actual class PlatformSecureStorage internal constructor(
             if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create $directory")
             val temp = File.createTempFile("entry", ".tmp", directory)
             try {
-                temp.writeBytes(bytes)
+                FileOutputStream(temp).use { out ->
+                    out.write(bytes)
+                    // Durable before the rename, so a power loss cannot leave an empty entry behind.
+                    out.fd.sync()
+                }
                 Files.move(
                     temp.toPath(),
                     target.toPath(),

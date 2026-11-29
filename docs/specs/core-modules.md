@@ -115,7 +115,10 @@ are redacted (original class name and stack trace preserved), because exception 
 
 Redacted items: headers `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-Goog-Visitor-Id`;
 query parameters and JSON/form fields `access_token`, `refresh_token`, `id_token`, `client_secret`, `device_code`,
-`code`, `sig`, `signature`, `lsig`, `pot`, `key`; `Bearer <token>` anywhere in text.
+`code`, `sig`, `signature`, `lsig`, `pot`, `key`; `Bearer <token>` anywhere in text. Parameters are also found
+after the encoded separators YouTube and nested URLs use (`\u0026`, `%26`, `\u003F`, `%3F`, with `=` as `%3D` or
+`\u003d`); JSON fields are masked when the closing quote is missing (truncated excerpts), inside escaped nested JSON
+(`{\"refresh_token\":\"…\"}`), and for the sensitive header names used as JSON keys (`{"Cookie": "…"}`).
 
 ### 3.2 `:core:model`
 
@@ -179,7 +182,8 @@ public fun HttpRequestBuilder.retryNonIdempotent()
 
 Engine configuration (both platforms): `connectionSpecs = [ConnectionSpec.RESTRICTED_TLS or MODERN_TLS limited to
 TLS 1.2/1.3]` (no `CLEARTEXT`), system default `SSLSocketFactory`/`TrustManager`/`HostnameVerifier` (never
-overridden), OkHttp redirect following disabled (Ktor `HttpRedirect` with `allowHttpsDowngrade = false`).
+overridden), OkHttp `retryOnConnectionFailure(false)` (applied after Ktor's default engine `config`, which turns it
+on; otherwise OkHttp would silently replay POSTs and bypass the retry policy below), OkHttp redirect following disabled (Ktor `HttpRedirect` with `allowHttpsDowngrade = false`).
 Retries: on `IOException` (incl. timeouts) and 5xx, up to `maxRetries`, exponential backoff — only for idempotent
 methods (GET, HEAD, OPTIONS, PUT, DELETE, TRACE) or requests marked with `retryNonIdempotent()`, so likes, subscribe
 and OAuth token/device-code polling are never repeated implicitly. `CleartextRequestException` is never retried.
@@ -232,15 +236,19 @@ Implementation:
 - **Android**: AES-256-GCM key in `AndroidKeyStore` (`setIsStrongBoxBacked(true)` when
   `FEATURE_STRONGBOX_KEYSTORE`, falling back to TEE on `StrongBoxUnavailableException`), non-exportable,
   `setRandomizedEncryptionRequired(true)`. One encrypted file per key in `Context.noBackupFilesDir/secure_storage/`
-  (file name = hex SHA-256 of the key; AAD = key name; atomic write via temp file + rename). Keystore failure →
-  `SecureStorageUnavailableException`.
+  (file name = hex SHA-256 of the key; AAD = key name; atomic write via temp file + `fsync` + rename). Keystore
+  failure — key provider errors, any `GeneralSecurityException`, `ProviderException` or `IllegalStateException` from
+  the cipher — → `SecureStorageUnavailableException`; only a failed GCM tag check (`AEADBadTagException`) or a
+  malformed file → `SecureStorageCorruptedException`, so a transient Keystore error is never mistaken for tampering.
 - **Desktop**: `java-keyring` (macOS Keychain, Windows Credential Manager, Linux Secret Service); value stored
   Base64-encoded under (`serviceName`, key). `BackendNotSupportedException` or any backend error →
   `SecureStorageUnavailableException`. Nothing is written to disk by Telvy. Windows Credential Manager limits a
   blob to 2560 bytes (UTF-16), so the encoded value is split into entries of at most 1200 Base64 characters: the
-  head entry `key` holds `v1:<generation>:<count>:<chunk0>`, further chunks live under `key#<generation>#<i>`; new
-  chunks are written before the head is switched and old ones deleted afterwards, so a reader never mixes two
-  writes. The same layout is used on every OS. Values above 16 KiB are rejected with `IllegalArgumentException`;
+  head entry `key` holds `v1:<slot>:<count>:<chunk0>`, further chunks live under `key#<slot>#<i>` with two fixed
+  slots `a`/`b`. A write fills the inactive slot, switches the head (the commit point), then best-effort deletes the
+  other slot's chunks — a cleanup failure is logged and never fails a committed `put`. Entry names are deterministic,
+  so `remove` deletes the head and every possible chunk of both slots, and throws
+  `SecureStorageUnavailableException` if any of them could not be deleted (erase is never silently partial). The same layout is used on every OS. Values above 16 KiB are rejected with `IllegalArgumentException`;
   a missing chunk or malformed head → `SecureStorageCorruptedException`. java-keyring reports "not found" only via
   exception messages; the adapter recognises the exact messages of 1.0.4 and treats anything else as a failure.
 - **Crypto**: `javax.crypto` AES/GCM/NoPadding; Ed25519 via BouncyCastle lightweight API
@@ -260,7 +268,8 @@ public sealed class SettingKey<T>(public val name: String, public val default: T
 }
 // Constructors throw IllegalArgumentException for blank names and names that look secret: containing token, secret,
 // password, cookie or credential, or having an `auth`/`oauth` word segment (case-insensitive; segments split on
-// non-alphanumerics and camelCase) — so `authState`/`oauth_code` are rejected but `show_author` is allowed.
+// non-alphanumerics, camelCase and letter/digit boundaries) — so `authState`/`oauth_code`/`oauth2_state` are
+// rejected but `show_author` is allowed.
 
 public interface Settings {
     public fun <T> observe(key: SettingKey<T>): Flow<T>
@@ -329,7 +338,8 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-3 Every message written through `Log` is passed through `Redactor` (a sink never receives a raw secret).
 - AC-4 `Redactor.redact` masks: `Authorization: Bearer x`, `Cookie`/`Set-Cookie` values, query params
   `access_token`, `refresh_token`, `sig`, `signature`, `pot`, `key`, JSON fields `"access_token"`/`"refresh_token"`,
-  form body `client_secret=…`; and leaves non-sensitive text (e.g. `?v=dQw4w9WgXcQ&t=10`) unchanged.
+  form body `client_secret=…`; parameters behind `\u0026`/`%26` separators and `%3D`; truncated and escaped nested
+  JSON; quoted header keys; and leaves non-sensitive text (e.g. `?v=dQw4w9WgXcQ&t=10`) unchanged.
 
 **model**
 - AC-5 `VideoId`/`ChannelId`/`PlaylistId` accept valid IDs and reject invalid ones (`parseOrNull` returns null).
@@ -356,7 +366,8 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-17 Android storage (with a test key provider): stored file does not contain the plaintext; get returns the
   value; a tampered file raises `SecureStorageCorruptedException`; a blob copied to another key name fails (AAD).
 - AC-18 Android storage: when the key provider fails (Keystore unavailable), `put`/`get` throw
-  `SecureStorageUnavailableException` and no file is written.
+  `SecureStorageUnavailableException` and no file is written; a `ProviderException` or a non-authentication
+  `GeneralSecurityException` from the cipher is also `SecureStorageUnavailableException`, not Corrupted.
 - AC-19 Desktop storage (with a fake keyring backend): round-trip works; `remove` deletes.
 - AC-20 Desktop storage: when the keyring backend is unsupported or throws, `put`/`get` throw
   `SecureStorageUnavailableException`, `isAvailable()` is false, and no file is created in the app data dir.
@@ -367,7 +378,8 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
   then each update (Turbine); `reset` restores the default.
 - AC-23 Values persist across a new `DataStore` instance on the same file.
 - AC-24 Creating a `SettingKey` whose name contains `token`/`secret`/`password`/`cookie`/`credential` or has an
-  `auth`/`oauth` word segment throws; names that merely contain `auth` inside a word (`show_author`) are allowed.
+  `auth`/`oauth` word segment (incl. `oauth2_…`) throws; names that merely contain `auth` inside a word
+  (`show_author`) are allowed.
 
 **database**
 - AC-25 Schema creates on an in-memory driver; `verifyMigrations` passes.
@@ -406,6 +418,9 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 - AC-36 Desktop storage splits values so every keyring entry fits the Windows Credential Manager blob limit,
   round-trips them, deletes stale chunks on overwrite/remove, rejects values above 16 KiB with a clear
   `IllegalArgumentException`, and reports a missing chunk or malformed head as `SecureStorageCorruptedException`.
+  A failed write keeps the previous value; `remove` erases chunks left by a failed write; a cleanup failure does not
+  fail a committed `put`, while an incomplete `remove` throws and a retry completes it.
+- AC-10 (engine) The Ktor OkHttp engine's effective client has `retryOnConnectionFailure = false`.
 
 ## 5. Plan §3 security checklist
 
@@ -446,6 +461,8 @@ Shared-file changes (kept minimal to merge with the parallel `designsystem` work
   2.0.21 stdlib (`coreLibrariesVersion`), because it runs inside detekt 1.23.8. Besides the forms in AC-30…32 it
   also reports `setHostnameVerifier`/`setSSLSocketFactory` calls, `defaultHostnameVerifier`/`defaultSSLSocketFactory`
   assignments and `checkClientTrusted` overrides.
+- `KmpLibraryConventionPlugin` applies `com.android.lint`, so Android lint (`lintAnalyzeAndroidMain`, `lint`) runs for
+  every KMP library module as part of `check` — previously it ran only through `:app:android` `checkDependencies`.
 - Root `build.gradle.kts`: `prePr` depended on `"check"`, which selects only the root project's task, so module
   detekt, lint and tests were not part of `prePr`; it now depends on every project's `check`.
 - Android test seams stay `internal`: `PlatformSecureStorage(directory, ioDispatcher, keyProvider)` with an internal

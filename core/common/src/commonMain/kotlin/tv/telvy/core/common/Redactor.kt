@@ -26,28 +26,43 @@ public object Redactor {
         "key",
     )
 
-    private val paramAlternation = sensitiveParams.joinToString("|")
-    private val headerAlternation = sensitiveHeaders.joinToString("|") { Regex.escape(it) }
+    private val paramNames = sensitiveParams.joinToString("|")
+    private val headerNames = sensitiveHeaders.joinToString("|") { Regex.escape(it) }
+    private val jsonKeys = "$paramNames|$headerNames"
+
+    // JSON string value, closing quote optional (truncated excerpts): "access_token": "x"   {"Cookie": "SID=x"
+    private val jsonStringRegex = Regex(
+        """(?<!\\)("(?:$jsonKeys)"\s*:\s*)"(?:\\.|[^"\\])*"?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // Escaped JSON nested in a JSON string: {\"refresh_token\":\"x\"} (closing quote optional).
+    private val escapedJsonRegex = Regex(
+        """(\\"(?:$jsonKeys)\\"\s*:\s*)\\"(?:(?!\\").)*(?:\\")?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // JSON non-string value: "device_code": 12345
+    private val jsonBareRegex = Regex(
+        """("(?:$jsonKeys)"\s*:\s*)(?!["\s\\])[^,}\]\s]+""",
+        RegexOption.IGNORE_CASE,
+    )
 
     // "Authorization: Bearer x", "-> Cookie: a=b", "Set-Cookie=[...]" — the value runs to the end of the line.
     private val headerRegex = Regex(
-        """(?<![A-Za-z0-9_-])($headerAlternation)(\s*[:=]\s*)[^\r\n]*""",
+        """(?<![A-Za-z0-9_-])($headerNames)(\s*[:=]\s*)[^\r\n]*""",
         RegexOption.IGNORE_CASE,
     )
 
-    // "?access_token=x", "&sig=x", "client_secret=x" (form body) — but not "monkey=x" or "api_key=x".
+    /*
+     * Query/form parameters. The name must follow a separator: start, `?`, `&`, `;`, `#`, `/`, whitespace, quotes,
+     * brackets, or the encoded forms YouTube uses for `&`/`?` (`\u0026`, `%26`, `\u003F`, `%3F`); `=` may be `%3D` or
+     * `\u003d`. The value ends at the next separator (including `%26` and `\u0026`). "monkey=1" and "api_key=1" are
+     * not matched.
+     */
     private val paramRegex = Regex(
-        """(?<![A-Za-z0-9_.-])($paramAlternation)=[^&\s#"',;]*""",
-        RegexOption.IGNORE_CASE,
-    )
-
-    // JSON: "access_token": "x"  or  "code": 123
-    private val jsonStringRegex = Regex(
-        """("(?:$paramAlternation)"\s*:\s*)"(?:\\.|[^"\\])*"""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val jsonBareRegex = Regex(
-        """("(?:$paramAlternation)"\s*:\s*)(?!["\s])[^,}\]\s]+""",
+        """(^|[?&;#/\s"'(\[{,]|\\u0026|%26|\\u003f|%3f)($paramNames)(=|%3d|\\u003d)""" +
+            """(?:(?!%26|\\u0026)[^&\s#"',;\\])*""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -56,11 +71,15 @@ public object Redactor {
     /** Masks secrets in free text: auth/cookie headers, sensitive query params, JSON fields, bearer tokens. */
     public fun redact(text: String): String {
         if (text.isEmpty()) return text
-        var result = headerRegex.replace(text) { "${it.groupValues[1]}${it.groupValues[2]}$MASK" }
-        result = bearerRegex.replace(result) { "${it.groupValues[1]} $MASK" }
-        result = jsonStringRegex.replace(result) { "${it.groupValues[1]}\"$MASK\"" }
+        var result = jsonStringRegex.replace(text) { "${it.groupValues[1]}\"$MASK\"" }
+        result = escapedJsonRegex.replace(result) { "${it.groupValues[1]}\\\"$MASK\\\"" }
         result = jsonBareRegex.replace(result) { "${it.groupValues[1]}\"$MASK\"" }
-        result = paramRegex.replace(result) { "${it.groupValues[1]}=$MASK" }
+        result = headerRegex.replace(result) { "${it.groupValues[1]}${it.groupValues[2]}$MASK" }
+        result = bearerRegex.replace(result) { "${it.groupValues[1]} $MASK" }
+        result = paramRegex.replace(result) { match ->
+            val (separator, name, equals) = match.destructured
+            "$separator$name$equals$MASK"
+        }
         return result
     }
 

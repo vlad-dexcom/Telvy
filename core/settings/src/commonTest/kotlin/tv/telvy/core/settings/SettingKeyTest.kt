@@ -11,6 +11,7 @@ class SettingKeyTest {
             "access_token", "refreshToken", "TOKEN", "client_secret", "SecretSauce", "password", "user_passwords",
             "cookie_jar", "Cookies", "credential", "googleCredentials", "auth", "auth_state", "authState", "AUTH-CODE",
             "oauth", "google.oauth.code", "userAuth", "OAuthCode",
+            "oauth2_state", "oauth2Code", "OAuth2State", "auth2fa", "v2auth",
         ).forEach { name ->
             assertFailsWith<IllegalArgumentException>(name) { SettingKey.BooleanKey(name, false) }
             assertFailsWith<IllegalArgumentException>(name) { SettingKey.IntKey(name, 0) }
@@ -21,8 +22,17 @@ class SettingKeyTest {
 
     @Test
     fun ac24WordsMerelyContainingAuthAreAllowed() {
-        listOf("show_author", "authorName", "authority_hint", "autoplay", "playback_speed", "sponsorblock_enabled")
-            .forEach { assertEquals(it, SettingKey.BooleanKey(it, true).name) }
+        val allowed = listOf(
+            "show_author",
+            "authorName",
+            "authority_hint",
+            "autoplay",
+            "playback_speed",
+            "sponsorblock_enabled",
+            "author2_name",
+            "h264_preferred",
+        )
+        allowed.forEach { assertEquals(it, SettingKey.BooleanKey(it, true).name) }
     }
 
     @Test

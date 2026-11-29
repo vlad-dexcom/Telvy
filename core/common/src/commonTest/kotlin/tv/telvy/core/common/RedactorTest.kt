@@ -60,6 +60,44 @@ class RedactorTest {
     }
 
     @Test
+    fun ac4MasksJsonEscapedAmpersandSeparators() {
+        // How InnerTube JSON escapes '&' inside stream URLs (seen in kotlinx.serialization error excerpts).
+        val input = "\"url\":\"https://rr1.googlevideo.com/videoplayback?expire=1\\u0026sig=SIGSECRET\\u0026" +
+            "pot=POTSECRET\\u0026itag=22\""
+        val output = Redactor.redact(input)
+        assertRedacted(input, "SIGSECRET", "POTSECRET")
+        assertTrue("itag=22" in output, output)
+        assertTrue("expire=1" in output, output)
+    }
+
+    @Test
+    fun ac4MasksUrlEncodedNestedParams() {
+        assertRedacted("https://a.example/r?next=https%3A%2F%2Fb%3Fv%3D1%26sig%3DSIGSECRET%26x%3D2", "SIGSECRET")
+        assertRedacted("continue=%3Faccess_token%3DTOKSECRET", "TOKSECRET")
+        assertRedacted("u=x%26access_token%3DTOKSECRET%26v%3D1", "TOKSECRET")
+        assertTrue("%26v%3D1" in Redactor.redact("u=x%26access_token%3DTOKSECRET%26v%3D1"))
+    }
+
+    @Test
+    fun ac4MasksTruncatedJson() {
+        assertRedacted("""{"access_token":"ya29.TOKSECRET""", "TOKSECRET")
+        assertRedacted("""Unexpected JSON token at offset 9: {"refresh_token": "1//REFRESHSECRET""", "REFRESHSECRET")
+    }
+
+    @Test
+    fun ac4MasksEscapedNestedJson() {
+        assertRedacted("""{"body":"{\"refresh_token\":\"1//REFRESHSECRET\",\"x\":1}"}""", "REFRESHSECRET")
+        assertRedacted("""{\"access_token\": \"TOKSECRET""", "TOKSECRET")
+    }
+
+    @Test
+    fun ac4MasksQuotedHeaderKeys() {
+        assertRedacted("""{"Cookie": "SID=COOKIESECRET; HSID=x"}""", "COOKIESECRET")
+        assertRedacted("""{"authorization":"Bearer AUTHSECRET","accept":"*/*"}""", "AUTHSECRET")
+        assertRedacted("""headers={"Set-Cookie": "a=SETSECRET"}""", "SETSECRET")
+    }
+
+    @Test
     fun ac4LeavesNonSensitiveTextUnchanged() {
         listOf(
             "?v=dQw4w9WgXcQ&t=10",
