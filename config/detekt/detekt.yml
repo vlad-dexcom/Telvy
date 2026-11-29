@@ -1,8 +1,8 @@
 # Builds upon detekt's default config (buildUponDefaultConfig = true); only overrides live here.
 config:
   validation: true
-  # :tools:detekt-rules is linted without its own rule set, where `telvy-security` would be an unknown key.
-  excludes: 'telvy-security.*'
+  # :tools:detekt-rules is linted without its own rule sets, where `telvy-security`/`telvy-ui` would be unknown keys.
+  excludes: 'telvy-security.*,telvy-ui.*'
   warningsAsErrors: true
 
 naming:
@@ -40,6 +40,13 @@ telvy-security:
   active: true
   ForbiddenSecurityApi:
     active: true
+
+# features-public AC-2: user-visible text comes from :core:resources. Main code of :feature:* and :core:ui only.
+telvy-ui:
+  active: true
+  HardcodedUiText:
+    active: true
+    includes: ['**/feature/*/src/*Main/**', '**/core/ui/src/*Main/**']
 
 formatting:
   active: true

@@ -70,4 +70,27 @@ class StringsTest {
             )
         }
     }
+
+    /** features-public AC-3: Russian plurals of view_count, video_count and time_ago_* for 1, 3, 5, 21. */
+    @Test
+    fun ac3FeaturesPublicRussianPlurals() {
+        val expected = mapOf(
+            Res.plurals.view_count to listOf("просмотр", "просмотра", "просмотров", "просмотр"),
+            Res.plurals.video_count to listOf("видео", "видео", "видео", "видео"),
+            Res.plurals.time_ago_minutes to listOf("минуту назад", "минуты назад", "минут назад", "минуту назад"),
+            Res.plurals.time_ago_hours to listOf("час назад", "часа назад", "часов назад", "час назад"),
+            Res.plurals.time_ago_days to listOf("день назад", "дня назад", "дней назад", "день назад"),
+            Res.plurals.time_ago_weeks to listOf("неделю назад", "недели назад", "недель назад", "неделю назад"),
+            Res.plurals.time_ago_months to listOf("месяц назад", "месяца назад", "месяцев назад", "месяц назад"),
+            Res.plurals.time_ago_years to listOf("год назад", "года назад", "лет назад", "год назад"),
+        )
+        val ru = Locale.forLanguageTag("ru")
+        expected.forEach { (plural, words) ->
+            listOf(1, 3, 5, 21).zip(words).forEach { (count, word) ->
+                assertEquals("$count $word", withLocale(ru) { getPluralString(plural, count, count) })
+            }
+        }
+        assertEquals("1 view", withLocale(Locale.ENGLISH) { getPluralString(Res.plurals.view_count, 1, 1) })
+        assertEquals("5 views", withLocale(Locale.ENGLISH) { getPluralString(Res.plurals.view_count, 5, 5) })
+    }
 }

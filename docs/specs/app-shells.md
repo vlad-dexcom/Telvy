@@ -115,6 +115,12 @@ destinations)` lets tests use stateful destinations. The vertical layouts have a
 `MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
 `features-public`.
+Since features-public PR-A the chrome (`TopLevelNavigation`) is shown only while the current destination is
+top-level (or before the first back-stack entry); other destinations get the whole window with `safeDrawingPadding()`
+and `LocalAdaptiveInfo.contentPadding`, except full-window destinations (`isFullWindow()`, the player), which get
+neither. The selected item takes initial focus only until the chrome is first hidden, so returning from a detail
+route does not steal focus from the destination. On TV/Desktop, if a destination change leaves nothing focused, the
+app root takes focus (`FallbackFocus`), so Back/`Esc` and the first D-pad key still work.
 The `NavHost` also registers `SignInRoute` (`:core:navigation`, a non-top-level `@Serializable data object`, no deep
 link per §7 decision 4) → `SignInScreen(koinViewModel<SignInViewModel>(), onSignedIn/onClose = popBackStack())`.
 Nothing navigates to it yet; `settings-feature` adds the entry point (account list → "Add account").

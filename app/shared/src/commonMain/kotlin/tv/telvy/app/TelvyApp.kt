@@ -12,10 +12,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -25,7 +32,9 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -33,9 +42,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.mp.KoinPlatform
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.navigation.HomeRoute
@@ -46,6 +59,7 @@ import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.UpdateRoute
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
+import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
@@ -66,6 +80,9 @@ public fun TelvyApp(
 ) {
     val updates = koinViewModel<UpdateViewModel>()
     LaunchedEffect(updates) { updates.checkAutomatically() }
+    // Coil singleton (features-public §3.10): YouTube-host allow-list on a dedicated plain client. Resolved lazily
+    // on the first image request (no Koin lookup while composing).
+    setSingletonImageLoaderFactory { KoinPlatform.getKoin().get<ImageLoader>() }
     TelvyAppContent(modifier, deviceType, navController) { appDestinations(navController) }
 }
 
@@ -94,24 +111,65 @@ internal fun TelvyAppContent(
     }
     TelvyRoot(deviceType = deviceType) {
         val selected by navController.currentTopLevelDestinationAsState()
+        val entry by navController.currentBackStackEntryAsState()
+        val destination = entry?.destination
+        // features-public §3.1: chrome only on top-level destinations (and before the first entry exists).
+        val showChrome = destination == null || selected != null
+        val fullWindow = destination.isFullWindow()
+        // Initial focus on the selected item only once: returning from a detail route must not steal focus from
+        // the destination, whose rows restore their own focus.
+        var focusNavigationOnStart by rememberSaveable { mutableStateOf(deviceType != DeviceType.Phone) }
+        LaunchedEffect(showChrome) { if (!showChrome) focusNavigationOnStart = false }
         val scaffold: @Composable () -> Unit = {
-            AdaptiveScaffold(
-                navigation = { layout ->
-                    TopLevelNavigation(
-                        layout = layout,
-                        selected = selected,
-                        onSelect = navController::navigateToTopLevel,
-                        focusSelectedOnStart = deviceType != DeviceType.Phone,
-                    )
-                },
-                // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
-                modifier = modifier.fillMaxSize().safeDrawingPadding(),
-                content = navHost,
-            )
+            when {
+                showChrome -> AdaptiveScaffold(
+                    navigation = { layout ->
+                        TopLevelNavigation(
+                            layout = layout,
+                            selected = selected,
+                            onSelect = navController::navigateToTopLevel,
+                            focusSelectedOnStart = focusNavigationOnStart,
+                        )
+                    },
+                    // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
+                    modifier = modifier.fillMaxSize().safeDrawingPadding(),
+                    content = navHost,
+                )
+                // Video runs edge to edge: no insets and no TV overscan padding.
+                fullWindow -> Box(modifier.fillMaxSize()) { navHost(PaddingValues(0.dp)) }
+                else -> Box(modifier.fillMaxSize().safeDrawingPadding()) {
+                    navHost(LocalAdaptiveInfo.current.contentPadding)
+                }
+            }
         }
-        if (deviceType == DeviceType.Desktop) EscapeToBack(navController, scaffold) else scaffold()
+        val content: @Composable () -> Unit = { FallbackFocus(destination, deviceType, scaffold) }
+        if (deviceType == DeviceType.Desktop) EscapeToBack(navController, content) else content()
     }
 }
+
+/**
+ * Keeps keys flowing when a destination change removes the focused node (e.g. hiding the chrome on a detail route)
+ * and the new destination focuses nothing: the app root takes focus, so Back/`Esc` reach their handlers and the
+ * first D-pad key enters the content. Not used on phones (touch first).
+ */
+@Composable
+private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, content: @Composable () -> Unit) {
+    val requester = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    if (deviceType != DeviceType.Phone) {
+        LaunchedEffect(destination, hasFocus) {
+            if (destination == null || hasFocus) return@LaunchedEffect
+            // Give the destination's own initial focus a chance first.
+            repeat(FallbackFocusFrames) { withFrameNanos { } }
+            if (!hasFocus) requester.requestFocus()
+        }
+    }
+    Box(Modifier.fillMaxSize().focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusTarget()) {
+        content()
+    }
+}
+
+private const val FallbackFocusFrames = 2
 
 internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }

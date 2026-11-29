@@ -67,9 +67,86 @@
     <string name="update_banner_later">Позже</string>
 
     <plurals name="subscriber_count">
-        <item quantity="one">%1$d подписчик</item>
-        <item quantity="few">%1$d подписчика</item>
-        <item quantity="many">%1$d подписчиков</item>
-        <item quantity="other">%1$d подписчика</item>
+        <item quantity="one">%1$s подписчик</item>
+        <item quantity="few">%1$s подписчика</item>
+        <item quantity="many">%1$s подписчиков</item>
+        <item quantity="other">%1$s подписчика</item>
+    </plurals>
+
+    <!-- features-public: errors -->
+    <string name="error_http">Сервер вернул ошибку. Попробуйте позже.</string>
+    <string name="error_security">Соединение небезопасно, поэтому оно прервано.</string>
+    <string name="error_storage">Telvy не удалось прочитать или записать локальные данные.</string>
+    <string name="error_parsing">Telvy не удалось разобрать ответ. Попробуйте позже или обновите Telvy.</string>
+    <string name="error_unavailable_not_found">Контент не найден.</string>
+    <string name="error_unavailable_private">Это закрытый контент.</string>
+    <string name="error_unavailable_age_restricted">У этого контента возрастные ограничения.</string>
+    <string name="error_unavailable_geo_restricted">Этот контент недоступен в вашей стране.</string>
+    <string name="error_unavailable_paid">Этот контент доступен только по платной подписке.</string>
+    <string name="error_unavailable_account_terminated">Аккаунт этого канала удалён.</string>
+    <string name="error_unavailable_bot_check">YouTube просит подтвердить, что вы не робот. Попробуйте позже.</string>
+    <string name="error_unavailable_unsupported">Этот контент не поддерживается.</string>
+
+    <!-- features-public: locale data for number formatting -->
+    <string name="format_decimal_separator">,</string>
+    <string name="format_count_thousands">%1$s тыс.</string>
+    <string name="format_count_millions">%1$s млн</string>
+    <string name="format_count_billions">%1$s млрд</string>
+    <string name="format_separated">%1$s · %2$s</string>
+    <string name="time_just_now">Только что</string>
+
+    <!-- features-public: cards -->
+    <string name="video_live_badge">В ЭФИРЕ</string>
+    <string name="video_card_description">%1$s, канал %2$s</string>
+    <string name="channel_card_description">Канал %1$s, %2$s</string>
+    <string name="playlist_card_description">Плейлист %1$s, %2$s</string>
+
+    <plurals name="view_count">
+        <item quantity="one">%1$s просмотр</item>
+        <item quantity="few">%1$s просмотра</item>
+        <item quantity="many">%1$s просмотров</item>
+        <item quantity="other">%1$s просмотра</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$s видео</item>
+        <item quantity="few">%1$s видео</item>
+        <item quantity="many">%1$s видео</item>
+        <item quantity="other">%1$s видео</item>
+    </plurals>
+    <plurals name="time_ago_minutes">
+        <item quantity="one">%1$d минуту назад</item>
+        <item quantity="few">%1$d минуты назад</item>
+        <item quantity="many">%1$d минут назад</item>
+        <item quantity="other">%1$d минуты назад</item>
+    </plurals>
+    <plurals name="time_ago_hours">
+        <item quantity="one">%1$d час назад</item>
+        <item quantity="few">%1$d часа назад</item>
+        <item quantity="many">%1$d часов назад</item>
+        <item quantity="other">%1$d часа назад</item>
+    </plurals>
+    <plurals name="time_ago_days">
+        <item quantity="one">%1$d день назад</item>
+        <item quantity="few">%1$d дня назад</item>
+        <item quantity="many">%1$d дней назад</item>
+        <item quantity="other">%1$d дня назад</item>
+    </plurals>
+    <plurals name="time_ago_weeks">
+        <item quantity="one">%1$d неделю назад</item>
+        <item quantity="few">%1$d недели назад</item>
+        <item quantity="many">%1$d недель назад</item>
+        <item quantity="other">%1$d недели назад</item>
+    </plurals>
+    <plurals name="time_ago_months">
+        <item quantity="one">%1$d месяц назад</item>
+        <item quantity="few">%1$d месяца назад</item>
+        <item quantity="many">%1$d месяцев назад</item>
+        <item quantity="other">%1$d месяца назад</item>
+    </plurals>
+    <plurals name="time_ago_years">
+        <item quantity="one">%1$d год назад</item>
+        <item quantity="few">%1$d года назад</item>
+        <item quantity="many">%1$d лет назад</item>
+        <item quantity="other">%1$d года назад</item>
     </plurals>
 </resources>

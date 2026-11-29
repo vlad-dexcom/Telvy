@@ -1,12 +1,15 @@
 package tv.telvy.app
 
+import coil3.ImageLoader
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
+import okio.Path.Companion.toOkioPath
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.mp.KoinPlatform
+import tv.telvy.core.common.AppDirectories
 import tv.telvy.core.common.DefaultDispatcherProvider
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.common.Log
@@ -21,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -72,5 +76,18 @@ class DiTest {
         assertEquals(LogLevel.Debug, Log.minLevel)
         configureLogging(false)
         assertEquals(LogLevel.Warn, Log.minLevel)
+    }
+
+    /** features-public §3.10 / AC-5: the Coil loader uses a dedicated plain client and the per-OS cache directory. */
+    @Test
+    fun imageLoaderUsesADedicatedPlainClientAndTheCacheDir() {
+        val koin = startKoin { modules(appModules(testModule(dir))) }.koin
+        val imageClient = koin.get<HttpClient>(ImageHttpClient)
+        assertNotSame(koin.get<HttpClient>(GoogleApiHttpClient), imageClient)
+        assertNotSame(koin.get<HttpClient>(), imageClient)
+        val loader = koin.get<ImageLoader>()
+        assertEquals(AppDirectories.cacheDir.resolve("images").toOkioPath(), loader.diskCache?.directory)
+        stopKoin()
+        assertFalse(imageClient.coroutineContext.job.isActive)
     }
 }

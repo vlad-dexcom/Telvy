@@ -9,4 +9,29 @@ public object AppSettings {
 
     /** One of `tv.telvy.core.model.VideoCodec` names, or empty for automatic selection. */
     public val PreferredCodec: SettingKey.StringKey = SettingKey.StringKey("preferred_codec", "")
+
+    /** features-public §3.3: no suggestion requests when false. */
+    public val SearchSuggestionsEnabled: SettingKey.BooleanKey =
+        SettingKey.BooleanKey("search_suggestions_enabled", true)
+
+    /** features-public §3.3: no search history is written when false; existing entries stay visible and clearable. */
+    public val SearchHistoryEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("search_history_enabled", true)
+
+    /** Maximum video height for automatic quality; 0 = no cap. */
+    public val PreferredMaxHeight: SettingKey.IntKey = SettingKey.IntKey("preferred_max_height", 0)
+
+    /** BCP-47 language of the preferred audio track; empty = the track default. */
+    public val PreferredAudioLanguage: SettingKey.StringKey = SettingKey.StringKey("preferred_audio_language", "")
+
+    /** BCP-47 language of the subtitles to show; empty = off. */
+    public val SubtitleLanguage: SettingKey.StringKey = SettingKey.StringKey("subtitle_language", "")
+
+    /** Automatic display frame-rate switching (TV). */
+    public val AfrEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("afr_enabled", false)
+
+    /** Pause in milliseconds while the display switches its frame rate. */
+    public val AfrPauseMs: SettingKey.IntKey = SettingKey.IntKey("afr_pause_ms", 0)
+
+    /** "Up next" autoplay at the end of an item. */
+    public val AutoplayNext: SettingKey.BooleanKey = SettingKey.BooleanKey("autoplay_next", true)
 }

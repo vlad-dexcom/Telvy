@@ -1,7 +1,11 @@
 import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.register
+import org.gradle.kotlin.dsl.withType
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
@@ -57,6 +61,26 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
         configureKotlinCompiler()
         if (requiresYouTubeApiIsolation()) {
             registerYouTubeApiIsolationCheck()
+        }
+        if (path.startsWith(":feature:")) registerFeatureDependencyCheck()
+    }
+
+    /** features-public AC-1: `verifyFeatureDependencies`, part of `check`. */
+    private fun Project.registerFeatureDependencyCheck() {
+        val verify = tasks.register<FeatureDependenciesCheckTask>("verifyFeatureDependencies") {
+            group = "verification"
+            description = "Checks that this feature module depends only on :core:*, :data:*-api and :player:api."
+            featurePath.set(path)
+            projectDependencies.set(
+                provider {
+                    configurations.filter { FeatureDependencyRules.isChecked(it.name) }.associate { configuration ->
+                        configuration.name to configuration.dependencies.withType<ProjectDependency>().map { it.path }
+                    }
+                },
+            )
+        }
+        plugins.withType<LifecycleBasePlugin> {
+            tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn(verify) }
         }
     }
 }

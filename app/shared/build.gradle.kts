@@ -15,6 +15,7 @@ kotlin {
             implementation(projects.core.security)
             implementation(projects.core.settings)
             implementation(projects.core.database)
+            implementation(projects.core.ui)
             implementation(projects.data.auth)
             implementation(projects.feature.auth)
             implementation(projects.data.updaterApi)

@@ -102,7 +102,17 @@ public fun NavController.openVideo(videoId: String, directToPlayer: Boolean)
  * Otherwise any PlayerRoute on the stack is popped (inclusive) and [route] is pushed.
  */
 public fun NavController.openPlayer(route: PlayerRoute)
+
+// Argument validation (PR-A, review): destinations use these instead of parsing route strings themselves.
+public fun VideoRoute.videoIdOrNull(): VideoId?
+public fun PlayerRoute.videoIdOrNull(): VideoId?
+public fun PlayerRoute.playlistIdOrNull(): PlaylistId?   // null when absent or invalid (an invalid context only disables "next")
+public val PlayerRoute.startPosition: Duration           // startPositionMs clamped to ≥ 0; the player clamps to the duration
+public fun ChannelRoute.channelIdOrNull(): ChannelId?
+public fun PlaylistRoute.playlistIdOrNull(): PlaylistId?
 ```
+
+`:core:navigation` gains an `api` dependency on `:core:model` for these (core → core).
 
 Feature screens never see `NavController`. They expose typed callbacks (`onOpenVideo: (VideoId) -> Unit`, …), and
 `:app:shared` maps them to routes (the `SignInScreen` pattern). `:app:shared` calls `openVideo(id, directToPlayer =
@@ -135,22 +145,32 @@ Depends on `:core:designsystem` (api), `:core:resources` (api), `:core:model`, `
 /** Decides whether an image URL may be fetched. Fail-closed. */
 public fun interface ImageUrlPolicy { public fun isAllowed(url: String): Boolean }
 
-/** https only, no user info, host == or *.ytimg.com, ggpht.com, googleusercontent.com (exact or subdomain). */
+/**
+ * https only, no user info, default port; host == or *.ytimg.com, == or *.ggpht.com, or exactly
+ * (yt|lh)<digit>.googleusercontent.com. Other googleusercontent.com hosts are rejected: that domain also serves
+ * arbitrary user content (Cloud Storage, Sites, App Engine sandboxes), so a wildcard would not be an allow-list.
+ */
 public object YouTubeImagePolicy : ImageUrlPolicy
 
 /**
  * Coil ImageLoader for the whole app (installed by :app:shared via setSingletonImageLoaderFactory).
  * [httpClient] must be a plain core:network client (HTTPS-only, no auth plugin, no cookies).
  * Requests rejected by [policy] fail before any network I/O. Memory cache 20 % of the app heap;
- * disk cache [diskCacheDir] (Android: cacheDir/images, Desktop: AppDirectories cache dir) capped at 128 MiB,
+ * disk cache [diskCacheDir] (Android: cacheDir/images, Desktop: AppDirectories.cacheDir/images — added to
+ * core:common by PR-A, core-modules §3.1) capped at 128 MiB,
  * or none if null. Bitmap decoders only (no SVG/GIF/video-frame decoders).
  */
+// The policy is enforced on every request the client sends, including each redirect hop (PR-A review): a redirect
+// from an allowed host to a rejected one fails without requesting it (AC-4).
 public fun createTelvyImageLoader(
     context: PlatformContext,
     httpClient: HttpClient,
     diskCacheDir: okio.Path?,
     policy: ImageUrlPolicy = YouTubeImagePolicy,
 ): ImageLoader
+
+/** Failure of a request rejected by the policy; the message never contains the URL. */
+public class ImageUrlRejectedException : IllegalArgumentException
 
 /** Smallest thumbnail with width ≥ [widthPx] (else the largest). Ignores entries [YouTubeImagePolicy] rejects. */
 public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail?
@@ -170,14 +190,17 @@ public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail?
 /** Round avatar, name, subscriber count (+ optional description/video count line). */
 @Composable public fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier,
                                    subtitle: String? = null)
-/** Thumbnail with video-count badge, title, owner. */
+/** Thumbnail with video-count badge, title, owner. Until youtube-newpipe adds `Playlist.thumbnails` to
+ *  core:model, the thumbnail area is the placeholder box (PR-B switches it to the real thumbnails). */
 @Composable public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = Modifier)
 
 /**
  * Titled horizontal LazyRow wrapped in dpadFocusGroup(restoreFocus = true). Card width = LocalAdaptiveInfo.minCardWidth.
  * Calls [onLoadMore] when the last 3 items become visible and [state] can load more. Shows TelvyLoading or an
  * inline error item with Retry at the end. Its LazyListState and last focused key are saved (rememberSaveable)
- * so returning from a detail route restores scroll and focus (AC-10).
+ * so returning from a detail route restores scroll and focus (AC-10). Focus is restored only while no other row/grid
+ * holds focus, so a row scrolled back into view (LazyColumn) never steals it. Lazy keys are `key(item).toString()`
+ * (Android saves them in a Bundle; `VideoId` is not Bundle-able).
  */
 @Composable public fun <T> ContentRow(
     title: String, state: PagedList<T>, key: (T) -> Any, onLoadMore: () -> Unit, onRetry: () -> Unit,
@@ -227,11 +250,16 @@ public class Pager<T, C>(
 /** Localized title/body for an AppError (one string per AppError type and per UnavailableReason). Never shows
  *  AppError.message (it is developer text, possibly English, possibly technical). */
 @Composable public fun AppError.localizedMessage(): String
-@Composable public fun PlayerError.localizedMessage(): String
 /** TelvyError with localizedMessage(); Retry hidden for non-retryable errors (Unavailable except BotCheck). */
 @Composable public fun ErrorState(error: AppError, onRetry: () -> Unit, modifier: Modifier = Modifier)
 public val AppError.isRetryable: Boolean
+/** Route-argument guard (AC-6): content for a valid value, else ErrorState(Unavailable(NotFound)) without Retry. */
+@Composable public fun <T : Any> ValidArgument(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit)
 ```
+
+`PlayerError.localizedMessage()` is **not** in `:core:ui`: `PlayerError` lives in `:player:api`, and `:core:ui` must
+not depend on `player/*` (above, plan §2). It moves to `:feature:player-ui` (PR-C, §3.7), with its `error_player_*`
+strings added there. (PR-A change.)
 
 #### 3.2.5 Formatting (pure, unit-tested; locale-aware via resources)
 
@@ -248,7 +276,8 @@ public class CountFormatter internal constructor(/* resource values */) {
     public fun compact(n: Long): String
 }
 /** "1.2M views" / "1,2 млн просмотров" (plural chosen by the exact n), "12K subscribers", "3 days ago" (minutes,
- *  hours, days, weeks, months, years; future/unknown instant → ""), "Streamed live"/"LIVE". */
+ *  hours, days, weeks, months, years; under one minute → "Just now" (`time_just_now`); future/unknown instant →
+ *  ""), "Streamed live"/"LIVE". */
 @Composable public fun viewCountText(n: Long?): String
 @Composable public fun subscriberCountText(n: Long?): String
 @Composable public fun relativeTimeText(instant: Instant?, now: Instant): String
@@ -258,8 +287,8 @@ public expect fun displayLanguageName(tag: String, uiLanguage: String): String
 
 #### 3.2.6 Icons
 
-`TelvyIcons` (internal to `:core:ui` plus a public `@Composable fun TelvyIcon(icon: TelvyIcon, contentDescription:
-String?, …)`): play, pause, replay 10, forward 10, skip next, settings, subtitles, audio track, speed, quality,
+`TelvyIcons` (internal to `:core:ui` plus a public `enum class TelvyIcon` and `@Composable fun TelvyIcon(icon:
+TelvyIcon, contentDescription: String?, modifier, size: Dp = 24.dp, tint: Color = onSurface)`): play, pause, replay 10, forward 10, skip next, settings, subtitles, audio track, speed, quality,
 fullscreen, fullscreen exit, picture-in-picture, search, history, close, clear. They are hand-written `ImageVector`s
 (path data from Material Symbols, Apache-2.0, attribution in `NOTICE`). No icon artifact is added (§7 decision 5).
 
@@ -662,6 +691,9 @@ way.
 - `single<SearchHistoryRepository> { DatabaseSearchHistoryRepository(...) }`;
 - `single<SegmentSkipSource> { SegmentSkipSource.None }`;
 - the Coil singleton loader from a dedicated plain `createHttpClient` (no auth) — not the `GoogleApiHttpClient`.
+  PR-A binds that client as `HttpClient` qualified `ImageHttpClient` in `featuresModule`; the `ImageLoader` is bound
+  in `platformModule()` (it needs the platform context and cache directory) and installed by `TelvyApp` with
+  `setSingletonImageLoaderFactory`.
 
 `YouTubeSource` comes from the youtube-newpipe wiring (§6.2). `PlayerEngine` is bound per platform:
 `androidMain` uses Media3 (`MainActivity`-scoped holder for `Window`/`MediaSession`/PiP), `desktopMain` uses mpv
@@ -692,12 +724,14 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   for every current feature module, including `:feature:auth`.
 - AC-2 A detekt rule `HardcodedUiText` (in `tools/detekt-rules`, active for `:feature:*` and `:core:ui` main code)
   reports a string literal (other than `""`) passed to `TelvyText(text=…)`, `TelvyMessage(text=…)`, `label`,
-  `actionLabel`, `message`, `title` or `contentDescription` parameters. It is unit-tested with positive and negative
-  snippets.
+  `actionLabel`, `message`, `title` or `contentDescription` parameters, named or positional (positional arguments are
+  matched through a table of the designsystem/`:core:ui` component signatures and Compose `Image`; PR-A review). It
+  is unit-tested with positive and negative snippets.
 - AC-3 Every new string/plural key exists in `values` and `values-ru` (the existing designsystem AC-17 parity test
   passes). Russian plurals `view_count`/`video_count`/`time_ago_*` render correctly for 1, 3, 5, 21.
-- AC-4 `YouTubeImagePolicy` allows `https://i.ytimg.com/…`, `https://yt3.ggpht.com/…` and
-  `https://lh3.googleusercontent.com/…`. It rejects `http://`, user info, `evilytimg.com`, `ytimg.com.evil.com`,
+- AC-4 `YouTubeImagePolicy` allows `https://i.ytimg.com/…`, `https://yt3.ggpht.com/…`,
+  `https://lh3.googleusercontent.com/…` and `https://yt3.googleusercontent.com/…`. It rejects other
+  `*.googleusercontent.com` hosts, `http://`, user info, `evilytimg.com`, `ytimg.com.evil.com`,
   `data:`, `file:` and relative URLs. A Coil request for a rejected URL fails with no request reaching a `MockEngine`.
 - AC-5 `createTelvyImageLoader` loads an allowed fixture image through the supplied `MockEngine` client. The request
   carries no `Authorization`/`Cookie` header. The disk cache lives in the given directory and is bounded.
