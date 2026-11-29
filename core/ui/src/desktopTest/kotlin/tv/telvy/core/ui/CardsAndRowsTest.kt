@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
@@ -114,6 +117,27 @@ class CardsAndRowsTest {
             }
         }
         onNodeWithTag("card").assert(hasText("LIVE"))
+    }
+
+    /** library AC-24: progress 0.4 draws the bar and adds the watched percentage; null or 0 draws none. */
+    @Test
+    fun libraryAc24VideoCardProgressBar() = runComposeUiTest {
+        var progress by mutableStateOf<Float?>(0.4f)
+        val video = video()
+        setContent {
+            TelvyRoot(deviceType = DeviceType.Desktop) {
+                VideoCard(video, onClick = {}, progress = progress, modifier = Modifier.width(240.dp).testTag("card"))
+            }
+        }
+        onNodeWithTag(VideoCardTags.PROGRESS, useUnmergedTree = true).assertExists()
+        val plainDescription = "Big Buck Bunny by Blender, 4:05, 1.2K views · 3 days ago"
+        onNodeWithTag("card").assert(hasContentDescription("$plainDescription, Watched 40%"))
+        listOf(null, 0f).forEach {
+            progress = it
+            waitForIdle()
+            onNodeWithTag(VideoCardTags.PROGRESS, useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag("card").assert(hasContentDescription(plainDescription))
+        }
     }
 
     private val rowItems = PagedList((0 until 12).map { "item$it" }, isLoading = false, error = null, endReached = true)

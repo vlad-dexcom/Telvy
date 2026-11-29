@@ -559,7 +559,9 @@ Consumers:
   authRepository, authRepository)` once, with the single `DefaultAuthRepository`; binds `AuthenticatedYouTube` in
   Koin; and passes locale/country from settings. It must not pass this client or engine to any other service.
 - `library`: subscriptions, history, Watch Later, liked videos (`LL`), and playlists. On `AuthRequired` it shows the
-  sign-in prompt (`ReauthRequired` → re-sign-in).
+  sign-in prompt (`ReauthRequired` → re-sign-in). Its `libraryModule` (`:app:shared`, library §3.8) binds the single
+  `AuthenticatedYouTube`, and it owns the player's `WatchSession` through `PlaybackHistory` (`DefaultPlaybackHistory`,
+  library §3.4): `player-ui` only forwards playback events to it.
 - `features-public` (`video`, `channel`, `home`): like/dislike, subscribe, "Save to…", recommendations when signed in.
   The guest home keeps using `YouTubeSource.trending`.
 - `player-ui`: creates a `WatchSession` per playback when signed in and history recording is enabled, and forwards

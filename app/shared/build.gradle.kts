@@ -33,6 +33,8 @@ kotlin {
             implementation(projects.data.sponsorblock)
             implementation(projects.data.ryd)
             implementation(projects.data.dearrow)
+            implementation(projects.feature.library)
+            implementation(projects.data.youtubeInnertube)
             implementation(project.dependencies.platform(libs.koin.bom))
             api(libs.koin.core)
             implementation(libs.koin.compose)

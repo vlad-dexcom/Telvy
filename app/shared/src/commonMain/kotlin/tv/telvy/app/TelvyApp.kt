@@ -45,9 +45,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
+import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -74,10 +76,13 @@ import tv.telvy.core.navigation.openPlayer
 import tv.telvy.core.navigation.openVideo
 import tv.telvy.core.navigation.videoIdOrNull
 import tv.telvy.core.ui.ValidArgument
+import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
 import tv.telvy.feature.home.HomeViewModel
+import tv.telvy.feature.library.LibraryScreen
+import tv.telvy.feature.library.LibraryViewModel
 import tv.telvy.feature.search.SearchScreen
 import tv.telvy.feature.search.SearchViewModel
 import tv.telvy.feature.update.UpdateBanner
@@ -214,7 +219,22 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenPlaylist = { navController.openPlaylist(it) },
         )
     }
-    composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
+    composable<LibraryRoute> {
+        val directToPlayer = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+        // library §3.8: PlaybackHistory (and with it the account purge) is resolved on the first Library
+        // composition, off the main thread, never at app start.
+        LaunchedEffect(Unit) {
+            val koin = KoinPlatform.getKoin()
+            withContext(koin.get<DispatcherProvider>().io) { koin.get<PlaybackHistory>() }
+        }
+        LibraryScreen(
+            viewModel = koinViewModel<LibraryViewModel>(),
+            onOpenVideo = { navController.openVideoCard(it, directToPlayer) },
+            onOpenChannel = { navController.openChannel(it) },
+            onOpenPlaylist = { navController.openPlaylist(it) },
+            onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
+        )
+    }
     composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
     channelAndPlaylistDestinations(navController)
     // No deep link (§7 decision 4): only reachable by in-app navigation.

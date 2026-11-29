@@ -47,6 +47,12 @@ public object AppSettings {
     /** "Up next" autoplay at the end of an item. */
     public val AutoplayNext: SettingKey.BooleanKey = SettingKey.BooleanKey("autoplay_next", true)
 
+    /**
+     * library §3.2: when false, playback writes no local `watch_history` row and reports nothing to the account's
+     * YouTube history. Existing rows are still read for resume. The settings screen only renders the toggle.
+     */
+    public val RecordWatchHistory: SettingKey.BooleanKey = SettingKey.BooleanKey("record_watch_history", true)
+
     /** Android `full`: Crashlytics consent. Default false (opt-in, plan §3.9). */
     public val CrashReportingEnabled: SettingKey.BooleanKey =
         SettingKey.BooleanKey("crash_reporting_enabled", false)

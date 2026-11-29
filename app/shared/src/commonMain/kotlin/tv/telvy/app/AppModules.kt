@@ -90,6 +90,7 @@ public fun appModules(vararg extra: Module): List<Module> =
         platformModule(),
         coreModule,
         authModule,
+        libraryModule,
         updateUiModule,
         youtubeModule,
         playerEngineModule(),

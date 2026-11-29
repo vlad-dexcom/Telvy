@@ -266,4 +266,25 @@
     <string name="sponsorblock_action_show">Показывать на шкале</string>
     <string name="sponsorblock_action_off">Выключено</string>
     <string name="video_dislikes_estimate">Дизлайков: %1$s (оценка Return YouTube Dislike)</string>
+    <string name="library_title">Библиотека</string>
+    <string name="library_section_subscriptions">Подписки</string>
+    <string name="library_section_history">История</string>
+    <string name="library_section_watch_later">Смотреть позже</string>
+    <string name="library_section_liked">Понравившиеся</string>
+    <string name="library_channels">Каналы</string>
+    <string name="library_sign_in">Войти</string>
+    <string name="library_sign_in_prompt_subscriptions">Войдите, чтобы видеть свои подписки.</string>
+    <string name="library_sign_in_prompt_history">Войдите, чтобы видеть историю просмотра.</string>
+    <string name="library_sign_in_prompt_watch_later">Войдите, чтобы видеть список «Смотреть позже».</string>
+    <string name="library_sign_in_prompt_liked">Войдите, чтобы видеть понравившиеся видео.</string>
+    <string name="library_sign_in_again">Срок входа истёк. Войдите снова, чтобы видеть библиотеку.</string>
+    <string name="library_storage_unavailable">Для входа нужно защищённое хранилище, а на этом устройстве оно недоступно.</string>
+    <string name="library_empty_subscriptions">Новых видео из подписок нет.</string>
+    <string name="library_empty_history">Вы ещё ничего не смотрели.</string>
+    <string name="library_empty_watch_later">Список «Смотреть позже» пуст.</string>
+    <string name="library_empty_liked">Вы ещё не отметили ни одного видео.</string>
+    <string name="library_clear_history">Очистить историю</string>
+    <string name="library_clear_confirm">Очистить</string>
+    <string name="library_clear_question">Очистить историю просмотра на этом устройстве?</string>
+    <string name="library_watched_percent">Просмотрено %1$s%</string>
 </resources>

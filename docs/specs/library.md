@@ -117,11 +117,21 @@ public interface PlaybackRecording {
     public fun onSeek(from: Duration, to: Duration)
     /** Final position; later calls of any method are ignored. Idempotent. */
     public fun finish(position: Duration)
+
+    public companion object {
+        /** Records nothing (returned for live subjects; used by PlaybackHistory.None). */
+        public val None: PlaybackRecording
+    }
 }
 ```
 
+`PlaybackRecording.None` was added by PR-L1: both `PlaybackHistory.None` and `DefaultPlaybackHistory` (live
+subjects) need a no-op recording, and one shared value avoids two copies. `PlaybackSubject.toString()` prints only
+the duration and `isLive` (titles and IDs are never logged, §5 row 3.8).
+
 `:data:youtube-testing` gains `FakePlaybackHistory` with a settable `resume: Map<VideoId, Duration>` and a list of
-recorded `PlaybackEvent`s (`Started(subject)`, `Progress`, `Seek`, `Finish`), used by the player-ui tests.
+recorded `PlaybackEvent`s (`Started(subject)`, `Progress`, `Seek`, `Finish`), used by the player-ui tests. It also
+lists the videos passed to `resumePosition` (`resumeLookups`), so player-ui can assert "no lookup" (AC-28).
 
 ### 3.2 Settings key (`:core:settings` `AppSettings`, additive)
 
@@ -244,13 +254,16 @@ Normative behaviour:
      `youtube.videoState(video).progress`. Its position is `progress.position ?: fraction × duration`, and the same
      window applies. A fraction of at least `COMPLETED_FRACTION` gives null.
    - Any `Failure` gives null. The error type is logged at `Debug`.
-4. **`startRecording`.** If the subject is live or `RecordWatchHistory` is false, the call returns a no-op
-   recording. Otherwise it returns a recording whose first queued step snapshots the identity (step 1) on `scope`.
-   Calls are queued in order (one unbounded `Channel` per recording, consumed on `scope`), so calls made while auth
-   is still loading are buffered and attributed to the loaded identity, not to Guest. The live and setting checks
-   need no identity and run synchronously.
+4. **`startRecording`.** If the subject is live, the call returns a no-op recording. Otherwise it returns a
+   recording whose first queued step reads `RecordWatchHistory` and, when it is true, snapshots the identity
+   (step 1) on `scope`. When it is false (or cannot be read), the queued calls are dropped: nothing is written
+   locally and no `WatchSession` is started. Calls are queued in order (one unbounded `Channel` per recording,
+   consumed on `scope`), so calls made while auth is still loading are buffered and attributed to the loaded
+   identity, not to Guest. The live check runs synchronously. *PR-L1 change:* the setting is read as a queued step,
+   not synchronously, because `Settings` (DataStore) is suspend-only; the observable result is the same (AC-10).
    - **Local writes.** An immediate `put` at start, so the video appears in History at once (position 0 or the
-     first reported position). Then a `put` after at most every `LocalWriteInterval` of playing time, on a
+     first reported position; when the first queued call is a seek or `finish`, that call's own `put` is the first
+     row). Then a `put` after at most every `LocalWriteInterval` of playing time, on a
      playing → paused transition, on `onSeek` (with the target) and on `finish`. A position within
      `CompletedMargin` of the end, or at least `COMPLETED_FRACTION` of it, is stored as completed
      (`position = duration`).
@@ -355,9 +368,12 @@ along the bottom of the thumbnail (clamped to 0..1; not drawn when null or 0). T
 |---|---|---|---|
 | Header | Title "Library", then the account name or the **Sign in** button | same, smaller type | as TV |
 | Sections | Row of `TelvyChip`s in a `dpadFocusGroup(restoreFocus = true)`, ended by a **Refresh** button (`action_refresh` → `refresh()`) | Horizontally scrollable chip row, same Refresh button | as TV |
-| Content | `ContentGrid` (`gridColumns`). Subscriptions: its `header` is a `ContentRow` of `ChannelCard`s. Prompt/empty/error centred in the content area | same grid; channel row with smaller cards | as TV |
+| Content | `ContentGrid` (`gridColumns`). Subscriptions: a `ContentRow` of `ChannelCard`s directly above the grid. Prompt/empty/error centred in the content area | same grid; channel row with smaller cards | as TV |
 
 - TV overscan comes from the app's content padding (as on Home). The screen adds none.
+- *PR-L1 change:* the channel row is placed above the grid instead of in `ContentGrid`'s `header`. The default
+  D-pad focus search does not enter a `LazyRow` nested in a `LazyVerticalGrid` item, so Down from the chips skipped
+  the channel row (AC-21). The row and the grid keep their own `rememberSaveable` state.
 - A chip selects its section on Enter or click, not on focus, so moving across chips loads nothing. The selected
   chip has `initialFocus` on TV and Desktop when the screen opens.
 - Down from the chips enters the content: the channel row first on Subscriptions, else the grid. Up from the top of
@@ -397,7 +413,8 @@ A new `libraryModule`, included by `appModules()` after `authModule`, binds:
   (innertube §6). Locale and country use the same rule as `youtubeModule`. The instance owns its client, which is
   never bound or shared.
 - `single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }`
-- `single<PlaybackHistory>(createdAtStart = false) { DefaultPlaybackHistory(…, scope = get(AppScope)) }`
+- `single<PlaybackHistory>(createdAtStart = false) { DefaultPlaybackHistory(…, scope = get(AppScope)) }`. The
+  Library destination resolves it in a `LaunchedEffect` on `dispatchers.io` (first Library composition).
 - `viewModel { LibraryViewModel(get(), get(), get()) }`
 - PR-L2: the `PlayerViewModel` binding passes `get<PlaybackHistory>()`.
 
@@ -499,7 +516,8 @@ features-public TV/Phone/Desktop window sizes. Code that triggers `Log.w`/`Log.e
   - With `loadState = StorageUnavailable` and `accounts = []`, no row is deleted.
   - After `Loading → Loaded` with accounts [A], only B's rows are removed.
   - A real `DefaultAuthRepository` on `InMemorySecureStorage` with A and B stored, created next to a database that
-    holds their rows, deletes none of them on start.
+    holds their rows, deletes none of them on start. (This case lives in `:app:shared` tests: feature tests may not
+    depend on `:data:auth`.)
 - AC-13b Loading identity.
   - A `resumePosition` call while the repository is `Loading` waits. Then it resolves from account A's rows when
     loading finishes as A within `ResumeLookupTimeout`, and returns null if loading takes longer.
@@ -631,7 +649,8 @@ AC-23). PR-L1 does not wait for PR-C.
 - `:core:ui`: `VideoCard(progress)`; `features-public.md` §3.2.2.
 - `:core:resources`: `library_*` strings (title, section names, `library_sign_in`, `library_sign_in_prompt_*`,
   `library_sign_in_again`, `library_storage_unavailable`, `library_empty_*`, `library_clear_history`,
-  `library_clear_confirm`, `library_watched_percent`, `library_channels`) and, in PR-L2, `player_start_over` and
+  `library_clear_confirm`, `library_clear_question` (the text shown next to Clear / Cancel), `library_watched_percent`,
+  `library_channels`) and, in PR-L2, `player_start_over` and
   `player_resumed_at`. Retry/Cancel reuse `action_*`.
 - `:feature:player-ui` (PR-L2): §3.7; `features-public.md` §3.7.
 - `:app:shared`: `libraryModule`, the Library destination, the deleted placeholder use for Library, and app-shells

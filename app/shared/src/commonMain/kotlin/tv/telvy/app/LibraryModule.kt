@@ -1,0 +1,43 @@
+package tv.telvy.app
+
+import kotlinx.coroutines.CoroutineScope
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+import tv.telvy.core.network.NetworkConfig
+import tv.telvy.data.auth.DefaultAuthRepository
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.PlaybackHistory
+import tv.telvy.data.youtube.innertube.InnerTubeConfig
+import tv.telvy.data.youtube.innertube.InnerTubeFactory
+import tv.telvy.feature.library.DatabaseLocalWatchHistory
+import tv.telvy.feature.library.DefaultPlaybackHistory
+import tv.telvy.feature.library.LibraryViewModel
+import tv.telvy.feature.library.LocalWatchHistory
+
+/**
+ * library bindings (library §3.8). The single [AuthenticatedYouTube] is the InnerTube instance created with the one
+ * [DefaultAuthRepository] as both repository and token provider; it owns its `GoogleAuth` client, which is never
+ * bound. Everything is lazy: Koin start and Home create none of it (app-shells AC-11).
+ */
+public val libraryModule: Module = module {
+    single<AuthenticatedYouTube> {
+        val auth = get<DefaultAuthRepository>()
+        InnerTubeFactory.create(null, get<NetworkConfig>(), defaultInnerTubeConfig(), auth, auth, get(), get())
+    }
+    single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }
+    single<PlaybackHistory>(createdAtStart = false) {
+        DefaultPlaybackHistory(
+            youtube = get(),
+            auth = get(),
+            local = get(),
+            settings = get(),
+            clock = get(),
+            scope = get<CoroutineScope>(AppScope),
+        )
+    }
+    viewModel { LibraryViewModel(get(), get(), get()) }
+}
+
+/** hl/gl from the app locale, with the same rule and fallbacks (`en-US`, `US`) as the NewPipe source. */
+internal expect fun defaultInnerTubeConfig(): InnerTubeConfig

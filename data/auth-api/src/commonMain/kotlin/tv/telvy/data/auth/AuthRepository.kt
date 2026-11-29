@@ -15,6 +15,13 @@ public interface AuthRepository {
     public suspend fun isSecureStorageAvailable(): Boolean
 
     /**
+     * Starts at Loading; moves once to Loaded or StorageUnavailable, published together with [accounts] and
+     * [activeAccount]. While Loading, an empty [accounts] and a null [activeAccount] mean "unknown", not "signed out":
+     * consumers must not act on them (e.g. delete per-account data).
+     */
+    public val loadState: StateFlow<AuthLoadState>
+
+    /**
      * Cold flow. Each collection starts a new device authorization and cancels any other running one.
      * Terminal states: SignedIn, Failed. Cancelling the collector stops polling immediately.
      * On success the account is persisted and becomes active; signing in an account that already exists

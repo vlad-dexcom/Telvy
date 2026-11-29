@@ -59,10 +59,14 @@ internal class AuthSession(
     private var current = AuthState.Empty
     private val accountsFlow = MutableStateFlow<List<AuthAccount>>(emptyList())
     private val activeFlow = MutableStateFlow<Account?>(null)
+    private val loadStateFlow = MutableStateFlow(AuthLoadState.Loading)
     private val loading: Deferred<Unit> = scope.async(dispatchers.io) { mutex.withLock { publish(load()) } }
 
     val accounts: StateFlow<List<AuthAccount>> = accountsFlow.asStateFlow()
     val activeAccount: StateFlow<Account?> = activeFlow.asStateFlow()
+
+    /** Published after accounts/activeAccount, so a collector that sees Loaded also sees the loaded accounts. */
+    val loadState: StateFlow<AuthLoadState> = loadStateFlow.asStateFlow()
 
     /** Snapshot after loading. */
     suspend fun state(): AuthState {
@@ -100,6 +104,7 @@ internal class AuthSession(
         current = state
         accountsFlow.value = state.entries.map { AuthAccount(it.toAccount(), it.status) }
         activeFlow.value = state.activeId?.let { id -> state.entry(id)?.takeIf { it.credential != null } }?.toAccount()
+        loadStateFlow.value = if (state.unavailable) AuthLoadState.StorageUnavailable else AuthLoadState.Loaded
     }
 
     @Suppress("TooGenericExceptionCaught") // AC-15: no exception escapes loading.

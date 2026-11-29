@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,31 +34,46 @@ import tv.telvy.core.model.Video
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.channel_card_description
 import tv.telvy.core.resources.format_separated
+import tv.telvy.core.resources.library_watched_percent
 import tv.telvy.core.resources.playlist_card_description
 import tv.telvy.core.resources.video_card_description
 import tv.telvy.core.resources.video_count
 import tv.telvy.core.resources.video_live_badge
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 private const val ThumbnailAspect = 16f / 9f
 private const val BadgeScrimAlpha = 0.75f
 private val AvatarSize = 56.dp
+private val ProgressHeight = 4.dp
+private const val Percent = 100
 
-/** TelvyCard: 16:9 thumbnail with duration or LIVE badge, title (2 lines), channel name, "views · date" line. */
+/**
+ * TelvyCard: 16:9 thumbnail with duration or LIVE badge, title (2 lines), channel name, "views · date" line.
+ * [progress] (library §3.5) draws a watched-progress bar along the bottom of the thumbnail, clamped to 0..1; it is
+ * not drawn when null or 0.
+ */
 @Composable
-public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
+public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier, progress: Float? = null) {
     val now = remember { Clock.System.now() }
+    val watched = progress?.coerceIn(0f, 1f)?.takeIf { it > 0f }
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
     val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
     val description = listOf(
         stringResource(Res.string.video_card_description, video.title, video.channel.name),
         badge,
         meta,
+        watched?.let { stringResource(Res.string.library_watched_percent, (it * Percent).roundToInt().toString()) }
+            .orEmpty(),
     ).filter { it.isNotEmpty() }.joinToString(", ")
     TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
             TelvyImage(video.thumbnails, contentDescription = null, modifier = Modifier.fillMaxSize())
-            if (badge.isNotEmpty()) Badge(badge, Modifier.align(Alignment.BottomEnd))
+            if (badge.isNotEmpty()) {
+                val lift = if (watched != null) Modifier.padding(bottom = ProgressHeight) else Modifier
+                Badge(badge, Modifier.align(Alignment.BottomEnd).then(lift))
+            }
+            if (watched != null) ProgressBar(watched, Modifier.align(Alignment.BottomStart))
         }
         CardText(title = video.title, lines = listOf(video.channel.name, meta))
     }
@@ -100,6 +118,25 @@ public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modif
         }
         CardText(title = playlist.title, lines = listOf(playlist.owner?.name.orEmpty()))
     }
+}
+
+@Composable
+private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
+    val colors = TelvyTheme.colors
+    Box(
+        modifier
+            .testTag(VideoCardTags.PROGRESS)
+            .fillMaxWidth()
+            .height(ProgressHeight)
+            .background(colors.scrim.copy(alpha = BadgeScrimAlpha)),
+    ) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
+    }
+}
+
+/** Test tags of [VideoCard] parts. */
+internal object VideoCardTags {
+    const val PROGRESS: String = "video_card_progress"
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package tv.telvy.app
 
+import tv.telvy.data.youtube.innertube.InnerTubeConfig
 import tv.telvy.data.youtube.newpipe.NewPipeConfig
 import tv.telvy.data.youtube.newpipe.NewPipeYouTubeSourceFactory
 import java.util.Locale
@@ -16,3 +17,6 @@ internal fun newPipeConfig(locale: Locale): NewPipeConfig = NewPipeConfig(
     languageTag = locale.toLanguageTag().takeIf { locale.language.isNotEmpty() && it != "und" } ?: "en-US",
     country = locale.country.takeIf { it.length == 2 && it.all(Char::isLetter) } ?: "US",
 )
+
+internal actual fun defaultInnerTubeConfig(): InnerTubeConfig =
+    newPipeConfig(Locale.getDefault()).let { InnerTubeConfig(languageTag = it.languageTag, country = it.country) }
