@@ -24,6 +24,21 @@ object ManifestSecurityRules {
     )
 
     /**
+     * Permissions allowed only for one applicationId (i.e. one flavor: `tv.telvy` = full, `tv.telvy.foss` = foss), in
+     * addition to [AllowedPermissions]. Flavor-only permissions are added here, one entry with its justification.
+     */
+    val ApplicationIdPermissions: Map<String, Map<String, String>> = mapOf(
+        "tv.telvy" to mapOf(
+            "android.permission.REQUEST_INSTALL_PACKAGES" to "self-update of the full flavor via PackageInstaller",
+        ),
+    )
+
+    /** Every permission [applicationId] may request: [AllowedPermissions] + its [ApplicationIdPermissions]. */
+    fun allowedPermissions(applicationId: String): Set<String> =
+        AllowedPermissions.keys.map { it.replace("{applicationId}", applicationId) }.toSet() +
+            ApplicationIdPermissions[applicationId].orEmpty().keys
+
+    /**
      * Library components that must be removed with `tools:node="remove"` even if a library update stops exporting
      * them, so their absence from every merged manifest is asserted explicitly.
      */
@@ -137,7 +152,7 @@ object ManifestSecurityRules {
     }
 
     private fun MutableList<Violation>.checkPermissions(manifest: Element, applicationId: String) {
-        val allowed = AllowedPermissions.keys.map { it.replace("{applicationId}", applicationId) }.toSet()
+        val allowed = allowedPermissions(applicationId)
         manifest.children("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
             .mapNotNull { it.android("name") }
             .filter { it !in allowed }

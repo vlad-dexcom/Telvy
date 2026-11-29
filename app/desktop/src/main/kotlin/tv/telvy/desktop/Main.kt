@@ -1,11 +1,15 @@
 package tv.telvy.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.core.logger.EmptyLogger
@@ -19,6 +23,9 @@ import tv.telvy.app.configureLogging
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.app_name
+import tv.telvy.data.updater.UpdateService
+import tv.telvy.data.updater.UpdateState
+import tv.telvy.data.updater.updaterModule
 import java.awt.Dimension
 
 /** Release-level logging unless `-Dtelvy.debug=true` is passed; the packaged app never sets it. */
@@ -27,8 +34,9 @@ internal fun isDebug(): Boolean = System.getProperty("telvy.debug") == "true"
 /** Set by jpackage launchers of the packaged app; absent when run from Gradle. */
 internal fun appVersion(): String = System.getProperty("jpackage.app-version") ?: "dev"
 
-/** Desktop app identity: [Distribution.Desktop]. */
+/** Desktop app identity: [Distribution.Desktop], plus the self-updater ([updaterModule], updater spec §6). */
 internal val desktopAppModule: Module = module {
+    includes(updaterModule)
     single { AppInfo(versionName = appVersion(), distribution = Distribution.Desktop, isDebug = isDebug()) }
 }
 
@@ -43,6 +51,14 @@ internal fun TelvyWindowContent() {
 }
 
 /**
+ * Suspends until the updater handed the verified installer to the OS (state Installing on Desktop, updater spec
+ * §3.2); the app then quits so the installer can replace it.
+ */
+@Suppress("RedundantSuspendModifier") // Flow.first suspends; detekt cannot resolve it in this module.
+internal suspend fun awaitInstallerHandOff(service: UpdateService): UpdateState =
+    service.state.first { it == UpdateState.Installing }
+
+/**
  * configureLogging(isDebug); startKoin { modules(appModules(desktopAppModule)) }; application {
  * Window(title = app_name, state = rememberWindowState(size = 1280×800 dp), onCloseRequest = ::exitApplication)
  * { window.minimumSize = 640×480; TelvyApp() } }; stopKoin() after application() returns.
@@ -55,6 +71,11 @@ public fun main() {
     }
     try {
         application {
+            val updates = remember { GlobalContext.get().get<UpdateService>() }
+            LaunchedEffect(updates) {
+                awaitInstallerHandOff(updates)
+                exitApplication()
+            }
             Window(
                 onCloseRequest = ::exitApplication,
                 state = rememberWindowState(width = 1280.dp, height = 800.dp),

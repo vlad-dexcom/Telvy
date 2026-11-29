@@ -24,6 +24,11 @@ public object Redactor {
         "lsig",
         "pot",
         "key",
+        // Signed GitHub release-asset redirect URLs (updater spec AC-36).
+        "X-Amz-Signature",
+        "X-Amz-Credential",
+        "jwt",
+        "token",
     )
 
     private val paramNames = sensitiveParams.joinToString("|")

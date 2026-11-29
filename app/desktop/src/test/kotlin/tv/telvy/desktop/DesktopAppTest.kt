@@ -11,8 +11,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.cash.sqldelight.db.SqlDriver
+import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import okio.Path
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.context.startKoin
@@ -24,11 +28,17 @@ import tv.telvy.app.Distribution
 import tv.telvy.app.appModules
 import tv.telvy.core.security.SecureStorage
 import tv.telvy.core.testing.InMemorySecureStorage
+import tv.telvy.data.updater.AppVersion
+import tv.telvy.data.updater.OsSignatureStatus
+import tv.telvy.data.updater.ReleaseInfo
+import tv.telvy.data.updater.UpdateService
+import tv.telvy.data.updater.UpdateState
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class DesktopAppTest {
@@ -55,6 +65,56 @@ class DesktopAppTest {
                 SqlDriver::class,
             ),
         )
+    }
+
+    /** updater AC-26: the shell exits only once the installer was handed off (state Installing). */
+    @Test
+    fun updaterAc26ExitsAfterInstallerHandOff() = runTest {
+        val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+        val service = object : UpdateService by UpdateService.Disabled {
+            override val state = state
+        }
+        val waiting = backgroundScope.launch { awaitInstallerHandOff(service) }
+        testScheduler.runCurrent()
+        state.value = UpdateState.ReadyToInstall(
+            ReleaseInfo(AppVersion(1, 3, 0), "", 1),
+            OsSignatureStatus.NotAvailable,
+        )
+        testScheduler.runCurrent()
+        assertFalse(waiting.isCompleted)
+        state.value = UpdateState.Installing
+        testScheduler.runCurrent()
+        assertTrue(waiting.isCompleted)
+    }
+
+    /** app-shells AC-11 with the real updater: composing the app does not create the HttpClient. */
+    @Test
+    fun updaterKeepsStartupFreeOfHttpClient() = runComposeUiTest {
+        var created = false
+        startKoin {
+            modules(
+                appModules(
+                    desktopAppModule,
+                    module {
+                        single<SecureStorage> { InMemorySecureStorage() }
+                        single<HttpClient> {
+                            created = true
+                            error("HttpClient must not be created at startup")
+                        }
+                    },
+                ),
+            )
+        }
+        setContent { Box(Modifier.requiredSize(1280.dp, 800.dp)) { TelvyWindowContent() } }
+        waitForIdle()
+        assertFalse(created)
+    }
+
+    /** updater AC-30: Desktop binds the real updater (unconfigured: no key and a "dev" version). */
+    @Test
+    fun updaterAc30DesktopBindsUpdater() {
+        val service = startKoin { modules(appModules(desktopAppModule)) }.koin.get<UpdateService>()
+        assertEquals(UpdateState.NotConfigured, service.state.value)
     }
 
     /** AC-14: Desktop binds Distribution.Desktop; not debug unless -Dtelvy.debug=true. */

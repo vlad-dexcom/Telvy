@@ -21,6 +21,9 @@ val robolectricSdk: Configuration by configurations.creating {
 
 dependencies {
     implementation(projects.app.shared)
+    implementation(projects.data.updaterApi)
+    // Self-update only in `full` (updater spec §7 decision 1; foss guard: checkFossDependencies, AC-28).
+    "fullImplementation"(projects.data.updater)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.androidx.activity.compose)

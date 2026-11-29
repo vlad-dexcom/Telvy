@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Self-update of the full flavor via PackageInstaller (updater spec §3.2); only `full` depends on this module. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Reached only through the explicit commit PendingIntent; validates the session id (AC-21). -->
+        <receiver
+            android:name="tv.telvy.data.updater.InstallStatusReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

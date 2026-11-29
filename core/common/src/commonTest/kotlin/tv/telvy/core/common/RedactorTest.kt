@@ -97,6 +97,22 @@ class RedactorTest {
         assertRedacted("""headers={"Set-Cookie": "a=SETSECRET"}""", "SETSECRET")
     }
 
+    /** updater AC-36: signed GitHub release-asset redirect URLs. */
+    @Test
+    fun updaterAc36MasksSignedAssetUrlParams() {
+        assertRedacted(
+            "https://objects.githubusercontent.com/a?X-Amz-Algorithm=AWS4&X-Amz-Credential=cred123" +
+                "&X-Amz-Signature=sig456&jwt=jwt789&token=tok000&sig=s1",
+            "cred123",
+            "sig456",
+            "jwt789",
+            "tok000",
+            "s1",
+        )
+        assertRedacted("x-amz-signature=lower1", "lower1")
+        assertEquals("tokens=1&my_token=2", Redactor.redact("tokens=1&my_token=2"))
+    }
+
     @Test
     fun ac4LeavesNonSensitiveTextUnchanged() {
         listOf(

@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.telvy.kover)
 }
 
+// updater AC-39: no private signing key (update-signer key file or PEM) in any file tracked by git.
+val checkNoPrivateKeys = tasks.register<PrivateKeyScanTask>("checkNoPrivateKeys") {
+    repositoryDir.set(layout.projectDirectory)
+}
+
 // Mandatory local gate before publishing a PR (there is no CI). Every dependency resolved here is
 // checked against gradle/verification-metadata.xml, so this also enforces dependency verification.
 tasks.register("prePr") {
@@ -29,5 +34,6 @@ tasks.register("prePr") {
         ":app:android:checkFossDependencies",
         ":app:android:checkNetworkSecurityConfig",
     )
+    dependsOn(checkNoPrivateKeys)
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
 }

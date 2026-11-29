@@ -12,6 +12,12 @@ object FossDependencyRules {
         "io.fabric.sdk.android",
     )
 
+    /** Project modules that only the `full` flavor may contain (updater spec AC-28: no self-updater in foss). */
+    val ForbiddenProjects: List<String> = listOf(":data:updater")
+
+    /** Returns the paths of [projects] (Gradle project paths) that are in [ForbiddenProjects]. */
+    fun projectViolations(projects: Collection<String>): List<String> = projects.filter { it in ForbiddenProjects }.sorted()
+
     /** Returns the `group:name:version` coordinates of [modules] (as `group:name[:version]`) in forbidden groups. */
     fun violations(modules: Collection<String>): List<String> = modules.filter { coordinates ->
         val group = coordinates.substringBefore(':')
