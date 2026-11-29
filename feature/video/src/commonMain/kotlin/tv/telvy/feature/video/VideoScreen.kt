@@ -16,10 +16,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -38,6 +41,9 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.format_separated
 import tv.telvy.core.resources.video_chapters
+import tv.telvy.core.resources.video_dislikes
+import tv.telvy.core.resources.video_dislikes_estimate
+import tv.telvy.core.resources.video_likes
 import tv.telvy.core.resources.video_play
 import tv.telvy.core.resources.video_premieres_soon
 import tv.telvy.core.resources.video_related
@@ -45,11 +51,14 @@ import tv.telvy.core.resources.video_show_less
 import tv.telvy.core.resources.video_show_more
 import tv.telvy.core.ui.ChannelCard
 import tv.telvy.core.ui.ErrorState
+import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyImage
+import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.relativeTimeText
+import tv.telvy.core.ui.rememberCountFormatter
 import tv.telvy.core.ui.viewCountText
 import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.data.youtube.api.ContentItem
@@ -95,6 +104,16 @@ internal class VideoActions(
 @Composable
 internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, modifier: Modifier = Modifier) {
     val adaptive = LocalAdaptiveInfo.current
+    // third-party §3.6.3: the DeArrow title (and thumbnail) once it arrives, the YouTube ones until then.
+    val video = state.details.video
+    val brandingProvider = LocalVideoBranding.current
+    val branding by produceState<VideoBranding?>(null, video.id, brandingProvider) {
+        value = brandingProvider.branding(video.id)
+    }
+    val header = Header(
+        title = branding?.title ?: video.title,
+        dislikes = state.votes?.let { rememberCountFormatter().compact(it.dislikes) },
+    )
     val padding = adaptive.contentPadding
     val spacing = TelvyTheme.spacing
     if (adaptive.windowSizeClass.width == WindowWidthSizeClass.Compact) {
@@ -104,13 +123,15 @@ internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, mo
             verticalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
             item {
+                val branded = branding?.thumbnail
                 TelvyImage(
-                    state.details.video.thumbnails,
-                    null,
-                    Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)
+                    thumbnails = branded?.let(::listOf) ?: video.thumbnails,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect),
+                    fallback = if (branded != null) video.thumbnails else emptyList(),
                 )
             }
-            details(state, actions)
+            details(state, header, actions)
             related(state, actions)
         }
     } else {
@@ -122,7 +143,7 @@ internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, mo
                 modifier = Modifier.weight(DetailsWeight).fillMaxHeight().dpadFocusGroup(),
                 contentPadding = PaddingValues(spacing.m),
                 verticalArrangement = Arrangement.spacedBy(spacing.m),
-            ) { details(state, actions) }
+            ) { details(state, header, actions) }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxHeight().dpadFocusGroup().testTag(VideoTags.RELATED),
                 contentPadding = PaddingValues(spacing.m),
@@ -132,11 +153,18 @@ internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, mo
     }
 }
 
-private fun LazyListScope.details(state: VideoUiState.Content, actions: VideoActions) {
+/** Header texts resolved in composition: the displayed (possibly DeArrow) title and the formatted dislikes. */
+private class Header(val title: String, val dislikes: String?)
+
+private fun LazyListScope.details(state: VideoUiState.Content, header: Header, actions: VideoActions) {
     val details = state.details
     val video = details.video
     item(key = "title") {
-        TelvyText(video.title, style = TelvyTheme.typography.headlineMedium)
+        TelvyText(
+            header.title,
+            style = TelvyTheme.typography.headlineMedium,
+            modifier = Modifier.testTag(VideoTags.TITLE),
+        )
     }
     item(key = "play") { PlayOrPremiere(details.isUpcoming) { actions.onPlay(video.id, Duration.ZERO) } }
     item(key = "channel") {
@@ -157,6 +185,9 @@ private fun LazyListScope.details(state: VideoUiState.Content, actions: VideoAct
         }
         if (meta.isNotEmpty()) TelvyText(meta, style = TelvyTheme.typography.bodyMedium)
     }
+    if (details.likeCount != null || header.dislikes != null) {
+        item(key = "counts") { Counts(details.likeCount, header.dislikes) }
+    }
     if (details.description.isNotBlank()) {
         item(key = "description") { Description(details.description, state.descriptionExpanded, actions) }
     }
@@ -166,6 +197,29 @@ private fun LazyListScope.details(state: VideoUiState.Content, actions: VideoAct
         }
         items(details.chapters, key = { "chapter_${it.start.inWholeMilliseconds}" }) { chapter ->
             ChapterRow(chapter) { actions.onPlay(video.id, chapter.start) }
+        }
+    }
+}
+
+/** YouTube like count and, when RYD answered, the estimated dislikes (third-party §3.6.2). */
+@Composable
+private fun Counts(likeCount: Long?, dislikes: String?) {
+    val formatter = rememberCountFormatter()
+    Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
+        likeCount?.let {
+            TelvyText(
+                stringResource(Res.string.video_likes, formatter.compact(it)),
+                style = TelvyTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(VideoTags.LIKES),
+            )
+        }
+        dislikes?.let {
+            val estimate = stringResource(Res.string.video_dislikes_estimate, it)
+            TelvyText(
+                stringResource(Res.string.video_dislikes, it),
+                style = TelvyTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(VideoTags.DISLIKES).semantics { contentDescription = estimate },
+            )
         }
     }
 }
@@ -256,6 +310,9 @@ private const val DetailsWeight = 1.4f
 
 internal object VideoTags {
     const val PLAY = "video_play"
+    const val TITLE = "video_title"
+    const val LIKES = "video_likes"
+    const val DISLIKES = "video_dislikes"
     const val PREMIERES = "video_premieres"
     const val CHANNEL = "video_channel"
     const val DESCRIPTION = "video_description"

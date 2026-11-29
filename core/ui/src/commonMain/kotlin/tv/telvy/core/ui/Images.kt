@@ -112,8 +112,11 @@ internal class UrlPolicyInterceptor(private val policy: ImageUrlPolicy) : Interc
     }
 }
 
-/** Smallest thumbnail with width ≥ [widthPx] (else the largest). Ignores entries [YouTubeImagePolicy] rejects. */
+/**
+ * Smallest thumbnail with width ≥ [widthPx] (else the largest). Ignores entries that neither [YouTubeImagePolicy] nor
+ * [DeArrowThumbnailPolicy] allows (the image loader's policy still decides whether a DeArrow URL is fetched).
+ */
 public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail? {
-    val allowed = filter { YouTubeImagePolicy.isAllowed(it.url) }
+    val allowed = filter { YouTubeImagePolicy.isAllowed(it.url) || DeArrowThumbnailPolicy.isAllowed(it.url) }
     return allowed.filter { it.width >= widthPx }.minByOrNull { it.width } ?: allowed.maxByOrNull { it.width }
 }

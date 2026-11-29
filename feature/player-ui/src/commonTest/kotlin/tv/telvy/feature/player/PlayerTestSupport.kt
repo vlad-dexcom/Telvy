@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.Segment
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.model.Video
@@ -89,6 +90,13 @@ class FakeSegmentSource(
     actions: Map<SegmentCategory, SegmentAction>,
 ) : SegmentSkipSource {
     override val actions: StateFlow<Map<SegmentCategory, SegmentAction>> = MutableStateFlow(actions)
+
+    /** third-party AC-24: every onSkipped call, in order. */
+    val skipped = mutableListOf<Pair<VideoId, Segment>>()
+
+    override fun onSkipped(videoId: VideoId, segment: Segment) {
+        skipped += videoId to segment
+    }
 }
 
 object PlayerTestData {

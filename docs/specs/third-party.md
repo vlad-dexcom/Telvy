@@ -331,7 +331,8 @@ playback sets every action to `Off`, so the skipper stops acting on the next pos
 - The request starts concurrently with `videoDetails`/`related`, but its result never delays or fails the screen.
 - The counts row shows the YouTube like count (`VideoDetails.likeCount`, as today) and, when `votes != null`,
   `CountFormatter.compact(dislikes)` with a dislike label. The content description says that this is an estimate
-  from Return YouTube Dislike (string `video_dislikes_estimate`, en + ru).
+  from Return YouTube Dislike (string `video_dislikes_estimate`, en + ru). The visible like and dislike labels use
+  the strings `video_likes` and `video_dislikes` (en + ru).
 
 #### 3.6.3 Branding (`:core:ui`, consumed by `:feature:video` and `:feature:player-ui`)
 
@@ -369,6 +370,8 @@ public object DeArrowThumbnailPolicy : ImageUrlPolicy
 - `createTelvyImageLoader` is given `policy = { YouTubeImagePolicy.isAllowed(it) || (thumbnailsOn.value &&
   DeArrowThumbnailPolicy.isAllowed(it)) }`, where `thumbnailsOn` is a `StateFlow` of `DeArrowEnabled &&
   DeArrowThumbnailsEnabled`. The policy is still checked on every redirect hop (features-public AC-4).
+- `bestFor` (features-public §3.2.1) also keeps thumbnails that `DeArrowThumbnailPolicy` allows, so a branded
+  thumbnail can be selected at all; whether it is fetched is still decided by the loader policy above.
 
 ### 3.7 Settings keys (`:core:settings` `AppSettings`) — contract for `settings-feature`
 
@@ -613,7 +616,7 @@ Each AC maps to at least one test named or annotated with its ID. Unless noted, 
   Update `features-public.md` §3.6.
 - `build-logic` `verifyFeatureDependencies`: add `:data:thirdparty-testing` to the test allow-list (features-public
   AC-1).
-- `:core:resources`: the §3.7 strings and `video_dislikes_estimate` (en + ru). `NOTICE`: attributions.
+- `:core:resources`: the §3.7 strings, `video_dislikes_estimate`, `video_likes` and `video_dislikes` (en + ru). `NOTICE`: attributions.
 - `:app:shared`: `thirdPartyModule`, `SponsorBlockSegmentSkipSource`, `LocalVideoBranding` provider in `TelvyApp`,
   the widened image policy, and `VideoViewModel` wiring.
 - No database schema change: `sponsorblock_category` already exists with the needed `CHECK`.

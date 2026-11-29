@@ -107,7 +107,7 @@ internal fun BoxScope.Overlay(
             .testTag(PlayerTags.OVERLAY_TOP),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
-        state.title?.let { TelvyText(it, style = TelvyTheme.typography.titleLarge, color = Color.White, maxLines = 2) }
+        state.title?.let { OverlayTitle(state.videoId, it) }
         state.channel?.let { channel ->
             TelvyButton(
                 onClick = actions.withActivity { onOpenChannel(channel.id) },

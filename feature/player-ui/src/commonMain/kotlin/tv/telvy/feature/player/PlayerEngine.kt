@@ -11,7 +11,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import tv.telvy.core.model.Segment
 import tv.telvy.core.model.SegmentCategory
+import tv.telvy.core.model.VideoId
 import tv.telvy.player.api.AudioPreference
 import tv.telvy.player.api.CodecPreference
 import tv.telvy.player.api.FrameRateController
@@ -92,6 +94,12 @@ public object UnavailablePlayerEngine : PlayerEngine {
 public interface SegmentSkipSource {
     public val provider: SegmentProvider
     public val actions: StateFlow<Map<SegmentCategory, SegmentAction>>
+
+    /**
+     * Called by PlayerViewModel on SegmentEvent.Skipped and after skipSegment() (third-party §3.6.1, for the opt-in
+     * SponsorBlock "viewed" ping). Default no-op.
+     */
+    public fun onSkipped(videoId: VideoId, segment: Segment) {}
 
     public companion object {
         public val None: SegmentSkipSource = object : SegmentSkipSource {

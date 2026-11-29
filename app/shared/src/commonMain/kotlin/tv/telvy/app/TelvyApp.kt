@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -46,6 +47,7 @@ import androidx.navigation.toRoute
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
@@ -75,7 +77,9 @@ import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.core.navigation.openPlayer
 import tv.telvy.core.navigation.openVideo
 import tv.telvy.core.navigation.videoIdOrNull
+import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.ValidArgument
+import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
@@ -107,7 +111,11 @@ public fun TelvyApp(
     // Coil singleton (features-public §3.10): YouTube-host allow-list on a dedicated plain client. Resolved lazily
     // on the first image request (no Koin lookup while composing).
     setSingletonImageLoaderFactory { KoinPlatform.getKoin().get<ImageLoader>() }
-    TelvyAppContent(modifier, deviceType, navController) { appDestinations(navController) }
+    // third-party §3.6.3: DeArrow branding for cards, the video header and the player overlay. Resolving it creates
+    // no HttpClient (the DeArrow client is built on its first request).
+    CompositionLocalProvider(LocalVideoBranding provides koinInject<VideoBrandingProvider>()) {
+        TelvyAppContent(modifier, deviceType, navController) { appDestinations(navController) }
+    }
 }
 
 /** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */

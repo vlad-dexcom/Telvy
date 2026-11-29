@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +58,14 @@ private const val Percent = 100
 public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier, progress: Float? = null) {
     val now = remember { Clock.System.now() }
     val watched = progress?.coerceIn(0f, 1f)?.takeIf { it > 0f }
+    // third-party §3.6.3: the DeArrow title and thumbnail when they arrive, the YouTube ones until then.
+    val branding by rememberVideoBranding(video.id)
+    val title = branding?.title ?: video.title
+    val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
     val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
     val description = listOf(
-        stringResource(Res.string.video_card_description, video.title, video.channel.name),
+        stringResource(Res.string.video_card_description, title, video.channel.name),
         badge,
         meta,
         watched?.let { stringResource(Res.string.library_watched_percent, (it * Percent).roundToInt().toString()) }
@@ -68,14 +73,19 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     ).filter { it.isNotEmpty() }.joinToString(", ")
     TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
-            TelvyImage(video.thumbnails, contentDescription = null, modifier = Modifier.fillMaxSize())
+            TelvyImage(
+                thumbnails = brandedThumbnail?.let(::listOf) ?: video.thumbnails,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                fallback = if (brandedThumbnail != null) video.thumbnails else emptyList(),
+            )
             if (badge.isNotEmpty()) {
                 val lift = if (watched != null) Modifier.padding(bottom = ProgressHeight) else Modifier
                 Badge(badge, Modifier.align(Alignment.BottomEnd).then(lift))
             }
             if (watched != null) ProgressBar(watched, Modifier.align(Alignment.BottomStart))
         }
-        CardText(title = video.title, lines = listOf(video.channel.name, meta))
+        CardText(title = title, lines = listOf(video.channel.name, meta))
     }
 }
 
