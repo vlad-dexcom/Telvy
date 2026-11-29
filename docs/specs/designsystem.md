@@ -27,10 +27,10 @@ Android phones/tablets and Desktop:
 - Wiring the theme into `app/android` and `app/desktop` (`app-shells`). This task does not change app modules.
 - Image loading, video thumbnails, icons as vector assets, custom fonts (system fonts only).
 - Screen-specific components (video card content, player overlay, settings rows) — built in `feature/*`.
-- Locale-aware number/date formatting (plan §2 lists it under `core/resources`; deferred, see Open questions).
-- Material 3 / `androidx.tv:tv-material` (see Open questions).
+- Locale-aware number/date formatting (plan §2 lists it under `core/resources`; deferred, see Resolved decisions).
+- Material 3 / `androidx.tv:tv-material` (see Resolved decisions).
 - Runtime language switch inside the app (system locale is used).
-- Roborazzi golden screenshots (see Open questions); visual checks use in-test pixel comparison instead.
+- Roborazzi golden screenshots (see Resolved decisions); visual checks use in-test pixel comparison instead.
 
 ## 3. Public interfaces
 
@@ -330,17 +330,16 @@ Each AC is covered by at least one test whose name or KDoc references the AC num
   focus modifiers, `LocalAdaptiveInfo`, `LocalInputMode` and `Res` strings.
 - Dependency rule (§2) unchanged: designsystem is a leaf `core` module.
 
-## 7. Open questions
+## 7. Resolved decisions
 
-1. **Own theme vs Material 3.** Proposal: own small theme on `foundation` (full control over TV focus visuals, no
-   Material version coupling, `tv-material` is Android-only). Material 3 can be layered later if needed.
-2. **Roborazzi.** Desktop rendering differs per OS while `prePr` runs on any OS, so golden images would be flaky
-   across contributors. Proposal: pixel comparisons inside tests now (AC-15); add Roborazzi later with
-   per-OS goldens or a fixed rendering backend, if the reviewer wants it.
-3. **Locale-aware number/date formatting** listed under `core/resources` in plan §2 — proposal: add it when the
-   first feature needs it (features-public), not now.
-4. **Arrow keys on Desktop move focus app-wide** (keyboard = remote). OK, or should it be limited to explicit
-   `dpadFocusGroup`s?
-5. **Tablets** are `DeviceType.Phone` with Medium/Expanded layouts — no separate device type. OK?
-6. **Android D-pad coverage.** UI tests run on the desktop JVM only (no Robolectric/emulator in `prePr`); Android
-   relies on the same common code plus the manual device matrix (§5). Add Robolectric host tests later?
+All proposals were accepted by the user.
+
+1. **Own theme, not Material 3.** A small theme on `foundation` (full control over TV focus visuals, no Material
+   version coupling; `tv-material` is Android-only). Material 3 may be layered on later if needed.
+2. **No Roborazzi in this task.** Visual checks are pixel comparisons inside tests (AC-15). Roborazzi may be added
+   later with per-OS goldens or a fixed rendering backend.
+3. **Locale-aware number/date formatting is deferred** to the first feature that needs it (features-public).
+4. **Arrow keys on Desktop move focus app-wide** (keyboard = remote), via `dpadNavigation` on `TelvyRoot`.
+5. **Tablets are `DeviceType.Phone`** with Medium/Expanded layouts; no separate device type.
+6. **UI tests run on the desktop JVM only** (no Robolectric/emulator in `prePr`); Android relies on the same common
+   code plus the manual device matrix (§5). Robolectric host tests may be added later.
