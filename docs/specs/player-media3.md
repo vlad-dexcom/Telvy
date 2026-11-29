@@ -3,7 +3,7 @@
 Task `player-media3` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `player-api`
 ([spec](player-api.md), implemented in `:player:api` + `:player:testing`). Consumes `StreamInfo` as produced by
 `youtube-newpipe` ([spec](youtube-newpipe.md) §3.1, §3.4). Blocks `features-public` (Android playback).
-Status: **draft** — open questions in §7 carry proposed answers for the coordinator. The implementation PR must
+Status: **approved** — decisions in §7 (accepted by the coordinator on behalf of the user). The implementation PR must
 reference the acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -28,7 +28,7 @@ Provide `:player:media3`, the Android engine behind the `:player:api` contracts,
 - passes the shared `PlayerControllerContract` (player-api AC-17…AC-23, AC-38) as a Robolectric host test inside
   `./gradlew prePr`.
 
-Module: `:player:media3`, package `tv.telvy.player.media3`, Android target only (§7 Q1), `minSdk 28`,
+Module: `:player:media3`, package `tv.telvy.player.media3`, Android target only (§7 decision 1), `minSdk 28`,
 `explicitApi()`. Everything above API 28 is behind `Build.VERSION.SDK_INT` checks (lint `NewApi` = error).
 
 ## 2. Out of scope
@@ -43,11 +43,11 @@ Module: `:player:media3`, package `tv.telvy.player.media3`, Android target only 
 - DI bindings, TV detection, `AndroidManifest.xml` of the app (`supportsPictureInPicture`, `configChanges`) —
   `app-shells`; this task documents what the app must declare (§6.3).
 - Background audio, `MediaSessionService`, media notification, mobile PiP, casting, downloads, offline cache
-  (plan P2/P3; §7 Q6, Q7).
+  (plan P2/P3; §7 decisions 6, 7).
 - Manual quality for live streams (player-api §7 decision 6), OTF/post-live DVR streams (youtube-newpipe §7
   decision 4), SABR.
-- Media3 extension decoders (`decoder-av1`/`dav1d`, `decoder-vp9`, `decoder-ffmpeg`) and tunneled playback (§7 Q11).
-- Resolution switching in AFR (player-api §7 decision 5); `Surface.setFrameRate` hints (§7 Q5).
+- Media3 extension decoders (`decoder-av1`/`dav1d`, `decoder-vp9`, `decoder-ffmpeg`) and tunneled playback (§7 decision 11).
+- Resolution switching in AFR (player-api §7 decision 5); `Surface.setFrameRate` hints (§7 decision 5).
 
 ## 3. Public interfaces
 
@@ -60,7 +60,7 @@ spec is updated in the same PR. All `:player:api` types are used as defined in p
 package tv.telvy.player.media3
 
 public data class Media3Config(
-    /** Device is a TV (leanback). Enables the TV-only renderer guard (AC-9) and AFR support (AC-14). */
+    /** Device is a TV (leanback). Enables the TV-only renderer guard (AC-12) and AFR support (AC-14). */
     val isTv: Boolean,
     /** Media3's global log level stays LOG_LEVEL_OFF unless true (debug builds only; §5 row 3.8). */
     val verboseLogging: Boolean = false,
@@ -98,10 +98,10 @@ Behaviour (normative):
     `selection.audio` (no ABR).
   - The selected subtitle (WebVTT, core-modules M4) is merged as a side-loaded `SingleSampleMediaSource`
     (`text/vtt`).
-- **Live**: `HlsMediaSource` for `streams.hlsUrl`, else `DashMediaSource` for `streams.dashUrl` (§7 Q10); adaptive
+- **Live**: `HlsMediaSource` for `streams.hlsUrl`, else `DashMediaSource` for `streams.dashUrl` (§7 decision 10); adaptive
   only; no subtitles in MVP.
 - **Re-selection** (`setVideoQuality`/`setCodecPreference`/`setAudio`/`setSubtitles`): rebuild the source and
-  `setMediaSource(source, currentPosition)` + `prepare()`, keeping `playWhenReady` (§7 Q8).
+  `setMediaSource(source, currentPosition)` + `prepare()`, keeping `playWhenReady` (§7 decision 8).
 - **Renderers**: `DefaultRenderersFactory` with `EXTENSION_RENDERER_MODE_OFF`, decoder fallback enabled, and a
   `TelvyMediaCodecSelector` (§3.3). `setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)` so
   ExoPlayer never fights `AutoFrameRate` over the display mode.
@@ -192,7 +192,7 @@ public class DisplayFrameRateController(window: Window, config: Media3Config) : 
 
 ```kotlin
 /**
- * Activity-scoped Media3 MediaSession over the controller (no service, §7 Q7). Connected controllers get
+ * Activity-scoped Media3 MediaSession over the controller (no service, §7 decision 7). Connected controllers get
  * transport commands only; every command is routed through the PlayerController.
  */
 public class Media3MediaSession(
@@ -231,13 +231,19 @@ PiP rules: aspect ratio = current video aspect clamped to [1 : 2.39, 2.39 : 1] (
 play/pause `RemoteAction`s whose `PendingIntent`s are `FLAG_IMMUTABLE` with an explicit package, delivered to a
 receiver registered at runtime with `ContextCompat.RECEIVER_NOT_EXPORTED`; `setAutoEnterEnabled` uses
 `PictureInPictureParams.Builder.setAutoEnterEnabled` only on API 31+ (on 28–30 the app calls `enter()` from
-`onUserLeaveHint`). MVP enables PiP on TV only (§7 Q6).
+`onUserLeaveHint`). MVP enables PiP on TV only (§7 decision 6).
 
 ### 3.6 Media transport (internal) and `:core:network` addition
 
 ```kotlin
-// :core:network, jvmCommonMain (new public API, §7 Q2)
-/** OkHttp client with the Telvy TLS policy (TLS 1.2/1.3, system trust, no redirects, no replay) and no auth. */
+// :core:network, jvmCommonMain (new public API, §7 decision 2)
+/**
+ * OkHttp client for media. Built from the same `applyTelvyPolicy()` as the Ktor engine's client (TLS 1.2/1.3
+ * MODERN_TLS spec only — no CLEARTEXT, system trust store and hostname verifier), plus: followRedirects(false),
+ * followSslRedirects(false), retryOnConnectionFailure(false); no interceptors/network interceptors, no
+ * Authenticator/proxy Authenticator (NONE), CookieJar.NO_COOKIES, no Cache. Redirects are followed and re-validated
+ * (https only, per hop) by the caller — StreamDataSource below.
+ */
 public fun createMediaOkHttpClient(): OkHttpClient
 
 // :player:media3, internal
@@ -278,7 +284,7 @@ results stated in the implementation PR.
     `www.youtube.com`, and includes one stream URL that redirects to a second googlevideo-like host;
   - `recordedRequests` returns the `RequestRecorder` log; `induceFailure` makes the fake upstream fail the next
     read with an `IOException`;
-  - the main looper and `FakeClock` are driven in lockstep with the test scheduler (§7 Q9), so the suite runs on
+  - the main looper and `FakeClock` are driven in lockstep with the test scheduler (§7 decision 9), so the suite runs on
     virtual time in under 60 s for the module.
 - AC-2 No test in the module (contract included) opens a real socket: the Robolectric run passes with networking
   disabled (`robolectric.offline=true`, and the fake upstream throws on unknown URLs).
@@ -307,8 +313,17 @@ results stated in the implementation PR.
   for video, audio, subtitle and artwork URLs, i.e. all of them went through `StreamDataSource`; a source scan check
   (wired into `check`) fails if `:player:media3` main code references `DefaultHttpDataSource`,
   `DefaultDataSource`, `DataSourceBitmapLoader` or `CacheBitmapLoader`.
-- AC-9 `createMediaOkHttpClient()` (`:core:network` test): TLS 1.3/1.2 `MODERN_TLS` only (no `CLEARTEXT`), follows no
-  redirects, no retry on connection failure, no interceptors; `ForbiddenSecurityApi` passes on both modules.
+- AC-9 `createMediaOkHttpClient()` (`:core:network` `jvmCommonTest`): its `connectionSpecs` equal those of the core
+  client built by `buildOkHttpClient()` (TLS 1.3/1.2 `MODERN_TLS` only, no `CLEARTEXT`), and it uses the platform
+  default `sslSocketFactory`/`hostnameVerifier` (same as the core client); `followRedirects`, `followSslRedirects`
+  and `retryOnConnectionFailure` are `false`; `interceptors` and `networkInterceptors` are empty; `authenticator` and
+  `proxyAuthenticator` are `Authenticator.NONE`; `cookieJar` is `CookieJar.NO_COOKIES`; `cache` is `null`.
+  `ForbiddenSecurityApi` passes on both modules.
+- AC-29 Redirects with the real media client (`:player:media3` Unit): `StreamDataSource` over
+  `OkHttpDataSource.Factory(createMediaOkHttpClient())`, with responses supplied by a test interceptor added to a
+  `newBuilder()` copy of that client, receives each 3xx unfollowed by OkHttp; it issues the next hop only for an
+  `https` `Location` without user info (plan §3.1); an `http://` `Location` fails with `PlayerError.Network` and
+  nothing is requested from it; a `Set-Cookie` on the first hop produces no `Cookie` header on the second.
 
 **Codecs and HDR (Host, `ShadowMediaCodecList` + `ShadowDisplay`, run with `@Config(sdk = [28, 34])`)**
 - AC-10 `MediaCodecDecoderCapabilities.video` returns `Hardware` for a hardware decoder (API 34:
@@ -402,9 +417,9 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
 
 | § | Applies | How it is satisfied |
 |---|---|---|
-| 3.1 Network | Yes | All media/manifest/subtitle/artwork traffic uses `createMediaOkHttpClient()` (TLS 1.2+, system trust store, no cleartext spec, no redirects) through `StreamDataSource`, which rejects non-`https` URLs and validates every redirect hop (AC-7, AC-8, AC-9). No `DefaultHttpDataSource` (AC-8); `ForbiddenSecurityApi` detekt rule covers the module, tests included. |
+| 3.1 Network | Yes | All media/manifest/subtitle/artwork traffic uses `createMediaOkHttpClient()` (TLS 1.2+, system trust store, no cleartext spec, no redirects) through `StreamDataSource`, which rejects non-`https` URLs and validates every redirect hop as HTTPS-only (AC-7, AC-8, AC-9, AC-29); the client shares the core:network TLS/cleartext policy and never retries on connection failure (AC-9). No `DefaultHttpDataSource` (AC-8); `ForbiddenSecurityApi` detekt rule covers the module, tests included. |
 | 3.2 Tokens | No | The player handles no credentials. |
-| 3.3 Auth header isolation | Yes | No auth interceptor on the media client (AC-9). Item headers (`User-Agent`/`Referer`/`Origin` only, enforced by `PlaybackItem`) are sent only to the stream host, per hop, via `RequestHeaderPolicy` (AC-1/player-api AC-38, AC-7); subtitle/artwork hosts get none. |
+| 3.3 Auth header isolation | Yes | No auth interceptor, authenticator, cookie jar or cache on the media client (AC-9, AC-29). Item headers (`User-Agent`/`Referer`/`Origin` only, enforced by `PlaybackItem`) are sent only to the stream host, per hop, via `RequestHeaderPolicy` (AC-1/player-api AC-38, AC-7); subtitle/artwork hosts get none. |
 | 3.4 Backups | No | Nothing persisted (no media cache in MVP). |
 | 3.5 Android components | Yes | Library manifest declares no components (AC-25); no `MediaSessionService`; MediaSession exposes transport commands only and rejects media-item injection (AC-23); PiP/session `PendingIntent`s immutable with explicit package, runtime receiver not exported (AC-23, AC-24). |
 | 3.6 Updates | No | — |
@@ -421,10 +436,10 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
 
 - `settings.gradle.kts`: `include(":player:media3")`.
 - Convention: new `telvy.kmp.android` plugin (Android-only KMP library target, same lint/detekt/Kover settings as
-  `telvy.kmp.library`, host tests with `isIncludeAndroidResources = true`) — §7 Q1. Robolectric config: `robolectric.offline=true` and
+  `telvy.kmp.library`, host tests with `isIncludeAndroidResources = true`) — §7 decision 1. Robolectric config: `robolectric.offline=true` and
   `robolectric.dependency.dir` pointing at a directory filled from a Gradle configuration resolving
   `org.robolectric:android-all-instrumented` for the SDK levels used by tests (28, 31, 34), so the jars are covered
-  by dependency verification (§7 Q3).
+  by dependency verification (§7 decision 3).
 - `:player:media3` dependencies:
   - `api(projects.player.api)`, `implementation(projects.core.common)`, `implementation(projects.core.network)`;
   - catalog (new, one `media3` version ref, latest stable at implementation time): `androidx.media3:media3-exoplayer`,
@@ -434,7 +449,8 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
     `org.robolectric:robolectric`, `androidx.test:core`, `androidx.test.ext:junit`, Turbine;
   - `androidDeviceTest` (manual): `projects.player.testing`, `androidx.test:runner`.
 - `:core:network`: new public `createMediaOkHttpClient()` (§3.6) reusing `applyTelvyPolicy()`; OkHttp becomes an
-  `api` dependency of its `jvmCommonMain` (§7 Q2).
+  `api` dependency of its `jvmCommonMain` (§7 decision 2). The implementation PR updates
+  [`core-modules.md`](core-modules.md) (`:core:network` public API and its acceptance criteria) accordingly.
 - Fixture media (≤ 2 MB total, CC0, generated with a committed `tools/player-fixtures/generate.sh` using ffmpeg:
   test pattern + tone, fMP4/WebM with `sidx`/`Cues`, ranges recorded in a JSON next to them) under
   `player/media3/src/androidHostTest/resources/fixtures/`.
@@ -442,7 +458,7 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
 ### 6.2 Upstream contracts used
 
 - player-api §3 (all of it), §3.1.1 `RequestHeaderPolicy`, §3.8 `PlayerControllerContract`/`PlayerFixtures`/
-  `RecordedRequest`. If driving Robolectric needs extra hooks (§7 Q9), they are added to `:player:testing` as
+  `RecordedRequest`. If driving Robolectric needs extra hooks (§7 decision 9), they are added to `:player:testing` as
   additive `open` members with defaults that keep `FakePlayerController` passing, and player-api §3.8/§8 is updated in
   the same PR.
 - core-modules M2 (`mimeType`, `initRange`, `indexRange`, `contentLength`), M4 (WebVTT), M5 (redacted `toString`);
@@ -465,52 +481,58 @@ player:testing ← player:media3 (androidHostTest / androidDeviceTest only)
 app:android → player:media3        (features never depend on it)
 ```
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the coordinator on behalf of the user; decision 2 carries an additional
+constraint.
 
 1. **Module shape.** `telvy.kmp.library` always adds a Desktop target, which would compile an empty jar here.
-   *Proposal:* add `telvy.kmp.android` (Android-only KMP library, extracted from the existing convention so lint/
+   *Decision:* add `telvy.kmp.android` (Android-only KMP library, extracted from the existing convention so lint/
    detekt/Kover settings stay identical); code in `androidMain`, tests in `androidHostTest`. Alternative: keep
    `telvy.kmp.library` with an empty `desktopMain` (simpler, but `:player:media3` would then be resolvable from
    Desktop).
 2. **Where does the OkHttp client come from?** Media3 needs an `okhttp3.Call.Factory`; `core:network` only exposes
-   Ktor. *Proposal:* public `createMediaOkHttpClient()` in `:core:network` `jvmCommonMain`, sharing
+   Ktor. *Decision:* public `createMediaOkHttpClient()` in `:core:network` `jvmCommonMain`, sharing
    `applyTelvyPolicy()` (TLS, no redirects, no replay) and adding no interceptors; redirects are followed by
    `StreamDataSource` so headers are re-decided per hop. Rejected: OkHttp redirect following + network interceptor
    (cannot be exercised in tests without a TLS `MockWebServer`, which needs a custom trust store that
    `ForbiddenSecurityApi` forbids).
-3. **How does the contract suite run in `prePr`?** *Proposal:* Robolectric host test (`androidHostTest`) with real
+   *Constraint (coordinator):* the media client must share the hardened TLS/cleartext settings of the core:network
+   client, carry no auth interceptor, cookies or credential cache, set `retryOnConnectionFailure(false)`, and every
+   redirect must be re-validated as HTTPS-only per plan §3.1 — specified in §3.6 and verified by AC-9, AC-29 and AC-7.
+3. **How does the contract suite run in `prePr`?** *Decision:* Robolectric host test (`androidHostTest`) with real
    ExoPlayer, Media3 `FakeClock`, `ShadowMediaCodecConfig` fake codecs and a fake `HttpDataSource` upstream — this
    exercises source building, `StreamDataSource`, state mapping and the header policy, but not real decoding or
    rendering. Robolectric runs offline with Gradle-resolved, verified `android-all-instrumented` jars. The same
    test class runs on a device via `androidDeviceTest` as a **manual** step (§4.1); emulators are not part of
    `prePr` (consistent with designsystem §7 decision 6 and potoken Q6).
-4. **DASH manifest vs `MergingMediaSource`.** *Proposal:* generated local DASH MPD whenever ranges are known (ABR,
+4. **DASH manifest vs `MergingMediaSource`.** *Decision:* generated local DASH MPD whenever ranges are known (ABR,
    fast seeks, one source for all qualities of a codec); `MergingMediaSource` of progressive sources only as a
    fallback without ranges. Building the MPD as XML and parsing it with `DashManifestParser` is preferred over
    constructing `DashManifest` objects by hand (Media3's parser is well tested; the XML is easy to assert).
-5. **AFR mechanism.** *Proposal:* `WindowManager.LayoutParams.preferredDisplayModeId` only (works on API 28+, Fire
+5. **AFR mechanism.** *Decision:* `WindowManager.LayoutParams.preferredDisplayModeId` only (works on API 28+, Fire
    TV and Google TV, refresh rate at the current resolution); ExoPlayer's own `Surface.setFrameRate` strategy OFF.
    `Surface.setFrameRate(…, FIXED_SOURCE, CHANGE_FRAME_RATE_ALWAYS)` on API 31+ is a follow-up if the device matrix
    shows TVs that ignore `preferredDisplayModeId`.
-6. **PiP scope.** Plan P3 lists "PiP on mobile". *Proposal:* `PictureInPictureHelper` is device-agnostic, but
+6. **PiP scope.** Plan P3 lists "PiP on mobile". *Decision:* `PictureInPictureHelper` is device-agnostic, but
    `app-shells` enables it on TV only in MVP; enabling it on phones later is a configuration change.
-7. **MediaSession lifetime.** *Proposal:* activity-scoped session, no `MediaSessionService` (background audio is P3,
+7. **MediaSession lifetime.** *Decision:* activity-scoped session, no `MediaSessionService` (background audio is P3,
    and a service would be an exported component); all controllers are accepted with transport-only commands so
    Assistant, remotes and Bluetooth work, while no controller can inject media items.
-8. **Track switching cost.** *Proposal:* every quality/codec/audio/subtitle change rebuilds the source at the
+8. **Track switching cost.** *Decision:* every quality/codec/audio/subtitle change rebuilds the source at the
    current position (short rebuffer, simple and identical for VOD paths); optimising `Auto(maxHeight)` changes via
    `TrackSelectionParameters.setMaxVideoSize` without rebuilding is a later improvement.
 9. **Driving Robolectric from the contract's coroutine tests.** The contract waits with `Flow.first` (e.g. duration,
-   rendered `state.current`) outside the overridable hooks. *Proposal:* `runPlayerTest` is overridden to start a
+   rendered `state.current`) outside the overridable hooks. *Decision:* `runPlayerTest` is overridden to start a
    "looper pump" in `backgroundScope` that, every 10 ms of virtual time, advances `FakeClock` by 10 ms and idles the
    main and playback loopers; virtual time then drives ExoPlayer too, so the default `awaitReady`/
    `advancePlayback`/`now()` keep working. If that proves insufficient, add additive hooks to `:player:testing`
    (§6.2) rather than forking the suite.
-10. **Live: HLS or DASH first?** *Proposal:* HLS when both exist (YouTube live HLS is the more widely used path and
+10. **Live: HLS or DASH first?** *Decision:* HLS when both exist (YouTube live HLS is the more widely used path and
     supports Media3 ABR well); DASH otherwise.
 11. **Tunneled playback.** Lower latency AV sync on some TVs, but breaks on several SoCs and complicates cues/speed.
-    *Proposal:* off in MVP; revisit with the device matrix.
-12. **Decoder fallback.** *Proposal:* enable `setEnableDecoderFallback(true)` (helps flaky hardware decoders) — safe
+    *Decision:* off in MVP; revisit with the device matrix.
+12. **Decoder fallback.** *Decision:* enable `setEnableDecoderFallback(true)` (helps flaky hardware decoders) — safe
     on TV because `TelvyMediaCodecSelector` never offers software AV1/VP9 there (AC-12).
-13. **HDR on SDR displays.** *Proposal:* treat HDR as `Unsupported` unless the display reports HDR10/HLG (AC-11), so
+13. **HDR on SDR displays.** *Decision:* treat HDR as `Unsupported` unless the display reports HDR10/HLG (AC-11), so
     `preferHdr` never yields tone-mapped HDR on SDR TVs; a "force HDR" option is not offered.
