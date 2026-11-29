@@ -55,5 +55,8 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
             }
         }
         configureKotlinCompiler()
+        if (requiresYouTubeApiIsolation()) {
+            registerYouTubeApiIsolationCheck()
+        }
     }
 }

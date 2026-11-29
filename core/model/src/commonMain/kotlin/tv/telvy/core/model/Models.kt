@@ -20,7 +20,13 @@ public data class ChannelRef(val id: ChannelId, val name: String)
 
 public data class Channel(val id: ChannelId, val name: String, val avatar: List<Thumbnail>, val subscriberCount: Long?)
 
-public data class Playlist(val id: PlaylistId, val title: String, val owner: ChannelRef?, val videoCount: Int?)
+public data class Playlist(
+    val id: PlaylistId,
+    val title: String,
+    val owner: ChannelRef?,
+    val videoCount: Int?,
+    val thumbnails: List<Thumbnail> = emptyList(),
+)
 
 public enum class VideoCodec { AV1, VP9, H264 }
 
@@ -44,6 +50,9 @@ public data class VideoStream(
         "indexRange=$indexRange, contentLength=$contentLength)"
 }
 
+/** Role of an audio track in a multi-track video. */
+public enum class AudioTrackType { Original, Dubbed, Descriptive, Secondary }
+
 public data class AudioStream(
     val url: String,
     val codecName: String,
@@ -57,11 +66,13 @@ public data class AudioStream(
     val initRange: LongRange? = null,
     val indexRange: LongRange? = null,
     val contentLength: Long? = null,
+    val trackType: AudioTrackType? = null,
 ) {
     /** Never prints [url]. */
     override fun toString(): String = "AudioStream(url=$UrlMask, codecName=$codecName, bitrate=$bitrate, " +
         "language=$language, isDefault=$isDefault, mimeType=$mimeType, trackId=$trackId, displayName=$displayName, " +
-        "itag=$itag, initRange=$initRange, indexRange=$indexRange, contentLength=$contentLength)"
+        "itag=$itag, initRange=$initRange, indexRange=$indexRange, contentLength=$contentLength, " +
+        "trackType=$trackType)"
 }
 
 /** [url] points to a WebVTT document (`fmt=vtt`), the one subtitle format every player engine parses. */
@@ -77,7 +88,8 @@ public data class SubtitleTrack(val url: String, val language: String, val isAut
  * [requestHeaders] are sent by player engines with requests to the host of the stream URL they belong to, never to
  * other hosts. Keys are limited to `User-Agent`, `Referer` and `Origin` (case-insensitive) and values must not
  * contain line breaks; anything else (e.g. `Authorization`, `Cookie`) makes the constructor throw
- * [IllegalArgumentException]. [expiresAt] is when the stream URLs stop working, if known.
+ * [IllegalArgumentException]. [expiresAt] is when the stream URLs stop working, if known. [isLive] marks a live
+ * stream (usually played from [hlsUrl]/[dashUrl]); [duration] is the length of a VOD, if known.
  *
  * Value semantics like a data class (`equals`/`hashCode`/`copy`), but the lists and the header map are defensive
  * copies taken at construction, so validated content cannot be changed later through a caller's mutable collection.
@@ -92,6 +104,8 @@ public class StreamInfo(
     public val dashUrl: String?,
     public val expiresAt: Instant? = null,
     requestHeaders: Map<String, String> = emptyMap(),
+    public val isLive: Boolean = false,
+    public val duration: Duration? = null,
 ) {
     public val video: List<VideoStream> = video.toList()
     public val audio: List<AudioStream> = audio.toList()
@@ -117,21 +131,26 @@ public class StreamInfo(
         dashUrl: String? = this.dashUrl,
         expiresAt: Instant? = this.expiresAt,
         requestHeaders: Map<String, String> = this.requestHeaders,
-    ): StreamInfo = StreamInfo(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders)
+        isLive: Boolean = this.isLive,
+        duration: Duration? = this.duration,
+    ): StreamInfo =
+        StreamInfo(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders, isLive, duration)
 
     override fun equals(other: Any?): Boolean = this === other || (
         other is StreamInfo && videoId == other.videoId && video == other.video && audio == other.audio &&
             subtitles == other.subtitles && hlsUrl == other.hlsUrl && dashUrl == other.dashUrl &&
-            expiresAt == other.expiresAt && requestHeaders == other.requestHeaders
+            expiresAt == other.expiresAt && requestHeaders == other.requestHeaders && isLive == other.isLive &&
+            duration == other.duration
         )
 
     override fun hashCode(): Int =
-        listOf(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders).hashCode()
+        listOf(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders, isLive, duration)
+            .hashCode()
 
     /** Never prints URLs or header values. */
     override fun toString(): String = "StreamInfo(videoId=$videoId, video=$video, audio=$audio, " +
         "subtitles=$subtitles, hlsUrl=${hlsUrl?.let { UrlMask }}, dashUrl=${dashUrl?.let { UrlMask }}, " +
-        "expiresAt=$expiresAt, requestHeaders=${requestHeaders.keys})"
+        "expiresAt=$expiresAt, requestHeaders=${requestHeaders.keys}, isLive=$isLive, duration=$duration)"
 }
 
 private const val UrlMask = "[URL]"

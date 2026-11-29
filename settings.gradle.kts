@@ -24,6 +24,12 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
+        // NewPipeExtractor (and its nanojson fork) are published only on JitPack. JitPack may serve nothing else, and
+        // nothing from these groups may come from another repository (plan §3.10, youtube-newpipe AC-37).
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") { name = "JitPack" } }
+            filter { includeGroupByRegex("com\\.github\\.TeamNewPipe(\\..*)?") }
+        }
     }
 }
 
@@ -41,6 +47,9 @@ include(":core:settings")
 include(":core:database")
 include(":core:testing")
 include(":core:navigation")
+include(":data:youtube-api")
+include(":data:youtube-newpipe")
+include(":data:youtube-testing")
 include(":player:api")
 include(":player:testing")
 include(":data:auth-api")

@@ -60,7 +60,7 @@ core/
   testing         Фейки, фикстуры, правила корутин
 
 data/
-  youtube-api           Интерфейсы YouTubeSource, AuthenticatedYouTube, модели запросов (commonMain)
+  youtube-api           Интерфейсы YouTubeSource, AuthenticatedYouTube, модели запросов, контракт PoTokenProvider (commonMain)
   youtube-newpipe       Реализация на NewPipeExtractor (общий JVM source set: androidMain + desktopMain)
   youtube-innertube     Авторизованные InnerTube-запросы на Ktor (лента подписок, история, лайки, плейлисты, рекомендации)
   auth                  OAuth Device Flow, хранение/обновление токенов, мультиаккаунт
@@ -68,7 +68,7 @@ data/
   ryd                   Return YouTube Dislike
   dearrow               Заголовки/превью от сообщества (по хеш-префиксу)
   updater               Проверка манифеста, загрузка, верификация
-  potoken               PoTokenProvider (commonMain) + изолированный BotGuard-раннер: WebView (androidMain), JCEF (desktopMain)
+  potoken               Реализация PoTokenProvider из youtube-api + изолированный BotGuard-раннер: WebView (androidMain), JCEF (desktopMain)
 
 player/
   api             PlayerController, PlayerState (Flow), выбор качества/кодека (AV1/VP9/H.264)/аудиодорожек/субтитров, скорость, SegmentSkipper, FrameRateController (AFR)
