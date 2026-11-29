@@ -175,8 +175,9 @@ public class Media3PlayerController internal constructor(
         readyOnce = false
         endedEmitted = false
         videoDecoderKind = DecoderKind.Unknown
-        mpdDuration = null
-        durationProbed = false
+        // StreamInfo.duration (youtube-newpipe) is the MPD duration; only without it is the audio index probed.
+        mpdDuration = item.streams.duration?.takeIf { it.isPositive() && it.isFinite() }
+        durationProbed = mpdDuration != null
         lastSeekTarget = null
         cuesFlow.value = emptyList()
         exoPlayer.playbackParameters = PlaybackParameters(preferences.speed, 1f)

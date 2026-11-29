@@ -21,6 +21,7 @@ import tv.telvy.player.api.PlayerState
 import tv.telvy.player.api.SubtitlePreference
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -58,6 +59,16 @@ class ProbeAndSessionPrepareTest {
         controller.load(item, prefs, playWhenReady = false)
         controller.awaitStatus(PlaybackStatus.Ready)
         assertIs<ProgressiveMediaSource>(controller.lastSource!!.children().first())
+    }
+
+    @Test
+    fun ac3StreamInfoDurationIsUsedWithoutProbing() = runWithPlayer { h ->
+        val controller = h.newController()
+        controller.load(Media3Fixtures.item(duration = 12.seconds), prefs, playWhenReady = false)
+        assertFalse(controller.isProbing)
+        controller.awaitStatus(PlaybackStatus.Ready)
+        assertEquals("PT12.000S", Mpd(h.manifests.single()).root.getAttribute("mediaPresentationDuration"))
+        assertEquals(12.seconds, controller.progress.value.duration)
     }
 
     @Test

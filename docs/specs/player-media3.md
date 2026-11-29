@@ -88,7 +88,7 @@ Behaviour (normative):
 - **Media source** for a `Selection` (VOD):
   - If every stream in `selection.video` and `selection.audio` has `initRange`, `indexRange` and `mimeType`, the
     controller builds a DASH MPD in memory (`type="static"`; `mediaPresentationDuration` from
-    `StreamInfo.duration` once youtube-newpipe adds it, otherwise probed once per item from the selected audio stream's
+    `StreamInfo.duration` when set (youtube-newpipe), otherwise probed once per item from the selected audio stream's
     index through `StreamDataSource` — fMP4 `sidx` (sum of subsegment durations) or WebM `Segment/Info` duration in the
     init range — before the MPD is built; Media3's `DashManifestParser` rejects a static MPD without a duration. If the
     probe fails, the progressive fallback below is used. Status stays `Loading` while probing) with one video
@@ -474,8 +474,8 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
   additive `open` members with defaults that keep `FakePlayerController` passing, and player-api §3.8/§8 is updated in
   the same PR.
 - core-modules M2 (`mimeType`, `initRange`, `indexRange`, `contentLength`), M4 (WebVTT), M5 (redacted `toString`);
-  `StreamInfo.requestHeaders` (youtube-newpipe decision 13); optional `StreamInfo.duration` once youtube-newpipe adds
-  it. No new `:core:model` fields.
+  `StreamInfo.requestHeaders` (youtube-newpipe decision 13); optional `StreamInfo.duration` (added by youtube-newpipe,
+  #20). No new `:core:model` fields.
 
 ### 6.3 Consumers
 
@@ -554,8 +554,8 @@ constraint.
 Deviations from the approved text above, each reflected in §3/§6 and justified here:
 
 1. **MPD duration probe** (§3.1): Media3's `DashManifestParser` throws "Unable to determine duration of static
-   manifest" for a static MPD without `mediaPresentationDuration`, so "omitted" is not possible. Until
-   youtube-newpipe adds `StreamInfo.duration`, the duration is read from the audio stream's index over the same
+   manifest" for a static MPD without `mediaPresentationDuration`, so "omitted" is not possible. The MPD
+   uses `StreamInfo.duration` when youtube-newpipe sets it (#20); otherwise the duration is read from the audio stream's index over the same
    `StreamDataSource` (same header/redirect rules, one small range request per item). The range is capped at
    512 KiB (larger: not read, progressive fallback), the parser is bounds-checked and honours interruption, a probe
    superseded by `load`/`stop`/`release`/re-selection is cancelled, and commands issued while probing keep the

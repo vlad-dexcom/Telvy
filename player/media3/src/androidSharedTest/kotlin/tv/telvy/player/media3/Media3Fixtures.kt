@@ -93,9 +93,19 @@ internal object Media3Fixtures {
         audio: List<AudioStream> = listOf(audio("en"), audio("de")),
         headers: Map<String, String> = emptyMap(),
         videoId: VideoId = this.videoId,
+        duration: kotlin.time.Duration? = null,
     ): PlaybackItem = PlaybackItem(
         videoId = videoId,
-        streams = StreamInfo(videoId, video, audio, listOf(subtitle()), null, null, requestHeaders = headers),
+        streams = StreamInfo(
+            videoId = videoId,
+            video = video,
+            audio = audio,
+            subtitles = listOf(subtitle()),
+            hlsUrl = null,
+            dashUrl = null,
+            requestHeaders = headers,
+            duration = duration,
+        ),
         isLive = false,
         metadata = metadata,
     )
