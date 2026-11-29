@@ -7,13 +7,17 @@ import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
+import tv.telvy.feature.channel.ChannelViewModel
 import tv.telvy.feature.home.HomeViewModel
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerViewModel
 import tv.telvy.feature.player.SegmentSkipSource
+import tv.telvy.feature.playlist.PlaylistViewModel
 import tv.telvy.feature.search.DatabaseSearchHistoryRepository
 import tv.telvy.feature.search.SearchHistoryRepository
 import tv.telvy.feature.search.SearchViewModel
@@ -35,4 +39,6 @@ public val featuresModule: Module = module {
     single<SegmentSkipSource> { SegmentSkipSource.None }
     viewModel { (id: VideoId) -> VideoViewModel(id, get()) }
     viewModel { (args: PlayerArgs) -> PlayerViewModel(args, get(), get(), get(), get(), get()) }
+    viewModel { (id: ChannelId) -> ChannelViewModel(id, get()) }
+    viewModel { (id: PlaylistId) -> PlaylistViewModel(id, get()) }
 }

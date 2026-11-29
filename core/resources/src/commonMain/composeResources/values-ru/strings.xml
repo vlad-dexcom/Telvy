@@ -234,4 +234,15 @@
     <string name="error_player_decoder">Не удалось декодировать видео на этом устройстве.</string>
     <string name="error_player_unknown">Ошибка воспроизведения.</string>
     <string name="error_player_unavailable">Видеоплеер недоступен на этом устройстве.</string>
+
+    <!-- features-public PR-D: channel and playlist -->
+    <string name="channel_tab_videos">Видео</string>
+    <string name="channel_tab_shorts">Shorts</string>
+    <string name="channel_tab_live">Трансляции</string>
+    <string name="channel_tab_playlists">Плейлисты</string>
+    <string name="channel_verified">Подтверждён</string>
+    <string name="channel_tab_empty">Здесь пока ничего нет</string>
+    <string name="channel_no_tabs">На этом канале нет общедоступного контента</string>
+    <string name="playlist_play_all">Воспроизвести все</string>
+    <string name="playlist_empty">В этом плейлисте нет видео</string>
 </resources>

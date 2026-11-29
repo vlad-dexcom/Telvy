@@ -266,7 +266,7 @@ public class PlayerViewModel(
     public fun playUpNext() {
         val next = nextVideo ?: return
         countdownJob?.cancel()
-        navigation.tryEmit(PlayerRoute(next.id.value))
+        navigation.tryEmit(nextRoute(next))
     }
 
     public fun cancelUpNext() {
@@ -412,13 +412,26 @@ public class PlayerViewModel(
         )
     }
 
+    /**
+     * "Next": in playlist context the next playlist item, none at its end (§3.8, AC-47); otherwise the first related
+     * video (AC-36).
+     */
     private suspend fun loadNext() {
+        val playlist = args.playlistId
+        if (playlist != null) {
+            nextVideo = PlaylistCursor(source, playlist).nextAfter(args.videoId)
+            ui.update { it.copy(hasNext = nextVideo != null) }
+            return
+        }
         val related = source.related(args.videoId)
         if (related is AppResult.Success) {
             nextVideo = related.value.firstNotNullOfOrNull { (it as? ContentItem.VideoItem)?.video }
             ui.update { it.copy(hasNext = nextVideo != null) }
         }
     }
+
+    /** The route of [next]; it keeps the playlist context, so autoplay continues through the playlist. */
+    private fun nextRoute(next: Video): PlayerRoute = PlayerRoute(next.id.value, playlistId = args.playlistId?.value)
 
     private fun onPlayerError(error: PlayerError?) {
         when (error) {
@@ -476,7 +489,7 @@ public class PlayerViewModel(
                 remaining -= step
                 ui.update { s -> s.copy(upNext = s.upNext?.copy(countdown = remaining)) }
             }
-            navigation.emit(PlayerRoute(next.id.value))
+            navigation.emit(nextRoute(next))
         }
     }
 

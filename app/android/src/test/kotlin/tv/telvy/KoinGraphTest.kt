@@ -13,6 +13,8 @@ import tv.telvy.app.coreModule
 import tv.telvy.app.featuresModule
 import tv.telvy.app.platformModule
 import tv.telvy.app.youtubeModule
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
@@ -42,6 +44,8 @@ class KoinGraphTest {
                 List::class,
                 // Route arguments passed as Koin parameters; the engine is verified by PlayerEngineWiringTest.
                 VideoId::class,
+                ChannelId::class,
+                PlaylistId::class,
                 PlayerArgs::class,
                 PlayerEngine::class,
             ) + flavorVerifyExtraTypes,

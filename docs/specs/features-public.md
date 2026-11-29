@@ -703,7 +703,9 @@ public class PlaylistViewModel(playlistId: PlaylistId, source: YouTubeSource) : 
 Playlist context in the player (PR-D): with `PlayerArgs.playlistId` set, the player keeps a `PlaylistCursor`
 (internal) that pages `playlist`/`playlistItems` until it finds the current `VideoId`. The next item is
 `upNext.video`. At the end of the playlist it falls back to no autoplay (not to related). Mixes (`RD…`) work the same
-way.
+way. (PR-D clarifications:) the "next" route keeps the context (`PlayerRoute(next, playlistId)`), so autoplay continues
+through the playlist; a failed `playlist`/`playlistItems` request also gives no "next"; the cursor pages at most 20
+pages looking for the current video, so an endless or very long list cannot keep the player loading.
 
 ### 3.9 Adaptive layouts (normative)
 
