@@ -37,6 +37,10 @@ class FakeAuthRepository : AuthRepository {
         sessions.last().trySend(state)
     }
 
+    fun fail(error: Throwable) {
+        sessions.last().close(error)
+    }
+
     fun finish(state: DeviceFlowState) {
         emit(state)
         sessions.last().close()

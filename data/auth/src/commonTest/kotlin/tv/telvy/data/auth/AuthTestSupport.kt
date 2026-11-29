@@ -17,6 +17,7 @@ import io.ktor.http.Url
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import io.ktor.http.parseQueryString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.sync.Mutex
@@ -53,14 +54,21 @@ class TestSecureStorage : SecureStorage {
     var available = true
     var failPut: (String) -> Boolean = { false }
 
+    /** While non-null, put/remove of keys matching [gateOn] suspend until it completes (a slow keyring). */
+    var gate: CompletableDeferred<Unit>? = null
+    var gateOn: (String) -> Boolean = { false }
+
     val keys: Set<String> get() = values.keys.toSet()
 
     fun string(key: String): String? = values[key]?.decodeToString()
 
-    override suspend fun put(key: String, value: ByteArray) = mutex.withLock {
-        check()
-        if (failPut(key)) throw SecureStorageUnavailableException("injected failure")
-        values[key] = value.copyOf()
+    override suspend fun put(key: String, value: ByteArray) {
+        passGate(key)
+        mutex.withLock {
+            check()
+            if (failPut(key)) throw SecureStorageUnavailableException("injected failure")
+            values[key] = value.copyOf()
+        }
     }
 
     override suspend fun get(key: String): ByteArray? = mutex.withLock {
@@ -68,10 +76,16 @@ class TestSecureStorage : SecureStorage {
         values[key]?.copyOf()
     }
 
-    override suspend fun remove(key: String) = mutex.withLock {
-        check()
-        values.remove(key)
-        Unit
+    override suspend fun remove(key: String) {
+        passGate(key)
+        mutex.withLock {
+            check()
+            values.remove(key)
+        }
+    }
+
+    private suspend fun passGate(key: String) {
+        if (gateOn(key)) gate?.await()
     }
 
     override suspend fun isAvailable(): Boolean = available

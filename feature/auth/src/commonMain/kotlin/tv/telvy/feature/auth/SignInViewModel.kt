@@ -13,6 +13,7 @@ import tv.telvy.core.model.Account
 import tv.telvy.data.auth.AuthError
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.auth.DeviceFlowState
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -79,7 +80,19 @@ public class SignInViewModel(
         job = null
     }
 
-    private suspend fun collect() = coroutineScope {
+    /** Unexpected failures end as Error(Unknown); their messages may echo server data and are never logged. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun collect() {
+        try {
+            collectStates()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            finish(SignInUiState.Error(SignInErrorReason.Unknown))
+        }
+    }
+
+    private suspend fun collectStates() = coroutineScope {
         var countdown: Job? = null
         repository.signIn().collect { flowState ->
             countdown?.cancel()
@@ -99,13 +112,23 @@ public class SignInViewModel(
         return success?.account
     }
 
+    @Suppress("TooGenericExceptionCaught") // zxing throws WriterException/IllegalArgumentException.
+    private fun encodeOrNull(content: String): QrMatrix? = try {
+        qrEncoder.encode(content)
+    } catch (_: Exception) {
+        null
+    }
+
     private fun finish(terminal: SignInUiState) {
         finished = true
         mutableState.value = terminal
     }
 
     private suspend fun showCode(awaiting: DeviceFlowState.AwaitingUser) {
-        val qr = qrEncoder.encode(awaiting.qrContent)
+        // Oversized/unencodable content: fall back to the (short, validated) verification URL.
+        // Neither encodes: fail the whole attempt (stops polling) → Error(Unknown) in collect().
+        val qr = encodeOrNull(awaiting.qrContent) ?: encodeOrNull(awaiting.verificationUrl)
+            ?: error("QR encoding failed")
         while (true) {
             val remaining = (awaiting.expiresAt - clock.now()).coerceAtLeast(Duration.ZERO)
             mutableState.value = SignInUiState.ShowCode(awaiting.userCode, awaiting.verificationUrl, qr, remaining)

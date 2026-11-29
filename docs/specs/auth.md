@@ -239,7 +239,14 @@ Write order credential → profile → index (the index write commits the accoun
 *Implementation note (impl PR):* `SecureStorage` has no key enumeration, so "ids not in the index" are the ones the
 repository can know about: a failed sign-in write rolls back immediately (new account: its credential/profile keys are
 removed; re-signed account: the previous credential/profile are restored), and for a corrupted index every 32-hex id
-still recognizable in its raw bytes is deleted. The profile is shrunk in memory exactly as stored (AC-16). Nothing related to auth
+still recognizable in its raw bytes is deleted. The profile is shrunk in memory exactly as stored (AC-16); drop order
+when a value would exceed 1536 bytes: avatar URL → email → display name truncated to 100 chars → empty name (only the
+first step is reachable with the AC-16 maximum inputs). Every state mutation (sign-in persist, refresh, `switchTo`,
+`switchToGuest`, `signOut`) runs non-cancellably under the state lock, so a cancelled caller can never leave storage and
+memory disagreeing; the sign-out revoke is launched in the repository scope from inside that section.
+AC-9 additionally rejects (falls back for) unparseable URLs — never an exception — and URLs longer than 512 chars, so
+`qrContent` always fits a QR code; the ViewModel still guards encoding (falls back to `verificationUrl`) and maps any
+unexpected failure to `Error(Unknown)` without logging its message. Nothing related to auth
 is stored in `:core:settings` or `:core:database`. Tokens in memory are held only as `Secret`; all classes holding
 tokens have `toString()` without token values. (Impl PR: `DeviceFlowState.AwaitingUser` and `SignInUiState.ShowCode` also mask the user
 code / QR content in `toString()`, since a user code grants sign-in to whoever enters it first.)

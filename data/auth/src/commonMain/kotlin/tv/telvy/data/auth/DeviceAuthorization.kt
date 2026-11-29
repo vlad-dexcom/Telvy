@@ -42,7 +42,8 @@ internal class DeviceAuthorization(private val api: OAuthApi, private val clock:
         var consecutiveFailures = 0
         while (true) {
             if (clock.now() >= awaiting.expiresAt) return Outcome.Failed(AuthError.CodeExpired)
-            delay(interval)
+            // Never sleep past the expiry, so CodeExpired is reported when the countdown reaches 0:00.
+            delay(minOf(interval, awaiting.expiresAt - clock.now()))
             if (clock.now() >= awaiting.expiresAt) return Outcome.Failed(AuthError.CodeExpired)
             when (val result = api.pollToken(code.deviceCode)) {
                 is OAuthResult.Ok -> return authorized(result.value)
@@ -73,6 +74,7 @@ internal class DeviceAuthorization(private val api: OAuthApi, private val clock:
 
     companion object {
         const val FALLBACK_VERIFICATION_URL = "https://www.google.com/device"
+        const val MAX_URL_LENGTH = 512
         private const val MAX_CONSECUTIVE_FAILURES = 3
         private const val HTTPS_PORT = 443
         private const val PENDING = "authorization_pending"
@@ -81,11 +83,17 @@ internal class DeviceAuthorization(private val api: OAuthApi, private val clock:
         private val verificationHosts = setOf("google.com", "www.google.com", "youtube.com", "www.youtube.com")
         private val errorCode = Regex("[a-z_]{1,64}")
 
-        /** AC-9: https on the default port, no user info, host exactly one of [verificationHosts]. */
+        /**
+         * AC-9: https on the default port, no user info, host exactly one of [verificationHosts], at most
+         * [MAX_URL_LENGTH] characters (always fits a QR code). Unparseable input is invalid, never an exception.
+         */
+        // Ktor throws URLParserException (an IllegalStateException) and others for malformed input.
+        @Suppress("TooGenericExceptionCaught", "ReturnCount")
         fun isValidVerificationUrl(value: String): Boolean {
+            if (value.length > MAX_URL_LENGTH) return false
             val url = try {
                 Url(value)
-            } catch (_: IllegalArgumentException) {
+            } catch (_: Exception) {
                 return false
             }
             return value.startsWith("https://", ignoreCase = true) &&

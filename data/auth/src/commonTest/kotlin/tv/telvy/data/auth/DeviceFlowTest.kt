@@ -296,6 +296,35 @@ class DeviceFlowTest {
     }
 
     @Test
+    fun ac9MalformedOrOversizedUrlsFallBackWithoutThrowing() = runTest {
+        val malformed = listOf("https://www.google.com:abc/device", "https://www.goo gle.com/device", "https://[::1")
+        val oversized = "https://www.google.com/device?user_code=$UserCode&pad=" + "x".repeat(3000)
+        (malformed.map { it to "$it?user_code=$UserCode" } + listOf("https://www.google.com/device" to oversized))
+            .forEach { (url, complete) ->
+                val env = AuthEnv(this)
+                env.google.deviceCodeReply = deviceCode(verificationUrl = url, complete = complete)
+                env.google.pollReplies += tokens()
+                val states = env.repository().signIn().toList()
+                val awaiting = states.filterIsInstance<DeviceFlowState.AwaitingUser>().single()
+                val expectedUrl = if (url in malformed) DeviceAuthorization.FALLBACK_VERIFICATION_URL else url
+                assertEquals(expectedUrl, awaiting.verificationUrl, url)
+                assertEquals(expectedUrl, awaiting.qrContent, url)
+                assertIs<DeviceFlowState.SignedIn>(states.last())
+                assertTrue(env.logs.entries.none { UserCode in it.message })
+            }
+    }
+
+    @Test
+    fun ac5ExpiryIsReportedExactlyAtExpiresAt() = runTest {
+        val env = AuthEnv(this)
+        env.google.deviceCodeReply = deviceCode(interval = 5, expiresIn = 12)
+        val start = testScheduler.currentTime
+        assertEquals(DeviceFlowState.Failed(AuthError.CodeExpired), env.repository().signIn().last())
+        assertEquals(12_000L, testScheduler.currentTime - start)
+        assertEquals(2, env.google.polls.size)
+    }
+
+    @Test
     fun ac9InvalidCompleteUriFallsBackToVerificationUrl() = runTest {
         val env = AuthEnv(this)
         env.google.deviceCodeReply = deviceCode(complete = "https://phish.example/device?code=1")

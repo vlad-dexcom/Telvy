@@ -30,12 +30,12 @@ class SignInViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.viewModel(): SignInViewModel {
+    private fun TestScope.viewModel(encoder: QrEncoder = fakeQr): SignInViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val clock = object : Clock {
             override fun now() = Instant.fromEpochMilliseconds(testScheduler.currentTime)
         }
-        return SignInViewModel(repository, clock, fakeQr)
+        return SignInViewModel(repository, clock, encoder)
     }
 
     private fun TestScope.awaiting(expiresInSeconds: Int) = DeviceFlowState.AwaitingUser(
@@ -158,6 +158,42 @@ class SignInViewModelTest {
         runCurrent()
         assertEquals(SignInUiState.Success(sampleAccount), vm.state.value)
         assertEquals(1, repository.sessions.size)
+    }
+
+    @Test
+    fun ac35UnencodableQrContentFallsBackToTheVerificationUrl() = runTest {
+        val encoded = mutableListOf<String>()
+        val vm = viewModel { text ->
+            encoded += text
+            require(text.length < 40) { "too long: $text" }
+            fakeQr.encode(text)
+        }
+        vm.start()
+        runCurrent()
+        repository.emit(awaiting(60))
+        runCurrent()
+        assertIs<SignInUiState.ShowCode>(vm.state.value)
+        assertEquals(
+            listOf("https://www.google.com/device?user_code=ABCD-EFGH", "https://www.google.com/device"),
+            encoded,
+        )
+    }
+
+    @Test
+    fun ac35UnexpectedFailuresBecomeUnknownWithoutCrashing() = runTest {
+        val vm = viewModel { error("cannot encode ABCD-EFGH") }
+        vm.start()
+        runCurrent()
+        repository.emit(awaiting(60))
+        runCurrent()
+        assertEquals(SignInUiState.Error(SignInErrorReason.Unknown), vm.state.value)
+        assertEquals(1, repository.cancelled, "polling stopped")
+
+        vm.retry()
+        runCurrent()
+        repository.fail(IllegalStateException("Fail to parse url: https://x?user_code=ABCD-EFGH"))
+        runCurrent()
+        assertEquals(SignInUiState.Error(SignInErrorReason.Unknown), vm.state.value)
     }
 
     @Test

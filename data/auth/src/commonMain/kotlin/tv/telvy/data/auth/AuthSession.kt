@@ -2,12 +2,14 @@ package tv.telvy.data.auth
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.common.Log
@@ -68,10 +70,14 @@ internal class AuthSession(
         return mutex.withLock { current }
     }
 
-    /** Runs [block] under the state lock (after loading); a returned state replaces the current one. */
-    suspend fun <T> mutate(block: suspend (AuthState) -> Pair<AuthState, T>): T {
+    /**
+     * Runs [block] under the state lock (after loading); a returned state replaces the current one.
+     * Non-cancellable: once started, a mutation's storage writes and the in-memory state always complete together,
+     * even if the caller is cancelled midway (no orphaned credential, no stale active account).
+     */
+    suspend fun <T> mutate(block: suspend (AuthState) -> Pair<AuthState, T>): T = withContext(NonCancellable) {
         loading.await()
-        return mutex.withLock {
+        mutex.withLock {
             val (next, result) = block(current)
             publish(next)
             result

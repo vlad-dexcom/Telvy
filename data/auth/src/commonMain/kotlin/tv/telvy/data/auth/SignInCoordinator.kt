@@ -43,13 +43,24 @@ internal class SignInCoordinator(
             return
         }
         out.send(DeviceFlowState.RequestingCode)
-        val outcome = authorization.run { out.send(it) }
+        val outcome = authorizeSafely(out)
         val terminal = when (outcome) {
             is DeviceAuthorization.Outcome.Failed -> DeviceFlowState.Failed(outcome.error)
             // Tokens were issued: finish persisting (or revoking) even if the collector goes away now.
             is DeviceAuthorization.Outcome.Authorized -> withContext(NonCancellable) { complete(outcome) }
         }
         out.send(terminal)
+    }
+
+    /** Unexpected failures become a typed error; their message (may echo server data) is never logged or shown. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun authorizeSafely(out: ProducerScope<DeviceFlowState>): DeviceAuthorization.Outcome = try {
+        authorization.run { out.send(it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(AuthSession.TAG) { "Device authorization failed: ${e::class.simpleName}" }
+        DeviceAuthorization.Outcome.Failed(AuthError.Protocol("Unexpected device authorization failure"))
     }
 
     /** Step 1: checked before any request. */

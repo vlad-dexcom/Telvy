@@ -77,9 +77,13 @@ public class DefaultAuthRepository(
         }
     }
 
-    /** Local data is deleted first (index → credential → profile), then the refresh token is revoked. */
+    /**
+     * Local data is deleted first (index → credential → profile), then the refresh token is revoked. Both survive
+     * cancellation of the caller: the deletion runs non-cancellably and the revoke is launched in the session scope
+     * from inside it.
+     */
     override suspend fun signOut(accountId: String): AppResult<Unit> {
-        val (removed, result) = session.mutate { state ->
+        val (revoke, result) = session.mutate { state ->
             val entry = state.entry(accountId)
                 ?: return@mutate state to (null to AppResult.Failure(AppError.Storage("Unknown account")))
             val next = state.copy(
@@ -95,10 +99,10 @@ public class DefaultAuthRepository(
             val result: AppResult<Unit> = failure
                 ?.let { AppResult.Failure(AppError.Storage("Could not delete the account", it)) }
                 ?: AppResult.Success(Unit)
-            next to (entry to result)
+            val revoke = entry.credential?.let { session.scope.launch { session.revokeQuietly(it.refreshToken) } }
+            next to (revoke to result)
         }
-        // In the session scope: the local copy is already gone, so a cancelled caller must not abort the revoke.
-        removed?.credential?.let { session.scope.launch { session.revokeQuietly(it.refreshToken) }.join() }
+        revoke?.join()
         return result
     }
 
