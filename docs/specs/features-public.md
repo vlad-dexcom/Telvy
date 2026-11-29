@@ -5,7 +5,7 @@ Task `features-public` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends 
 `player-api` ([spec](player-api.md)), `player-media3` ([spec](player-media3.md)) and `player-mpv`
 ([spec](player-mpv.md)). It does **not** depend on `potoken`: the plan's §7 row lists it, but that task was
 deprioritised, because NewPipeExtractor v0.27.1 never calls a PoToken provider (youtube-newpipe §7 decision 11).
-Status: **draft**. Open questions are in §7, each with a proposed answer. The coordinator decides them.
+Status: **accepted**. The coordinator decided on behalf of the user; decisions are in §7.
 
 The task is too big for one PR. It ships as **five implementation PRs** (§4.0), each with its own AC group. Every
 implementation PR must reference its `AC-n` IDs in test names or KDoc and in its description.
@@ -19,7 +19,7 @@ Android TV, Android phones/tablets and Desktop:
 |---|---|
 | `:feature:home` | Home: one row per public trending category (Live, Music, Gaming, Movies and trailers, Podcasts), with paging inside each row. |
 | `:feature:search` | Search: a text field, debounced suggestions, local search history (add, remove one, clear all), filters (All/Videos/Channels/Playlists), paged results and the "Did you mean" correction. |
-| `:feature:video` | Video details: title, channel, counts and date, expandable plain-text description, chapters, related items, and a **Play** button. |
+| `:feature:video` | Video details: title, channel, counts and date, expandable plain-text description, chapters, related items, and a **Play** button. Phone/Desktop reach it from a card; TV reaches it from the player overlay (§3.1, §7 decision 1). |
 | `:feature:player-ui` | Full-window player: video surface, overlay with remote, keyboard, mouse and touch controls, seek bar, menus for quality, codec, audio track, speed and subtitles, subtitle cues drawn in Compose, AFR, re-resolve on `SourceExpired`, "Up next" autoplay, segment-skip prompt UI (provider hook only). |
 | `:feature:channel` | Channel: header (avatar, banner, handle, subscribers, verified, description) and tabs Videos/Shorts/Live/Playlists, each paged. |
 | `:feature:playlist` | Playlist: header, paged items, **Play all**, and playback in playlist context (next item). |
@@ -52,10 +52,10 @@ Cross-cutting requirements (normative for every PR):
 - The settings screen (`settings-feature`). This task adds the `AppSettings` keys it reads (§3.3) and honours them.
   The UI for changing them comes later.
 - Deep links (`ACTION_VIEW` filters, Desktop URL arguments). `MainActivity` keeps dropping intents (app-shells §7
-  decision 4, §7 Q9 here).
-- Local watch progress, "Continue watching" and resume. The `watch_history` table stays unused (§7 Q8).
+  decision 4, §7 decision 9 here).
+- Local watch progress, "Continue watching" and resume. The `watch_history` table stays unused (§7 decision 8).
 - A persistent user queue (`queue_item`, "Add to queue"). Playlist context comes only from `PlayerRoute.playlistId`
-  (§7 Q10).
+  (§7 decision 10).
 - Comments, live chat, subtitle translation, downloads, background audio, mobile PiP, casting, voice search (P2/P3).
 - Manual live quality (player-api §7 decision 6). The quality and codec menus are hidden for live items.
 - Opening external links. Description URLs are shown as text and are not clickable (§3.6, §5 row 3.7).
@@ -89,10 +89,34 @@ public fun NavDestination?.isFullWindow(): Boolean
 
 /** Autoplay/"next": navigates to [route], replacing the current PlayerRoute entry (the back stack does not grow). */
 public fun NavController.replacePlayer(route: PlayerRoute)
+
+/**
+ * Video card selection (§7 decision 1). [directToPlayer] = true (TV): opens PlayerRoute(videoId) via openPlayer;
+ * false (Phone/Desktop): navigates to VideoRoute(videoId).
+ */
+public fun NavController.openVideo(videoId: String, directToPlayer: Boolean)
+
+/**
+ * Opens [route] keeping at most one PlayerRoute on the back stack. If the PlayerRoute directly below the current
+ * entry has the same videoId and route.startPositionMs == 0, pops back to it (playback resumes where it was).
+ * Otherwise any PlayerRoute on the stack is popped (inclusive) and [route] is pushed.
+ */
+public fun NavController.openPlayer(route: PlayerRoute)
 ```
 
 Feature screens never see `NavController`. They expose typed callbacks (`onOpenVideo: (VideoId) -> Unit`, …), and
-`:app:shared` maps them to routes (the `SignInScreen` pattern).
+`:app:shared` maps them to routes (the `SignInScreen` pattern). `:app:shared` calls `openVideo(id, directToPlayer =
+deviceType == DeviceType.Tv)` for every video card callback (home, search, related, channel and the
+`onOpenVideo` of playlists without context), and `openPlayer` for every `onPlay`.
+
+**Per-device video flow (§7 decision 1):**
+
+- **TV**: card → player. From the overlay, **Details** opens `VideoRoute` above the player (description, chapters,
+  related). Opening it pauses playback. Back returns to the player, which is still paused with the overlay visible.
+  Play on the details screen of the same video goes back to that player (`openPlayer` rule above). A chapter or a
+  related card replaces the player.
+- **Phone and Desktop**: card → `VideoRoute` → Play → player. Back from the player returns to the details. The
+  overlay has no Details button.
 
 Navigation chrome (`TopLevelNavigation`) is shown only while the current destination is a top-level destination.
 Detail routes (`Video`, `Channel`, `Playlist`) use the full content area. `PlayerRoute` is full-window (no chrome
@@ -237,7 +261,7 @@ public expect fun displayLanguageName(tag: String, uiLanguage: String): String
 `TelvyIcons` (internal to `:core:ui` plus a public `@Composable fun TelvyIcon(icon: TelvyIcon, contentDescription:
 String?, …)`): play, pause, replay 10, forward 10, skip next, settings, subtitles, audio track, speed, quality,
 fullscreen, fullscreen exit, picture-in-picture, search, history, close, clear. They are hand-written `ImageVector`s
-(path data from Material Symbols, Apache-2.0, attribution in `NOTICE`). No icon artifact is added (§7 Q5).
+(path data from Material Symbols, Apache-2.0, attribution in `NOTICE`). No icon artifact is added (§7 decision 5).
 
 ### 3.3 Settings keys (`:core:settings` `AppSettings`, additive)
 
@@ -253,7 +277,7 @@ fullscreen, fullscreen exit, picture-in-picture, search, history, close, clear. 
 | `AutoplayNext` | Boolean, `true` | player: "Up next" |
 
 Existing keys used: `PlaybackSpeed` (invalid → 1.0), `PreferredCodec` (`"auto"` or `VideoCodec.name`, anything else →
-`Auto`). Menu choices in the player apply to the current session only and are not written back (§7 Q7).
+`Auto`). Menu choices in the player apply to the current session only and are not written back (§7 decision 7).
 
 ### 3.4 Home (`:feature:home`, package `tv.telvy.feature.home`)
 
@@ -271,7 +295,7 @@ public class HomeViewModel(
     public fun retry(category: TrendingCategory)
     public fun refresh()
     public companion object {
-        /** Live and Music first (youtube-newpipe §7 decision 8), then Gaming, MoviesAndTrailers, Podcasts (§7 Q2). */
+        /** Live and Music first (youtube-newpipe §7 decision 8), then Gaming, MoviesAndTrailers, Podcasts (§7 decision 2). */
         public val DefaultCategories: List<TrendingCategory>
     }
 }
@@ -379,7 +403,7 @@ public class VideoViewModel(videoId: VideoId, source: YouTubeSource) : ViewModel
   no `UriHandler` is used, and nothing leaves the app (§5 row 3.7).
 - Chapters are a focusable list. Selecting one calls `onPlay(id, chapter.start)`.
 - Upcoming videos (`isUpcoming`) show a "Premieres soon" label instead of Play.
-- TV and Desktop: **Play** has `initialFocus`.
+- TV and Desktop: **Play** has `initialFocus`. On TV, Play returns to the player it was opened from (§3.1).
 
 ### 3.7 Player (`:feature:player-ui`, package `tv.telvy.feature.player`)
 
@@ -387,7 +411,7 @@ public class VideoViewModel(videoId: VideoId, source: YouTubeSource) : ViewModel
 
 `:player:api` has no controller factory, and engines differ in how controllers are created (Media3 needs the
 activity's main thread and `Window` for AFR, mpv needs a loaded runtime). The feature therefore declares a small
-hook that the app implements (§7 Q6):
+hook that the app implements (§7 decision 6):
 
 ```kotlin
 public interface PlayerEngine {
@@ -483,7 +507,10 @@ public class PlayerViewModel(
 
 @Composable public fun PlayerScreen(viewModel: PlayerViewModel, surfaceRenderer: VideoSurfaceRenderer,
                                     onNavigate: (PlayerRoute) -> Unit, onOpenChannel: (ChannelId) -> Unit,
-                                    onBack: () -> Unit, modifier: Modifier = Modifier)
+                                    onBack: () -> Unit,
+                                    /** Non-null on TV only (§3.1): the overlay's Details button; pauses first. */
+                                    onOpenDetails: ((VideoId) -> Unit)? = null,
+                                    modifier: Modifier = Modifier)
 ```
 
 #### 3.7.3 Playback flow (normative)
@@ -522,8 +549,9 @@ public class PlayerViewModel(
    `SegmentEvent.Prompt` sets `segmentPrompt` (cleared when the position leaves it). `Skipped` shows a transient
    localized "Skipped: <category>" message.
 9. **Lifecycle**: `onCleared` closes `SegmentSkipper` and `AutoFrameRate`, then calls `controller.release()` on the
-   main dispatcher. When the screen leaves composition but the VM survives (configuration change), playback
-   continues.
+   main dispatcher. When the screen leaves composition but the VM survives (configuration change, or `VideoRoute`
+   pushed above it on TV), the VM stays alive. Playback continues on a configuration change. Opening Details pauses
+   it first (§3.1).
 
 #### 3.7.4 Input (normative; the same keys work on TV remotes and Desktop keyboards)
 
@@ -548,8 +576,9 @@ so other keys still reach the FocusSystem.
 
 #### 3.7.5 Overlay, menus and cues
 
-- **Overlay**: title and channel (top); play/pause, −10 s, +10 s, next (when available), settings, subtitles, PiP
-  and fullscreen when the hooks are non-null (bottom). Then a seek bar with buffered range, segment markers and
+- **Overlay**: title and channel (top); play/pause, −10 s, +10 s, next (when available), **Details** (when
+  `onOpenDetails` is non-null, i.e. TV: pauses, then opens `VideoRoute` with description, chapters and related),
+  settings, subtitles, PiP and fullscreen when the hooks are non-null (bottom). Then a seek bar with buffered range, segment markers and
   time labels "position / duration" (duration hidden for live). Above it a LIVE badge for live items.
 - **Main menu** rows: Quality, Codec, Audio track, Speed, Subtitles. Each row shows its current value.
   - Quality labels: `"{height}p"`, plus fps when > 30, plus `" HDR"`, plus "Auto (current)".
@@ -568,7 +597,7 @@ so other keys still reach the FocusSystem.
 #### 3.7.6 Settings and segment wiring summary
 
 The VM reads only the §3.3 keys. Segment skipping is fully implemented against `SegmentSkipSource`, but
-`:app:shared` binds `SegmentSkipSource.None` until `third-party` provides SponsorBlock (§7 Q11).
+`:app:shared` binds `SegmentSkipSource.None` until `third-party` provides SponsorBlock (§7 decision 11).
 
 ### 3.8 Channel and playlist
 
@@ -677,7 +706,9 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   `PlaylistRoute("")`) shows the localized "not found" error, and no `YouTubeSource` call is made.
 - AC-7 (UI) Navigation chrome is visible on the four top-level destinations, hidden on Video/Channel/Playlist and on
   `PlayerRoute`. `replacePlayer` keeps the back-stack size unchanged. Back from a detail route returns to the
-  previous destination.
+  previous destination. `openVideo(id, directToPlayer = true)` pushes `PlayerRoute(id)`, and with `false` pushes
+  `VideoRoute(id)`. `openPlayer` keeps at most one `PlayerRoute` on the stack and pops back to the existing player
+  when it plays the same video from position 0 directly above it (stack sequences asserted in a `NavHost` test).
 - AC-8 `Pager`: sequential pages, ignores `loadNext` while loading, keeps items on error, `retry` repeats the same
   cursor, `refresh` cancels and restarts, de-duplicates by key, `endReached` when `next == null`, cancellation is not
   an error.
@@ -723,13 +754,12 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
 - AC-23 `:app:shared` destinations: Home and Search show the real screens (the placeholders for them are deleted).
   Koin `verify()` passes for the Desktop and Android graphs including `featuresModule`. The NewPipe client is a plain
   `createHttpClient` (not the `GoogleApiHttpClient`), and NewPipe gets `UnavailablePoTokenProvider` (asserted in the
-  wiring test).
-
+  wiring test). Until PR-C registers `VideoRoute`/`PlayerRoute`, card callbacks in `:app:shared` are no-ops.
 ### 4.3 PR-C — video and player
 
 - AC-24 `VideoViewModel`: `videoDetails` and `related` run concurrently, a related failure keeps the details with
   `relatedError`, a details failure gives `Error` with Retry, and `toggleDescription` flips the flag.
-- AC-25 (UI) Video screen: Play has initial focus on TV/Desktop and calls `onPlay(id, 0)`. A chapter calls
+- AC-25 (UI) Video screen: Play has initial focus on TV and Desktop and calls `onPlay(id, 0)`. A chapter calls
   `onPlay(id, chapter.start)`. A channel row calls `onOpenChannel`. Related items open video/channel/playlist. An
   upcoming video shows "Premieres soon" and no Play. Description URLs have no link semantics and no `UriHandler` call
   happens on click.
@@ -754,7 +784,8 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   fake's `commands`), Center shows the overlay with focus on play/pause, and media and letter keys act as listed.
   With the overlay visible, arrows move focus and do not seek. Back closes menu → hides overlay → calls `onBack`. A
   menu traps focus. The overlay hides after 5 s of virtual time while playing, but not while paused or with a menu
-  open.
+  open. Details button: shown with `onOpenDetails` (TV) and absent without it (Phone/Desktop). Activating it calls
+  `pause` on the controller, then `onOpenDetails(id)`.
 - AC-33 (UI, Phone) Tap toggles the overlay, double-tap on the left/right third seeks ∓/±10 s, and menus open as a
   bottom sheet.
 - AC-34 Cues: `FakePlayerController` cues render as text (a cue containing `<b>x</b>` is shown literally), at most 3
@@ -779,6 +810,14 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
 - AC-42 `:app:shared`: `VideoRoute` and `PlayerRoute` are registered. `PlayerEngine` is bound for each merged
   engine, otherwise `UnavailablePlayerEngine`. Android passes `allowSoftwareDecoding = !isTv`. Desktop passes
   `allowSoftwareDecoding = true, preferHdr = false`. Koin `verify()` passes.
+- AC-51 (UI, `TelvyApp` with fakes, per device type, §7 decision 1):
+  - **TV**: Enter on a Home card opens `PlayerRoute` directly (no `VideoRoute` on the stack). Details in the overlay
+    pauses and opens `VideoRoute`. Back returns to the same paused player (same `PlayerViewModel` instance, one
+    `load`). Play there returns to it without a new `load`. A related card replaces the player (one `PlayerRoute`
+    on the stack).
+  - **Phone and Desktop**: a card opens `VideoRoute`, and Play opens `PlayerRoute`. Back returns to `VideoRoute`.
+    The overlay has no Details button.
+  - The same rules hold for search results and related items (PR-C) and for channel/playlist cards (PR-D, AC-48).
 
 ### 4.4 PR-D — channel and playlist
 
@@ -881,57 +920,61 @@ feature:playlist → data:youtube-api, core:ui, core:*
 app:shared → all feature modules + implementations (data:youtube-newpipe, player:media3 | player:mpv)
 ```
 
-## 7. Open questions (each with a proposed answer for the coordinator)
+## 7. Resolved decisions
 
-1. **What does selecting a video card open?** *Proposal*: on every device, `VideoRoute` (details with Play focused
-   on TV/Desktop), then `PlayerRoute`. One flow is simpler and testable. TV users press Enter twice. Alternative:
-   TV opens the player directly (SmartTube style), and the details are reached from the overlay.
-2. **Home sections.** youtube-newpipe §7 decision 8 says "Live and Music by default". *Proposal*: show all five
+The coordinator decided on behalf of the user: proposals 2–19 were accepted as written, and decision 1 was changed.
+
+1. **What does selecting a video card open?** *Decision (changed by the coordinator)*: it depends on the device.
+   On **TV**, a card opens the **player directly**, as SmartTube does: TV users expect it, and it saves one click on a
+   remote. Details (description, chapters) and related are reached from the overlay's **Details** button. On
+   **Phone and Desktop**, a card opens `VideoRoute` first, then Play. This is specified in §3.1 (`openVideo`,
+   `openPlayer`), §3.6, §3.7.5 and tested by AC-7, AC-32 and AC-51. The originally proposed "details first
+   everywhere" was rejected.
+2. **Home sections.** youtube-newpipe §7 decision 8 says "Live and Music by default". *Decision*: show all five
    categories, Live and Music first and loaded eagerly, the other three loaded lazily when visible (AC-14). This
-   keeps Home useful when one chart is empty. If the coordinator prefers the decision as written, set
-   `DefaultCategories = [Live, Music]`.
-3. **Image loading.** designsystem excluded it. *Proposal*: Coil 3 with `coil-network-ktor3` on a plain
+   keeps Home useful when one chart is empty. This extends youtube-newpipe §7 decision 8.
+3. **Image loading.** designsystem excluded it. *Decision*: Coil 3 with `coil-network-ktor3` on a plain
    `core:network` client, a host allow-list and only bitmap decoders (§3.2.1). Alternative: a hand-written loader on
    Ktor + Skia/BitmapFactory (no dependency, but caching, sizing and memory pressure handling are significant work).
-4. **Where shared feature UI lives.** Plan §2 forbids feature→feature dependencies. *Proposal*: a new `:core:ui`
+4. **Where shared feature UI lives.** Plan §2 forbids feature→feature dependencies. *Decision*: a new `:core:ui`
    module (cards, rows, pager, errors, formatters, icons, image loader). It has no data/player dependencies. The
    alternative, `:feature:common`, would break the stated rule.
-5. **Icons.** *Proposal*: ~17 hand-written `ImageVector`s (Material Symbols path data, Apache-2.0, compatible with
+5. **Icons.** *Decision*: ~17 hand-written `ImageVector`s (Material Symbols path data, Apache-2.0, compatible with
    GPL-3.0, attribution in `NOTICE`). Rejected: `material-icons-extended` (large, Material coupling), text-only
    buttons (poor on TV).
-6. **How does player-ui obtain a controller?** *Proposal*: the `PlayerEngine` hook in `:feature:player-ui` (§3.7.1),
+6. **How does player-ui obtain a controller?** *Decision*: the `PlayerEngine` hook in `:feature:player-ui` (§3.7.1),
    implemented in `:app:shared`. `:player:api` stays unchanged. Alternative: add a `PlayerControllerFactory` to
    `:player:api` (touches a merged module and its spec, and still does not cover PiP/fullscreen).
-7. **Are player menu changes persisted?** *Proposal*: no. Menus change the current session only, and the settings
+7. **Are player menu changes persisted?** *Decision*: no. Menus change the current session only, and the settings
    screen (`settings-feature`) edits the defaults. This matches player-api's note that `:player:api` never reads
    `Settings` and avoids surprising global changes from one video.
-8. **Local watch progress and resume.** *Proposal*: out of scope. `library` owns history and decides between local
+8. **Local watch progress and resume.** *Decision*: out of scope. `library` owns history and decides between local
    `watch_history` and account history.
-9. **Deep links.** *Proposal*: not in this task. They need validated intent handling in `MainActivity` (app-shells
+9. **Deep links.** *Decision*: not in this task. They need validated intent handling in `MainActivity` (app-shells
    AC-22) and a separate security review. They can be a small follow-up task now that the routes exist.
-10. **Persistent queue.** *Proposal*: only playlist context (`PlayerRoute.playlistId`) and related-based autoplay
+10. **Persistent queue.** *Decision*: only playlist context (`PlayerRoute.playlistId`) and related-based autoplay
     now. "Add to queue" with `queue_item` is a follow-up (P1/P2).
-11. **Segment skipping without a provider.** *Proposal*: implement and test the UI now against
+11. **Segment skipping without a provider.** *Decision*: implement and test the UI now against
     `SegmentSkipSource` (AC-37), and bind `None`. `third-party` then only binds SponsorBlock.
-12. **Fullscreen.** *Proposal*: `FullscreenControl` hook. Desktop toggles `WindowPlacement.Fullscreen` (button and
+12. **Fullscreen.** *Decision*: `FullscreenControl` hook. Desktop toggles `WindowPlacement.Fullscreen` (button and
     `F`; `Esc` first leaves fullscreen, then goes back). Phone hides the system bars while the player is shown. TV:
     none.
-13. **Timing of PR-B vs youtube-newpipe.** The youtube-newpipe implementation is in progress. *Proposal*: PR-B waits
+13. **Timing of PR-B vs youtube-newpipe.** The youtube-newpipe implementation is in progress. *Decision*: PR-B waits
     for `:data:youtube-api` + `:data:youtube-testing` on main. If the NewPipe implementation is delayed, ask that
     task to land the two API/testing modules first as their own PR (they are pure Kotlin with no NewPipe), so
-    features are not blocked.
-14. **Clickable links and timestamps in descriptions.** *Proposal*: not clickable in MVP (no external intents, no
+    features are not blocked. The coordinator endorsed this and will make the request if needed.
+14. **Clickable links and timestamps in descriptions.** *Decision*: not clickable in MVP (no external intents, no
     in-app parsing of untrusted links). Timestamp links may later seek within the same video only.
-15. **Number and date formatting without ICU in `commonMain`.** *Proposal*: a resource-driven formatter (§3.2.5),
+15. **Number and date formatting without ICU in `commonMain`.** *Decision*: a resource-driven formatter (§3.2.5),
     so formatting follows the app's resource languages, and a language added later needs only strings. Language
     names use `java.util.Locale` via `jvmCommonMain` (both targets are JVM).
-16. **Overlay timing and seek step.** *Proposal*: auto-hide after 5 s, seek step 10 s, up-next countdown 5 s,
+16. **Overlay timing and seek step.** *Decision*: auto-hide after 5 s, seek step 10 s, up-next countdown 5 s,
     constants in `PlayerViewModel.Companion`. They can become settings later.
-17. **SourceExpired loop protection.** *Proposal*: one automatic refresh per 30 s window, then a user-visible error
+17. **SourceExpired loop protection.** *Decision*: one automatic refresh per 30 s window, then a user-visible error
     with Retry (§3.7.3 step 4), plus a proactive refresh on resume near `expiresAt`.
-18. **Media3 activity-scoped objects** (`Window` for AFR, `MediaSession`, PiP). *Proposal*: `:app:shared`
+18. **Media3 activity-scoped objects** (`Window` for AFR, `MediaSession`, PiP). *Decision*: `:app:shared`
     `androidMain` keeps a `MainActivity`-scoped holder that `MainActivity` attaches and detaches in
     `onCreate`/`onDestroy`. The Android `PlayerEngine` reads it, and MediaSession lives while a `PlayerRoute` is on
     screen. Done in PR-C if Media3 is merged, else PR-E.
-19. **Search on TV without a keyboard.** *Proposal*: rely on the system IME (Leanback/Gboard TV). No custom
+19. **Search on TV without a keyboard.** *Decision*: rely on the system IME (Leanback/Gboard TV). No custom
     on-screen keyboard in MVP. Voice search stays P2.
