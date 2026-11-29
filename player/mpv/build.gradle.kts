@@ -50,9 +50,10 @@ artifacts { add(mpvNativesElements.name, prepareMpvNatives.flatMap { it.nativesD
 
 kotlin.sourceSets.getByName("desktopMain").resources.srcDir(prepareMpvNatives.flatMap { it.manifestResourcesDir })
 
-val nativesDirPath = prepareMpvNatives.flatMap { it.nativesDir }.map { it.asFile.absolutePath }
 tasks.named<Test>("desktopTest") {
     dependsOn(prepareMpvNatives)
+    // Local val: a lambda referencing a script-level property would capture the script (configuration cache).
+    val nativesDirPath = prepareMpvNatives.flatMap { it.nativesDir }.map { it.asFile.absolutePath }
     inputs.dir(prepareMpvNatives.flatMap { it.nativesDir }).withPropertyName("mpvNatives")
     jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dtelvy.mpv.nativesDir=${nativesDirPath.get()}") }
     // Each contract test plays real media; keep them sequential and bounded (spec AC-13).
@@ -67,6 +68,7 @@ tasks.register<JavaExec>("runMpvPrototype") {
     val testCompilation = kotlin.targets.getByName("desktop").compilations.getByName("test")
     classpath = files(testCompilation.output.allOutputs, testCompilation.runtimeDependencyFiles)
     mainClass = "tv.telvy.player.mpv.prototype.PrototypeHarnessKt"
+    val nativesDirPath = prepareMpvNatives.flatMap { it.nativesDir }.map { it.asFile.absolutePath }
     jvmArgumentProviders += CommandLineArgumentProvider { listOf("-Dtelvy.mpv.nativesDir=${nativesDirPath.get()}") }
     providers.gradleProperty("mpvArgs").orNull?.let { args(it.split(' ')) }
     val classpathFile = layout.buildDirectory.file("prototype-media/classpath.txt")
