@@ -88,16 +88,22 @@ Behaviour (normative):
 - **Media source** for a `Selection` (VOD):
   - If every stream in `selection.video` and `selection.audio` has `initRange`, `indexRange` and `mimeType`, the
     controller builds a DASH MPD in memory (`type="static"`; `mediaPresentationDuration` from
-    `StreamInfo.duration` once youtube-newpipe adds it, otherwise omitted and taken from the `sidx`/`Cues`) with one video
+    `StreamInfo.duration` when set (youtube-newpipe), otherwise probed once per item from the selected audio stream's
+    index through `StreamDataSource` — fMP4 `sidx` (sum of subsegment durations) or WebM `Segment/Info` duration in the
+    init range — before the MPD is built; Media3's `DashManifestParser` rejects a static MPD without a duration. If the
+    probe fails, the progressive fallback below is used. Status stays `Loading` while probing) with one video
     `AdaptationSet` containing exactly the `selection.video` candidates in order (`Fixed` → one representation, `Auto` → the ABR set), one audio `AdaptationSet` containing
     only `selection.audio`, each `Representation` with `codecs`, `mimeType`, `bandwidth`, `width`/`height`,
-    `frameRate`, `SegmentBase indexRange` + `Initialization range` and an XML-escaped `BaseURL`; it is parsed with
+    `frameRate`, `SegmentBase indexRange` + `Initialization range` and an XML-escaped `BaseURL` (`codecs` = the
+    `codecs` parameter of `mimeType` if present, else the RFC 6381 family of `VideoStream.codec` — `av01`/`vp9`/`avc1`
+    — or `AudioStream.codecName`; `mimeType` without parameters); it is parsed with
     `DashManifestParser` and played with `DashMediaSource.Factory.createMediaSource(manifest, mediaItem)`.
     The MPD never contains header values and is never logged.
   - Otherwise a `MergingMediaSource` of one `ProgressiveMediaSource` for `selection.video.first()` and one for
     `selection.audio` (no ABR).
-  - The selected subtitle (WebVTT, core-modules M4) is merged as a side-loaded `SingleSampleMediaSource`
-    (`text/vtt`).
+  - The selected subtitle (WebVTT, core-modules M4) is merged as a side-loaded `text/vtt` source: a
+    `ProgressiveMediaSource` whose only extractor is Media3's `SubtitleExtractor` (subtitles parsed during extraction,
+    Media3's default since 1.4; `SingleSampleMediaSource` would need the deprecated legacy text decoding).
 - **Live**: `HlsMediaSource` for `streams.hlsUrl`, else `DashMediaSource` for `streams.dashUrl` (§7 decision 10); adaptive
   only; no subtitles in MVP.
 - **Re-selection** (`setVideoQuality`/`setCodecPreference`/`setAudio`/`setSubtitles`): rebuild the source and
@@ -119,7 +125,7 @@ Behaviour (normative):
 
   | Cause | `PlayerError` |
   |---|---|
-  | `InvalidResponseCodeException` 403/410 for a request to a stream host | `SourceExpired` (position kept) |
+  | `InvalidResponseCodeException` 403/410 for a request to a stream host (the host of one of the item's own stream URLs: video/audio, `hlsUrl`, `dashUrl`) | `SourceExpired` (position kept) |
   | Other HTTP status, `ERROR_CODE_IO_*`, timeouts, cleartext/redirect rejections (§3.6) | `Network` |
   | `ERROR_CODE_DECODER_*`, `ERROR_CODE_DECODING_*` except format-unsupported | `Decoder` |
   | `ERROR_CODE_PARSING_*`, `ERROR_CODE_DECODING_FORMAT_*` | `UnsupportedFormat` |
@@ -198,7 +204,7 @@ public class DisplayFrameRateController(window: Window, config: Media3Config) : 
 public class Media3MediaSession(
     context: Context,
     controller: Media3PlayerController,
-    sessionActivity: PendingIntent?,        // must be FLAG_IMMUTABLE (checked)
+    sessionActivity: PendingIntent?,        // must be FLAG_IMMUTABLE (checked on API 31+, where isImmutable exists)
 ) : AutoCloseable
 
 public class PictureInPictureHelper(activity: ComponentActivity, controller: Media3PlayerController) : AutoCloseable {
@@ -436,10 +442,15 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
 
 - `settings.gradle.kts`: `include(":player:media3")`.
 - Convention: new `telvy.kmp.android` plugin (Android-only KMP library target, same lint/detekt/Kover settings as
-  `telvy.kmp.library`, host tests with `isIncludeAndroidResources = true`) — §7 decision 1. Robolectric config: `robolectric.offline=true` and
-  `robolectric.dependency.dir` pointing at a directory filled from a Gradle configuration resolving
+  `telvy.kmp.library` — both call one shared `configureTelvyKmp()` — host tests with `isIncludeAndroidResources = true`)
+  — §7 decision 1. Robolectric config: `robolectric.offline=true` and
+  `robolectric.dependency.dir` pointing at a directory filled from Gradle configurations (one per API level) resolving
   `org.robolectric:android-all-instrumented` for the SDK levels used by tests (28, 31, 34), so the jars are covered
-  by dependency verification (§7 decision 3).
+  by dependency verification (§7 decision 3). The SDK set is pinned in one place: the block of Robolectric versions in
+  the version catalog (`robolectric-sdk<API>` for library host tests, next to app-shells' `robolectric-android-all`); tests without `@Config(sdk)` run on the highest of them (host-test `targetSdk`), and any
+  other level fails offline instead of downloading.
+- `:player:media3` applies only the Compose compiler plugin (for `Media3VideoSurfaceRenderer`), not the Compose
+  Multiplatform plugin: it has no Compose resources.
 - `:player:media3` dependencies:
   - `api(projects.player.api)`, `implementation(projects.core.common)`, `implementation(projects.core.network)`;
   - catalog (new, one `media3` version ref, latest stable at implementation time): `androidx.media3:media3-exoplayer`,
@@ -453,7 +464,8 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
   [`core-modules.md`](core-modules.md) (`:core:network` public API and its acceptance criteria) accordingly.
 - Fixture media (≤ 2 MB total, CC0, generated with a committed `tools/player-fixtures/generate.sh` using ffmpeg:
   test pattern + tone, fMP4/WebM with `sidx`/`Cues`, ranges recorded in a JSON next to them) under
-  `player/media3/src/androidHostTest/resources/fixtures/`.
+  `player/media3/src/androidSharedTest/resources/fixtures/`, shared (with the fake upstream) by `androidHostTest` and
+  `androidDeviceTest`.
 
 ### 6.2 Upstream contracts used
 
@@ -462,8 +474,8 @@ Run on Chromecast GTV, Nvidia Shield, Fire TV Stick 4K and one phone; report per
   additive `open` members with defaults that keep `FakePlayerController` passing, and player-api §3.8/§8 is updated in
   the same PR.
 - core-modules M2 (`mimeType`, `initRange`, `indexRange`, `contentLength`), M4 (WebVTT), M5 (redacted `toString`);
-  `StreamInfo.requestHeaders` (youtube-newpipe decision 13); optional `StreamInfo.duration` once youtube-newpipe adds
-  it. No new `:core:model` fields.
+  `StreamInfo.requestHeaders` (youtube-newpipe decision 13); optional `StreamInfo.duration` (added by youtube-newpipe,
+  #20). No new `:core:model` fields.
 
 ### 6.3 Consumers
 
@@ -536,3 +548,33 @@ constraint.
     on TV because `TelvyMediaCodecSelector` never offers software AV1/VP9 there (AC-12).
 13. **HDR on SDR displays.** *Decision:* treat HDR as `Unsupported` unless the display reports HDR10/HLG (AC-11), so
     `preferHdr` never yields tone-mapped HDR on SDR TVs; a "force HDR" option is not offered.
+
+## 8. Implementation notes (implementation PR)
+
+Deviations from the approved text above, each reflected in §3/§6 and justified here:
+
+1. **MPD duration probe** (§3.1): Media3's `DashManifestParser` throws "Unable to determine duration of static
+   manifest" for a static MPD without `mediaPresentationDuration`, so "omitted" is not possible. The MPD
+   uses `StreamInfo.duration` when youtube-newpipe sets it (#20); otherwise the duration is read from the audio stream's index over the same
+   `StreamDataSource` (same header/redirect rules, one small range request per item). The range is capped at
+   512 KiB (larger: not read, progressive fallback), the parser is bounds-checked and honours interruption, a probe
+   superseded by `load`/`stop`/`release`/re-selection is cancelled, and commands issued while probing keep the
+   pending start position.
+2. **Side-loaded subtitles** (§3.1): `ProgressiveMediaSource` + `SubtitleExtractor` instead of
+   `SingleSampleMediaSource`; Media3 ≥ 1.4 parses subtitles during extraction and rejects raw `text/vtt` samples
+   unless the deprecated legacy decoding is enabled. Still a side-loaded `text/vtt` source (AC-4).
+3. **`codecs` attribute** (§3.1): `VideoStream` has no codec string, so it is derived (mimeType parameter or codec
+   family) — no profile/level is claimed that the stream may not have.
+4. **Session activity check** (§3.5): `PendingIntent.isImmutable()` exists from API 31; below it the flag cannot be
+   inspected, so the check applies on API 31+.
+5. **Test seams**: `Media3PlayerController` has an `internal` constructor taking an `HttpDataSource.Factory` and
+   `Media3Hooks` (Media3 `Clock`, playback looper, `RequestRecorder`, MPD capture, codec list); no public API beyond
+   §3 was added.
+6. **Session `prepare`**: `prepare` is part of the §3.5 command set; Media3 issues it before "play" on an idle
+   player. It is routed to the controller (re-selection at the current position, clearing an error; no-op while
+   probing) instead of reaching ExoPlayer directly.
+7. **MPD escaping**: control characters that XML 1.0 cannot carry are rejected (no silent dropping); such a
+   selection uses the progressive path.
+8. **AC-29**: OkHttp application interceptors run before redirect/cookie handling, so the canned responses prove that
+   `StreamDataSource` (not OkHttp) decides every hop; a socket-level check would need a TLS `MockWebServer` (§7
+   decision 2).

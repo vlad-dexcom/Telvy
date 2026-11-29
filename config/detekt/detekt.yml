@@ -24,6 +24,8 @@ style:
       - '**/jvmCommonTest/**'
       - '**/desktopTest/**'
       - '**/androidHostTest/**'
+      - '**/androidDeviceTest/**'
+      - '**/androidSharedTest/**'
       - '**/androidTest/**'
       - '**/androidUnitTest/**'
       - '**/androidInstrumentedTest/**'

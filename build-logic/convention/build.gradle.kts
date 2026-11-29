@@ -25,6 +25,10 @@ gradlePlugin {
             id = libs.plugins.telvy.kmp.library.get().pluginId
             implementationClass = "KmpLibraryConventionPlugin"
         }
+        register("kmpAndroid") {
+            id = libs.plugins.telvy.kmp.android.get().pluginId
+            implementationClass = "KmpAndroidConventionPlugin"
+        }
         register("compose") {
             id = libs.plugins.telvy.compose.get().pluginId
             implementationClass = "ComposeConventionPlugin"

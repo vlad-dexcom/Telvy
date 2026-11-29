@@ -233,12 +233,20 @@ public class CleartextRequestException(url: String) : IOException   // message c
 
 /** Marks a non-idempotent request (e.g. a read-only InnerTube POST /browse) as safe to retry automatically. */
 public fun HttpRequestBuilder.retryNonIdempotent()
+
+// jvmCommonMain — added by player-media3 (its spec §3.6, §7 decision 2); OkHttp is an `api` dependency there.
+/** OkHttp client for player engines: the same TLS/redirect/retry policy as the engine client, nothing else. */
+public fun createMediaOkHttpClient(): okhttp3.OkHttpClient
 ```
 
 Engine configuration (both platforms): `connectionSpecs = [ConnectionSpec.RESTRICTED_TLS or MODERN_TLS limited to
 TLS 1.2/1.3]` (no `CLEARTEXT`), system default `SSLSocketFactory`/`TrustManager`/`HostnameVerifier` (never
 overridden), OkHttp `retryOnConnectionFailure(false)` (applied after Ktor's default engine `config`, which turns it
 on; otherwise OkHttp would silently replay POSTs and bypass the retry policy below), OkHttp redirect following disabled (Ktor `HttpRedirect` with `allowHttpsDowngrade = false`).
+`createMediaOkHttpClient()` is built from the same private `applyTelvyPolicy()` (connection specs, no OkHttp
+redirects, no connection-failure retries) and additionally sets `Authenticator.NONE` (also for the proxy),
+`CookieJar.NO_COOKIES` and no cache, with no interceptors; it has no Ktor plugins, so its caller must follow and
+re-validate redirects itself (player-media3 `StreamDataSource`, https-only per hop).
 Retries: on `IOException` (incl. timeouts) and 5xx, up to `maxRetries`, exponential backoff — only for idempotent
 methods (GET, HEAD, OPTIONS, PUT, DELETE, TRACE) or requests marked with `retryNonIdempotent()`, so likes, subscribe
 and OAuth token/device-code polling are never repeated implicitly. `CleartextRequestException` is never retried.
@@ -496,6 +504,13 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
 **Added by the youtube-newpipe implementation PR**
 - AC-39 `StreamInfo.isLive`/`duration` default to `false`/`null` and take part in `equals`/`hashCode`/`copy`/
   `toString`; `AudioStream.trackType` defaults to `null` and `Playlist.thumbnails` to an empty list.
+
+**Added by the player-media3 implementation PR (media client)**
+- AC-40 `createMediaOkHttpClient()` has the same `connectionSpecs` as the engine client (TLS 1.3/1.2 `MODERN_TLS`
+  only, no `CLEARTEXT`), the platform default hostname verifier/`SSLSocketFactory`/trust manager, `followRedirects`,
+  `followSslRedirects` and `retryOnConnectionFailure` all `false`, no interceptors/network interceptors,
+  `Authenticator.NONE` as authenticator and proxy authenticator, `CookieJar.NO_COOKIES` and no cache
+  (= player-media3 AC-9).
 
 ## 5. Plan §3 security checklist
 

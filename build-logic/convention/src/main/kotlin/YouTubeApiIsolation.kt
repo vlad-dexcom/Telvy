@@ -29,7 +29,8 @@ internal fun Project.registerYouTubeApiIsolationCheck() {
     val task = tasks.register("verifyYouTubeApiIsolation") {
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         description = "Fails if NewPipeExtractor or Rhino is resolved by this module (youtube-newpipe AC-1)."
-        val resolved = configurationNames.map { name ->
+        // Android-only modules (telvy.kmp.android) have no desktop configurations.
+        val resolved = configurationNames.filter { configurations.findByName(it) != null }.map { name ->
             configurations.named(name).flatMap { config ->
                 config.incoming.resolutionResult.rootComponent.map { root -> root.allComponentIds() }
             }

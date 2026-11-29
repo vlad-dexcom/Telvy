@@ -14,7 +14,8 @@ kotlin {
         }
         getByName("jvmCommonMain").dependencies {
             implementation(libs.ktor.client.okhttp)
-            implementation(libs.okhttp)
+            // createMediaOkHttpClient() returns an OkHttpClient (player-media3 spec §7 decision 2).
+            api(libs.okhttp)
         }
         commonTest.dependencies {
             implementation(projects.core.testing)
