@@ -392,7 +392,10 @@ Each AC maps to at least one test named/annotated with its ID. "Both platforms" 
   (the rule is wired into the detekt convention plugin for every module).
   The per-source-set detekt tasks (`detektMetadataCommonMain`, `detektMetadataJvmCommonMain`, `detektAndroidMain`,
   `detektDesktopMain`, test source sets, `detektMain`/`detektTest` for JVM modules) are also part of `check`, so
-  rules that need type resolution gate every module; generated code under `build/generated` is excluded.
+  rules that need type resolution gate every module; generated code under `build/generated` is excluded. (detekt
+  1.23 resolves types only for platform source sets — `androidMain`, `desktopMain`, JVM `main` and the test sets;
+  `commonMain`/`jvmCommonMain` are analysed without type resolution by the metadata tasks.) Root `prePr` depends on
+  every project's `check`, not only the root project's.
 
 **build**
 - AC-34 `./gradlew prePr` passes with dependency verification metadata updated for every new artifact.
@@ -443,6 +446,8 @@ Shared-file changes (kept minimal to merge with the parallel `designsystem` work
   2.0.21 stdlib (`coreLibrariesVersion`), because it runs inside detekt 1.23.8. Besides the forms in AC-30…32 it
   also reports `setHostnameVerifier`/`setSSLSocketFactory` calls, `defaultHostnameVerifier`/`defaultSSLSocketFactory`
   assignments and `checkClientTrusted` overrides.
+- Root `build.gradle.kts`: `prePr` depended on `"check"`, which selects only the root project's task, so module
+  detekt, lint and tests were not part of `prePr`; it now depends on every project's `check`.
 - Android test seams stay `internal`: `PlatformSecureStorage(directory, ioDispatcher, keyProvider)` with an internal
   `SecretKeyProvider`; Desktop `PlatformSecureStorage(serviceName, ioDispatcher, backendFactory)` with an internal
   `KeyringBackend`.
