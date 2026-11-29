@@ -1,7 +1,7 @@
 # Spec: potoken
 
 Task `potoken` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `core-modules` (spec #3).
-Status: **proposed** — open questions in §7 await a decision. The implementation PR must reference the
+Status: **accepted** (decisions in §7). The implementation PR must reference the
 acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -51,7 +51,7 @@ Package: `tv.telvy.data.potoken`, convention `telvy.kmp.library` (Android `minSd
 Signatures are normative for names and semantics; minor shape changes (extra default parameters, extension
 helpers) are allowed if this spec is updated in the same PR. `internal` types are listed because ACs test them.
 
-### 3.1 Proposed contract in `:data:youtube-api` (owned by `youtube-newpipe`, see Q1)
+### 3.1 Contract in `:data:youtube-api` (authoritative, adopted verbatim by `youtube-newpipe`, see Q1)
 
 ```kotlin
 package tv.telvy.data.youtube.api
@@ -437,43 +437,45 @@ Impact:
 - detekt: existing `ForbiddenSecurityApi` already forbids `addJavascriptInterface`/`@JavascriptInterface`/
   `onReceivedSslError`; this task adds `addWebMessageListener`, `createWebMessageChannel`, `postWebMessage` to it.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the coordinator on behalf of the user. References `Qn` elsewhere in this spec
+point to item n.
 
 1. **`PoTokenProvider` signature and ownership** (alignment with the parallel `youtube-newpipe` spec).
-   *Proposal*: the interface and value types live in `:data:youtube-api` exactly as in §3.1 (`suspend`, `AppResult`,
+   *Decision*: the interface and value types live in `:data:youtube-api` exactly as in §3.1 (`suspend`, `AppResult`,
    one call returns both tokens + `visitorData`, mirroring NewPipe's `PoTokenResult`; `PoTokenClient` covers WEB and
-   WEB_EMBEDDED; `invalidate()`). If `youtube-newpipe` defines a different shape, `youtube-newpipe` wins on naming and
-   this spec is updated; the semantics in AC-1…AC-11 stay.
+   WEB_EMBEDDED; `invalidate()`). This contract is authoritative; `youtube-newpipe` adopts it verbatim.
 2. **Runner lifetime vs. latency**. Plan §3.7 says the runner is destroyed after obtaining the token, but each new
    video needs a content-bound token, i.e. a full BotGuard run (≈1–4 s; process start included).
-   *Proposal*: keep the plan literally — `runnerIdleTimeout = 0` (destroy after every mint), batch all known
+   *Decision*: keep the plan literally — `runnerIdleTimeout = 0` (destroy after every mint), batch all known
    identifiers into one run, and cache the session token. If the live smoke test (AC-37) shows unacceptable start-up
-   latency, a follow-up may allow an idle keep-alive of ≤ 30 s (still invisible, same isolation) — that would be a
-   plan change requiring user approval.
-3. **Desktop process isolation**. *Proposal*: run JCEF in a child process started by re-executing the Telvy launcher
+   latency, a **follow-up** may propose an idle keep-alive of ≤ 30 s (still invisible, same isolation); that is a
+   plan change and requires explicit user approval. It is not part of this task.
+3. **Desktop process isolation**. *Decision*: run JCEF in a child process started by re-executing the Telvy launcher
    with `--telvy-potoken-host` (works with jpackage, which strips `bin/java`), because `CefApp` cannot be
    re-initialised in one JVM, so "destroy after use" and a throw-away profile need a fresh process. Alternative
    (rejected): in-process JCEF with a persistent `CefApp`.
-4. **JCEF distribution**. *Proposal*: `me.friwi:jcefmaven` with natives as pinned Maven artifacts (covered by Gradle
+4. **JCEF distribution**. *Decision*: `me.friwi:jcefmaven` with natives as pinned Maven artifacts (covered by Gradle
    dependency verification), runtime download disabled, plus the SHA-256 manifest check (AC-34). Alternative: switch
    the Desktop runtime to JetBrains Runtime with bundled JCEF — affects the whole app's packaging, so not chosen.
-5. **Source of `visitorData`**. *Proposal*: the isolated pipeline fetches it itself (`/youtubei/v1/visitor_id`
+5. **Source of `visitorData`**. *Decision*: the isolated pipeline fetches it itself (`/youtubei/v1/visitor_id`
    through the BotGuard client) and returns it in `PoTokenResult`, so `potoken` does not depend on NewPipeExtractor
    and the token/visitor binding is guaranteed. Alternative: `youtube-newpipe` passes its own `visitorData` in.
 6. **Real-engine tests outside `prePr`**. `prePr` has no emulator and may lack a display/JCEF natives.
-   *Proposal*: AC-29 (`connectedAndroidTest`) and AC-36 (`jcefIntegrationTest`) are manual and their results are
+   *Decision*: AC-29 (`connectedAndroidTest`) and AC-36 (`jcefIntegrationTest`) are manual and their results are
    reported in the implementation PR (like OS-dependent checks in plan §8); all policy/handler logic is covered by
    host tests in `prePr` (AC-19…AC-35).
-7. **Minimum WebView version**. *Proposal*: Chromium major ≥ 90 (2021); below that, no PoToken (graceful
+7. **Minimum WebView version**. *Decision*: Chromium major ≥ 90 (2021); below that, no PoToken (graceful
    `Failure`). Adjust after the live test on Fire TV OS 7.
-8. **DOM storage**. *Proposal*: disabled; if BotGuard requires `localStorage`, enable it only inside the isolated
+8. **DOM storage**. *Decision*: disabled; if BotGuard requires `localStorage`, enable it only inside the isolated
    profile (it is wiped after each run) and update §3.3.
-9. **Subresource allow-list**. *Proposal*: empty by default (Kotlin fetches the interpreter). The only pre-approved
+9. **Subresource allow-list**. *Decision*: empty by default (Kotlin fetches the interpreter). The only pre-approved
    addition, if the live test proves BotGuard needs it, is the prefix `https://www.google.com/js/th/`; anything else
    needs a spec change.
-10. **Toggle default**. *Proposal*: `botguard_enabled = true` (playback reliability), switchable in privacy
+10. **Toggle default**. *Decision*: `botguard_enabled = true` (playback reliability), switchable in privacy
     settings; on `foss` the same default.
-11. **Signed-in tokens** (bound to `dataSyncId`). *Proposal*: out of scope for MVP; anonymous `visitorData` only.
-12. **JCEF without Chromium sandbox** on some OSes. *Proposal*: accept as residual risk (mitigated by no network, no
+11. **Signed-in tokens** (bound to `dataSyncId`). *Decision*: out of scope for MVP; anonymous `visitorData` only.
+12. **JCEF without Chromium sandbox** on some OSes. *Decision*: accept as residual risk (mitigated by no network, no
     bridges, child process, short lifetime, wiped profile); never add `--no-sandbox` ourselves where the sandbox is
     available; revisit when JCEF supports it on all OSes.
