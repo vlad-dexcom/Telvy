@@ -2,7 +2,7 @@
 
 Task `player-api` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `core-modules`
 ([spec](core-modules.md)). Blocks `player-media3`, `player-mpv` and (through them) `features-public` / `third-party`.
-Status: **draft** — open questions in §7 await a decision. The implementation PR must reference the acceptance-criteria
+Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria
 IDs (`AC-n`) below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -31,7 +31,7 @@ JVM 21), `explicitApi()`. All code lives in `commonMain`. Test helpers live in a
   rendering, native libraries (`player-mpv`). This includes building DASH manifests, `MergingMediaSource`, mpv
   `--audio-file`/EDL wiring, and probing hardware decoders (`DecoderCapabilities` implementations).
 - Resolving streams (`YouTubeSource`, NewPipe, PoToken, URL expiry refresh) — `youtube-newpipe` / `potoken`.
-  The player only reports `PlayerError.SourceExpired`; the caller re-resolves and reloads (see §7 Q4).
+  The player only reports `PlayerError.SourceExpired`; the caller re-resolves and reloads (see §7 decision 4).
 - SponsorBlock HTTP API, hash-prefix lookup, caching — `third-party`. This task only defines the hook.
 - Player UI (overlay, controls, skip button, track menus, labels like "1080p60") — `features-public` (`player-ui`).
 - Persisting player preferences (speed, codec, AFR) — `feature/settings` maps `core:settings` keys to
@@ -112,7 +112,7 @@ public sealed interface SubtitlePreference {
 public data class PlaybackPreferences(
     val quality: VideoQualityPreference = VideoQualityPreference.Auto(),
     val codec: CodecPreference = CodecPreference.Auto,
-    val allowSoftwareDecoding: Boolean,   // no default: TV passes false, phone/desktop pass true (see §7 Q3)
+    val allowSoftwareDecoding: Boolean,   // no default: TV passes false, phone/desktop pass true (see §7 decision 3)
     val preferHdr: Boolean = false,
     val audio: AudioPreference = AudioPreference.Default,
     val subtitles: SubtitlePreference = SubtitlePreference.Off,
@@ -189,7 +189,7 @@ Selection algorithm (normative; engines must call `StreamSelector` and not re-im
 7. **Subtitles**: `Off` → null; `Track(id)` → that track or null; `Language(tag, allowAuto)` → manual track for the
    language, else auto-generated if `allowAuto`, else null.
 8. **Live** (`isLive`): no per-stream selection — `video` empty, `audio` null, `tracks.qualities` empty; quality is
-   always adaptive in MVP (§7 Q6).
+   always adaptive in MVP (§7 decision 6).
 9. Deterministic: identical inputs produce identical output (stable sort, input order as last tiebreaker).
 
 ### 3.4 Player controller and state
@@ -295,7 +295,7 @@ public interface VideoSurfaceRenderer {
 }
 ```
 
-(Requires `compose.runtime` + `compose.ui` in `:player:api`; see §7 Q1.)
+(Requires `compose.runtime` + `compose.ui` in `:player:api`; see §7 decision 1.)
 
 ### 3.6 Frame-rate control (AFR)
 
@@ -547,7 +547,7 @@ Each AC maps to at least one test named/annotated with its ID; all run in `commo
 `core-modules` §3.2 defines `StreamInfo`, `VideoStream`, `AudioStream`, `SubtitleTrack`, `VideoCodec`, `Segment`,
 `SegmentCategory`. `player-api` reuses them **as-is** and does not define parallel stream types. The following gaps
 must be closed in `:core:model`; they are populated by `youtube-newpipe`, whose spec is being written in parallel and
-must agree on them:
+adopts them verbatim (authoritative):
 
 | # | Addition to `:core:model` | Needed for | Required by player-api? |
 |---|---|---|---|
@@ -582,33 +582,36 @@ player:api ← player:testing → core:testing         (test source sets only)
 player:api ← player:media3, player:mpv, feature/player-ui, data/sponsorblock
 ```
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the coordinator on behalf of the user. The `:core:model` additions M1–M6 in
+§6.2 are authoritative; the youtube-newpipe spec adopts them verbatim.
 
 1. **Compose in `:player:api`?** `VideoSurfaceRenderer` needs `@Composable`/`Modifier`.
-   *Proposal*: yes — depend on `compose.runtime` + `compose.ui` only (no material/foundation); a separate
+   *Decision*: yes — depend on `compose.runtime` + `compose.ui` only (no material/foundation); a separate
    `:player:api-compose` module is not worth it since every consumer is a Compose module anyway.
 2. **Where do fakes and the contract suite live?** KMP has no `testFixtures`.
-   *Proposal*: new `:player:testing` module (§3.8), test-only, mirroring `:core:testing`; not in `:core:testing`
+   *Decision*: new `:player:testing` module (§3.8), test-only, mirroring `:core:testing`; not in `:core:testing`
    (would invert layering).
 3. **Software decoding default.** AV1/VP9 software decoding is too slow on most TV SoCs.
-   *Proposal*: no default in `PlaybackPreferences`; `app-shells` passes `false` on TV (leanback feature), `true` on
+   *Decision*: no default in `PlaybackPreferences`; `app-shells` passes `false` on TV (leanback feature), `true` on
    phones and Desktop. H.264 is hardware-decoded everywhere we target, so a TV always has a fallback. Expose a
    user toggle later in settings.
 4. **Expired stream URLs.** Who re-resolves on HTTP 403?
-   *Proposal*: the engine reports `PlayerError.SourceExpired` and keeps `progress.position`; the player-ui
+   *Decision*: the engine reports `PlayerError.SourceExpired` and keeps `progress.position`; the player-ui
    ViewModel re-fetches `StreamInfo` once and calls `load(..., startPosition = position)`. No resolver lambda in
    `PlaybackItem`, so `:player:api` stays independent of the data layer.
 5. **AFR resolution switching.** SmartTube can also switch resolution.
-   *Proposal*: MVP switches refresh rate only at the current resolution (fewer HDMI re-syncs); resolution switching
+   *Decision*: MVP switches refresh rate only at the current resolution (fewer HDMI re-syncs); resolution switching
    can be added later as an `AfrSettings` flag without API breaks.
 6. **Live quality selection.** HLS variants are only known to the engine.
-   *Proposal*: live is `Auto` only in MVP (`qualities` empty, UI hides the menu); manual live quality is a follow-up.
+   *Decision*: live is `Auto` only in MVP (`qualities` empty, UI hides the menu); manual live quality is a follow-up.
 7. **Subtitle rendering.** Native (ExoPlayer `SubtitleView` / mpv OSD) or Compose?
-   *Proposal*: engines expose `cues` and disable native rendering; player-ui renders them in Compose, giving one
+   *Decision*: engines expose `cues` and disable native rendering; player-ui renders them in Compose, giving one
    TV-sized style on all platforms. Requires WebVTT URLs (M4).
-8. **Threading of commands.** *Proposal*: main thread only (ExoPlayer and MediaSession require the application
+8. **Threading of commands.** *Decision*: main thread only (ExoPlayer and MediaSession require the application
    looper; mpv is thread-safe so it does not care). Flows may be collected anywhere.
-9. **Default speed set and range.** *Proposal*: range 0.25–4.0 (both engines support it with pitch correction); the
+9. **Default speed set and range.** *Decision*: range 0.25–4.0 (both engines support it with pitch correction); the
    UI offers 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4 — a UI concern, not part of the API.
-10. **Should `SegmentSkipper` mark segments as viewed (SponsorBlock "viewed" ping)?** *Proposal*: no in this task;
+10. **Should `SegmentSkipper` mark segments as viewed (SponsorBlock "viewed" ping)?** *Decision*: no in this task;
     `third-party` can observe `SegmentEvent.Skipped` and send it if the user opted in.
