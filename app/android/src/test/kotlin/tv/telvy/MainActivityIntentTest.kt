@@ -21,6 +21,7 @@ import org.robolectric.annotation.Config
 import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
+import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.feature.home.HomeViewModel
@@ -36,7 +37,7 @@ import kotlin.test.assertTrue
  * Security §3.5 / app-shells §3.3: MainActivity is exported but external intents cannot drive navigation.
  * A plain Application keeps the app graph out of these tests; TelvyApp resolves only the update UI at startup
  * (updater spec §3.3 banner + auto-check), bound here to the disabled updater, and the Home screen (features-public
- * AC-23), bound to a fake YouTube source.
+ * AC-23), bound to a fake YouTube source, and the video branding (third-party §3.6.3), bound to `None`.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -49,6 +50,7 @@ class MainActivityIntentTest {
                     viewModel { UpdateViewModel(UpdateService.Disabled) }
                     viewModel { HomeViewModel(FakeYouTubeSource()) }
                     single { PlayerActivityHolder() }
+                    single { VideoBrandingProvider.None }
                 },
             )
         }

@@ -4,6 +4,7 @@ package tv.telvy.feature.player
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
@@ -39,6 +41,9 @@ import kotlinx.coroutines.test.resetMain
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.model.VideoId
+import tv.telvy.core.ui.LocalVideoBranding
+import tv.telvy.core.ui.VideoBranding
+import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.player.api.SubtitleCue
 import tv.telvy.player.testing.FakePlayerController
 import java.util.Locale
@@ -66,6 +71,7 @@ class PlayerScreenTest {
         deviceType: DeviceType,
         engine: PlayerEngine = FakeEngine(),
         details: Boolean = deviceType == DeviceType.Tv,
+        branding: VideoBrandingProvider = VideoBrandingProvider.None,
     ): PlayerHarness {
         // The screen runs on the test's Main dispatcher (the Compose UI test clock drives the coroutines).
         val h = runOnIdle { PlayerHarness(engine = engine) }
@@ -76,7 +82,8 @@ class PlayerScreenTest {
         }
         setContent {
             Box(Modifier.requiredSize(width.dp, height.dp)) {
-                TelvyRoot(deviceType = deviceType) {
+                CompositionLocalProvider(LocalVideoBranding provides branding) {
+                    TelvyRoot(deviceType = deviceType) {
                     PlayerScreen(
                         viewModel = h.viewModel,
                         surfaceRenderer = engine.surfaceRenderer,
@@ -87,6 +94,7 @@ class PlayerScreenTest {
                         pictureInPicture = engine.pictureInPicture,
                         fullscreen = engine.fullscreen,
                     )
+                    }
                 }
             }
         }
@@ -288,6 +296,22 @@ class PlayerScreenTest {
         waitForIdle()
         val text = onNodeWithTag(PlayerTags.CUES).fetchSemanticsNode().config[SemanticsProperties.Text]
         assertTrue(text.isNotEmpty())
+    }
+
+    /** third-party AC-27: the overlay shows the branded title; with `None` it shows the YouTube title. */
+    @Test
+    fun thirdPartyAc27OverlayShowsTheBrandedTitle() = runComposeUiTest {
+        val branding = VideoBrandingProvider { id ->
+            VideoBranding("Branded title", null).takeIf { id == PlayerTestData.videoId }
+        }
+        playing(player(DeviceType.Desktop, branding = branding))
+        onNodeWithTag(PlayerTags.TITLE).assertTextEquals("Branded title")
+    }
+
+    @Test
+    fun thirdPartyAc27OverlayShowsTheYouTubeTitleWithoutBranding() = runComposeUiTest {
+        playing(player(DeviceType.Desktop))
+        onNodeWithTag(PlayerTags.TITLE).assertTextEquals(PlayerTestData.video.title)
     }
 
     /** AC-38: the unavailable engine shows the localized "player unavailable" error with Back and no Retry. */
