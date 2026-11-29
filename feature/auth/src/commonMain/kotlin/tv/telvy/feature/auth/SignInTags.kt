@@ -1,0 +1,11 @@
+package tv.telvy.feature.auth
+
+/** Test tags of the sign-in screen nodes. */
+internal object SignInTags {
+    const val QR = "auth_qr"
+    const val CODE = "auth_code"
+    const val CANCEL = "auth_cancel"
+    const val OPEN_BROWSER = "auth_open_browser"
+    const val RETRY = "auth_retry"
+    const val CLOSE = "auth_close"
+}
