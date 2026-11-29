@@ -36,7 +36,7 @@ import java.io.InterruptedIOException
  *
  * Enforces https + [HostAllowList] before sending and on every redirect hop, caps response bodies at
  * [maxResponseBytes], never sends `Authorization`, and keeps no cookies: only `Cookie` headers NewPipe sets are sent.
- * The `User-Agent` is NewPipe's when it sets one, else [BROWSER_USER_AGENT], never the client's default.
+ * The `User-Agent` is NewPipe's when it sets one, else [BrowserUserAgent], never the client's default.
  */
 internal class KtorDownloader(httpClient: HttpClient, private val maxResponseBytes: Long) : Downloader() {
     private val client = httpClient.config { install(AllowListPlugin) }
@@ -61,7 +61,7 @@ internal class KtorDownloader(httpClient: HttpClient, private val maxResponseByt
         val statement = client.prepareRequest {
             url(url)
             method = HttpMethod.parse(request.httpMethod())
-            attributes.put(UserAgentOverride, BROWSER_USER_AGENT)
+            attributes.put(UserAgentOverride, BrowserUserAgent)
             request.headers().forEach { (name, values) ->
                 when {
                     name.equals(HttpHeaders.ContentType, ignoreCase = true) ->
@@ -143,12 +143,13 @@ private fun checkAllowed(url: Url) {
  * with a non-browser agent such as `Telvy/<version>` the suggestion endpoint answers in ISO-8859-1 with every
  * non-Latin character as an HTML numeric entity (`котики` → `&#1082;&#1086;…`).
  */
-internal const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+internal const val BrowserUserAgent =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
 private val UserAgentOverride = AttributeKey<String>("TelvyNewPipeUserAgent")
 
-// Installed after the client's own plugins: replaces the default User-Agent with NewPipe's (or the browser one), and re-checks every
-// attempt actually sent, including redirect hops, against the allow-list.
+// Installed after the client's own plugins: replaces the default User-Agent with NewPipe's (or the browser one), and
+// re-checks every attempt actually sent, including redirect hops, against the allow-list.
 private val AllowListPlugin = createClientPlugin("TelvyYouTubeHostAllowList") {
     onRequest { request, _ ->
         request.attributes.getOrNull(UserAgentOverride)?.let { request.headers[HttpHeaders.UserAgent] = it }

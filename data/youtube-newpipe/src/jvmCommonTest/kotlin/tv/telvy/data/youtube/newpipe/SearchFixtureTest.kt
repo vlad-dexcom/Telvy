@@ -77,7 +77,8 @@ class SearchFixtureTest : LogCheckingTest() {
 
     @Test
     fun ac5CyrillicQuerySearchesAndSuggests() = runTest {
-        val fixture = FixtureSupport.source("search-cyrillic", config = NewPipeConfig(languageTag = "ru-RU", country = "RU"))
+        val config = NewPipeConfig(languageTag = "ru-RU", country = "RU")
+        val fixture = FixtureSupport.source("search-cyrillic", config = config)
         val result = fixture.source.search(CYRILLIC_QUERY).success()
         assertTrue(result.items.isNotEmpty(), "no results for a Cyrillic query")
         val suggestions = fixture.source.searchSuggestions(CYRILLIC_QUERY).success()

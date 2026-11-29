@@ -89,6 +89,7 @@ internal object FixtureSupport {
     }
 
     private const val SEED = 20_261_129L
+
     // The app's kind of agent: KtorDownloader must replace it (YouTube entity-escapes non-Latin text otherwise).
     private const val LIVE_USER_AGENT = "Telvy/test"
 }
