@@ -6,6 +6,7 @@ plugins {
 
 dependencies {
     implementation(projects.app.shared)
+    implementation(projects.data.updater)
     implementation(projects.core.resources)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
@@ -13,6 +14,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
 
     testImplementation(projects.core.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.koin.test)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.compose.ui.test)

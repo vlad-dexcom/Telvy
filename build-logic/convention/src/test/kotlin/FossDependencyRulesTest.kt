@@ -31,4 +31,11 @@ class FossDependencyRulesTest {
         // Prefix match is on whole group segments only.
         assertEquals(emptyList(), FossDependencyRules.violations(listOf("com.google.firebasex:lib:1.0")))
     }
+
+    /** updater AC-28: `:data:updater` must never reach foss; the API module may. */
+    @Test
+    fun updaterAc28FossMustNotContainUpdater() {
+        assertEquals(listOf(":data:updater"), FossDependencyRules.projectViolations(listOf(":app:shared", ":data:updater")))
+        assertEquals(emptyList(), FossDependencyRules.projectViolations(listOf(":data:updater-api", ":feature:update")))
+    }
 }

@@ -150,6 +150,31 @@ class ManifestSecurityRulesTest {
         }
     }
 
+    /** updater AC-29: REQUEST_INSTALL_PACKAGES is allowed only for applicationId tv.telvy (full). */
+    @Test
+    fun updaterAc29InstallPermissionOnlyForFull() {
+        val install = "<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />"
+        val receiver = "<receiver android:name=\"tv.telvy.data.updater.InstallStatusReceiver\" android:exported=\"false\" />"
+        val foss = valid.replacing(
+            "<uses-permission android:name=\"android.permission.INTERNET\" />",
+            "<uses-permission android:name=\"android.permission.INTERNET\" />\n$install",
+        ).addToApplication(receiver)
+        assertEquals(listOf("permissions"), rules(foss))
+        val full = foss.replace("tv.telvy.foss", "tv.telvy")
+        assertEquals(emptyList(), rules(full, applicationId = "tv.telvy"))
+        assertEquals(
+            setOf(
+                "android.permission.INTERNET",
+                "tv.telvy.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+            ),
+            ManifestSecurityRules.allowedPermissions("tv.telvy"),
+        )
+        // An exported receiver would still be rejected.
+        val exported = full.replace("InstallStatusReceiver\" android:exported=\"false\"", "InstallStatusReceiver\" android:exported=\"true\"")
+        assertEquals(listOf("exported"), rules(exported, applicationId = "tv.telvy"))
+    }
+
     @Test
     fun ac15FeaturesRule() {
         val xml = valid.replacing(

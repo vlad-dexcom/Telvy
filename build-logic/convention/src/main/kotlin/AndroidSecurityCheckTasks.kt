@@ -1,6 +1,7 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -59,7 +60,10 @@ abstract class ManifestSecurityCheckTask : DefaultTask() {
     }
 }
 
-/** AC-18: fails if the foss release runtime classpath resolves any [FossDependencyRules.ForbiddenGroups] module. */
+/**
+ * AC-18: fails if the foss release runtime classpath resolves any [FossDependencyRules.ForbiddenGroups] module or (updater
+ * AC-28) any [FossDependencyRules.ForbiddenProjects] project.
+ */
 abstract class FossDependenciesCheckTask : DefaultTask() {
     @get:Internal
     abstract val rootComponent: Property<ResolvedComponentResult>
@@ -67,12 +71,14 @@ abstract class FossDependenciesCheckTask : DefaultTask() {
     @TaskAction
     fun check() {
         val modules = mutableSetOf<String>()
+        val projects = mutableSetOf<String>()
         val seen = mutableSetOf<ResolvedComponentResult>()
         val queue = ArrayDeque(listOf(rootComponent.get()))
         while (queue.isNotEmpty()) {
             val component = queue.removeFirst()
             if (!seen.add(component)) continue
             (component.id as? ModuleComponentIdentifier)?.let { modules += "${it.group}:${it.module}:${it.version}" }
+            (component.id as? ProjectComponentIdentifier)?.let { projects += it.projectPath }
             component.dependencies
                 .filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>()
                 .forEach { queue += it.selected }
@@ -80,6 +86,10 @@ abstract class FossDependenciesCheckTask : DefaultTask() {
         val violations = FossDependencyRules.violations(modules)
         if (violations.isNotEmpty()) {
             throw GradleException("foss must not contain proprietary Google/Firebase artifacts:\n" + violations.joinToString("\n"))
+        }
+        val projectViolations = FossDependencyRules.projectViolations(projects)
+        if (projectViolations.isNotEmpty()) {
+            throw GradleException("foss must not contain full-only modules:\n" + projectViolations.joinToString("\n"))
         }
     }
 }

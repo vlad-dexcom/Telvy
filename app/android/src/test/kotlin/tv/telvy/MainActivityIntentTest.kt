@@ -11,11 +11,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import androidx.navigation.navDeepLink
 import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
+import tv.telvy.data.updater.UpdateService
+import tv.telvy.feature.update.UpdateViewModel
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -23,11 +31,22 @@ import kotlin.test.assertTrue
 
 /**
  * Security §3.5 / app-shells §3.3: MainActivity is exported but external intents cannot drive navigation.
- * A plain Application keeps Koin out of these tests; TelvyApp itself resolves nothing at startup (AC-11).
+ * A plain Application keeps the app graph out of these tests; TelvyApp resolves only the update UI at startup
+ * (updater spec §3.3 banner + auto-check), bound here to the disabled updater.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class MainActivityIntentTest {
+    @BeforeTest
+    fun startUpdateUi() {
+        startKoin { modules(module { viewModel { UpdateViewModel(UpdateService.Disabled) } }) }
+    }
+
+    @AfterTest
+    fun stopUpdateUi() {
+        stopKoin()
+    }
+
     private val hostile = Intent(Intent.ACTION_VIEW, Uri.parse(DEEP_LINK))
         .putExtra("android-support-nav:controller:deepLinkIds", intArrayOf(1, 2))
         .putExtra("payload", "x")

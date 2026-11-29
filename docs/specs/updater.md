@@ -74,12 +74,12 @@ public sealed interface UpdateState {
     public data object Idle : UpdateState
     public data object Checking : UpdateState
     public data class UpToDate(val installed: AppVersion) : UpdateState
-    public data class Available(val release: ReleaseInfo) : UpdateState
+    public data class Available(val release: ReleaseInfo, val fromAutoCheck: Boolean = false) : UpdateState
     public data class Downloading(val release: ReleaseInfo, val bytesRead: Long) : UpdateState
     public data class Verifying(val release: ReleaseInfo) : UpdateState
     public data class ReadyToInstall(val release: ReleaseInfo, val osSignature: OsSignatureStatus) : UpdateState
     public data object NeedsInstallPermission : UpdateState   // Android "Install unknown apps" not granted
-    public data object Installing : UpdateState               // Android: system confirmation shown; Desktop: hand-off
+    public data object Installing : UpdateState               // Android: system confirmation shown; Desktop: set only after the hand-off
     public data class Failed(val error: UpdateError) : UpdateState
 }
 
@@ -136,7 +136,10 @@ public object UpdateTrust {
 public object ManifestVerifier {
     public const val MAX_MANIFEST_BYTES: Int = 64 * 1024
     public const val MAX_ARTIFACT_BYTES: Long = 512L * 1024 * 1024
-    /** V2 then V3 parsing/validation. Signature file = Base64 of 64 bytes, optional single trailing '\n'. */
+    public const val MAX_SIGNATURE_BYTES: Int = 256
+    /** V2 then V3 parsing/validation. Signature file = Base64 of 64 bytes, optional single trailing '\n'.
+     *  Failure: AppError.Security (ManifestTooLarge, SignatureInvalid) or AppError.Parsing (ManifestMalformed,
+     *  UnsupportedSchema); the message starts with the UpdateError name and never contains manifest contents. */
     public fun verify(manifest: ByteArray, signatureFile: ByteArray, publicKeys: List<ByteArray>): AppResult<UpdateManifest>
 }
 
@@ -148,7 +151,7 @@ public object ManifestVerifier {
     val artifacts: List<Artifact>,
 ) {
     @Serializable public data class Artifact(
-        val platform: Platform,            // ANDROID, WINDOWS, MACOS, LINUX
+        val platform: Platform,            // UpdateManifest.Platform: ANDROID, WINDOWS, MACOS, LINUX
         val kind: String,                  // "apk", "msi", "dmg", "deb", "rpm"
         val arch: String,                  // "universal" (APK), "x64", "arm64"
         val url: String,
@@ -177,8 +180,15 @@ public interface OsSignatureVerifier {              // Desktop; Android binds No
 }
 public enum class OsSignatureResult { Verified, Invalid, NotAvailable, NotApplicable }
 public interface PackageInstallerGateway {         // Android PackageInstaller / Desktop hand-off
-    /** Must re-hash [file] while consuming it and abort (HashMismatch) if it no longer equals [sha256]. */
+    /** Must re-hash [file] while consuming it and abort (HashMismatch) if it no longer equals [sha256].
+     *  Failure mapping: AppError.Security → HashMismatch, Storage → InsufficientStorage,
+     *  Unavailable → InstallerUnavailable, others → InstallFailed. */
     public suspend fun install(file: okio.Path, sha256: String, artifact: UpdateManifest.Artifact): AppResult<Unit>
+    public fun canInstall(): Boolean = true                    // Android: canRequestPackageInstalls()
+    public fun openInstallPermissionSettings(): Boolean = false // Android: ACTION_MANAGE_UNKNOWN_APP_SOURCES
+}
+public fun interface ArtifactSelector {             // "Platform selector": Android apk / Desktop OS+arch+kind
+    public fun select(artifacts: List<UpdateManifest.Artifact>): UpdateManifest.Artifact?   // null → NoArtifactForPlatform
 }
 
 /** Desktop code-signing identities, set by `packaging` (null = not available for this build, §7 decision 8). */
@@ -188,10 +198,13 @@ public object DesktopSigningIdentity {
 }
 
 public class DefaultUpdateService(/* HttpClient (plain), Settings, InstalledApp, ArchiveInspector,
-    OsSignatureVerifier, PackageInstallerGateway, Platform selector, downloadDir: okio.Path, Clock,
-    DispatcherProvider, publicKeys = UpdateTrust.PUBLIC_KEYS */) : UpdateService
+    OsSignatureVerifier, PackageInstallerGateway, ArtifactSelector, downloadDir: okio.Path, Clock,
+    DispatcherProvider */) : UpdateService
+// The public constructor always uses UpdateTrust.PUBLIC_KEYS and UpdateEndpoints. Public keys, manifest/signature
+// URLs, file system, free-space, locale and download-dir hooks are injected only through an `internal` constructor
+// (tests, AC-23 manual run) — they are not public API.
 
-public val updaterModule: Module   // androidMain / desktopMain actual bindings; included only by full flavor + desktop
+public expect val updaterModule: Module   // androidMain / desktopMain actual bindings; included only by full flavor + desktop
 public object UpdateSettings {     // :core:settings keys (non-secret)
     public val AutoCheck: SettingKey.BooleanKey             // "update_auto_check", default true
     public val LastCheckEpochSeconds: SettingKey.StringKey  // "update_last_check"
@@ -210,6 +223,11 @@ while keeping connect/socket timeouts. Only GET requests are made, no cookies, n
 `os.name`, arch from `os.arch` (`amd64`/`x86_64` → `x64`, `aarch64` → `arm64`), kind: Windows `msi`, macOS `dmg`,
 Linux `deb` if `/usr/bin/dpkg-query -S <launcher>` owns the running launcher, `rpm` if `/usr/bin/rpm -qf` does,
 otherwise `NoArtifactForPlatform` (§7 decision 7). Missing or duplicate entry → `NoArtifactForPlatform`.
+
+**Banner and skip.** The startup auto-check (`check(userInitiated = false)`) reports `Available(fromAutoCheck =
+true)`, or `Idle` when the version equals `SkippedVersion`; a manual check reports `Available(fromAutoCheck = false)`
+regardless of `SkippedVersion`. `skip(version)` persists `SkippedVersion` and turns an auto-check `Available` of that
+version into `Idle`. The banner shows only `Available(fromAutoCheck = true)`.
 
 **Version rules (V3/V4).** `version` must parse as `AppVersion`. Rollback: if a verified manifest's version is lower
 than `HighestSeenVersion`, `ManifestRollback`; otherwise `HighestSeenVersion` is raised after V2/V3 succeed.
@@ -265,6 +283,7 @@ Depends on `:data:updater-api`, `:core:designsystem`, `:core:resources`, `:core:
 public class UpdateViewModel(service: UpdateService) : ViewModel {
     public val state: StateFlow<UpdateState>     // service.state
     public fun check()                           // userInitiated = true
+    public fun checkAutomatically()              // startup auto-check: check(userInitiated = false), once per ViewModel
     public fun download()
     public fun install()
     public fun cancel()
@@ -493,9 +512,11 @@ Shared-file changes:
 - `app/android`: `fullImplementation(projects.data.updater)`; `full` `flavorModule` includes `updaterModule`; `foss`
   binds `UpdateService.Disabled`.
 - `app/desktop`: depends on `:data:updater`, includes `updaterModule`, exits after a successful `install()`.
-- `build-logic`: `ManifestSecurityRules.AllowedPermissions` becomes per-applicationId capable
-  (`REQUEST_INSTALL_PACKAGES` → `tv.telvy` only, justification "self-update of the full flavor via PackageInstaller");
-  `FossDependencyRules` also forbids project `:data:updater`; a tracked-files private-key scan task wired into `prePr`
+- `build-logic`: `ManifestSecurityRules.AllowedPermissions` becomes per-applicationId capable via
+  `ApplicationIdPermissions` (applicationId → permission → justification; `tv.telvy` is the `full` flavor) with
+  `REQUEST_INSTALL_PACKAGES` → `tv.telvy` only, justification "self-update of the full flavor via PackageInstaller";
+  other flavor-only permissions (e.g. crash-reporting's) extend the same map; `FossDependencyRules.ForbiddenProjects`
+  forbids project `:data:updater` (checked by `checkFossDependencies` on resolved project components); a tracked-files private-key scan task wired into `prePr`
   (AC-39); a JVM application convention (or plain `application` plugin + detekt/Kover conventions) for
   `:tools:update-signer`.
 - `core/resources`: `update_*` strings (en, ru).
@@ -558,3 +579,28 @@ All proposals were accepted (decided by the coordinator on behalf of the user); 
     `UpdateBanner` in `:app:shared`; no blocking dialog (designsystem has none, and TV focus must not be stolen).
 15. **Resumable downloads.** *Decision*: no; a failed/cancelled download restarts from zero (simpler, no partial
     files to trust).
+
+## 8. Implementation notes (impl PR)
+
+Minor shape changes made in the implementation PR, with justification (§3 allows them when recorded here):
+
+- `UpdateState.Available.fromAutoCheck` — the banner must appear only for an automatic-check result (AC-33) and
+  `UpdateService` has no other way to tell the UI which check produced the state.
+- `UpdateState.Installing` on Desktop is set only after the installer was started, so `:app:desktop` can exit on it
+  without new API; on Android it is set before the system confirmation.
+- `PackageInstallerGateway.canInstall()` / `openInstallPermissionSettings()` (defaults `true` / `false`) and the
+  documented `AppError` → `UpdateError` mapping — the platform-neutral service needs the Android permission state for
+  `NeedsInstallPermission` and `openInstallPermissionSettings()` (AC-22).
+- `ArtifactSelector` names the "Platform selector" constructor parameter; `ManifestVerifier.MAX_SIGNATURE_BYTES`
+  names the 256-byte signature cap.
+- `updaterModule` is `expect`/`actual`; Desktop's `DesktopSigningIdentity` lives in `desktopMain`.
+- `UpdateViewModel.checkAutomatically()` — `TelvyApp` runs the startup auto-check through the ViewModel so it happens
+  once per app start (not on recomposition or rotation) without `:app:shared` resolving `UpdateService` itself.
+- `DefaultUpdateService` resolves the `HttpClient` and `Settings` lazily (internal constructor), so composing
+  `TelvyApp` with the real updater still creates no `HttpClient` at startup (app-shells AC-11).
+- Cancellation: `check()`, `download()` and `install()` run as a job that `cancel()` stops. When that job or the
+  calling coroutine (a screen's `viewModelScope`) is cancelled, the service restores a usable state under
+  `NonCancellable`: `Checking` → `Idle`; `Downloading`/`Verifying` → partial file deleted, `Available`; `Installing`
+  → `ReadyToInstall` with the verified file kept. The app singleton is never left busy.
+- Startup cleanup (§3.2 Android/Desktop, AC-16) runs at the start of every `check()`, so it also runs on startup
+  when the auto-check is not due, `AutoCheck` is off, or the updater is `NotConfigured`.

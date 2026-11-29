@@ -17,6 +17,8 @@ kotlin {
             implementation(projects.core.database)
             implementation(projects.data.auth)
             implementation(projects.feature.auth)
+            implementation(projects.data.updaterApi)
+            implementation(projects.feature.update)
             implementation(project.dependencies.platform(libs.koin.bom))
             api(libs.koin.core)
             implementation(libs.koin.compose)
