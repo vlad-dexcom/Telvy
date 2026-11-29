@@ -4,10 +4,10 @@ Task `player-mpv` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `p
 implemented in `:player:api` and `:player:testing`). Uses `StreamInfo`/`requestHeaders` from `youtube-newpipe`
 ([spec](youtube-newpipe.md) §3.1, §7 decision 13) only through `PlaybackItem`. Blocks `features-public` (Desktop
 player) and `packaging` (natives in MSI/DMG/DEB/RPM/AppImage).
-Status: **accepted** (decisions in §7). Plan §6 names libmpv in Compose Desktop as the main project risk, so the
-first AC group (§4.1) is a timeboxed prototype whose macOS results are reported before the rest is implemented.
-Manual GPU verification on Windows/Linux is deferred to the user and blocks only `packaging` for those OSes
-(§7 decision 11).
+Status: **implemented** (decisions in §7, prototype results and rendering decision in §8). Plan §6 names libmpv in
+Compose Desktop as the main project risk, so the first AC group (§4.1) is a timeboxed prototype whose macOS results
+are reported before the rest is implemented. Manual GPU verification on Windows/Linux is deferred to the user and
+blocks only `packaging` for those OSes (§7 decision 11); so are the Windows/Linux natives (§7 decision 14).
 The implementation PR(s) must reference the acceptance-criteria IDs (`AC-n`) in test names/KDoc and in the
 description.
 
@@ -65,7 +65,7 @@ package tv.telvy.player.mpv
 
 /** Where verified natives live and how mpv is configured. Created once per process. */
 public class MpvRuntime private constructor(/* verified MpvNatives + loaded JNA binding */) {
-    public val mpvVersion: String                      // e.g. "mpv 0.41.0", from mpv_client_api_version/"mpv-version"
+    public val mpvVersion: String                      // e.g. "mpv v0.42.0", the "mpv-version" property
     public val decoders: DecoderCapabilities           // MpvDecoderCapabilities, probed lazily once (§3.4)
     public companion object {
         /**
@@ -124,18 +124,25 @@ public val mpvPlayerModule: Module
 
 ### 3.2 mpv options (normative)
 
-Set before `mpv_initialize`, from Kotlin constants only (no file, environment variable, system property or remote
-source can change them; `telvy.debug` may only raise the log level):
+Set before `mpv_initialize`, from Kotlin constants only (`MpvOptions`; no file, environment variable, system property
+or remote source can change them; `telvy.debug` may only raise the log level). The list is **pinned to the locked mpv
+version (0.42.0, `MpvOptions.PINNED_MPV`)**: AC-12 reads every value back after init, so an mpv bump that renames or
+drops an option fails prePr and forces this table to be reviewed.
 
 | Area | Options |
 |---|---|
-| No external config/scripts | `config=no`, `load-scripts=no`, `ytdl=no`, `osc=no`, `load-stats-overlay=no`, `load-console=no`, `load-commands=no`, `load-select=no`, `load-positioning=no`, `load-auto-profiles=no`, `input-default-bindings=no`, `input-vo-keyboard=no`, `input-cursor=no`, `input-ipc-server=` (empty), `use-filedir-conf=no`, `save-position-on-quit=no`, `resume-playback=no`, `watch-later-options=` (empty) |
+| No external config/scripts | `config=no`, `input-default-bindings=no`, `input-builtin-bindings=no`, `input-vo-keyboard=no`, `input-cursor=no`, `input-ipc-server=` (empty), `use-filedir-conf=no`, `save-position-on-quit=no`, `resume-playback=no`, `watch-later-options=` (empty), `terminal=no`. The script options `load-scripts`, `ytdl`, `osc`, `load-stats-overlay`, `load-console`, `load-commands`, `load-select`, `load-positioning`, `load-auto-profiles`, `load-osd-console` **do not exist** in our build (no Lua/JavaScript); AC-12 asserts that setting them fails with `MPV_ERROR_OPTION_NOT_FOUND` |
 | No implicit file access | `sub-auto=no`, `audio-file-auto=no`, `cover-art-auto=no`, `autoload-files=no`, `access-references=no`, `demuxer-cache-dir=` (empty), `cache-on-disk=no`, `screenshot-directory=` (empty), `log-file=` (empty) |
-| Network (live HLS only, §3.3) | `tls-verify=yes`, `tls-ca-file=` set to the OS trust bundle where ffmpeg needs one (Linux), `network-timeout=15`, `demuxer-lavf-o=protocol_whitelist=[https,tls,tcp,crypto,hls,data]`, `load-unsafe-playlists=no`, `user-agent` = `NetworkConfig.userAgent` |
-| Rendering | `vo=libmpv`, `osd-level=0`, `sub-visibility=no` (cues via `sub-text`, AC-15), `video-sync=audio`, `keep-open=yes` (Ended without unloading), `idle=yes`, `hr-seek=yes` |
+| Network (live HLS only, §3.3) | `tls-verify=yes`, `tls-ca-file=` the distro CA bundle on Linux only (first existing of `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/ssl/cert.pem`), `network-timeout=15`, `demuxer-lavf-o=protocol_whitelist=[https,tls,tcp,crypto,hls]` (no `data`, `http` or `file`), `load-unsafe-playlists=no`, `user-agent` = `NetworkConfig.userAgent`, `http-header-fields=` (empty) |
+| Rendering | `vo=libmpv`, `osd-level=0`, `sub-visibility=no` (cues via `sub-text`, AC-15), `video-sync=audio`, `keep-open=yes` (Ended without unloading), `idle=yes`, `hr-seek=yes`, `tone-mapping=auto`, `target-colorspace-hint=no` |
 | Decoding | `hwdec=auto-safe` (GL path) / `auto-copy-safe` (software path), `hwdec-codecs=h264,vp9,av1`, `vd-lavc-dr=yes` |
 | Audio | `audio-pitch-correction=yes`, `volume-max=100`, `audio-client-name=Telvy` |
-| Tests only | `vo=null`/software render, `ao=null`, `hwdec=no` (AC-21) |
+| Tests only | `ao=null`, `hwdec=no` (AC-21, AC-23); video is rendered by a headless software render context |
+
+**TLS for live HLS** (VOD never uses ffmpeg's network stack): ffmpeg is built per OS with the platform TLS backend
+and the platform trust store, never below TLS 1.2 — Windows: Schannel + Windows certificate store (patched to TLS
+1.2/1.3); macOS: Secure Transport + system keychain trust (patched to ≥ TLS 1.2); Linux: OpenSSL 3.5 LTS (static,
+built without SSL 3/TLS 1.0/1.1) + the distro CA bundle above. Details in `tools/libmpv/README.md`.
 
 ### 3.3 Media I/O: the `telvy://` stream bridge
 
@@ -158,9 +165,14 @@ internal class StreamBridge(httpClient: HttpClient, item: PlaybackItem, recorder
   `telvy://s/<n>` stream with `sub-add … select`.
 - HTTP 403/410 on a stream URL → `PlayerError.SourceExpired`; other HTTP/IO failures → `Network`; demuxer/decoder
   failures → `UnsupportedFormat`/`Decoder` (mapped from `mpv_end_file_reason` + `MPV_ERROR_*`).
-- Live (HLS/DASH manifest) cannot go through the bridge because ffmpeg opens nested segment URLs itself.
-  `loadfile <hlsUrl|dashUrl>` is used with the network options of §3.2, and **no item headers** are sent to any
+- Live (HLS manifest) cannot go through the bridge because ffmpeg opens nested segment URLs itself.
+  `loadfile <hlsUrl>` is used with the network options of §3.2, and **no item headers** are sent to any
   host (`http-header-fields` stays empty), see §7 decision 4. The live URL is passed as a command argument, never logged.
+  Our ffmpeg has no DASH demuxer (it would add libxml2 as another parser of untrusted input); a live item with only
+  `dashUrl` ends in `Error(UnsupportedFormat)`. YouTube live always offers HLS.
+- The bridge uses its own Ktor client on the core:network engine (same TLS stack and system trust) with the
+  `HttpsOnly` plugin and no redirect following, because core:network installs `HttpRedirect` explicitly (a
+  `config { followRedirects = false }` copy would still follow). Redirect targets are resolved per RFC 3986.
 
 ### 3.4 Decoder capabilities
 
@@ -202,13 +214,17 @@ Normative behaviour of `MpvVideoSurfaceRenderer.VideoSurface`:
 // internal
 internal object MpvNatives {
     fun defaultDir(): Path            // packaged app: <app>/natives/mpv; dev/tests: Gradle-provided dir (system property set by the build)
-    fun verify(dir: Path): Boolean    // every file listed with the right SHA-256, no extra files, no symlinks out of dir
+    fun verify(dir: Path, manifest: NativesManifest): Boolean // every listed file with the right SHA-256, no extra files, no symlinks
 }
 ```
 
 - `player/mpv/natives.lock.toml` lists, per platform (`windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64`):
   artifact URL (a release asset of `vlad-dexcom/Telvy`, tag `natives-libmpv-<mpv>-<rev>`), SHA-256, size, mpv/ffmpeg
-  versions and the source-recipe commit.
+  versions, the source-recipe commit, the licenses dir and the corresponding-sources archive + its SHA-256. Currently
+  locked: `macos-arm64`, `macos-x64`; `windows-x64` and `linux-x64` are pending (§7 decision 14).
+- While the repository is private, release assets need a token: `prepareMpvNatives` retries a 404 through the GitHub
+  API with `GH_TOKEN`/`GITHUB_TOKEN` (e.g. `GH_TOKEN=$(gh auth token)`); the token goes only to `api.github.com`, is
+  never logged, and the download is SHA-256-verified like any other.
 - `:player:mpv:prepareMpvNatives` downloads the current OS/arch artifact over HTTPS at build time (Gradle cache),
   verifies SHA-256 **before** extraction, extracts into `build/natives/<platform>`, rejects archive entries with `..`,
   absolute paths or links, and writes `mpv-natives.sha256` (one line per file). Mismatch fails the build.
@@ -219,8 +235,9 @@ internal object MpvNatives {
   must equal the pinned one.
 - `tools/libmpv/` contains the build recipe: pinned source tarballs (mpv, ffmpeg, libplacebo, dav1d, and libass +
   its deps, which mpv requires even though Telvy never draws subtitles natively) each with SHA-256; minimal ffmpeg
-  (`--disable-everything`, then only the decoders h264/vp9/av1 via dav1d, opus/aac/vorbis, demuxers
-  mov/matroska/hls/webvtt/dash, parsers, protocols https/tls/tcp/crypto/hls/data); mpv with `-Dlua=disabled
+  (`--disable-everything`, then only the decoders h264/vp9/av1 (dav1d + hwaccel wrapper)/opus/aac/vorbis/webvtt,
+  demuxers mov/matroska/hls/webvtt/mpegts/aac/ogg, parsers, protocols https/tls/tcp/crypto/hls — no `data`, `http`
+  or `file`); everything linked statically into one libmpv; mpv with `-Dlua=disabled
   -Djavascript=disabled -Dlibarchive=disabled -Dcdda=disabled -Ddvdnav=disabled -Dlibbluray=disabled -Dcplugins=disabled
   -Dlibmpv=true`; Windows via MinGW cross build in a pinned container image, macOS via Xcode CLT + meson, Linux via a
   pinned container (old glibc baseline, §7 decision 6). The license texts and the exact sources are published next to the
@@ -235,8 +252,9 @@ resources` (§7 decision 8).
 
 ### 4.1 Milestone 0 — prototype (timeboxed: 5 working days; gate for everything else)
 
-Delivered in its own PR (`player-mpv: prototype`), may contain throwaway code behind `internal`; prePr must still
-pass. The PR description contains the measurement table for AC-1…AC-6 and the rendering decision. Per §7
+Delivered in the same PR as the implementation (coordinator decision for the user, §7 decision 12); the prototype
+harness lives in the test source set (`./gradlew :player:mpv:runMpvPrototype`). The PR description contains the
+measurement table for AC-1…AC-6 and the rendering decision (also in §8). Per §7
 decisions 11–12: the author measures on **macOS arm64** and reports the table to the coordinator as soon as the macOS
 results are in, before continuing; Windows x64 and Linux x64 (Wayland and X11) columns read "pending manual
 verification by the user" — not a merge blocker, but a blocker for `packaging` on that OS. The prototype still builds
@@ -271,7 +289,7 @@ natives for all three OSes.
   loaded. `jna.nosys` is `true` after load.
 - AC-10 API version mismatch (stubbed `mpv_client_api_version`) → `Unavailable(ApiVersionMismatch)`.
 - AC-11 On the prePr OS, `MpvRuntime.load()` with the Gradle-prepared natives returns `Loaded`, and `mpvVersion`
-  equals the version in `natives.lock.toml`.
+  contains the version in `natives.lock.toml`.
 - AC-12 The option set of §3.2 is applied: a test reads back every listed option via `mpv_get_property_string`
   after init and compares with the table; a test asserts that a `mpv.conf` and a `scripts/x.lua` placed in a
   temporary `MPV_HOME`/`XDG_CONFIG_HOME`/`~/.config/mpv` are **not** read (their side effect is absent).
@@ -339,10 +357,12 @@ natives for all three OSes.
   a live stream plays; a 403 after URL expiry produces `SourceExpired` and the re-resolve path recovers.
 - AC-32 `prepareMpvNatives` has inputs/outputs declared (configuration-cache compatible, up-to-date on the second
   run) and makes no network request when the artifact is in the Gradle cache; prePr never downloads at test time.
-- AC-33 `:app:desktop:createDistributable` contains `natives/mpv/` for the current OS with files matching
-  `mpv-natives.sha256`, and the packaged app's `MpvRuntime.load()` returns `Loaded` (smoke test on the distributable,
-  run in prePr on the current OS). Other OSes: *Manual*, pending user verification (§7 decision 11); natives for
-  all OSes are still built and locked.
+- AC-33 `:player:mpv` exposes the verified natives directory as the consumable configuration `mpvNativesElements`
+  (built by `prepareMpvNatives`), and the packaged layout (`<compose.application.resources.dir>/natives/mpv`) is
+  smoke-tested in prePr on the current OS: a fresh JVM loads it (`Loaded`), and a tampered copy is rejected. Adding
+  that directory to `:app:desktop`'s `appResources` and `mpvPlayerModule` to `:app:shared` is done by `packaging`
+  / app-shells, because this task does not edit `app/*` (coordinator instruction for parallel sessions); then
+  `createDistributable` contains `natives/mpv/`. Other OSes: *Manual*, pending (§7 decisions 11, 14).
 - AC-34 `./gradlew prePr` passes; JNA and every new artifact are recorded in `gradle/verification-metadata.xml`;
   `:player:api:verifyPlayerApiBoundaries` still passes (mpv/JNA never on `:player:api`'s classpath).
 - AC-35 License/source: the distributable contains the license texts for mpv, ffmpeg and each bundled library, and
@@ -365,7 +385,8 @@ Manual results on Windows x64 and Linux x64 (and macOS x64 without an Intel Mac)
 "pending manual verification by the user". They do not block merging the implementation PR; they block the
 `packaging` task, i.e. any public release, for that OS until recorded (§7 decision 11).
 
-If prePr runs on a platform without published natives, AC-11/13/27/33 are skipped with an explicit message and the
+If prePr runs on a platform without published natives (currently Windows and Linux, §7 decision 14), every test that
+needs libmpv (AC-11…AC-21, AC-23, AC-27…AC-29, AC-33, AC-35 natives part) is skipped with an explicit message and the
 PR must name another OS where they ran; the skip is never silent.
 
 ## 5. Plan §3 security checklist
@@ -460,10 +481,14 @@ hardware is available) and decision 12 (rephrased: report after macOS results, b
 7. **ABR on Desktop.** *Decision*: no ABR in MVP; `Auto` plays the best candidate within the cap (cap = window/
    screen height). On sustained buffering (> 3 rebuffers in 60 s) the controller steps down one candidate in
    `Selection.video` without changing `state.preferences`. Real ABR is a follow-up.
-8. **Test fixtures.** *Decision*: generated by a committed script (`ffmpeg -f lavfi testsrc2/sine`, CC0), 12 s,
-   160×90 and 320×180 for H.264 and VP9 plus one AV1 rendition (generated once with a developer ffmpeg, since the
-   bundled minimal ffmpeg has no encoders), two Opus audio tracks (en/de), one WebVTT; total < 2 MB, SHA-256 listed
-   in a fixture manifest.
+8. **Test fixtures.** *Decision*: generated by the committed script `player/mpv/fixtures/generate.sh` with a
+   developer ffmpeg (libx264, libvpx-vp9, libsvtav1, libopus; the bundled minimal ffmpeg has no encoders) from lavfi
+   `testsrc2`/`sine`/`color` (synthetic, CC0). `generate.sh test` writes `src/desktopTest/resources/fixtures`: 12 s
+   160×90 and 320×180 for H.264 and VP9, one 320×180 AV1, a solid-colour 320×180 VP9 clip (AC-27), two Opus audio
+   tracks (en/de), one WebVTT; < 1 MB total, pinned by `SHA256SUMS`. `generate.sh probe` writes the three 1-second
+   1080p decoder-probe clips into the main resources (§3.4). `generate.sh prototype` writes the 1080p/4K media for
+   the manual ACs into `build/` (not committed). Encoders are not bit-reproducible across versions, so the committed
+   files are the reference and are regenerated only in a reviewed PR.
 9. **HDR on Desktop.** *Decision*: tone-map to SDR (`tone-mapping=auto`, `target-colorspace-hint=no`); Desktop sets
    `preferHdr = false`. HDR passthrough is a post-MVP item (it needs option C or Skia HDR surfaces).
 10. **Supported Desktop arches in MVP.** *Decision*: `windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64`.
@@ -487,7 +512,39 @@ hardware is available) and decision 12 (rephrased: report after macOS results, b
     rest of the implementation. The coordinator then decides between continuing, option C on a failing OS, or
     reducing scope (e.g. software path only). If the timebox runs out before macOS results exist, the partial table
     is reported the same way.
-13. **Cue source.** mpv's `sub-text` must update while `sub-visibility=no` (AC-15). *Decision*: use `sub-text`
+13. **Cue source.** mpv's `sub-text` must update while `sub-visibility=no` (AC-15) — *confirmed with mpv 0.42*. *Decision*: use `sub-text`
     (one subtitle parser, mpv's); the prototype verifies it with the pinned mpv. If it does not update while hidden,
     keep `sub-visibility=yes` with `sub-ass-override=force` + fully transparent style (`sub-color`/`sub-border-color`
     alpha 0) so nothing is drawn, still asserted by the pixel check in AC-15.
+14. **Windows/Linux natives.** *Decision (user, via the coordinator)*: no container runtime is installed on the
+    only available machine, so for now only `macos-arm64` and `macos-x64` natives are built and locked (both built
+    from source by `tools/libmpv/build-macos.sh`; no third-party prebuild is used). `windows-x64` and `linux-x64` stay
+    pending: their recipe (`build-windows.sh`/`build-linux.sh` + pinned `Dockerfile.*`) and lock-file slots are ready.
+    This blocks `packaging` for Windows and Linux, not this merge; until then the loader reports `NativesMissing`
+    there and the app binds `UnavailablePlayerController`.
+
+## 8. Prototype results and rendering decision (AC-1…AC-6)
+
+Measured on macOS 26.6, MacBook Pro Apple M3 Pro (18-core GPU, Metal 4), 36 GB, 3456×2234 Retina display, with
+`./gradlew :player:mpv:runMpvPrototype` (VP9/AV1/H.264 testsrc2 media from `generate.sh prototype`, separate Opus
+audio file). The machine was shared with several parallel Gradle builds (load average 87–103 on 12 cores) during the
+measurements.
+
+| AC | macOS arm64 | Windows x64 | Linux x64 (Wayland/X11) |
+|---|---|---|---|
+| AC-1 path A in Compose, overlay + focus on top | Pass | pending manual verification by the user | pending |
+| AC-2 path B | Pass | pending | pending |
+| AC-3 drops / 60 s | A: VP9 1080p60 0 %, AV1 1080p30 0 %, H.264 1080p30 0 %, VP9 2160p60 0 % (recorded). B: AV1 1080p30 28.8 %, H.264 1080p30 11.3 %, VP9 1080p60 1.9 %, 2160p60 82.5 % — fails ≤ 1 % under the load above | pending | pending |
+| AC-4 hwdec | Pass: `videotoolbox` for H.264, VP9 and AV1; `hwdec=no` plays all three without error (B uses `videotoolbox-copy`) | pending | pending |
+| AC-5 resize/fullscreen/hide-show 2 min | Pass on A and B (no crash, no GL error, one render thread, path never lost); single display, so no DPI move; real minimise not automatable from a non-active process — manual | pending | pending |
+
+**Decision (AC-6):** on macOS path A (OpenGL render API → offscreen FBO → PBO readback → Compose `Canvas`) is the
+default and path B (software render API) the automatic fallback; option C is not used. Path B's AC-3 result does
+not change that and is re-measured on an idle machine. For Windows and Linux the gate is evaluated when the user
+records their results (they currently fall back to path B, because their GL bootstraps — WGL, EGL/GLX — are part
+of that verification).
+
+Implementation notes from the prototype: the render thread never calls the client API (it deadlocks with the core
+during video reconfiguration); `vo=libmpv` needs a render context before a file opens, so files load with `vid=no`
+until a `VideoSurface` (or a headless renderer) exists, and every render context is freed before
+`mpv_terminate_destroy`; libmpv needs `LC_NUMERIC=C`; mpv does not auto-select an external audio file (`aid=1`).
