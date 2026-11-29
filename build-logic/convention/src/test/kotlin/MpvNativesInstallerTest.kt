@@ -24,8 +24,17 @@ class MpvNativesInstallerTest {
     private fun entry(archive: ByteArray, sha: String = sha256(archive), size: Long = archive.size.toLong()) =
         MpvNativesEntry("macos-arm64", url, sha, size, "libmpv.2.dylib", "0.42.0")
 
+    private val resigned = mutableListOf<String>()
+    private var resignSuffix = ""
+
     private fun installer(archive: ByteArray, opened: MutableList<URI> = mutableListOf()) =
-        MpvNativesInstaller(File(tmp, "cache")) { uri ->
+        MpvNativesInstaller(
+            File(tmp, "cache"),
+            resignMachO = { file ->
+                resigned += file.name
+                file.appendText(resignSuffix)
+            },
+        ) { uri ->
             opened += uri
             ByteArrayInputStream(archive)
         }
@@ -45,6 +54,25 @@ class MpvNativesInstallerTest {
         assertEquals(listOf("# platform=macos-arm64", "# mpv=0.42.0", "# library=libmpv.2.dylib"), manifest.take(3))
         assertEquals("${sha256("lib".toByteArray())}  libmpv.2.dylib", manifest[3])
         assertEquals("${sha256("GPL".toByteArray())}  licenses/mpv", manifest[4])
+    }
+
+    /** AC-33: macOS dylibs get jpackage's ad-hoc re-sign before hashing, so the packaged app image still verifies. */
+    @Test
+    fun ac33MacDylibsAreResignedBeforeTheManifest() {
+        resignSuffix = "+signed"
+        val archive = tarGz(TarEntry("libmpv.2.dylib", "lib".toByteArray()), TarEntry("licenses/mpv", "GPL".toByteArray()))
+        install(archive)
+        assertEquals(listOf("libmpv.2.dylib"), resigned)
+        val manifest = File(tmp, "res/mpv-natives.sha256").readLines()
+        assertEquals("${sha256("lib+signed".toByteArray())}  libmpv.2.dylib", manifest[3])
+    }
+
+    @Test
+    fun ac33NonMacNativesAreNotResigned() {
+        val archive = tarGz(TarEntry("libmpv-2.dll", "lib".toByteArray()))
+        val entry = MpvNativesEntry("windows-x64", url, sha256(archive), archive.size.toLong(), "libmpv-2.dll", "0.42.0")
+        install(archive, entry)
+        assertEquals(emptyList(), resigned)
     }
 
     @Test
