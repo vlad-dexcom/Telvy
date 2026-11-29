@@ -47,3 +47,6 @@ build resolve the native artifacts of every desktop OS so they are all recorded:
   `telvy.desktop.application`, `telvy.detekt`, `telvy.kover`.
 - `gradle/libs.versions.toml` — version catalog.
 - `core/`, `app/android`, `app/desktop` — modules (see the plan for the full structure).
+- `tools/detekt-rules` — custom detekt rule set `telvy-security` (forbids custom TrustManager/HostnameVerifier,
+  SSL-error overrides and WebView JS bridges); applied to every module, and `check` runs every per-source-set
+  detekt task.
