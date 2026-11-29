@@ -3,7 +3,7 @@
 Task `innertube` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `auth` ([spec](auth.md), implementation
 PR #13), and through it on `core-modules` ([spec](core-modules.md)). It adds to `:data:youtube-api` and
 `:data:youtube-testing`, which are created by `youtube-newpipe` ([spec](youtube-newpipe.md)).
-Status: **draft**. Open questions are in §7. The implementation PR must reference the acceptance-criteria IDs
+Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria IDs
 (`AC-n`) below in test names or KDoc, and in its description.
 
 ## 1. Goal
@@ -45,15 +45,15 @@ Packages are `tv.telvy.data.youtube.api` (additions), `tv.telvy.data.youtube.inn
 - Public, unauthenticated data such as search, video details, streams, channel, public playlists and trending. These
   stay in `YouTubeSource` (`youtube-newpipe`). This task does **not** fetch stream URLs. The `/player` call made by
   `WatchSession` reads only `playbackTracking` and discards `streamingData`.
-- Creating, renaming, or deleting playlists, and changing playlist privacy or order (§7 Q5).
-- Removing single items from watch history, clearing history, or pausing history on the server (§7 Q6).
+- Creating, renaming, or deleting playlists, and changing playlist privacy or order (§7 decision 5).
+- Removing single items from watch history, clearing history, or pausing history on the server (§7 decision 6).
 - Notifications bell or subscription notification level, comments, community posts, Shorts feed, "Not interested" or
   "Don't recommend channel" feedback, and the YouTube Music library.
 - Brand accounts / channel switching inside one Google account (also excluded by auth §2).
 - The local `watch_history` table in `:core:database`. Whether and how the player mirrors progress locally is up to
   `library`/`player-ui`. This module does not touch `:core:database`.
-- PoToken / BotGuard. Authenticated TV-client `browse`/`next`/`player` calls do not need it (§7 Q8).
-- UI, view models, a "record history" setting toggle (§7 Q7), and DI wiring in `app/*` (§6).
+- PoToken / BotGuard. Authenticated TV-client `browse`/`next`/`player` calls do not need it (§7 decision 8).
+- UI, view models, a "record history" setting toggle (§7 decision 7), and DI wiring in `app/*` (§6).
 
 ## 3. Public interfaces
 
@@ -421,6 +421,8 @@ endpoints and the InnerTube fixtures. They also use `RecordingLogSink`, `TestDis
 - AC-19 `setRating(Like|Dislike|None)` sends one POST to `like/like` / `like/dislike` / `like/removelike` with
   `target.videoId`. `subscribe`/`unsubscribe` send `channelIds: [id]`. `addToPlaylist`/`removeFromPlaylist` send the
   `edit_playlist` action with the video ID, and a response without `STATUS_SUCCEEDED` → `Failure`.
+  The same calls with `PlaylistId("WL")` add a video to and remove it from Watch Later (`playlistId: "WL"` in the
+  request); after the add fixture, `videoState(v).isInWatchLater` is `true`, and after the remove fixture it is `false`.
 - AC-20 Mutations are never retried automatically: one 503 or `IOException` → one request, then `Failure`. Read
   endpoints are retried per the core-network policy.
 - AC-21 Serialisation: `setRating(v, Like)` and `setRating(v, None)` launched concurrently in that order reach the
@@ -474,7 +476,7 @@ endpoints and the InnerTube fixtures. They also use `RecordingLogSink`, `TestDis
 | 3.6 Updates | No | TV client constants change only through a signed release. |
 | 3.7 Remote JS | No | No JS is executed; responses are parsed as JSON only. |
 | 3.8 Logs | Yes | Logs hold only endpoint, status and renderer type. No tokens, `cpn`, continuations, tracking URLs or personal content (AC-30). Error messages are body-free (§3.3). Fixtures are scrubbed and scanned (AC-31). |
-| 3.9 Privacy | Yes | Watch history is written only through an explicit `WatchSession`, and only for the account active at start (AC-25). Callers can skip it entirely (§7 Q7). Fixtures come from a dedicated test account. No third-party services. |
+| 3.9 Privacy | Yes | Watch history is written only through an explicit `WatchSession`, and only for the account active at start (AC-25). Callers can skip it entirely (§7 decision 7). Fixtures come from a dedicated test account. No third-party services. |
 | 3.10 Supply chain | Yes | No new dependencies (AC-33). |
 | 3.11 R8/debuggable | Yes (indirect) | `JsonElement` parsing needs no keep rules. The page-token JSON uses `@Serializable` classes covered by the plugin's rules. Verified by the app release build in `prePr`. |
 | 3.12 DIAL/cast | No | — |
@@ -521,45 +523,48 @@ Consumers:
   position, pause, seek and stop.
 - `security-tests`: reuses AC-3, AC-7, AC-8 and AC-9 as innertube's part of the §3.3 regression suite.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the coordinator on behalf of the user.
 
 1. **Where does `AuthenticatedYouTube` live?** Options are `:data:youtube-api` (as plan §2 lists it) or a new
-   `:data:youtube-account-api`. *Proposal:* `:data:youtube-api`, as new files only. It reuses `PageToken`/`Page`/
+   `:data:youtube-account-api`. *Decision:* `:data:youtube-api`, as new files only. It reuses `PageToken`/`Page`/
    `ContentItem`, features already depend on that module, and the dependency rule holds. The only cost is touching a
    module that `youtube-newpipe` is creating now. That is handled by landing after it (§6) with additive files.
-2. **New `AppError.AuthRequired` vs. reusing `Http(401)`/`Unknown`.** *Proposal:* add `AuthRequired` with three
+2. **New `AppError.AuthRequired` vs. reusing `Http(401)`/`Unknown`.** *Decision:* add `AuthRequired` with three
    reasons (§3.1). The UI needs to tell "show the sign-in prompt" apart from network errors without string matching.
    It is additive, but exhaustive `when`s need a new branch.
 3. **Which account does a call use?** Options are an explicit `accountId` parameter or the active account.
-   *Proposal:* use the active account, snapshotted per call and pinned with `AuthAccountKey`, plus the post-response
+   *Decision:* use the active account, snapshotted per call and pinned with `AuthAccountKey`, plus the post-response
    check (§3.3 lifecycle). Features never handle account IDs, and auth §7 decision 5 makes the active account the
    single identity. An explicit-account overload can be added later if multi-account UI needs it.
 4. **Pre-flight token check.** `GoogleAuth` silently sends requests *without* a header when no token is available,
-   and YouTube may answer 200 with guest content. *Proposal:* keep the cheap pre-flight (cached token, no request)
+   and YouTube may answer 200 with guest content. *Decision:* keep the cheap pre-flight (cached token, no request)
    plus the post-response account check. This avoids changing the auth plugin. The alternative is a `RequireAuth`
    request attribute in `GoogleAuth` that fails the request instead of sending it bare. That is cleaner, but it
    changes the auth spec and PR #13. It could be a follow-up in `security-tests`.
-5. **Playlist management scope.** *Proposal:* MVP covers reading playlists, "Save to…" (add/remove), Watch Later and
-   Liked. Creating, renaming, deleting and reordering playlists are deferred: they are uncommon on TV and each adds
+5. **Playlist management scope.** *Decision:* MVP covers reading playlists, "Save to…" (add/remove), Watch Later and
+   Liked. Adding to and removing from Watch Later stay in MVP scope (plan §7; AC-19). Creating, renaming, deleting and
+   reordering playlists are deferred: they are uncommon on TV and each adds
    an endpoint and fixtures. They can be added to `AuthenticatedYouTube` later without breaking changes.
-6. **History management (remove item, clear, pause).** *Proposal:* out of scope for MVP. It is not in the plan §7
+6. **History management (remove item, clear, pause).** *Decision:* out of scope for MVP. It is not in the plan §7
    description, and it is destructive and hard to test safely against a live account. Users can manage it on
    youtube.com.
 7. **"Record watch history" toggle.** YouTube history writes are a privacy-relevant side effect of playback.
-   *Proposal:* this module stays stateless, and `settings-feature` adds a non-secret `AppSettings` key
+   *Decision:* this module stays stateless, and `settings-feature` adds a non-secret `AppSettings` key
    (`record_watch_history`, default **on** to match YouTube behaviour). `player-ui` checks it before
    `startWatchSession`.
-8. **PoToken for authenticated TV-client calls.** *Proposal:* not used. With OAuth the TV client's `browse`/`next`/
+8. **PoToken for authenticated TV-client calls.** *Decision:* not used. With OAuth the TV client's `browse`/`next`/
    `player` work without BotGuard tokens (SmartTube does this), and `player` is used only for `playbackTracking`. If
    recording shows `player` refusing without a PoToken, `startWatchSession` returns `Unavailable(BotCheck)`, and
    integrating `PoTokenProvider` is raised as a follow-up instead of being added silently.
-9. **TV client version and browse IDs drift.** *Proposal:* pin `TvClient.VERSION`/`USER_AGENT` and the browse IDs as
+9. **TV client version and browse IDs drift.** *Decision:* pin `TvClient.VERSION`/`USER_AGENT` and the browse IDs as
    source constants (like the OAuth client in auth §7.1). Update them only by release, after `liveSmokeTest` with the
    test account detects breakage. There is no remote configuration.
-10. **Read progress as seconds.** TV responses expose a watched percentage, not a resume position. *Proposal:*
+10. **Read progress as seconds.** TV responses expose a watched percentage, not a resume position. *Decision:*
     `WatchProgress.fraction` is authoritative and `position` is optional. Resume-from-position in the player uses the
     local `watch_history` (`:core:database`, owned by `player-ui`/`library`) first, then
     `fraction × duration` as a fallback.
-11. **Fixture privacy.** Account feeds contain personal data. *Proposal:* recording is allowed only with a dedicated
+11. **Fixture privacy.** Account feeds contain personal data. *Decision:* recording is allowed only with a dedicated
     test account (documented in the task's README section of the PR). The scrubber and the AC-31 scan are mandatory,
     and fixture budget is ≤ 5 MB gzipped.
