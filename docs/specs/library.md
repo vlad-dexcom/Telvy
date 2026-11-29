@@ -159,6 +159,7 @@ CREATE INDEX watch_history_owner_updated ON watch_history(owner, updated_at_ms);
 
 ```kotlin
 /** Opaque identity key of local rows. */
+@JvmInline
 public value class HistoryOwner internal constructor(public val key: String) {
     public companion object {
         public val Guest: HistoryOwner
@@ -217,12 +218,25 @@ public class DefaultPlaybackHistory(
 
 Normative behaviour:
 
-1. **Identity.** `owner = activeAccount?.let { HistoryOwner.account(it.id) } ?: HistoryOwner.Guest`, snapshotted at
-   the start of each call.
-2. **Account purge.** On creation, the implementation collects `auth.accounts`. On every emission it calls
-   `local.retainAccounts(accounts.map { HistoryOwner.account(it.account.id) })`. Signing an account out therefore
-   deletes its local rows. `ReauthRequired` accounts are kept, because they are still listed.
-3. **`resumePosition`**, the whole lookup inside `withTimeoutOrNull(ResumeLookupTimeout)`:
+1. **Identity.** Before `auth.loadState` leaves `Loading` (§3.9), `accounts` is empty and `activeAccount` is
+   `null` even when an account is signed in. So the identity is never read while loading. Every identity snapshot
+   first awaits `auth.loadState.first { it != Loading }`. Then
+   `owner = activeAccount?.let { HistoryOwner.account(it.id) } ?: HistoryOwner.Guest`. With `StorageUnavailable`
+   the identity is Guest, because no account can be active.
+2. **Account purge.** On creation, the implementation collects `combine(auth.loadState, auth.accounts)`. It calls
+   `local.retainAccounts(accounts.map { HistoryOwner.account(it.account.id) })` **only** for emissions with
+   `loadState == Loaded`.
+   - It never purges while the state is `Loading`, where the initial `emptyList()` means "unknown", not "no
+     accounts".
+   - It never purges with `StorageUnavailable`: the keyring may be locked or missing only for this start, and the
+     accounts still exist in it.
+   - Signing an account out therefore deletes its local rows. `ReauthRequired` accounts are kept, because they are
+     still listed.
+   - A corrupted account index, which `DefaultAuthRepository` resets to no accounts and loads as `Loaded`, purges
+     every account's rows. That is correct, because those accounts' credentials were deleted, so they are signed
+     out.
+3. **`resumePosition`**, the whole lookup inside `withTimeoutOrNull(ResumeLookupTimeout)`, including the wait for
+   the loaded identity (step 1). If loading has not finished within the timeout, the result is null:
    - The result is null for a live item or an unknown duration.
    - If a local row exists for (owner, video), it decides alone. The result is its position if
      `MinResume ≤ position ≤ duration − CompletedMargin` and the row is not completed, else null.
@@ -231,8 +245,10 @@ Normative behaviour:
      window applies. A fraction of at least `COMPLETED_FRACTION` gives null.
    - Any `Failure` gives null. The error type is logged at `Debug`.
 4. **`startRecording`.** If the subject is live or `RecordWatchHistory` is false, the call returns a no-op
-   recording. Otherwise it returns a recording bound to the owner and account snapshotted now. Calls are queued in
-   order (one unbounded `Channel` per recording, consumed on `scope`).
+   recording. Otherwise it returns a recording whose first queued step snapshots the identity (step 1) on `scope`.
+   Calls are queued in order (one unbounded `Channel` per recording, consumed on `scope`), so calls made while auth
+   is still loading are buffered and attributed to the loaded identity, not to Guest. The live and setting checks
+   need no identity and run synchronously.
    - **Local writes.** An immediate `put` at start, so the video appears in History at once (position 0 or the
      first reported position). Then a `put` after at most every `LocalWriteInterval` of playing time, on a
      playing → paused transition, on `onSeek` (with the target) and on `finish`. A position within
@@ -242,7 +258,7 @@ Normative behaviour:
      once and forwards `onProgress`/`onSeek`/`finish` to the `WatchSession`, which throttles itself (innertube
      §3.3). A failure of `startWatchSession` disables only the account part. Each failure is logged at `Warn`
      with the error type only.
-   - **Identity change.** If `activeAccount` differs from the snapshot, the recording stops: nothing more is written
+   - **Identity change.** If, after the snapshot, `activeAccount` differs from it, the recording stops: nothing more is written
      locally or to the account, and `finish` sends nothing. Progress is never attributed to an identity that did not
      start the playback.
    - `finish` is idempotent. After `finish`, the recording's queue is closed.
@@ -262,6 +278,8 @@ public enum class SignInPrompt {
 }
 
 public data class LibraryUiState(
+    /** True until AuthRepository.loadState leaves Loading; nothing else is shown or requested meanwhile. */
+    val accountLoading: Boolean,
     val account: Account?,                                    // null = guest
     val selected: LibrarySection,                             // initial: Subscriptions signed in, History as guest
     /** Loaded lazily on first selection; kept while the account stays the same. */
@@ -304,6 +322,10 @@ Rules:
   `subscriptionsFeed`, `history`, `playlistEntries(WL)`, `playlistEntries(LL)`, and `subscribedChannels` for the
   header row. A section loads when it is first selected. Subscriptions also loads the channel row. A failing
   section has `error` and Retry, and the other sections are not affected.
+- **Auth loading.** Until `auth.loadState` leaves `Loading`, the screen shows `TelvyLoading` in the content
+  area. The VM makes no `AuthenticatedYouTube` or local-history call and shows no prompt, so a signed-in user never
+  briefly sees guest history or a sign-in prompt at app start. The initial section is chosen once loading is done.
+  `StorageUnavailable` behaves as guest, and its account sections show the `StorageUnavailable` prompt.
 - **Account changes.** The VM collects `auth.activeAccount`. When the account ID changes (sign-in, switch or
   sign-out), it cancels every pager and drops every loaded section, so no item of the previous identity stays on
   screen. Then it reloads the selected section for the new identity. If `selected` is an account section and the
@@ -389,6 +411,31 @@ Signing in pops back to Library, and the VM reloads for the new account. The acc
 when `PlaybackHistory` is first resolved. To keep app start free of I/O (app-shells/features-public AC-11/AC-23),
 it is resolved lazily on the first Library or player composition, and the purge runs on `dispatchers.io`.
 
+### 3.9 Auth load state (`:data:auth-api`, additive; auth.md §3.1)
+
+```kotlin
+public enum class AuthLoadState {
+    /** Accounts are being read from SecureStorage; accounts/activeAccount are not meaningful yet. */
+    Loading,
+    /** accounts/activeAccount reflect the stored state (possibly none). */
+    Loaded,
+    /** SecureStorage is unavailable or loading failed: no accounts this process; stored accounts are unknown. */
+    StorageUnavailable,
+}
+
+public interface AuthRepository {
+    // … existing members …
+    /** Starts at Loading; moves once to Loaded or StorageUnavailable, published together with accounts/activeAccount. */
+    public val loadState: StateFlow<AuthLoadState>
+}
+```
+
+`DefaultAuthRepository` publishes it from `AuthSession`. `Loaded` is published in the same `publish` call as the
+loaded state, so a collector that sees `Loaded` also sees the real `accounts`/`activeAccount`. The `load()` paths
+that return `AuthState.Unavailable` publish `StorageUnavailable`. The member is abstract, so the test fakes are
+updated in PR-L1 (the `:feature:auth` `FakeAuthRepository`, and the one in library tests, which can be held at
+`Loading`). `auth.md` §3.1 already describes it (updated by this spec PR).
+
 ## 4. Acceptance criteria
 
 ### 4.0 Implementation PRs
@@ -420,7 +467,10 @@ features-public TV/Phone/Desktop window sizes. Code that triggers `Log.w`/`Log.e
 - AC-5 `put` upserts by (owner, video) with the clock time. `observe` returns newest first, honours the limit and
   never returns another owner's rows. The owner is trimmed to 500 rows. `clear(owner)` removes only that owner.
   `retainAccounts` removes the rows of unlisted accounts and keeps Guest. All I/O runs on `dispatchers.io`.
-- AC-6 `HistoryOwner.account(id)` is `acct:` + 16 lowercase hex characters, the same for the same ID and different
+- AC-6 `HistoryOwner.account(id)` is `acct:` + 16 lowercase hex characters. It is stable across restarts (no
+  random salt or per-install key): for a fixed ID it equals a constant precomputed in the test from
+  SHA-256(`"wh:" + id`), and a row written by one `DatabaseLocalWatchHistory`/`DefaultPlaybackHistory` instance is
+  found by a new instance on the same database. It is the same for the same ID and different
   for different IDs. No column of the table contains the raw account ID or the e-mail (test with a fixture account).
 - AC-7 A stored row with an invalid video or channel ID is skipped by `observe`/`get` and does not fail the call. A
   guest-history `FeedEntry` has exactly the two derived `i.ytimg.com` thumbnails, and both pass
@@ -443,6 +493,18 @@ features-public TV/Phone/Desktop window sizes. Code that triggers `Log.w`/`Log.e
 - AC-12 Identity change: after `switchTo(B)` or `signOut(A)` during a recording started as A, no further local row
   for A or B is written and no further `WatchReport` is recorded. `finish` after the change does nothing.
 - AC-13 Purge: signing account A out removes A's local rows and keeps the guest's rows and account B's rows.
+- AC-13a Purge safety. A, B and guest rows exist in the database.
+  - While the fake repository stays at `loadState = Loading` with `accounts = []`, no row is deleted, including
+    after any amount of virtual time.
+  - With `loadState = StorageUnavailable` and `accounts = []`, no row is deleted.
+  - After `Loading → Loaded` with accounts [A], only B's rows are removed.
+  - A real `DefaultAuthRepository` on `InMemorySecureStorage` with A and B stored, created next to a database that
+    holds their rows, deletes none of them on start.
+- AC-13b Loading identity.
+  - A `resumePosition` call while the repository is `Loading` waits. Then it resolves from account A's rows when
+    loading finishes as A within `ResumeLookupTimeout`, and returns null if loading takes longer.
+  - A recording started while `Loading` and then loaded as A writes its rows as A, sends its `WatchReport`s for A,
+    is not stopped by the identity-change rule, and writes nothing as Guest.
 - AC-14 `finish` called after the caller's scope was cancelled is still written (the recording runs on the injected
   scope). Calls after `finish` are ignored.
 
@@ -453,6 +515,10 @@ features-public TV/Phone/Desktop window sizes. Code that triggers `Log.w`/`Log.e
   failing section has its error and Retry, and the others are unaffected. `refresh` reloads every loaded section.
 - AC-16 Guest: the initial section is History, filled from local guest rows (live updates when a row is added).
   Subscriptions, Watch later and Liked show `prompt = SignIn`, and `FakeAuthenticatedYouTube.calls` stays empty.
+- AC-16a Loading: while the repository is `Loading`, `state.accountLoading` is true. `FakeAuthenticatedYouTube.calls`
+  stays empty, no local history is read and `prompt` is null. After `Loaded` as A, the initial section is
+  Subscriptions and no guest history was ever in `state`. `StorageUnavailable` gives the guest state with
+  `prompt = StorageUnavailable` on account sections.
 - AC-17 `AuthRequired` mapping: `NotSignedIn` → `SignIn`, `ReauthRequired` → `SignInAgain`,
   `SecureStorageUnavailable` → `StorageUnavailable`. None of them is shown as an `ErrorState`.
 - AC-18 Account change: after `switchTo(B)`, no item loaded as A remains in `state` (checked right after the
@@ -531,7 +597,7 @@ On a TV device and on macOS:
 | 3.6 Updates | No | — |
 | 3.7 Remote JS / content | Yes | Titles and channel names are rendered as plain text. There is no WebView and no clickable links. |
 | 3.8 Logs | Yes | Only error types are logged. Titles, IDs, continuations and account data are never logged, and `toString()` hides them (AC-20). innertube already excludes ping URLs from HTTP logs. |
-| 3.9 Privacy | Yes | `RecordWatchHistory` turns off both local and account history writes (AC-10). Local rows are separated per identity by a hashed owner (AC-5, AC-6) and are deleted on sign-out (AC-13). Progress is never written for an identity that did not start the playback (AC-12). The guest can clear local history (AC-19). No third-party services are used. |
+| 3.9 Privacy | Yes | `RecordWatchHistory` turns off both local and account history writes (AC-10). Local rows are separated per identity by a hashed owner (AC-5, AC-6) and are deleted on sign-out (AC-13), but never while the account state is loading or storage is unavailable (AC-13a). Progress is never written for an identity that did not start the playback (AC-12). The guest can clear local history (AC-19). No third-party services are used. |
 | 3.10 Supply chain | Yes | No new artifacts (AC-33). |
 | 3.11 R8 / debuggable | Yes | Verified by the release builds in `prePr` (AC-33). No reflection-based code. |
 | 3.12 DIAL / cast | No | — |
@@ -558,6 +624,10 @@ AC-23). PR-L1 does not wait for PR-C.
   `FakePlaybackHistory`.
 - `:core:database`: migration `1.sqm`, the new `WatchHistory.sq` and the schema file `2.db`; `core-modules.md` §3.6.
 - `:core:settings`: `RecordWatchHistory`; `core-modules.md` §3.5.
+- `:data:auth-api` / `:data:auth`: `AuthLoadState` and `AuthRepository.loadState` (§3.9), published by
+  `AuthSession`. A test in `:data:auth` covers `Loading` → `Loaded` (also with no stored accounts), and covers
+  `StorageUnavailable` for an unavailable store and for a load failure. `auth.md` §3.1 is updated in this spec PR.
+  Fakes implementing `AuthRepository` gain the member.
 - `:core:ui`: `VideoCard(progress)`; `features-public.md` §3.2.2.
 - `:core:resources`: `library_*` strings (title, section names, `library_sign_in`, `library_sign_in_prompt_*`,
   `library_sign_in_again`, `library_storage_unavailable`, `library_empty_*`, `library_clear_history`,

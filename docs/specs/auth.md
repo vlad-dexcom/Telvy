@@ -96,6 +96,13 @@ public interface AuthRepository {
     public suspend fun isSecureStorageAvailable(): Boolean
 
     /**
+     * Added by `library` (spec library §3.9). Starts at Loading; moves once to Loaded or StorageUnavailable, published
+     * together with [accounts]/[activeAccount]. While Loading, an empty [accounts] and a null [activeAccount] mean
+     * "unknown", not "signed out": consumers must not act on them (e.g. delete per-account data).
+     */
+    public val loadState: StateFlow<AuthLoadState>
+
+    /**
      * Cold flow. Each collection starts a new device authorization and cancels any other running one.
      * Terminal states: SignedIn, Failed. Cancelling the collector stops polling immediately.
      * On success the account is persisted and becomes active; signing in an account that already exists
@@ -113,6 +120,9 @@ public interface AuthRepository {
      */
     public suspend fun signOut(accountId: String): AppResult<Unit>
 }
+
+/** Added by `library` (spec library §3.9). */
+public enum class AuthLoadState { Loading, Loaded, StorageUnavailable }
 
 public sealed interface TokenResult {
     public data class Token(val accessToken: Secret, val expiresAt: Instant) : TokenResult
