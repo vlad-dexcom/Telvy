@@ -3,7 +3,9 @@ package tv.telvy.core.network
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.engine.okhttp.OkHttpConfig
+import okhttp3.Authenticator
 import okhttp3.ConnectionSpec
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import okhttp3.TlsVersion
 
@@ -21,6 +23,21 @@ internal fun OkHttpConfig.configureTelvy() {
 }
 
 internal fun buildOkHttpClient(): OkHttpClient = OkHttpClient.Builder().applyTelvyPolicy().build()
+
+/**
+ * OkHttp client for media (player engines). Built from the same [applyTelvyPolicy] as the Ktor engine's client
+ * (TLS 1.2/1.3 MODERN_TLS spec only — no CLEARTEXT, system trust store and hostname verifier), so OkHttp follows no
+ * redirects and never retries on connection failure; plus no interceptors or network interceptors, no
+ * Authenticator/proxy Authenticator ([Authenticator.NONE]), [CookieJar.NO_COOKIES] and no cache. Redirects are
+ * followed and re-validated (https only, per hop) by the caller, e.g. player-media3's `StreamDataSource`.
+ */
+public fun createMediaOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .applyTelvyPolicy()
+    .authenticator(Authenticator.NONE)
+    .proxyAuthenticator(Authenticator.NONE)
+    .cookieJar(CookieJar.NO_COOKIES)
+    .cache(null)
+    .build()
 
 private fun OkHttpClient.Builder.applyTelvyPolicy(): OkHttpClient.Builder = apply {
     connectionSpecs(
