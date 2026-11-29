@@ -2,7 +2,7 @@
 
 Task `app-shells` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `core-modules` ([spec](core-modules.md))
 and `designsystem` ([spec](designsystem.md)).
-Status: **draft** — open questions in §7 carry proposed answers. The implementation PR must reference the
+Status: **accepted** (decisions in §7). The implementation PR must reference the
 acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -12,7 +12,7 @@ plugs into:
 
 - **`:core:navigation`** (plan §2): type-safe top-level routes and navigation helpers on JetBrains
   navigation-compose (Multiplatform), shared by the shells and `feature/*`.
-- **`:app:shared`** (new, see §7 Q1): the common app UI — `TelvyApp()` (theme via `TelvyRoot`, adaptive top-level
+- **`:app:shared`** (new, see §7 decision 1): the common app UI — `TelvyApp()` (theme via `TelvyRoot`, adaptive top-level
   navigation, `NavHost` with placeholder screens) and the Koin module graph that wires `core-modules`
   implementations. Implementations are bound **only** here and in `app/*` (plan §2 dependency rule).
 - **`:app:android`**: one APK for TV and mobile — `TelvyApplication` starts Koin, `MainActivity` hosts `TelvyApp`;
@@ -30,7 +30,7 @@ plugs into:
   destinations only.
 - Detail routes (`VideoRoute`, `ChannelRoute`, `PlaylistRoute`, player) — added by `features-public` together
   with their screens.
-- Deep links (`ACTION_VIEW` intent filters, URL parsing, Desktop URL arguments) — see §7 Q4.
+- Deep links (`ACTION_VIEW` intent filters, URL parsing, Desktop URL arguments) — see §7 decision 4.
 - Players, YouTube data sources, auth, PoToken — their Koin bindings are added by their own tasks.
 - Self-update and Crashlytics (`updater`, `crash-reporting`); this task only provides the `full`/`foss`
   flavor module extension point and the `foss` dependency guard.
@@ -198,7 +198,8 @@ Manifest (`src/main/AndroidManifest.xml`) after this task:
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         </intent-filter>
     </activity>
-    <!-- Library components that are exported by default are overridden to exported="false" (see §7 Q3). -->
+    <!-- §7 decision 3: AndroidX ProfileInstallerReceiver (exported by default) is removed. -->
+    <receiver android:name="androidx.profileinstaller.ProfileInstallerReceiver" tools:node="remove" />
 </application>
 ```
 
@@ -323,7 +324,7 @@ Each AC maps to at least one test named/annotated with its ID. UI tests use `run
 | 3.2 Tokens | Yes (wiring) | `SecureStorage` is bound only to `PlatformSecureStorage` (Keystore / OS keyring, refusal fallback); no plaintext alternative is registered (AC-10). Created lazily, so the keyring is not touched at startup (AC-11). |
 | 3.3 Auth-header isolation | No | No auth plugin in this task; the bound `HttpClient` adds no `Authorization` (core-modules AC-11). |
 | 3.4 Backups | Yes | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules` excluding all domains; enforced by the `backup` rule in all variants (AC-15, AC-16). |
-| 3.5 Android components | Yes | Only `MainActivity` (launcher, required by `LAUNCHER`/`LEANBACK_LAUNCHER`) is exported; it reads no intent data. All other components, including library-merged ones, are `exported="false"`; no exported providers; permissions allow-listed (AC-15…AC-17). No deep link filters in this task (§7 Q4). |
+| 3.5 Android components | Yes | **Exception: `MainActivity` is `exported="true"`** — Android requires it for the `LAUNCHER`/`LEANBACK_LAUNCHER` intent filter, and §3.5 allows the launcher activity explicitly; it reads no intent extras/data, so no action can be triggered from outside. Every other component is not exported: AndroidX `ProfileInstallerReceiver` is removed with `tools:node="remove"`, any other library-merged component must be `exported="false"`; no exported providers; permissions allow-listed (AC-15…AC-17). No deep link filters in this task (§7 decision 4). |
 | 3.6 Updates | No | `updater` task; the `full` flavor module is its extension point. |
 | 3.7 Remote JS | No | No WebView/JCEF in the shells. |
 | 3.8 Logs | Yes | `Log.minLevel` Warn unless the build is debuggable (AC-13); Koin runs with no logger, so definitions/values are never logged. |
@@ -373,31 +374,36 @@ Consumers / impact:
 - The dependency rule (plan §2) is unchanged: `core:navigation` is a leaf core module; `:app:shared` is an
   `app/*` module and is the only common place where implementations are wired.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted (decided by the coordinator on behalf of the user); decision 3 was refined.
 
 1. **Where does the common app UI and Koin graph live?** Plan §2 lists only `app/android` and `app/desktop`, which
    are platform application modules and cannot share Kotlin code directly.
-   *Proposal*: a new KMP module `:app:shared` (commonMain + androidMain + desktopMain). It is an `app/*` module, so
+   *Decision*: a new KMP module `:app:shared` (commonMain + androidMain + desktopMain). It is an `app/*` module, so
    wiring implementations there respects the dependency rule; `app/android` and `app/desktop` stay thin entry
    points.
-2. **Placeholder screens or nothing?** *Proposal*: four localized placeholder top-level screens (`TelvyMessage`
+2. **Placeholder screens or nothing?** *Decision*: four localized placeholder top-level screens (`TelvyMessage`
    with the destination label) so navigation, focus and back behaviour are testable now (AC-2…AC-8);
    `features-public` replaces them.
 3. **Library components exported by default** (e.g. AndroidX `ProfileInstallerReceiver`, exported with the
    `DUMP` permission). §3.5 allows only the launcher activity and deep links.
-   *Proposal*: strict reading — override each such component in `src/main/AndroidManifest.xml` with
-   `tools:node="merge"` + `android:exported="false"` (keeps baseline-profile install at app startup; only
-   adb/benchmark broadcast triggers are lost). The `exported` rule makes any new one fail `prePr`, so future
-   libraries are reviewed explicitly.
-4. **Deep links in this task?** *Proposal*: no. No `ACTION_VIEW` filters and no URL parsing now; they come with
+   *Decision*: strict reading. `ProfileInstallerReceiver` is **removed** from the merged manifest with
+   `<receiver android:name="androidx.profileinstaller.ProfileInstallerReceiver" tools:node="remove" />` in
+   `src/main/AndroidManifest.xml` (baseline profiles are still installed at app startup by the profileinstaller
+   initializer; only the adb/benchmark broadcast triggers are lost). Removal is preferred over flipping
+   `exported`; any other library component exported by default is removed the same way, or set to
+   `exported="false"` only if the app needs it internally. The `exported` rule makes any new one fail `prePr`, so
+   future libraries are reviewed explicitly.
+4. **Deep links in this task?** *Decision*: no. No `ACTION_VIEW` filters and no URL parsing now; they come with
    the destinations in `features-public` (or later), with strict `VideoId`/`ChannelId`/`PlaylistId` validation
    and no account/state-changing actions from intents (§3.5). `MainActivity` ignores intent data until then.
-5. **Back on TV at the start destination.** *Proposal*: system default (finish the activity). No
+5. **Back on TV at the start destination.** *Decision*: system default (finish the activity). No
    "press Back again to exit" and no focus-to-menu-on-Back behaviour in this task; revisit in `features-public`
    if the device matrix shows a need.
-6. **Debug mode on Desktop** (no build types). *Proposal*: release-level logging (`Warn`) always, unless
+6. **Debug mode on Desktop** (no build types). *Decision*: release-level logging (`Warn`) always, unless
    `-Dtelvy.debug=true` is passed; the packaged app never sets it.
-7. **Koin logging.** *Proposal*: no Koin logger in any build (`EmptyLogger`); Koin's own logs could print
+7. **Koin logging.** *Decision*: no Koin logger in any build (`EmptyLogger`); Koin's own logs could print
    definitions and values, which would bypass `Redactor`. Resolution errors still surface as exceptions.
-8. **Window defaults on Desktop.** *Proposal*: 1280×800 dp initial size, 640×480 minimum, no persisted window
+8. **Window defaults on Desktop.** *Decision*: 1280×800 dp initial size, 640×480 minimum, no persisted window
    position/size in this task (can be added later via `:core:settings`).
