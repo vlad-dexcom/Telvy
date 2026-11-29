@@ -208,6 +208,28 @@ class RydServiceTest {
         assertEquals(listOf("returnyoutubedislikeapi.com"), engine.requests.map { it.url.host })
     }
 
+    /** Spec §3.2 rule 3: a 5xx `Retry-After` is ignored, so one retry waits at most the capped backoff. */
+    @Test
+    fun serverErrorRetryIgnoresRetryAfter() = runTest {
+        var calls = 0
+        val engine = RecordingEngine(
+            {
+                if (calls++ == 0) {
+                    respond("", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.RetryAfter, "86400"))
+                } else {
+                    respondOk("{}")
+                }
+            },
+            StandardTestDispatcher(testScheduler),
+        )
+        createRydHttpClient(RydEnv.config.copy(maxRetries = 1), engine.engine).use { client ->
+            val start = testScheduler.currentTime
+            assertEquals(HttpStatusCode.OK, client.get("https://returnyoutubedislikeapi.com/votes?videoId=x").status)
+            assertTrue(testScheduler.currentTime - start <= 61_000, "waited for Retry-After")
+        }
+        assertEquals(2, engine.requests.size)
+    }
+
     @Test
     fun ac29LogsContainNoVideoIdOrUrl() = envTest {
         service.votes(video)

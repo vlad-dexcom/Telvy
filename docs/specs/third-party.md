@@ -157,7 +157,8 @@ internal const val RYD_HOST = "returnyoutubedislikeapi.com"
 2. **Host pinning.** Each client installs `ThirdPartyHostPin(host)`, an internal Ktor plugin in each module (≈20
    lines, duplicated on purpose so the modules stay independent). It fails any request whose host is not exactly
    the pinned host, including every redirect hop, with `ThirdPartyHostException` before the engine sees it.
-3. **Timeouts and limits.** `requestTimeout` = 10 s. Response bodies are read with a byte cap: SponsorBlock 2 MiB,
+3. **Timeouts and limits.** `requestTimeout` = 10 s. The core retry policy's exponential backoff ignores a 5xx
+   `Retry-After` on these clients (a `503` with `Retry-After: 86400` must not stall a call or hold a DeArrow slot). Response bodies are read with a byte cap: SponsorBlock 2 MiB,
    DeArrow 2 MiB, RYD 16 KiB. A larger body is a failure. JSON is decoded with `ignoreUnknownKeys = true`.
 4. **Rate limiting.** HTTP 429 suspends that service for 60 s, or for `Retry-After` seconds if present (capped at
    10 min). While suspended, calls return "no data" without a request. 429 is never retried.
@@ -174,8 +175,8 @@ internal const val RYD_HOST = "returnyoutubedislikeapi.com"
 
 ```kotlin
 // One public factory per implementation module (tv.telvy.data.sponsorblock / .ryd / .dearrow). Each returns
-// createHttpClient(config.copy(requestTimeout = 10.seconds, logLevel = HttpLogLevel.None)) { install(ThirdPartyHostPin) }
-// with its service's host. [engine] is for tests (MockEngine); null = the production OkHttp engine.
+// createHttpClient(config.copy(requestTimeout = 10.seconds, logLevel = HttpLogLevel.None)) { install(ThirdPartyHostPin);
+// install(HttpRequestRetry) { exponentialDelay(respectRetryAfterHeader = false) } } with its service's host. [engine] is for tests (MockEngine); null = the production OkHttp engine.
 public fun createSponsorBlockHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient
 public fun createRydHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient
 public fun createDeArrowHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient
@@ -280,9 +281,9 @@ parameters (no `returnUserID`, no `fetchAll`).
 
 - The response is a map from `videoID` to branding. Only the entry whose key equals `videoId.value` is used.
 - **Title**: the first element of `titles` is used only if `locked == true || votes >= 0` (API rule for "trusted")
-  **and** `original == false`. Otherwise the title is `null` (keep YouTube's). The title is cleaned: `>` markers
-  removed, control characters (Unicode `Cc`, bidi overrides U+202A–U+202E and U+2066–U+2069) removed, whitespace
-  collapsed, trimmed, and truncated to 200 characters. A blank result → `null`.
+  **and** `original == false`. Otherwise the title is `null` (keep YouTube's). The title is cleaned: control characters (Unicode `Cc`, bidi overrides U+202A–U+202E and U+2066–U+2069) removed
+  first (so they cannot hide a marker), then `>` markers removed, whitespace collapsed, trimmed, and truncated to 200
+  characters. A blank result → `null`.
 - **Thumbnail**: the first element of `thumbnails` with the same trust rule. `original == true` → `Original`;
   otherwise a finite `timestamp ≥ 0` → `Frame(timestamp)`; anything else → `null`.
 - If both are `null`, `branding()` returns `null`.

@@ -59,21 +59,22 @@ internal object BrandingParser {
         (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /**
-     * Untrusted community text (spec §3.5.1, plan §3 item 7): removes DeArrow's `>` markers (a `>` that starts a
-     * word), control characters (whitespace controls become spaces) and bidi overrides/isolates, collapses whitespace,
+     * Untrusted community text (spec §3.5.1, plan §3 item 7): removes control characters (whitespace controls become
+     * spaces) and bidi overrides/isolates, then DeArrow's `>` markers (a `>` that starts a word), collapses whitespace,
      * trims and truncates to [MAX_TITLE_LENGTH] characters. Blank → null.
      */
     @Suppress("ReturnCount")
     fun cleanTitle(raw: String): String? {
         val cleaned = StringBuilder(raw.length)
-        raw.replace(MARKER, "$1").forEach { c ->
+        raw.forEach { c ->
             when {
                 c.isWhitespace() -> cleaned.append(' ')
                 c.category == CharCategory.CONTROL || c.isBidiControl() -> Unit
                 else -> cleaned.append(c)
             }
         }
-        val collapsed = cleaned.toString().replace(SPACES, " ").trim()
+        // Markers last, so a control or bidi character cannot hide a marker (e.g. "\u202E>word").
+        val collapsed = cleaned.toString().replace(MARKER, "$1").replace(SPACES, " ").trim()
         if (collapsed.isEmpty()) return null
         if (collapsed.length <= MAX_TITLE_LENGTH) return collapsed
         val end = if (collapsed[MAX_TITLE_LENGTH - 1].isHighSurrogate()) MAX_TITLE_LENGTH - 1 else MAX_TITLE_LENGTH

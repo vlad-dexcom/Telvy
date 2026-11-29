@@ -2,6 +2,7 @@
 
 package tv.telvy.data.sponsorblock
 
+import kotlinx.coroutines.test.StandardTestDispatcher
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondOk
 import io.ktor.client.request.get
@@ -73,6 +74,28 @@ class ClientIsolationTest {
             assertFailsWith<ThirdPartyHostException> { client.get("https://sponsor.ajay.app/api/skipSegments/abcd") }
         }
         assertEquals(listOf("sponsor.ajay.app"), engine.requests.map { it.url.host })
+    }
+
+    /** Spec §3.2 rule 3: a 5xx `Retry-After` is ignored, so one retry waits at most the capped backoff. */
+    @Test
+    fun serverErrorRetryIgnoresRetryAfter() = runTest {
+        var calls = 0
+        val engine = RecordingEngine(
+            {
+                if (calls++ == 0) {
+                    respond("", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.RetryAfter, "86400"))
+                } else {
+                    respondOk("{}")
+                }
+            },
+            StandardTestDispatcher(testScheduler),
+        )
+        createSponsorBlockHttpClient(SponsorBlockEnv.testConfig.copy(maxRetries = 1), engine.engine).use { client ->
+            val start = testScheduler.currentTime
+            assertEquals(HttpStatusCode.OK, client.get("https://sponsor.ajay.app/api/skipSegments/abcd").status)
+            assertTrue(testScheduler.currentTime - start <= 61_000, "waited for Retry-After")
+        }
+        assertEquals(2, engine.requests.size)
     }
 
     /** AC-29: Verbose module logging with header logging requested; the factory forces HTTP logging off. */

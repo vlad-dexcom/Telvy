@@ -2,6 +2,7 @@
 
 package tv.telvy.data.dearrow
 
+import kotlinx.coroutines.test.StandardTestDispatcher
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.client.engine.mock.respondOk
@@ -117,6 +118,10 @@ class DeArrowServiceTest {
         assertEquals("a b", BrandingParser.cleanTitle("a\u0000\u001b\u202a\u2068 \t\r\nb\u0085"))
         assertEquals("> keep", BrandingParser.cleanTitle(" > keep"))
         assertEquals("a>b", BrandingParser.cleanTitle("a>b"))
+        // Control and bidi characters are removed before the markers, so they cannot hide one.
+        assertEquals("a word", BrandingParser.cleanTitle("a \u202E>word"))
+        assertEquals("word", BrandingParser.cleanTitle("\u0007>word"))
+        assertEquals("a word", BrandingParser.cleanTitle("a\u2066 >word"))
         assertNull(BrandingParser.cleanTitle("\u202e"))
         val emoji = "\uD83D\uDE00"
         assertEquals("x".repeat(199), BrandingParser.cleanTitle("x".repeat(199) + emoji + "tail"))
@@ -267,6 +272,28 @@ class DeArrowServiceTest {
             assertFailsWith<ThirdPartyHostException> { client.get("https://sponsor.ajay.app/api/branding/abcd") }
         }
         assertEquals(listOf("sponsor.ajay.app"), engine.requests.map { it.url.host })
+    }
+
+    /** Spec §3.2 rule 3: a 5xx `Retry-After` is ignored, so one retry waits at most the capped backoff. */
+    @Test
+    fun serverErrorRetryIgnoresRetryAfter() = runTest {
+        var calls = 0
+        val engine = RecordingEngine(
+            {
+                if (calls++ == 0) {
+                    respond("", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.RetryAfter, "86400"))
+                } else {
+                    respondOk("{}")
+                }
+            },
+            StandardTestDispatcher(testScheduler),
+        )
+        createDeArrowHttpClient(DeArrowEnv.config.copy(maxRetries = 1), engine.engine).use { client ->
+            val start = testScheduler.currentTime
+            assertEquals(HttpStatusCode.OK, client.get("https://sponsor.ajay.app/api/branding/abcd").status)
+            assertTrue(testScheduler.currentTime - start <= 61_000, "waited for Retry-After")
+        }
+        assertEquals(2, engine.requests.size)
     }
 
     @Test
