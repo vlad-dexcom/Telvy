@@ -3,11 +3,16 @@ package tv.telvy.app
 import coil3.ImageLoader
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okio.Path.Companion.toOkioPath
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import org.koin.mp.KoinPlatform
 import tv.telvy.core.common.AppDirectories
 import tv.telvy.core.common.DefaultDispatcherProvider
@@ -18,7 +23,12 @@ import tv.telvy.core.database.TelvyDatabase
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.settings.DataStoreSettings
 import tv.telvy.core.settings.Settings
+import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.player.SegmentSkipSource
+import tv.telvy.feature.player.UnavailablePlayerEngine
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +38,7 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
 class DiTest {
     private val dir = Files.createTempDirectory("telvy-di").toFile()
@@ -37,6 +48,52 @@ class DiTest {
         stopKoin()
         Log.minLevel = LogLevel.Warn
         dir.deleteRecursively()
+    }
+
+    /** features-public AC-37: the app binds SegmentSkipSource.None until third-party provides SponsorBlock. */
+    @Test
+    fun featuresAc37DefaultSegmentSkipSourceIsNone() {
+        val koin = startKoin { modules(appModules(testModule(dir))) }.koin
+        assertSame(SegmentSkipSource.None, koin.get<SegmentSkipSource>())
+    }
+
+    /**
+     * features-public AC-42/AC-38: the default PlayerEngineLoader resolves the bound engine synchronously (in tests
+     * the mpv natives are absent, so Desktop binds UnavailablePlayerEngine).
+     */
+    @Test
+    fun featuresAc42DefaultLoaderResolvesTheBoundEngine() {
+        val koin = startKoin { modules(appModules(testModule(dir))) }.koin
+        assertSame(UnavailablePlayerEngine, koin.get<PlayerEngineLoader>().start().value)
+        assertSame(koin.get<PlayerEngine>(), koin.get<PlayerEngineLoader>().engine.value)
+    }
+
+    /** features-public §3.10: the Desktop app loader creates the engine (libmpv) off the calling thread. */
+    @Test
+    fun featuresDesktopLoaderCreatesTheEngineInTheBackground() {
+        val release = CountDownLatch(1)
+        val engineThread = AtomicReference<Thread>()
+        val koin = startKoin {
+            modules(
+                appModules(
+                    testModule(dir),
+                    module {
+                        single<PlayerEngine> {
+                            engineThread.set(Thread.currentThread())
+                            release.await()
+                            UnavailablePlayerEngine
+                        }
+                    },
+                    desktopPlayerEngineLoaderModule,
+                ),
+            )
+        }.koin
+        val engine = koin.get<PlayerEngineLoader>().start()
+        assertEquals(null, engine.value)
+        release.countDown()
+        val loaded = runBlocking { withTimeout(5.seconds) { engine.filterNotNull().first() } }
+        assertSame(UnavailablePlayerEngine, loaded)
+        assertNotSame(Thread.currentThread(), engineThread.get())
     }
 
     /** AC-12: stopKoin() closes the HttpClient and the SQL driver and cancels the app CoroutineScope. */

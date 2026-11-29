@@ -4,8 +4,11 @@ package tv.telvy.feature.player
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -192,6 +196,36 @@ class PlayerScreenTest {
         waitForIdle()
         assertEquals("pause", h.controller.commands.last())
         assertEquals(listOf("details(${PlayerTestData.videoId.value})"), events)
+    }
+
+    /** AC-32/AC-36: after the end, Details and Media Pause send no replay and Details drops "Up next". */
+    @Test
+    fun ac32DetailsAfterEndDoesNotReplay() = runComposeUiTest {
+        val h = player(DeviceType.Tv)
+        playing(h)
+        runOnIdle { h.controller.finish() }
+        waitForIdle()
+        val before = h.controller.commands.size
+        onNodeWithTag(PlayerTags.DETAILS).performSemanticsAction(SemanticsActions.OnClick)
+        press(Key.MediaPause)
+        assertEquals(before, h.controller.commands.size, "Details/Media Pause after the end must not replay")
+        assertEquals(null, h.viewModel.state.value.upNext)
+        assertEquals(listOf("details(${PlayerTestData.videoId.value})"), events)
+    }
+
+    /** AC-32: a held Back key (auto-repeated KeyDowns) acts once, on KeyUp. */
+    @OptIn(InternalComposeUiApi::class) // raw KeyEvent: the test input API refuses a repeated keyDown
+    @Test
+    fun ac32HeldBackActsOnce() = runComposeUiTest {
+        val h = player(DeviceType.Tv)
+        playing(h)
+        hideOverlay(h)
+        repeat(4) { onRoot().performKeyPress(KeyEvent(Key.Back, KeyEventType.KeyDown)) }
+        waitForIdle()
+        assertTrue(events.isEmpty())
+        onRoot().performKeyPress(KeyEvent(Key.Back, KeyEventType.KeyUp))
+        waitForIdle()
+        assertEquals(listOf("back"), events)
     }
 
     /** AC-32: no Details button on Desktop (no onOpenDetails). */

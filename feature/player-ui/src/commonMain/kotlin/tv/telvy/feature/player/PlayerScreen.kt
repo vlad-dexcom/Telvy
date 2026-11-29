@@ -189,21 +189,31 @@ internal class PlayerActions(
 internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private val actions: PlayerActions) {
     private val consumedDown = mutableSetOf<Key>()
 
+    /**
+     * Back/`Esc` act on KeyUp after this handler saw the matching KeyDown, so a held key (remote auto-repeat sends
+     * repeated KeyDowns) leaves the player once instead of walking the back stack (§3.7.4).
+     */
     fun onKeyEvent(event: KeyEvent): Boolean = when (event.type) {
-        KeyEventType.KeyDown -> onKeyDown(event.key).also { if (it) consumedDown += event.key }
-        KeyEventType.KeyUp -> consumedDown.remove(event.key)
+        KeyEventType.KeyDown -> when {
+            event.key.isBackKey() -> {
+                consumedDown += event.key
+                true
+            }
+            else -> onKeyDown(event.key).also { if (it) consumedDown += event.key }
+        }
+        KeyEventType.KeyUp -> consumedDown.remove(event.key).also { down ->
+            if (down && event.key.isBackKey()) onBackKey(state.value)
+        }
         else -> false
     }
+
+    private fun Key.isBackKey(): Boolean = this == Key.Back || this == Key.Escape
 
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
     private fun onKeyDown(key: Key): Boolean {
         val s = state.value
         val vm = actions.viewModel
         val menuOpen = s.menu != null
-        if (key == Key.Back || key == Key.Escape) {
-            onBackKey(s)
-            return true
-        }
         when (key) {
             Key.MediaPlayPause, Key.Spacebar, Key.K -> {
                 vm.onUserActivity()
@@ -215,7 +225,7 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
                 return true
             }
             Key.MediaPause -> {
-                if (s.player.playWhenReady) vm.togglePlayPause()
+                vm.pause()
                 return true
             }
         }

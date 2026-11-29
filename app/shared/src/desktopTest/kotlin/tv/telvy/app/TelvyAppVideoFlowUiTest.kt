@@ -2,15 +2,21 @@ package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
@@ -18,13 +24,17 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.asCoroutineDispatcher
+import org.koin.core.module.Module
 import org.koin.dsl.module
+import org.koin.mp.KoinPlatform
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.VideoRoute
+import tv.telvy.core.navigation.replacePlayer
 import tv.telvy.core.testing.Fixtures
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.Page
@@ -42,11 +52,15 @@ import tv.telvy.player.api.ui.VideoSurfaceRenderer
 import tv.telvy.player.testing.FakePlayerController
 import tv.telvy.player.testing.PlayerFixtures
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** features-public AC-51 (per-device video flow) and AC-42 (VideoRoute/PlayerRoute registered) in TelvyApp. */
 @OptIn(ExperimentalTestApi::class)
@@ -95,12 +109,18 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
     @AfterTest
     fun restoreLocale() = Locale.setDefault(previousLocale)
 
-    private fun ComposeUiTest.videoApp(deviceType: DeviceType, width: Dp, height: Dp) {
+    private fun ComposeUiTest.videoApp(
+        deviceType: DeviceType,
+        width: Dp,
+        height: Dp,
+        extra: Module = module {},
+    ) {
         start(
             module {
                 single<YouTubeSource> { source }
                 single<PlayerEngine> { engine }
             },
+            extra,
         )
         setContent {
             nav = rememberNavController()
@@ -208,5 +228,68 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
         onNodeWithTag("video_related_v_${related.id.value}").performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         assertEquals(listOf("home", "video:$id", "video:${related.id.value}"), stack())
+    }
+
+    /** AC-51 (TV), AC-32: a held remote Back (auto-repeated KeyDowns) pops one screen, on KeyUp. */
+    @OptIn(InternalComposeUiApi::class) // raw KeyEvent: the test input API refuses a repeated keyDown
+    @Test
+    fun ac51TvHeldBackPopsOneScreen() = runComposeUiTest {
+        videoApp(DeviceType.Tv, 1920.dp, 1080.dp)
+        clickHomeCard()
+        val id = PlayerFixtures.videoId.value
+        click("player_details")
+        assertEquals(listOf("home", "player:$id", "video:$id"), stack())
+        repeat(4) { onRoot().performKeyPress(KeyEvent(Key.Back, KeyEventType.KeyDown)) }
+        waitForIdle()
+        assertEquals(listOf("home", "player:$id", "video:$id"), stack())
+        onRoot().performKeyPress(KeyEvent(Key.Back, KeyEventType.KeyUp))
+        waitForIdle()
+        assertEquals(listOf("home", "player:$id"), stack())
+    }
+
+    /** §7 decision 12, AC-41: leaving the player resets Desktop window fullscreen; replacing the player keeps it. */
+    @Test
+    fun desktopLeavingThePlayerLeavesFullscreen() = runComposeUiTest {
+        videoApp(DeviceType.Desktop, 1280.dp, 800.dp)
+        clickHomeCard()
+        click("video_play")
+        val fullscreen = runOnIdle { KoinPlatform.getKoin().get<DesktopFullscreenControl>() }
+        runOnIdle { fullscreen.setFullscreen(true) }
+        runOnIdle { nav.replacePlayer(PlayerRoute(related.id.value)) }
+        waitForIdle()
+        assertTrue(fullscreen.isFullscreen.value)
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        assertFalse(fullscreen.isFullscreen.value)
+    }
+
+    /** AC-42 (Desktop, §3.10): a background engine loader shows loading without blocking, then the player. */
+    @Test
+    fun ac42BackgroundEngineLoaderDoesNotBlockComposition() = runComposeUiTest {
+        val release = CountDownLatch(1)
+        val background = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        videoApp(
+            DeviceType.Desktop,
+            1280.dp,
+            800.dp,
+            module {
+                single {
+                    PlayerEngineLoader(background) {
+                        release.await()
+                        engine
+                    }
+                }
+            },
+        )
+        clickHomeCard()
+        click("video_play")
+        onNodeWithTag(PlayerEngineLoadingTag).assertExists()
+        onNodeWithTag("player_controls").assertDoesNotExist()
+        assertTrue(controllers.isEmpty())
+        release.countDown()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("player_controls").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(PlayerEngineLoadingTag).assertDoesNotExist()
+        assertEquals(1, loads())
+        background.close()
     }
 }

@@ -45,7 +45,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
@@ -73,19 +72,12 @@ import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.core.navigation.openPlayer
 import tv.telvy.core.navigation.openVideo
-import tv.telvy.core.navigation.playlistIdOrNull
-import tv.telvy.core.navigation.replacePlayer
-import tv.telvy.core.navigation.startPosition
 import tv.telvy.core.navigation.videoIdOrNull
 import tv.telvy.core.ui.ValidArgument
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
 import tv.telvy.feature.home.HomeViewModel
-import tv.telvy.feature.player.PlayerArgs
-import tv.telvy.feature.player.PlayerEngine
-import tv.telvy.feature.player.PlayerScreen
-import tv.telvy.feature.player.PlayerViewModel
 import tv.telvy.feature.search.SearchScreen
 import tv.telvy.feature.search.SearchViewModel
 import tv.telvy.feature.update.UpdateBanner
@@ -143,6 +135,7 @@ internal fun TelvyAppContent(
         // features-public §3.1: chrome only on top-level destinations (and before the first entry exists).
         val showChrome = destination == null || selected != null
         val fullWindow = destination.isFullWindow()
+        PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
         // Initial focus on the selected item only once: returning from a detail route must not steal focus from
         // the destination, whose rows restore their own focus.
         var focusNavigationOnStart by rememberSaveable { mutableStateOf(deviceType != DeviceType.Phone) }
@@ -256,28 +249,7 @@ private fun NavGraphBuilder.videoDestinations(navController: NavController) {
     }
     composable<PlayerRoute> { entry ->
         val route = entry.toRoute<PlayerRoute>()
-        val isTv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
-        ValidArgument(route.videoIdOrNull()) { id ->
-            val engine = koinInject<PlayerEngine>()
-            // Scoped to this PlayerRoute entry: survives configuration changes and VideoRoute pushed above it (TV).
-            val viewModel = koinViewModel<PlayerViewModel> {
-                parametersOf(PlayerArgs(id, route.playlistIdOrNull(), route.startPosition))
-            }
-            PlayerScreen(
-                viewModel = viewModel,
-                surfaceRenderer = engine.surfaceRenderer,
-                onNavigate = navController::replacePlayer,
-                onOpenChannel = { navController.openChannel(it) },
-                onBack = { navController.popBackStack() },
-                onOpenDetails = if (isTv) {
-                    { videoId -> navController.navigate(VideoRoute(videoId.value)) }
-                } else {
-                    null
-                },
-                pictureInPicture = engine.pictureInPicture,
-                fullscreen = engine.fullscreen,
-            )
-        }
+        ValidArgument(route.videoIdOrNull()) { id -> PlayerDestination(navController, route, id) }
     }
 }
 
@@ -325,13 +297,20 @@ internal fun EscapeToBack(
     content: @Composable () -> Unit,
 ) {
     val textInput = remember { TextInputTracker() }
+    // Keys whose KeyDown this handler took; the pop happens on the matching KeyUp, so auto-repeated KeyDowns of a
+    // held remote Back key pop one screen, not several.
+    val pressed = remember { mutableSetOf<Key>() }
     Box(
         Modifier.onKeyEvent { event ->
             val keptByTextField = event.key == Key.Escape && textInput.isActive
             if (event.key !in backKeys || keptByTextField || navController.previousBackStackEntry == null) {
+                pressed -= event.key
                 return@onKeyEvent false
             }
-            if (event.type == KeyEventType.KeyDown) navController.popBackStack()
+            when (event.type) {
+                KeyEventType.KeyDown -> pressed += event.key
+                KeyEventType.KeyUp -> if (pressed.remove(event.key)) navController.popBackStack()
+            }
             true
         },
     ) {

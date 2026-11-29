@@ -159,7 +159,7 @@ internal fun BoxScope.Overlay(
             if (onOpenDetails != null) {
                 TelvyButton(
                     onClick = {
-                        if (state.player.playWhenReady) vm.togglePlayPause()
+                        vm.pauseForDetails()
                         onOpenDetails(state.videoId)
                     },
                     style = TelvyButtonStyle.Secondary,
