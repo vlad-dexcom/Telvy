@@ -126,7 +126,7 @@ class PlayerHistoryTest {
         assertEquals(Duration.ZERO, immediate.controller.progress.value.position)
     }
 
-    /** library AC-30: one Started with the details, throttled progress, one Seek per seek command, Finish at the end. */
+    /** library AC-30: one Started from the details, throttled progress, one Seek per seek command, Finish at end. */
     @Test
     fun libraryAc30RecordsThePlayback() = test {
         val prompt = Segment(40.seconds, 50.seconds, SegmentCategory.Sponsor)
