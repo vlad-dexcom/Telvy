@@ -106,7 +106,8 @@ TopLevelDestination?, onSelect: (TopLevelDestination) -> Unit)` renders one focu
 (text labels `nav_home`, `nav_search`, `nav_library`, `nav_settings` from `:core:resources`, no icons) as a
 horizontal bottom bar or a vertical rail/side menu per `NavigationLayout`; items are a `dpadFocusGroup`, use
 `focusHighlight`, and expose the selected state for accessibility (`Role.Tab`, `selected`).
-On TV and Desktop the selected item takes initial focus once known, so
+On TV and Desktop the selected item takes initial focus once known, unless the destination has already focused
+its own initial element (e.g. Home's first card, features-public AC-15), so
 remote/keyboard input (incl. Desktop `Esc`, which Compose only delivers along the focused path) works without a
 pointer. The `NavHost` is hoisted into `movableContentOf`, so a layout switch (e.g. phone rotation across 600dp
 moves between `AdaptiveScaffold`'s `Column` and `Row`; `MainActivity` handles `orientation|screenSize` itself)

@@ -58,7 +58,8 @@ internal val TopLevelDestination.label: StringResource
 /**
  * One focusable item per destination (text labels, no icons) as a bottom bar, rail or side menu. Items form a
  * `dpadFocusGroup` that keeps focus at its ends; with [focusSelectedOnStart] (TV, Desktop) the selected item is
- * focused once it is known, so the remote/keyboard works without pointer input.
+ * focused once it is known, so the remote/keyboard works without pointer input, unless [contentHasFocus] (the
+ * destination already took its own initial focus).
  */
 @Composable
 internal fun TopLevelNavigation(
@@ -67,10 +68,12 @@ internal fun TopLevelNavigation(
     onSelect: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
     focusSelectedOnStart: Boolean = false,
+    contentHasFocus: () -> Boolean = { false },
 ) {
     val requesters = remember { TopLevelDestination.entries.associateWith { FocusRequester() } }
     if (focusSelectedOnStart && selected != null) {
-        LaunchedEffect(Unit) { requesters.getValue(selected).requestFocus() }
+        // A destination that already focused its own initial element (e.g. Home's first card) keeps it.
+        LaunchedEffect(Unit) { if (!contentHasFocus()) requesters.getValue(selected).requestFocus() }
     }
     val spacing = TelvyTheme.spacing
     val item: @Composable (TopLevelDestination, Modifier) -> Unit = { destination, itemModifier ->
