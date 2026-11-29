@@ -13,8 +13,7 @@ internal fun Project.requiresYouTubeApiIsolation(): Boolean =
 
 private const val InnerTubePath = ":data:youtube-innertube"
 
-/** A forbidden component; [compileOnly] rules apply to main compile classpaths only (what the module's code sees). */
-private class Forbidden(val pattern: Regex, val compileOnly: Boolean = false)
+private class Forbidden(val pattern: Regex)
 
 private val newPipeArtifacts = listOf(
     Forbidden(Regex("^com\\.github\\.TeamNewPipe")),
@@ -22,26 +21,29 @@ private val newPipeArtifacts = listOf(
 )
 
 /**
- * innertube AC-1: the API and feature modules never see the authenticated implementation or the auth implementation
- * (any classpath) and their code cannot use Ktor types (compile classpaths; Ktor may arrive at runtime through e.g.
- * `:core:ui` image loading). The innertube implementation never sees NewPipe, the database or the settings store.
+ * innertube AC-1: the API, its test helpers and the feature modules never see the authenticated implementation or the
+ * auth implementation; the API and its test helpers never see Ktor. Feature modules do: `:core:ui` exposes Ktor's
+ * `HttpClient` type for image loading (features-public §3.2), so the Ktor rule cannot apply to them. The innertube
+ * implementation never sees NewPipe, the database or the settings store.
  */
-private fun Project.forbiddenComponents(): List<Forbidden> = if (path == InnerTubePath) {
-    newPipeArtifacts + listOf(
+private fun Project.forbiddenComponents(): List<Forbidden> = when {
+    path == InnerTubePath -> newPipeArtifacts + listOf(
         Forbidden(Regex("^project ':data:youtube-newpipe'$")),
         Forbidden(Regex("^project ':core:database'$")),
         Forbidden(Regex("^project ':core:settings'$")),
     )
-} else {
-    newPipeArtifacts + listOf(
-        Forbidden(Regex("^project '$InnerTubePath'$")),
-        Forbidden(Regex("^project ':data:auth'$")),
-        Forbidden(Regex("^io\\.ktor:"), compileOnly = true),
-    )
+    path.startsWith(":feature:") -> newPipeArtifacts + implementations
+    else -> newPipeArtifacts + implementations + Forbidden(Regex("^io\\.ktor:"))
 }
 
-private val compileConfigurations = listOf("desktopCompileClasspath", "androidCompileClasspath")
-private val otherConfigurations = listOf(
+private val implementations = listOf(
+    Forbidden(Regex("^project '$InnerTubePath'$")),
+    Forbidden(Regex("^project ':data:auth'$")),
+)
+
+private val configurationNames = listOf(
+    "desktopCompileClasspath",
+    "androidCompileClasspath",
     "desktopRuntimeClasspath",
     "androidRuntimeClasspath",
     "desktopTestRuntimeClasspath",
@@ -51,7 +53,7 @@ private val otherConfigurations = listOf(
 /**
  * Registers `verifyYouTubeApiIsolation` and wires it into `check`: fails if NewPipeExtractor (or its JitPack forks),
  * Rhino or another [forbiddenComponents] entry is in this module's Android or Desktop compile/runtime dependency
- * graph, main or test (compile-only entries: main compile classpaths).
+ * graph, main or test.
  */
 internal fun Project.registerYouTubeApiIsolationCheck() {
     val modulePath = path
@@ -59,15 +61,11 @@ internal fun Project.registerYouTubeApiIsolationCheck() {
     val task = tasks.register("verifyYouTubeApiIsolation") {
         group = LifecycleBasePlugin.VERIFICATION_GROUP
         description = "Fails if a forbidden module/artifact is resolved (youtube-newpipe AC-1, innertube AC-1)."
-        val compile = resolvedIds(compileConfigurations)
-        val everywhere = resolvedIds(compileConfigurations + otherConfigurations)
-        inputs.property("compileComponents", compile)
-        inputs.property("components", everywhere)
+        val resolved = resolvedIds(configurationNames)
+        inputs.property("components", resolved)
         doLast {
-            val offending = everywhere.get().filter { id ->
-                forbidden.any { !it.compileOnly && it.pattern.containsMatchIn(id) }
-            } + compile.get().filter { id -> forbidden.any { it.compileOnly && it.pattern.containsMatchIn(id) } }
-            check(offending.isEmpty()) { "$modulePath must not depend on ${offending.distinct()}" }
+            val offending = resolved.get().filter { id -> forbidden.any { it.pattern.containsMatchIn(id) } }.distinct()
+            check(offending.isEmpty()) { "$modulePath must not depend on $offending" }
         }
     }
     tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { dependsOn(task) }

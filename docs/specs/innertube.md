@@ -627,11 +627,13 @@ Changes and clarifications made by the implementation PR (allowed by §3 "minor 
    no token is available instead of sending it bare; then innertube sets it on every request. Owner: `auth` /
    `security-tests`.
 3. **AC-1 build check.** The existing `verifyYouTubeApiIsolation` task in `build-logic` (wired into `check`) now also
-   forbids `:data:youtube-innertube` and `:data:auth` (every classpath) and `io.ktor:*` (main **compile** classpaths
-   only) for `:data:youtube-api`, `:data:youtube-testing` and `:feature:*`, and `:data:youtube-newpipe`,
+   forbids `:data:youtube-innertube` and `:data:auth` for `:data:youtube-api`, `:data:youtube-testing` and
+   `:feature:*`; `io.ktor:*` for `:data:youtube-api` and `:data:youtube-testing`; and `:data:youtube-newpipe`,
    `:core:database`, `:core:settings` and NewPipe for `:data:youtube-innertube` (the only `build-logic` change; §6
-   expected none). AC-1 "do not resolve Ktor" is narrowed to "cannot compile against Ktor": features legitimately get
-   Ktor at runtime through `:core:ui` (Coil's Ktor network fetcher, `:core:network`).
+   expected none). **Deviation:** AC-1's "`:feature:*` do not resolve Ktor" cannot hold, not even for compile
+   classpaths: `:core:ui` exposes Ktor's `HttpClient` type in its API for image loading (features-public §3.2, Coil's
+   Ktor fetcher), and every feature depends on `:core:ui`. Features are still kept away from the authenticated
+   client by the `:data:auth`/`:data:youtube-innertube` ban.
 4. **`AppError.AuthRequired`.** Exhaustive `when`s over `AppError` are updated: `:core:ui` `Errors.kt`
    (`messageResource()`, one en/ru string per `AuthRequiredReason`: "sign in to continue", "sign in again", "sign-in
    unavailable without secure storage"), and `isRetryable` is false for `AuthRequired`, so `ErrorState` hides Retry

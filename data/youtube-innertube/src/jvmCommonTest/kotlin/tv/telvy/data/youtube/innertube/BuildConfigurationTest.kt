@@ -31,6 +31,7 @@ class BuildConfigurationTest {
             assertTrue(it in isolation, "isolation check misses $it")
         }
         assertTrue("path.startsWith(\":feature:\")" in isolation && "dependsOn(task)" in isolation)
+        assertTrue("path.startsWith(\":feature:\") -> newPipeArtifacts + implementations" in isolation)
     }
 
     @Test
