@@ -3,8 +3,8 @@
 Task `innertube` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `auth` ([spec](auth.md), implementation
 PR #13), and through it on `core-modules` ([spec](core-modules.md)). It adds to `:data:youtube-api` and
 `:data:youtube-testing`, which are created by `youtube-newpipe` ([spec](youtube-newpipe.md)).
-Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria IDs
-(`AC-n`) below in test names or KDoc, and in its description.
+Status: **implemented** (decisions in §7; implementation notes and deviations in §8). The implementation PR must
+reference the acceptance-criteria IDs (`AC-n`) below in test names or KDoc, and in its description.
 
 ## 1. Goal
 
@@ -111,7 +111,9 @@ public interface AuthenticatedYouTube {
     public suspend fun playlistEntries(id: PlaylistId, page: PageToken? = null): AppResult<Page<FeedEntry>>
     /** Playlists the user can add [video] to, each with whether it already contains it ("Save to…" dialog). */
     public suspend fun saveTargets(video: VideoId): AppResult<List<PlaylistMembership>>
+    /** For "LL" (Liked videos) this likes [video]: YouTube only changes that list through ratings. */
     public suspend fun addToPlaylist(playlist: PlaylistId, video: VideoId): AppResult<Unit>
+    /** For "LL" (Liked videos) this removes the like of [video] (same as `setRating(video, Rating.None)`). */
     public suspend fun removeFromPlaylist(playlist: PlaylistId, video: VideoId): AppResult<Unit>
 
     // Per-video account state and actions
@@ -175,8 +177,9 @@ tokens").
 /** Embedded YouTube TV client identity. Source constants: never fetched or overridden at runtime. */
 internal object TvClient {
     const val NAME: String = "TVHTML5"
-    const val VERSION: String = "…"          // pinned TVHTML5 clientVersion, recorded in the impl PR
-    const val USER_AGENT: String = "…"       // matching Cobalt/TV user agent
+    const val VERSION: String = "7.20260707.07.00"   // as sent by the yt-dlp `tv` client, July 2026
+    const val USER_AGENT: String = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold " +
+        "(unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
     const val BASE_URL: String = "https://www.youtube.com/youtubei/v1/"
 }
 
@@ -228,7 +231,16 @@ Internal behaviour. Component names are informative; the behaviour is normative.
 4. After the response, if `activeAccount.value?.id != accountId`, discard the result and return
    `AuthRequired(NotSignedIn)`. This covers sign-out or switch during the call, and the case where the plugin found
    no token and sent the request without credentials. Writes that already reached the server are not undone; the
-   failure tells the UI to refresh.
+   failure tells the UI to refresh. The check replaces only a `Success`: a `Failure` is returned as is (it carries no
+   account data, and e.g. a refresh rejected with `invalid_grant` makes the account inactive while the right answer
+   is `AuthRequired(ReauthRequired)`).
+
+**Known race (accepted, tracked in §8).** If the account is signed out between the pre-flight (step 2) and the
+send, `GoogleAuth` finds no token and sends the request *without* `Authorization` (auth spec: the plugin never fails
+a request). For reads this is harmless: the guest answer is discarded by step 4. A write sent bare is rejected by
+YouTube (401, nothing is written to any account) and also fails step 4. No request ever carries another account's
+token, because `AuthAccountKey` pins the account. The clean fix is a `RequireAuth` request attribute in `GoogleAuth`
+that fails such a request instead of sending it bare; it changes the auth plugin and is a follow-up (§8).
 
 **Requests.** Each request is a `POST {BASE_URL}{endpoint}?prettyPrint=false` with a JSON body
 `{"context":{"client":{"clientName":NAME,"clientVersion":VERSION,"hl":…,"gl":…}}, …}` and `User-Agent: USER_AGENT`.
@@ -253,9 +265,16 @@ YouTube needs a different browse ID.
 | `startWatchSession` | `player` | `videoId`; only `playbackTracking` is read |
 
 Read endpoints (`browse`, `next`, `player`, `get_add_to_playlist`) are marked with `retryNonIdempotent()` (core
-network retry policy). Mutations are never retried automatically.
+network retry policy). Mutations are never retried automatically. Playback-stats pings are `GET`s, which the core
+policy would retry; they opt out per request (`retry { noRetry() }`), so an `IOException` or 5xx never repeats a
+ping and watch time is never counted twice (AC-24).
 
-**Mutations.** Mutations of the same target are serialised in call order: one `Mutex` per (account, video) for
+"LL" (Liked videos) cannot be edited with `edit_playlist`: `addToPlaylist(LL, v)` is `setRating(v, Like)` and
+`removeFromPlaylist(LL, v)` is `setRating(v, None)` (`like/removelike`), under the rating lock of `v` (AC-19).
+
+**Mutations.** Mutations of the same target are serialised in call order (the account snapshot and the lock are
+taken in the caller's context, before switching to `dispatchers.io`, so the order also holds on a multi-threaded
+pool): one `Mutex` per (account, video) for
 ratings, per (account, channel) for subscriptions, and per (account, playlist, video) for playlist edits. A quick
 Like → None from the UI therefore always ends in the last requested state. A 2xx response counts as success only if
 the JSON body has no `error` object and, for `edit_playlist`, has `status: "STATUS_SUCCEEDED"`. Anything else is
@@ -275,7 +294,16 @@ maps them to §3.2 models:
   Counts and durations that cannot be parsed become `null`.
 - `Video.channel` is required by `core:model`. A video tile without a valid channel ID is dropped (debug log).
 - A response with HTTP 200 whose root does not contain the expected renderer → `Failure(AppError.Parsing)`. The
-  message contains no response text.
+  message contains no response text. Expected roots: `contents.tvBrowseRenderer` (initial `browse`),
+  `continuationContents` or `onResponseReceivedActions` (continuations), `contents` (`next`), an
+  `addToPlaylistRenderer` (`get_add_to_playlist`).
+- Page continuation of a flat feed: the first `nextContinuationData`/trailing `continuationItemRenderer`, in
+  breadth-first order, of a `sectionListRenderer`, `gridRenderer`, `playlistVideoListRenderer` (or their
+  `…Continuation`/`appendContinuationItemsAction`); per-shelf `horizontalListRenderer` continuations are only used by
+  `FeedSection.next`. `WatchProgress.position` comes from the tile's `watchEndpoint.startTimeSeconds`.
+- `videoState` reads `videoMetadataRenderer` (channel, `subscribeButtonRenderer.subscribed`), `likeButtonRenderer`
+  (`LIKE`/`DISLIKE`/other), the `toggleButtonRenderer` whose endpoint edits `WL` (`isToggled`) and the first
+  `thumbnailOverlayResumePlaybackRenderer`, all outside related-video tiles.
 
 **Page tokens.** The token format is `v1.` + Base64url(JSON `{acct, kind, continuation}`). `acct` is the first
 16 hex characters of SHA-256(`"pt:" + accountId`). `kind` is the method that produced the token. If a token is
@@ -297,6 +325,10 @@ is never logged.
    is sent while paused with no new watched time.
 5. Ping failures are logged at Warn and returned as `Failure`, but they never end the session. The next ping carries
    the cumulative segment. `finish` is idempotent; calls after `finish` return `Success` and send nothing.
+   The `watchtimeInterval` throttle applies to attempts, not only to successes (a failing host is not pinged on
+   every player tick; a failed playback ping is retried by the next `onProgress` after the interval). A seek always
+   starts the new segment at its target, even if the seek ping failed: a segment never spans a seek (the unsent
+   pre-seek time is dropped). Pause/seek/finish send nothing before the playback ping has succeeded.
 6. Every call checks that the session's account is still active. If not, it sends nothing and returns
    `AuthRequired(NotSignedIn)`, so progress is never attributed to an account that was switched in during playback.
 
@@ -313,7 +345,7 @@ manipulated response cannot steer the authenticated client to another `*.youtube
 | pre-flight / account check (lifecycle steps 1, 2, 4) | `AuthRequired(…)` |
 | HTTP 401 (returned by `GoogleAuth` after its one refresh-and-retry) | `AuthRequired(ReauthRequired)` |
 | HTTP 429, or a body with a "confirm you're not a bot" error | `Unavailable(BotCheck)` |
-| HTTP 404, or `playlistEntries`/`videoState` for a missing or private target | `Unavailable(NotFound)` / `Unavailable(Private)` |
+| HTTP 404, or `playlistEntries`/`videoState` for a missing or private target | `Unavailable(NotFound)` / `Unavailable(Private)` (missing: 404, an `ERROR` alert instead of content, or `next` without `videoMetadataRenderer`; private: HTTP 403 on these two methods) |
 | other non-2xx | `Http(status)` |
 | server-URL validation failure, `CleartextRequestException` | `Security` |
 | body > `maxResponseBytes` (read is aborted), malformed JSON, missing renderer, `error` object in a 2xx body | `Parsing` |
@@ -327,7 +359,9 @@ channel names. It is built from the endpoint name and status only.
 a call cancels its in-flight request.
 
 **Logging.** The module logs only endpoint names, HTTP status codes, durations and renderer types. It never logs
-bodies, continuation tokens, `cpn`, tracking URLs, video titles, channel names, or account identifiers.
+bodies, continuation tokens, `cpn`, tracking URLs, video titles, channel names, or account identifiers. Ping requests
+(marked by a request attribute, and any `/api/stats/` path on either allowed host) are excluded from core-network
+HTTP logging (a filter added to its `Logging` plugin), because their URLs carry `cpn` and tracking parameters. The client's `User-Agent` is always `TvClient.USER_AGENT`.
 
 ### 3.4 `:data:youtube-testing` additions (package `tv.telvy.data.youtube.testing`)
 
@@ -343,22 +377,31 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
 /** Invariants for every AuthenticatedYouTube implementation (signed-out failure, IDs valid, https thumbnails,
  *  pages chain until next == null, errors are Failure not exceptions, WatchSession.finish idempotent, …). */
 public abstract class AuthenticatedYouTubeContract {
-    protected abstract fun createSignedIn(): AuthenticatedYouTube
-    protected abstract fun createSignedOut(): AuthenticatedYouTube
-    protected abstract val scenario: AuthenticatedScenario
+    // suspend + TestScope: signing in (device flow) suspends and must share the test's virtual time.
+    protected abstract suspend fun TestScope.createSignedIn(): AuthenticatedYouTube
+    protected abstract suspend fun TestScope.createSignedOut(): AuthenticatedYouTube
+    protected abstract val scenario: AuthenticatedScenario   // videoId, channelId, playlistId, maxPages
+    protected open fun onContractTest(name: String) {}        // e.g. select the test's fixtures
+    protected open fun afterContractTest(name: String) {}     // e.g. assert no unexpected request
+    protected open val timeout: Duration
 }
+
+public sealed interface WatchReport { Progress(video, position, isPlaying), Seek(video, from, to), Finish(video, position) }
 ```
 
 **Fixtures.** Recorded exchanges live in
 `data/youtube-innertube/src/jvmCommonTest/resources/fixtures/<scenario>/`, one gzipped JSON file per exchange with
 `method`, `url` without query values, the endpoint, a request-body digest, `status` and `body`. A `MockEngine`
 replays them in order and matches on endpoint plus `browseId`/`continuation`/`videoId`/action. Any unexpected request
-fails the test. Fixtures are produced only by a developer task, `./gradlew :data:youtube-innertube:recordFixtures`.
+fails the test. Playback-stats pings are answered by the test's scripted handler, not by fixtures. Fixtures are produced only by a developer task, `./gradlew :data:youtube-innertube:recordFixtures`.
 It requires a **dedicated test Google account** (never a personal one) that the developer signs in through the
 normal device flow. Its scrubber removes `Authorization`, `Cookie`/`Set-Cookie`, `visitorData`, `cpn`, `ei`, `plid`,
 `trackingParams`/`clickTrackingParams`, `serializedShareEntity`, emails, the account's own name, avatar URLs and
-channel ID. These are replaced with fixed placeholders. `liveSmokeTest` runs the contract against real YouTube with
-the test account. Neither task is part of `check`/`prePr`.
+channel ID. These are replaced with fixed placeholders (`SCRUBBED`; a channel ID becomes the valid-shaped
+`UCSCRUBBED00000000000000`). The account's name, e-mail and avatar are taken from the signed-in account; its channel
+ID and other identifying strings come from `TELVY_FIXTURE_PRIVATE_TERMS` (never committed), which the AC-31 scan also
+reads. `liveSmokeTest` runs the contract against real YouTube with the test account. Neither task is part of
+`check`/`prePr`. Until a test account records them, the fixtures are **synthetic** (§8).
 
 ## 4. Acceptance criteria
 
@@ -568,3 +611,33 @@ All proposals below were accepted by the coordinator on behalf of the user.
 11. **Fixture privacy.** Account feeds contain personal data. *Decision:* recording is allowed only with a dedicated
     test account (documented in the task's README section of the PR). The scrubber and the AC-31 scan are mandatory,
     and fixture budget is ≤ 5 MB gzipped.
+
+## 8. Implementation notes
+
+Changes and clarifications made by the implementation PR (allowed by §3 "minor shape changes" when recorded here):
+
+1. **Synthetic fixtures.** No dedicated test account was available, so the fixtures under
+   `data/youtube-innertube/src/jvmCommonTest/resources/fixtures/` are built from documented TVHTML5 response shapes
+   (SmartTube/yt-dlp) by `data/youtube-innertube/tools/generate_synthetic_fixtures.py`. They contain no real account
+   data; IDs are `synthVidNNN`, `UCx1Synthetic0Channel00N`, `PLsynthetic…`, and their `requestBodySha256` is `null`
+   (replay matches on endpoint + key only, as specified). The endpoint table above is therefore **not yet confirmed
+   by recording**. `recordFixtures` re-records the read-only scenarios; mutating scenarios (`actions`, `watch-later`)
+   and edge cases (`player-*`) stay synthetic. Recording and `liveSmokeTest` are **pending** the owner's test account.
+2. **`RequireAuth` follow-up** (§3.3 "Known race"): add a request attribute to `GoogleAuth` that fails a request when
+   no token is available instead of sending it bare; then innertube sets it on every request. Owner: `auth` /
+   `security-tests`.
+3. **AC-1 build check.** The existing `verifyYouTubeApiIsolation` task in `build-logic` (wired into `check`) now also
+   forbids `:data:youtube-innertube` and `:data:auth` for `:data:youtube-api`, `:data:youtube-testing` and
+   `:feature:*`; `io.ktor:*` for `:data:youtube-api` and `:data:youtube-testing`; and `:data:youtube-newpipe`,
+   `:core:database`, `:core:settings` and NewPipe for `:data:youtube-innertube` (the only `build-logic` change; §6
+   expected none). **Deviation:** AC-1's "`:feature:*` do not resolve Ktor" cannot hold, not even for compile
+   classpaths: `:core:ui` exposes Ktor's `HttpClient` type in its API for image loading (features-public §3.2, Coil's
+   Ktor fetcher), and every feature depends on `:core:ui`. Features are still kept away from the authenticated
+   client by the `:data:auth`/`:data:youtube-innertube` ban.
+4. **`AppError.AuthRequired`.** Exhaustive `when`s over `AppError` are updated: `:core:ui` `Errors.kt`
+   (`messageResource()`, one en/ru string per `AuthRequiredReason`: "sign in to continue", "sign in again", "sign-in
+   unavailable without secure storage"), and `isRetryable` is false for `AuthRequired`, so `ErrorState` hides Retry
+   (features-public AC-12 updated, covered by `:core:ui` `ErrorsTest`). `AppError.toUpdateError()` in `:data:updater`
+   has an `else` and needs no change.
+5. **Contract shape.** `createSignedIn`/`createSignedOut` are `suspend` extensions on `TestScope` (§3.4), and
+   `FakeAuthenticatedYouTube` records watch-session calls as `WatchReport`s.

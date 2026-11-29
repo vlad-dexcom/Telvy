@@ -62,7 +62,7 @@ core/
 data/
   youtube-api           Интерфейсы YouTubeSource, AuthenticatedYouTube, модели запросов, контракт PoTokenProvider (commonMain)
   youtube-newpipe       Реализация на NewPipeExtractor (общий JVM source set: androidMain + desktopMain)
-  youtube-innertube     Авторизованные InnerTube-запросы на Ktor (лента подписок, история, лайки, плейлисты, рекомендации)
+  youtube-innertube     Авторизованные InnerTube-запросы на Ktor (лента подписок, рекомендации, история и запись прогресса, лайки, плейлисты, «Смотреть позже», подписка/отписка)
   auth                  OAuth Device Flow, хранение/обновление токенов, мультиаккаунт
   sponsorblock          API по SHA-256 хеш-префиксу, кеш, категории
   ryd                   Return YouTube Dislike

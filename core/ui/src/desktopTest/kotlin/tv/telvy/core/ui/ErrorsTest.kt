@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import tv.telvy.core.common.AppError
+import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.common.UnavailableReason
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import java.util.Locale
@@ -30,7 +31,8 @@ class ErrorsTest {
         AppError.Storage(secret),
         AppError.Unknown(secret),
         AppError.Parsing(secret),
-    ) + UnavailableReason.entries.map { AppError.Unavailable(it, secret) }
+    ) + UnavailableReason.entries.map { AppError.Unavailable(it, secret) } +
+        AuthRequiredReason.entries.map { AppError.AuthRequired(it, secret) }
 
     @BeforeTest
     fun english() = Locale.setDefault(Locale.ENGLISH)
@@ -58,6 +60,18 @@ class ErrorsTest {
         }
         assertTrue(AppError.Network("").isRetryable)
         assertTrue(AppError.Http(503, "").isRetryable)
+    }
+
+    @Test
+    fun ac12AuthRequiredIsNeverRetryableAndPromptsSignIn() = runComposeUiTest {
+        AuthRequiredReason.entries.forEach { assertFalse(AppError.AuthRequired(it, "").isRetryable, it.name) }
+        setContent {
+            TelvyTheme {
+                ErrorState(error = AppError.AuthRequired(AuthRequiredReason.ReauthRequired, "x"), onRetry = {})
+            }
+        }
+        onNodeWithText("Your sign-in has expired. Sign in again.").assertExists()
+        onNodeWithText("Retry").assertDoesNotExist()
     }
 
     @Test

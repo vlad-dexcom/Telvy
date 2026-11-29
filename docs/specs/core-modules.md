@@ -58,10 +58,13 @@ public sealed interface AppError {
     // Added by player-api PR for youtube-newpipe (its spec §3.1):
     public data class Unavailable(val reason: UnavailableReason, override val message: String) : AppError
     public data class Parsing(override val message: String, val cause: Throwable? = null) : AppError
+    // Added by the innertube implementation PR (innertube spec §3.1): "show the sign-in prompt".
+    public data class AuthRequired(val reason: AuthRequiredReason, override val message: String) : AppError
 }
 public enum class UnavailableReason {
     NotFound, Private, AgeRestricted, GeoRestricted, Paid, AccountTerminated, BotCheck, Unsupported,
 }
+public enum class AuthRequiredReason { NotSignedIn, ReauthRequired, SecureStorageUnavailable }
 
 public sealed interface AppResult<out T> {
     public data class Success<out T>(val value: T) : AppResult<T>

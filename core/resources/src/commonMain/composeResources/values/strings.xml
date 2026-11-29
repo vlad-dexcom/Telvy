@@ -85,6 +85,9 @@
     <string name="error_unavailable_account_terminated">This channel’s account has been terminated.</string>
     <string name="error_unavailable_bot_check">YouTube asked to confirm that you are not a bot. Try again later.</string>
     <string name="error_unavailable_unsupported">This content is not supported.</string>
+    <string name="error_auth_required">Sign in to your Google account to continue.</string>
+    <string name="error_auth_reauth">Your sign-in has expired. Sign in again.</string>
+    <string name="error_auth_secure_storage">Sign-in is unavailable: this device has no secure storage for credentials.</string>
 
     <!-- features-public: locale data for number formatting (core:ui CountFormatter) -->
     <string name="format_decimal_separator">.</string>
