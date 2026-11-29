@@ -4,8 +4,10 @@ Task `player-mpv` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `p
 implemented in `:player:api` and `:player:testing`). Uses `StreamInfo`/`requestHeaders` from `youtube-newpipe`
 ([spec](youtube-newpipe.md) §3.1, §7 decision 13) only through `PlaybackItem`. Blocks `features-public` (Desktop
 player) and `packaging` (natives in MSI/DMG/DEB/RPM/AppImage).
-Status: **draft** — open questions in §7. Plan §6 names libmpv in Compose Desktop as the main project risk, so the
-first AC group (§4.1) is a timeboxed prototype that must pass before the rest is implemented.
+Status: **accepted** (decisions in §7). Plan §6 names libmpv in Compose Desktop as the main project risk, so the
+first AC group (§4.1) is a timeboxed prototype whose macOS results are reported before the rest is implemented.
+Manual GPU verification on Windows/Linux is deferred to the user and blocks only `packaging` for those OSes
+(§7 decision 11).
 The implementation PR(s) must reference the acceptance-criteria IDs (`AC-n`) in test names/KDoc and in the
 description.
 
@@ -29,7 +31,7 @@ Provide `:player:mpv`, the Desktop (Windows, macOS, Linux) implementation of the
   never downloaded at runtime, built from pinned sources by a recipe in this repo.
 
 Module: `:player:mpv`, package `tv.telvy.player.mpv`, convention `telvy.kmp.library` + `telvy.compose`,
-`explicitApi()`. All code lives in `desktopMain`/`desktopTest` (see §7 Q1). The module is Desktop-only and is
+`explicitApi()`. All code lives in `desktopMain`/`desktopTest` (see §7 decision 1). The module is Desktop-only and is
 wired only from `:app:shared`'s `desktopMain` (app-shells §7 decision 1).
 
 ## 2. Out of scope
@@ -39,15 +41,15 @@ wired only from `:app:shared`'s `desktopMain` (app-shells §7 decision 1).
 - Player UI (controls, track menus, subtitle styling, skip button) — `features-public`; this task only exposes
   `cues` and the `VideoSurface` composable.
 - HDR output on Desktop: HDR streams are tone-mapped to SDR by mpv; `MpvDecoderCapabilities` reports what can be
-  decoded, and `app-shells` passes `preferHdr = false` on Desktop (§7 Q9).
+  decoded, and `app-shells` passes `preferHdr = false` on Desktop (§7 decision 9).
 - Adaptive bitrate switching between DASH representations on Desktop. `VideoQualityPreference.Auto` plays the first
-  `Selection.video` candidate (best within the cap) — see §7 Q7.
+  `Selection.video` candidate (best within the cap) — see §7 decision 7.
 - Manual live quality (player-api §7 decision 6) and DVR/post-live seeking beyond what mpv's HLS demuxer offers.
 - Resolving/refreshing streams; `SourceExpired` handling is the caller's (player-api §7 decision 4).
 - Release packaging, code signing, notarization, installers — task `packaging`. This task delivers the verified
   natives, their manifest and a Gradle hook that `packaging` consumes (AC-33).
 - Windows arm64 and Linux arm64 natives (follow-up; the loader fails closed with a clear error, AC-25).
-- Zero-copy GPU texture sharing with Skia (a later optimisation of the chosen rendering path, §7 Q2).
+- Zero-copy GPU texture sharing with Skia (a later optimisation of the chosen rendering path, §7 decision 2).
 - Picture-in-picture/always-on-top mini player, background audio, screenshots, casting.
 - DI module structure beyond one Koin module (`app-shells` binds it).
 
@@ -158,7 +160,7 @@ internal class StreamBridge(httpClient: HttpClient, item: PlaybackItem, recorder
   failures → `UnsupportedFormat`/`Decoder` (mapped from `mpv_end_file_reason` + `MPV_ERROR_*`).
 - Live (HLS/DASH manifest) cannot go through the bridge because ffmpeg opens nested segment URLs itself.
   `loadfile <hlsUrl|dashUrl>` is used with the network options of §3.2, and **no item headers** are sent to any
-  host (`http-header-fields` stays empty), see §7 Q4. The live URL is passed as a command argument, never logged.
+  host (`http-header-fields` stays empty), see §7 decision 4. The live URL is passed as a command argument, never logged.
 
 ### 3.4 Decoder capabilities
 
@@ -183,7 +185,7 @@ Options compared during design (the prototype, §4.1, confirms or overturns this
 
 *Choice*: **A as the default path, B as the automatic runtime fallback** (no GPU/GL context, context loss, driver
 errors, `RenderMode.Software`); both feed the same Compose node, so overlays, cues and focus behave identically.
-C is not implemented unless the prototype gate fails (§7 Q2); D is a follow-up optimisation of A.
+C is not implemented unless the prototype gate fails (§7 decision 2); D is a follow-up optimisation of A.
 
 Normative behaviour of `MpvVideoSurfaceRenderer.VideoSurface`:
 - renders on a dedicated render thread driven by `mpv_render_context_set_update_callback`; Compose only swaps in
@@ -221,7 +223,7 @@ internal object MpvNatives {
   mov/matroska/hls/webvtt/dash, parsers, protocols https/tls/tcp/crypto/hls/data); mpv with `-Dlua=disabled
   -Djavascript=disabled -Dlibarchive=disabled -Dcdda=disabled -Ddvdnav=disabled -Dlibbluray=disabled -Dcplugins=disabled
   -Dlibmpv=true`; Windows via MinGW cross build in a pinned container image, macOS via Xcode CLT + meson, Linux via a
-  pinned container (old glibc baseline, §7 Q6). The license texts and the exact sources are published next to the
+  pinned container (old glibc baseline, §7 decision 6). The license texts and the exact sources are published next to the
   artifacts (GPL corresponding source).
 
 ## 4. Acceptance criteria
@@ -229,17 +231,21 @@ internal object MpvNatives {
 Each AC maps to at least one test named/annotated with its ID, or — for **Manual** ACs — to a checklist entry in the
 implementation PR description with OS, CPU/GPU and result. "prePr" = `./gradlew prePr` on the developer's OS,
 headless-capable, without a GPU guarantee (§4.7). Fixtures = small generated media in `player/mpv/src/desktopTest/
-resources` (§7 Q8).
+resources` (§7 decision 8).
 
 ### 4.1 Milestone 0 — prototype (timeboxed: 5 working days; gate for everything else)
 
 Delivered in its own PR (`player-mpv: prototype`), may contain throwaway code behind `internal`; prePr must still
-pass. The PR description contains the measurement table for AC-1…AC-6 and the rendering decision.
+pass. The PR description contains the measurement table for AC-1…AC-6 and the rendering decision. Per §7
+decisions 11–12: the author measures on **macOS arm64** and reports the table to the coordinator as soon as the macOS
+results are in, before continuing; Windows x64 and Linux x64 (Wayland and X11) columns read "pending manual
+verification by the user" — not a merge blocker, but a blocker for `packaging` on that OS. The prototype still builds
+natives for all three OSes.
 
-- AC-1 *Manual (macOS arm64, Windows x64, Linux x64 Wayland and X11)*: a debug Desktop window plays a local
-  1080p60 VP9 + Opus fixture pair via path A inside a Compose layout, with a Compose `Box` (semi-transparent overlay +
+- AC-1 *Manual (macOS arm64; Windows x64 and Linux x64 Wayland/X11 pending user verification)*: a debug Desktop
+  window plays a local 1080p60 VP9 + Opus fixture pair via path A inside a Compose layout, with a Compose `Box` (semi-transparent overlay +
   focused button) drawn **on top of** the video and receiving keyboard focus.
-- AC-2 *Manual*: same with `RenderMode.Software` (path B) on all three OSes.
+- AC-2 *Manual*: same with `RenderMode.Software` (path B), on the same OSes as AC-1.
 - AC-3 *Manual*: performance on the reference machines (listed in the PR): 1080p60 VP9 and 1080p30 AV1 in a
   1920×1080 window with ≤ 1 % dropped frames over 60 s (`MpvDiagnostics.droppedFrames`) on path A; path B 1080p30
   ≤ 1 %. 4K60 is measured and recorded, not gated.
@@ -248,8 +254,9 @@ pass. The PR description contains the measurement table for AC-1…AC-6 and the 
 - AC-5 *Manual*: window resize, minimise/restore, moving between monitors with different DPI and toggling fullscreen
   for 2 minutes cause no crash, no GL error and no leaked render context (`diagnostics.renderPath` stays set).
 - AC-6 Decision gate: if path A fails AC-1/AC-3 on an OS and path B passes AC-2, B becomes that OS's default; if
-  both fail on an OS, the prototype PR stops and the coordinator decides on option C for that OS (§7 Q2). The
-  decision is written into §8 of this spec in the prototype PR.
+  both fail on an OS, the prototype PR stops and the coordinator decides on option C for that OS (§7 decision 2). The
+  decision is written into §8 of this spec in the prototype PR. For Windows/Linux the gate is evaluated when the user
+  records their results, before `packaging` for that OS.
 
 ### 4.2 Natives and loading (prePr)
 
@@ -322,19 +329,20 @@ pass. The PR description contains the measurement table for AC-1…AC-6 and the 
   reports it in `diagnostics.renderPath`; it never falls back to option C.
 - AC-29 Leaving composition frees the render context (`mpv_render_context_free` called once, verified by a spy);
   re-entering creates a new one while playback continues.
-- AC-30 *Manual (all three OSes, path A and B)*: AC-1/AC-5 scenarios with the real `features-public` overlay once
+- AC-30 *Manual (macOS arm64; Windows/Linux pending user verification), path A and B*: AC-1/AC-5 scenarios with the real `features-public` overlay once
   available; until then with the prototype harness. Result recorded in each PR that touches rendering.
 
 ### 4.6 End-to-end and packaging
 
-- AC-31 *Manual (macOS, Windows, Linux)*: real YouTube VOD (via `youtube-newpipe`, WEB and visionOS clients so both
+- AC-31 *Manual (macOS arm64; Windows/Linux pending user verification)*: real YouTube VOD (via `youtube-newpipe`, WEB and visionOS clients so both
   header kinds occur) plays with separate video/audio; audio track, quality, codec, speed 0.25…4 and subtitles switch;
   a live stream plays; a 403 after URL expiry produces `SourceExpired` and the re-resolve path recovers.
 - AC-32 `prepareMpvNatives` has inputs/outputs declared (configuration-cache compatible, up-to-date on the second
   run) and makes no network request when the artifact is in the Gradle cache; prePr never downloads at test time.
 - AC-33 `:app:desktop:createDistributable` contains `natives/mpv/` for the current OS with files matching
   `mpv-natives.sha256`, and the packaged app's `MpvRuntime.load()` returns `Loaded` (smoke test on the distributable,
-  run in prePr on the current OS). Other OSes: *Manual* in the PR.
+  run in prePr on the current OS). Other OSes: *Manual*, pending user verification (§7 decision 11); natives for
+  all OSes are still built and locked.
 - AC-34 `./gradlew prePr` passes; JNA and every new artifact are recorded in `gradle/verification-metadata.xml`;
   `:player:api:verifyPlayerApiBoundaries` still passes (mpv/JNA never on `:player:api`'s classpath).
 - AC-35 License/source: the distributable contains the license texts for mpv, ffmpeg and each bundled library, and
@@ -343,15 +351,19 @@ pass. The PR description contains the measurement table for AC-1…AC-6 and the 
 
 ### 4.7 What runs where
 
-| Check | prePr (one OS, headless OK, no GPU) | Manual (each OS, real GPU) |
+| Check | prePr (one OS, headless OK, no GPU) | Manual (real GPU; macOS arm64 by the author, Windows/Linux by the user) |
 |---|---|---|
 | Natives lock/verification/loader security (AC-7…AC-12, AC-25) | Yes | — |
-| Contract suite on real libmpv with `vo=null`, `ao=null`, `hwdec=no` (AC-13…AC-21, AC-23) | Yes (current OS only) | other OSes, before merging the impl PR |
+| Contract suite on real libmpv with `vo=null`, `ao=null`, `hwdec=no` (AC-13…AC-21, AC-23) | Yes (current OS only) | other OSes: pending user verification; blocks `packaging` for that OS, not the merge |
 | Decoder mapping (AC-22) | Yes (stubbed probe) | real probe (AC-24) |
 | Software render path in offscreen Compose (AC-27…AC-29) | Yes | — |
 | GL path, overlays, hwdec, performance, resize/DPI (AC-1…AC-6, AC-30) | No (no GPU guarantee) | Yes |
 | Real YouTube VOD/live (AC-31) | No (no network in tests) | Yes |
 | Distributable smoke (AC-33) | current OS | other OSes |
+
+Manual results on Windows x64 and Linux x64 (and macOS x64 without an Intel Mac) are recorded in the PR as
+"pending manual verification by the user". They do not block merging the implementation PR; they block the
+`packaging` task, i.e. any public release, for that OS until recorded (§7 decision 11).
 
 If prePr runs on a platform without published natives, AC-11/13/27/33 are skipped with an explicit message and the
 PR must name another OS where they ran; the skip is never silent.
@@ -392,7 +404,7 @@ no Lua/JS); GPU drivers run in-process; live HLS uses ffmpeg's TLS stack rather 
   `processDesktopMainResources` (manifest); `:app:desktop` adds the natives dir to `compose.desktop` `appResources`
   (AC-33).
 - `gradle/verification-metadata.xml`: JNA artifacts. The libmpv archives are not Maven artifacts, so they are pinned
-  by `natives.lock.toml` instead (§7 Q5).
+  by `natives.lock.toml` instead (§7 decision 5).
 - `tools/libmpv/`: build recipe (shell + Dockerfiles), not part of the Gradle build.
 
 ### 6.2 Upstream contracts used
@@ -418,48 +430,64 @@ player:testing ← player:mpv (desktopTest only)
 app:shared (desktopMain) → player:mpv
 ```
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals were accepted by the coordinator on behalf of the user, except decision 11 (changed: only macOS
+hardware is available) and decision 12 (rephrased: report after macOS results, before continuing).
 
 1. **Module shape: KMP library with only `desktopMain`, or a plain Kotlin/JVM module?** `telvy.kmp.library` always
-   adds an Android target. *Proposal*: keep `telvy.kmp.library` with code only in `desktopMain`/`desktopTest` (same
+   adds an Android target. *Decision*: keep `telvy.kmp.library` with code only in `desktopMain`/`desktopTest` (same
    shape as potoken's Desktop runner; one convention, one detekt/Kover setup); the Android target compiles empty and
    no Android dependency is added. A JVM-only convention can be introduced later if more Desktop-only modules appear.
-2. **Rendering path.** *Proposal*: §3.5 — A (GL render API → offscreen texture → readback → Compose) by default, B
+2. **Rendering path.** *Decision*: §3.5 — A (GL render API → offscreen texture → readback → Compose) by default, B
    (software render API) as automatic fallback, both inside the Compose tree; C (`SwingPanel` + `wid`) only if the
    prototype gate (AC-6) fails on an OS, in which case player-ui overlays on that OS would need a separate
    transparent overlay window — a coordinator decision at that point. D (zero-copy into Skiko) is a follow-up.
-3. **GL context bootstrap: own JNA code (CGL/WGL/EGL+GLX) or LWJGL?** *Proposal*: own small JNA bootstrap — no
+3. **GL context bootstrap: own JNA code (CGL/WGL/EGL+GLX) or LWJGL?** *Decision*: own small JNA bootstrap — no
    extra native jars (LWJGL ships its own natives per OS, more supply chain) and no GLFW main-thread issue on macOS;
    switch to LWJGL only if the prototype shows WGL/EGL bootstrap is unreliable.
 4. **Request headers for live HLS/DASH.** ffmpeg fetches nested playlists/segments itself, so per-host header
-   control is impossible without a local proxy. *Proposal*: send no item headers for live (policy-safe: nothing can
+   control is impossible without a local proxy. *Decision*: send no item headers for live (policy-safe: nothing can
    leak); if YouTube live requires them, follow up with a Kotlin-side manifest bridge rather than a loopback HTTP
    proxy. A loopback proxy is rejected (local attack surface).
-5. **Where do the libmpv binaries come from?** *Proposal*: built by `tools/libmpv/` from pinned sources and published
+5. **Where do the libmpv binaries come from?** *Decision*: built by `tools/libmpv/` from pinned sources and published
    as `vlad-dexcom/Telvy` release assets, pinned by SHA-256 in `natives.lock.toml`. For the prototype only, a pinned
    third-party prebuild (e.g. shinchiro's Windows `libmpv-2.dll`, a pinned Homebrew-bottle-derived macOS bundle) is
    allowed behind the same SHA-256 lock and is replaced before the impl PR merges. System libmpv is never used.
-6. **Linux baseline.** *Proposal*: build in a pinned container with glibc 2.31 (Ubuntu 20.04 equivalent), bundle
+6. **Linux baseline.** *Decision*: build in a pinned container with glibc 2.31 (Ubuntu 20.04 equivalent), bundle
    everything except GL/VA-API/PipeWire/PulseAudio/ALSA client libraries, which come from the system (drivers must
    match the system). DEB/RPM may later switch to a distro `libmpv2` dependency — a `packaging` decision.
-7. **ABR on Desktop.** *Proposal*: no ABR in MVP; `Auto` plays the best candidate within the cap (cap = window/
+7. **ABR on Desktop.** *Decision*: no ABR in MVP; `Auto` plays the best candidate within the cap (cap = window/
    screen height). On sustained buffering (> 3 rebuffers in 60 s) the controller steps down one candidate in
    `Selection.video` without changing `state.preferences`. Real ABR is a follow-up.
-8. **Test fixtures.** *Proposal*: generated by a committed script (`ffmpeg -f lavfi testsrc2/sine`, CC0), 12 s,
+8. **Test fixtures.** *Decision*: generated by a committed script (`ffmpeg -f lavfi testsrc2/sine`, CC0), 12 s,
    160×90 and 320×180 for H.264 and VP9 plus one AV1 rendition (generated once with a developer ffmpeg, since the
    bundled minimal ffmpeg has no encoders), two Opus audio tracks (en/de), one WebVTT; total < 2 MB, SHA-256 listed
    in a fixture manifest.
-9. **HDR on Desktop.** *Proposal*: tone-map to SDR (`tone-mapping=auto`, `target-colorspace-hint=no`); Desktop sets
+9. **HDR on Desktop.** *Decision*: tone-map to SDR (`tone-mapping=auto`, `target-colorspace-hint=no`); Desktop sets
    `preferHdr = false`. HDR passthrough is a post-MVP item (it needs option C or Skia HDR surfaces).
-10. **Supported Desktop arches in MVP.** *Proposal*: `windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64`.
+10. **Supported Desktop arches in MVP.** *Decision*: `windows-x64`, `macos-arm64`, `macos-x64`, `linux-x64`.
     Windows/Linux arm64 later; unsupported platforms degrade gracefully (AC-25, AC-26).
-11. **Who runs the Manual ACs?** *Proposal*: the implementation PR author runs AC-1…AC-6 for the prototype on all
-    three OSes (VMs are not acceptable for GPU ACs); the PR description lists machine, OS version, GPU/driver and
-    results per AC; missing OSes block merge.
-12. **Prototype timebox overrun.** *Proposal*: 5 working days; at the end the agent reports the AC-1…AC-6 table to
-    the coordinator even if incomplete, and the coordinator decides between continuing, option C on the failing
-    OS, or reducing scope (e.g. software path only).
-13. **Cue source.** mpv's `sub-text` must update while `sub-visibility=no` (AC-15). *Proposal*: use `sub-text`
+11. **Who runs the Manual ACs?** *Decision (changed by the coordinator)*: the only available GPU hardware is the
+    user's macOS arm64 machine; there are no Windows or Linux GPU machines. Therefore:
+    - the author runs the Manual ACs (prototype AC-1…AC-6, and AC-24, AC-30, AC-31, AC-33 for other OSes) on
+      **macOS arm64** and records machine, OS version, GPU and results per AC in the PR description; VMs do not
+      count for GPU ACs;
+    - on **Windows x64 and Linux x64** these ACs are recorded as **"pending manual verification by the user"**. This
+      does **not** block merging the prototype or implementation PRs, but it **does block the `packaging` task**
+      for that OS, i.e. any public release (MSI / DEB / RPM / AppImage) until the user has run them and recorded the
+      results (and, if AC-6 then fails on that OS, the rendering decision for it is taken first);
+    - the implementation PR must still build and package natives for **all three OSes** (`windows-x64`,
+      `macos-arm64`, `macos-x64`, `linux-x64`) with SHA-256 entries in `natives.lock.toml`; only the runtime/GPU
+      verification of Windows and Linux is deferred. `macos-x64` runs under the same rule as Windows/Linux unless an
+      Intel Mac is available.
+12. **Prototype timebox.** *Decision (rephrased by the coordinator)*: the prototype keeps a 5-working-day timebox.
+    As soon as the macOS AC-1…AC-6 results are in, the author reports the AC-1…AC-6 table (macOS measured;
+    Windows/Linux "pending manual verification by the user") to the coordinator **before continuing** with the
+    rest of the implementation. The coordinator then decides between continuing, option C on a failing OS, or
+    reducing scope (e.g. software path only). If the timebox runs out before macOS results exist, the partial table
+    is reported the same way.
+13. **Cue source.** mpv's `sub-text` must update while `sub-visibility=no` (AC-15). *Decision*: use `sub-text`
     (one subtitle parser, mpv's); the prototype verifies it with the pinned mpv. If it does not update while hidden,
     keep `sub-visibility=yes` with `sub-ass-override=force` + fully transparent style (`sub-color`/`sub-border-color`
     alpha 0) so nothing is drawn, still asserted by the pixel check in AC-15.
