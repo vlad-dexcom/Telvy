@@ -424,7 +424,8 @@ A new `libraryModule`, included by `appModules()` after `authModule`, binds:
 - `single<PlaybackHistory>(createdAtStart = false) { DefaultPlaybackHistory(…, scope = get(AppScope)) }`. The
   Library destination resolves it in a `LaunchedEffect` on `dispatchers.io` (first Library composition).
 - `viewModel { LibraryViewModel(get(), get(), get()) }`
-- PR-L2: the `PlayerViewModel` binding passes `get<PlaybackHistory>()`.
+- PR-L2: the `PlayerViewModel` binding passes `get<PlaybackHistoryLoader>().start().value ?: PlaybackHistory.None`
+  (never `get<PlaybackHistory>()`: Koin does not cache a failed creation, so that would retry it on the main thread).
 - *PR-L2 helper:* an internal `PlaybackHistoryLoader` (`single`, in `libraryModule`) resolves `PlaybackHistory` once
   on `dispatchers.io`. The Library destination starts it; the `PlayerRoute` destination shows its loading state until
   both the engine and the history are resolved, so the `PlayerViewModel` binding never creates the history (and opens
