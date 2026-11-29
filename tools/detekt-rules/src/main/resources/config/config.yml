@@ -2,3 +2,7 @@ telvy-security:
   active: true
   ForbiddenSecurityApi:
     active: true
+telvy-ui:
+  active: true
+  HardcodedUiText:
+    active: true

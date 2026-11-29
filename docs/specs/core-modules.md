@@ -113,6 +113,10 @@ public object AppDirectories {
     /** Not created by this call. macOS ~/Library/Application Support/Telvy, Windows %APPDATA%\Telvy,
      *  Linux/other ${XDG_CONFIG_HOME:-~/.config}/telvy (a relative XDG_CONFIG_HOME is ignored, per the XDG spec). */
     public val dataDir: java.nio.file.Path
+    /** Not created by this call. macOS ~/Library/Caches/Telvy, Windows %LOCALAPPDATA%\Telvy\Cache,
+     *  Linux/other ${XDG_CACHE_HOME:-~/.cache}/telvy (a relative XDG_CACHE_HOME is ignored). Added by
+     *  features-public PR-A for the image disk cache: disposable data must not live next to settings/database. */
+    public val cacheDir: java.nio.file.Path
 }
 ```
 
@@ -337,6 +341,15 @@ public object AppSettings {       // initial known keys; features add more
     public val DeArrowEnabled: SettingKey.BooleanKey
     public val PlaybackSpeed: SettingKey.FloatKey
     public val PreferredCodec: SettingKey.StringKey
+    // features-public §3.3:
+    public val SearchSuggestionsEnabled: SettingKey.BooleanKey  // "search_suggestions_enabled", true
+    public val SearchHistoryEnabled: SettingKey.BooleanKey      // "search_history_enabled", true
+    public val PreferredMaxHeight: SettingKey.IntKey            // "preferred_max_height", 0 (= no cap)
+    public val PreferredAudioLanguage: SettingKey.StringKey     // "preferred_audio_language", "" (= track default)
+    public val SubtitleLanguage: SettingKey.StringKey           // "subtitle_language", "" (= off)
+    public val AfrEnabled: SettingKey.BooleanKey                // "afr_enabled", false
+    public val AfrPauseMs: SettingKey.IntKey                    // "afr_pause_ms", 0
+    public val AutoplayNext: SettingKey.BooleanKey              // "autoplay_next", true
 }
 ```
 

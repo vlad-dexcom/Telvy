@@ -16,6 +16,18 @@ public object AppDirectories {
             userHome = System.getProperty("user.home").orEmpty(),
             env = System::getenv,
         )
+
+    /**
+     * Cache directory for disposable data (image cache); not created by this call:
+     * macOS `~/Library/Caches/Telvy`, Windows `%LOCALAPPDATA%\Telvy\Cache`,
+     * Linux and others `${XDG_CACHE_HOME:-~/.cache}/telvy`.
+     */
+    public val cacheDir: Path
+        get() = resolveCacheDir(
+            osName = System.getProperty("os.name").orEmpty(),
+            userHome = System.getProperty("user.home").orEmpty(),
+            env = System::getenv,
+        )
 }
 
 internal fun resolveDataDir(osName: String, userHome: String, env: (String) -> String?): Path {
@@ -31,6 +43,25 @@ internal fun resolveDataDir(osName: String, userHome: String, env: (String) -> S
             // XDG Base Directory spec: relative paths in XDG_CONFIG_HOME are invalid and must be ignored.
             val xdg = env("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() && Paths.get(it).isAbsolute }
             if (xdg != null) Paths.get(xdg, "telvy") else Paths.get(userHome, ".config", "telvy")
+        }
+    }
+}
+
+internal fun resolveCacheDir(osName: String, userHome: String, env: (String) -> String?): Path {
+    val os = osName.lowercase()
+    return when {
+        os.startsWith("mac") || os.startsWith("darwin") -> Paths.get(userHome, "Library", "Caches", "Telvy")
+        os.startsWith("windows") -> {
+            val localAppData = env("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
+            if (localAppData != null) {
+                Paths.get(localAppData, "Telvy", "Cache")
+            } else {
+                Paths.get(userHome, "AppData", "Local", "Telvy", "Cache")
+            }
+        }
+        else -> {
+            val xdg = env("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() && Paths.get(it).isAbsolute }
+            if (xdg != null) Paths.get(xdg, "telvy") else Paths.get(userHome, ".cache", "telvy")
         }
     }
 }

@@ -33,4 +33,18 @@ class AppDirectoriesTest {
     fun ac35DataDirIsAbsoluteForCurrentOs() {
         assert(AppDirectories.dataDir.isAbsolute)
     }
+
+    @Test
+    fun cacheDirPerOs() {
+        assertEquals(Paths.get(home, "Library", "Caches", "Telvy"), resolveCacheDir("Mac OS X", home) { null })
+        assertEquals(Paths.get("L:/Local", "Telvy", "Cache"), resolveCacheDir("Windows 11", home) { "L:/Local" })
+        assertEquals(
+            Paths.get(home, "AppData", "Local", "Telvy", "Cache"),
+            resolveCacheDir("Windows 11", home) { null },
+        )
+        assertEquals(Paths.get("/xdg-cache", "telvy"), resolveCacheDir("Linux", home) { "/xdg-cache" })
+        assertEquals(Paths.get(home, ".cache", "telvy"), resolveCacheDir("Linux", home) { null })
+        assertEquals(Paths.get(home, ".cache", "telvy"), resolveCacheDir("Linux", home) { "relative" })
+        assert(AppDirectories.cacheDir.isAbsolute)
+    }
 }

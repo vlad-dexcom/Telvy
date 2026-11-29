@@ -361,6 +361,7 @@ All proposals were accepted by the user.
 2. **No Roborazzi in this task.** Visual checks are pixel comparisons inside tests (AC-15). Roborazzi may be added
    later with per-OS goldens or a fixed rendering backend.
 3. **Locale-aware number/date formatting is deferred** to the first feature that needs it (features-public).
+   Done: `:core:ui` `TelvyFormat`/`CountFormatter`/`relativeTimeText` (features-public §3.2.5), resource-driven.
 4. **Arrow keys on Desktop move focus app-wide** (keyboard = remote), via `dpadNavigation` on `TelvyRoot`.
 5. **Tablets are `DeviceType.Phone`** with Medium/Expanded layouts; no separate device type.
 6. **UI tests run on the desktop JVM only** (no Robolectric/emulator in `prePr`); Android relies on the same common

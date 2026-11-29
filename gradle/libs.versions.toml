@@ -38,6 +38,7 @@ newpipe-extractor = "v0.27.1"
 rhino = "1.8.1"
 jsoup = "1.24.1"
 desugar-jdk-libs = "2.1.5"
+coil = "3.6.3"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -85,6 +86,8 @@ newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", versio
 rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 desugar-jdk-libs-nio = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugar-jdk-libs" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 
 # Gradle plugins used by build-logic
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

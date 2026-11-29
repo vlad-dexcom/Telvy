@@ -82,7 +82,7 @@ public expect fun platformModule(): Module
  * bind `UpdateService` (the updater implementation or `UpdateService.Disabled`).
  */
 public fun appModules(vararg extra: Module): List<Module> =
-    listOf(platformModule(), coreModule, authModule, updateUiModule) + extra
+    listOf(platformModule(), coreModule, authModule, updateUiModule, featuresModule) + extra
 
 /**
  * Applies process-wide settings before Koin starts: Log.minLevel = Debug if [isDebug] else Warn (core-modules §3.1).

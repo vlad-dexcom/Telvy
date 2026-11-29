@@ -1,0 +1,12 @@
+Telvy
+Copyright (C) Telvy contributors. Licensed under the GNU General Public License v3.0 (see LICENSE).
+
+This product includes third-party material:
+
+Material Symbols (Google)
+  Icon path data in core/ui/src/commonMain/kotlin/tv/telvy/core/ui/TelvyIcons.kt
+  (play_arrow, pause, replay_10, forward_10, skip_next, settings, subtitles, music_note, speed, high_quality,
+  fullscreen, fullscreen_exit, picture_in_picture_alt, search, history, close, backspace; Outlined, 24 px)
+  Copyright Google LLC. Licensed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+  Source: https://github.com/google/material-design-icons

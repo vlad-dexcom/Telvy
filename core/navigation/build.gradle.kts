@@ -8,6 +8,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(libs.navigation.compose)
+            api(projects.core.model)
         }
         getByName("desktopTest").dependencies {
             implementation(libs.compose.ui.test)
