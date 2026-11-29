@@ -16,7 +16,7 @@ class CryptoTest {
     private val aad = "account-1".encodeToByteArray()
 
     @Test
-    fun ac12_aesGcmRoundTripsAndUsesFreshIv() {
+    fun ac12AesGcmRoundTripsAndUsesFreshIv() {
         val first = Crypto.aesGcmEncrypt(key, plaintext, aad)
         val second = Crypto.aesGcmEncrypt(key, plaintext, aad)
         assertContentEquals(plaintext, Crypto.aesGcmDecrypt(key, first, aad))
@@ -29,7 +29,7 @@ class CryptoTest {
     }
 
     @Test
-    fun ac13_aesGcmRejectsTamperingWrongKeyWrongAadAndTruncation() {
+    fun ac13AesGcmRejectsTamperingWrongKeyWrongAadAndTruncation() {
         val data = Crypto.aesGcmEncrypt(key, plaintext, aad)
         val flipped = data.copyOf().also { it[20] = (it[20].toInt() xor 0x01).toByte() }
         assertFailsWith<CryptoException> { Crypto.aesGcmDecrypt(key, flipped, aad) }
@@ -44,12 +44,12 @@ class CryptoTest {
     }
 
     @Test
-    fun ac14_ed25519VerifiesRfc8032Vectors() {
+    fun ac14Ed25519VerifiesRfc8032Vectors() {
         rfc8032Vectors.forEach { (pk, msg, sig) -> assertTrue(Crypto.ed25519Verify(pk.hex(), msg.hex(), sig.hex())) }
     }
 
     @Test
-    fun ac15_ed25519RejectsInvalidInput() {
+    fun ac15Ed25519RejectsInvalidInput() {
         val (pkHex, msgHex, sigHex) = rfc8032Vectors[2]
         val pk = pkHex.hex()
         val msg = msgHex.hex()
@@ -68,7 +68,7 @@ class CryptoTest {
     }
 
     @Test
-    fun ac16_sha256MatchesNistVectors() {
+    fun ac16Sha256MatchesNistVectors() {
         assertTrue(
             Crypto.sha256(ByteArray(0)).toHex() == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         )

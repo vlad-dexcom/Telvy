@@ -42,7 +42,7 @@ class DesktopSecureStorageTest {
     private val storage = PlatformSecureStorage("tv.telvy.test") { keyring }
 
     @Test
-    fun ac19_roundTripAndRemove() = runTest {
+    fun ac19RoundTripAndRemove() = runTest {
         assertTrue(storage.isAvailable())
         assertNull(storage.get("account-1"))
         storage.putString("account-1", "refresh-token")
@@ -60,7 +60,7 @@ class DesktopSecureStorageTest {
     }
 
     @Test
-    fun ac20_unsupportedOrThrowingBackendRefusesAndWritesNoFiles() = runTest {
+    fun ac20UnsupportedOrThrowingBackendRefusesAndWritesNoFiles() = runTest {
         val home = Files.createTempDirectory("telvy-home")
         val previousHome = System.getProperty("user.home")
         System.setProperty("user.home", home.toString())
@@ -82,7 +82,7 @@ class DesktopSecureStorageTest {
     }
 
     @Test
-    fun ac36_largeValuesAreSplitBelowTheWindowsCredentialLimit() = runTest {
+    fun ac36LargeValuesAreSplitBelowTheWindowsCredentialLimit() = runTest {
         val value = Crypto.randomBytes(10_000)
         storage.put("bundle", value)
         assertTrue(keyring.entries.size > 1)
@@ -98,7 +98,7 @@ class DesktopSecureStorageTest {
     }
 
     @Test
-    fun ac36_oversizeValueIsRejectedWithClearError() = runTest {
+    fun ac36OversizeValueIsRejectedWithClearError() = runTest {
         val error = assertFailsWith<IllegalArgumentException> {
             storage.put("bundle", ByteArray(PlatformSecureStorage.MAX_VALUE_BYTES + 1))
         }
@@ -109,7 +109,7 @@ class DesktopSecureStorageTest {
     }
 
     @Test
-    fun ac36_missingChunkOrMalformedHeadIsCorrupted() = runTest {
+    fun ac36MissingChunkOrMalformedHeadIsCorrupted() = runTest {
         storage.put("bundle", Crypto.randomBytes(5_000))
         keyring.entries.keys.first { '#' in it.second }.let(keyring.entries::remove)
         assertFailsWith<SecureStorageCorruptedException> { storage.get("bundle") }

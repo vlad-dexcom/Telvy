@@ -10,12 +10,12 @@ import kotlin.test.assertNull
 
 class AppResultTest {
     @Test
-    fun ac1_appResultOfReturnsSuccessForValue() = runTest {
+    fun ac1AppResultOfReturnsSuccessForValue() = runTest {
         assertEquals(AppResult.Success(42), appResultOf { 42 })
     }
 
     @Test
-    fun ac1_appResultOfReturnsFailureForException() = runTest {
+    fun ac1AppResultOfReturnsFailureForException() = runTest {
         val error = IllegalStateException("boom")
         val result = appResultOf<Int> { throw error }
         val failure = assertIs<AppResult.Failure>(result)
@@ -23,13 +23,13 @@ class AppResultTest {
     }
 
     @Test
-    fun ac1_appResultOfUsesCustomErrorMapping() = runTest {
+    fun ac1AppResultOfUsesCustomErrorMapping() = runTest {
         val result = appResultOf<Int>(mapError = { AppError.Storage("disk") }) { error("x") }
         assertEquals(AppResult.Failure(AppError.Storage("disk")), result)
     }
 
     @Test
-    fun ac1_appResultOfRethrowsCancellation() = runTest {
+    fun ac1AppResultOfRethrowsCancellation() = runTest {
         assertFailsWith<CancellationException> { appResultOf<Int> { throw CancellationException("cancelled") } }
     }
 

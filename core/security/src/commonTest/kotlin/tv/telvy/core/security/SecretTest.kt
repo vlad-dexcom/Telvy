@@ -8,7 +8,7 @@ class SecretTest {
     private data class Holder(val name: String, val token: Secret)
 
     @Test
-    fun ac21_secretNeverRendersItsValue() {
+    fun ac21SecretNeverRendersItsValue() {
         val secret = Secret("ya29.super-secret")
         assertEquals("[REDACTED]", secret.toString())
         assertEquals("token=[REDACTED]", "token=$secret")

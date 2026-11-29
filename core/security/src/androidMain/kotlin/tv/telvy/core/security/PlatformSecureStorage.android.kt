@@ -1,6 +1,7 @@
 package tv.telvy.core.security
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,6 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 public actual class PlatformSecureStorage internal constructor(
     private val directory: File,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val keyProvider: SecretKeyProvider,
 ) : SecureStorage {
     public constructor(context: Context) : this(
@@ -48,7 +50,7 @@ public actual class PlatformSecureStorage internal constructor(
         val file = fileFor(key)
         if (!file.exists()) return@io null
         val data = try {
-            file.readBytes()
+            Files.readAllBytes(file.toPath())
         } catch (e: IOException) {
             throw SecureStorageUnavailableException("Cannot read secure storage", e)
         }
@@ -67,7 +69,9 @@ public actual class PlatformSecureStorage internal constructor(
     override suspend fun remove(key: String): Unit = io {
         secretKey()
         val file = fileFor(key)
-        if (file.exists() && !file.delete()) throw SecureStorageUnavailableException("Cannot delete secure storage entry")
+        if (file.exists() && !file.delete()) {
+            throw SecureStorageUnavailableException("Cannot delete secure storage entry")
+        }
     }
 
     override suspend fun isAvailable(): Boolean = io {
@@ -79,7 +83,10 @@ public actual class PlatformSecureStorage internal constructor(
         }
     }
 
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { mutex.withLock { block() } }
+    // detekt 1.23 (Kotlin 2.0.21) cannot read the metadata of kotlinx-coroutines built with Kotlin 2.4, so with type
+    // resolution it misses the suspend call to withContext.
+    @Suppress("RedundantSuspendModifier")
+    private suspend fun <T> io(block: () -> T): T = withContext(ioDispatcher) { mutex.withLock { block() } }
 
     @Suppress("TooGenericExceptionCaught")
     private fun secretKey(): SecretKey = try {
@@ -96,7 +103,7 @@ public actual class PlatformSecureStorage internal constructor(
         throw SecureStorageUnavailableException("Cannot initialise cipher with the Keystore key", e)
     }
 
-    private fun fileFor(key: String): File = File(directory, Crypto.sha256(key.encodeToByteArray()).toHex())
+    private fun fileFor(key: String): File = File(directory, Crypto.sha256(key.encodeToByteArray()).toHexString())
 
     private fun writeAtomically(target: File, bytes: ByteArray) {
         try {
@@ -126,5 +133,3 @@ public actual class PlatformSecureStorage internal constructor(
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }
-
-private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }

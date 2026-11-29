@@ -8,11 +8,11 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-private const val FORMAT_VERSION: Byte = 1
-private const val IV_BYTES = 12
-private const val TAG_BITS = 128
-private const val TAG_BYTES = TAG_BITS / 8
-private const val TRANSFORMATION = "AES/GCM/NoPadding"
+private const val FormatVersion: Byte = 1
+private const val IvBytes = 12
+private const val TagBits = 128
+private const val TagBytes = TagBits / 8
+private const val Transformation = "AES/GCM/NoPadding"
 
 private val secureRandom = SecureRandom()
 
@@ -23,31 +23,37 @@ internal actual fun platformRandomBytes(size: Int): ByteArray {
 
 internal actual fun platformAesGcmEncrypt(key: ByteArray, plaintext: ByteArray, aad: ByteArray): ByteArray {
     val keySpec = aesKey(key)
-    val iv = platformRandomBytes(IV_BYTES)
+    val iv = platformRandomBytes(IvBytes)
     val ciphertext = try {
-        Cipher.getInstance(TRANSFORMATION).run {
-            init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(TAG_BITS, iv))
+        Cipher.getInstance(Transformation).run {
+            init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(TagBits, iv))
             updateAAD(aad)
             doFinal(plaintext)
         }
     } catch (e: GeneralSecurityException) {
         throw CryptoException("AES-GCM encryption failed", e)
     }
-    return byteArrayOf(FORMAT_VERSION) + iv + ciphertext
+    return byteArrayOf(FormatVersion) + iv + ciphertext
 }
 
 internal actual fun platformAesGcmDecrypt(key: ByteArray, data: ByteArray, aad: ByteArray): ByteArray {
     val keySpec = aesKey(key)
-    if (data.size < 1 + IV_BYTES + TAG_BYTES) throw CryptoException("Ciphertext is too short")
-    if (data[0] != FORMAT_VERSION) throw CryptoException("Unsupported ciphertext version")
+    requireWellFormed(data)
     return try {
-        Cipher.getInstance(TRANSFORMATION).run {
-            init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(TAG_BITS, data, 1, IV_BYTES))
+        Cipher.getInstance(Transformation).run {
+            init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(TagBits, data, 1, IvBytes))
             updateAAD(aad)
-            doFinal(data, 1 + IV_BYTES, data.size - 1 - IV_BYTES)
+            doFinal(data, 1 + IvBytes, data.size - 1 - IvBytes)
         }
     } catch (e: GeneralSecurityException) {
         throw CryptoException("AES-GCM decryption failed", e)
+    }
+}
+
+private fun requireWellFormed(data: ByteArray) {
+    when {
+        data.size < 1 + IvBytes + TagBytes -> throw CryptoException("Ciphertext is too short")
+        data[0] != FormatVersion -> throw CryptoException("Unsupported ciphertext version")
     }
 }
 

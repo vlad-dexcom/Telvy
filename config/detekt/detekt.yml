@@ -1,11 +1,15 @@
 # Builds upon detekt's default config (buildUponDefaultConfig = true); only overrides live here.
 config:
   validation: true
+  # :tools:detekt-rules is linted without its own rule set, where `telvy-security` would be an unknown key.
+  excludes: 'telvy-security.*'
   warningsAsErrors: true
 
 naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    multiplatformTargets: ['android', 'desktop', 'jvm', 'jvmCommon', 'common']
   TopLevelPropertyNaming:
     constantPattern: '[A-Z][A-Za-z0-9]*'
 
@@ -13,6 +17,21 @@ style:
   MagicNumber:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
+    # detekt's default test excludes miss the KMP test source sets.
+    excludes: &testSources
+      - '**/test/**'
+      - '**/commonTest/**'
+      - '**/jvmCommonTest/**'
+      - '**/desktopTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidInstrumentedTest/**'
+      - '**/jvmTest/**'
+
+potential-bugs:
+  UnsafeCallOnNullableType:
+    excludes: *testSources
 
 # Security requirements §3.1 and §3.7 (telvy-plan.md): no custom TLS trust decisions, no JS bridges.
 # Implemented in :tools:detekt-rules; catches imports (explicit, aliased, star), fully-qualified usages,

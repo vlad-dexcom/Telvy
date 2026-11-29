@@ -36,7 +36,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac6_cleartextRequestFailsBeforeReachingEngine() = runTest {
+    fun ac6CleartextRequestFailsBeforeReachingEngine() = runTest {
         val (client, engine) = client { respond("ok") }
         assertFailsWith<CleartextRequestException> { client.get("http://www.youtube.com/") }
         assertFailsWith<CleartextRequestException> { client.post("http://example.com/x") }
@@ -44,7 +44,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac6_publicFactoryOnMockEngineAlsoEnforcesHttps() = runTest {
+    fun ac6PublicFactoryOnMockEngineAlsoEnforcesHttps() = runTest {
         val engine = MockEngine { respond("ok") }
         val client = createHttpClient(engine, config)
         assertFailsWith<CleartextRequestException> { client.get("http://www.youtube.com/") }
@@ -53,7 +53,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac7_redirectToHttpFailsAndIsNeverRequested() = runTest {
+    fun ac7RedirectToHttpFailsAndIsNeverRequested() = runTest {
         val (client, engine) = client {
             respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "http://www.youtube.com/plain"))
         }
@@ -62,7 +62,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac7_httpsRedirectsAreFollowed() = runTest {
+    fun ac7HttpsRedirectsAreFollowed() = runTest {
         val (client, engine) = client { request ->
             if (request.url.encodedPath == "/start") {
                 respond("", HttpStatusCode.MovedPermanently, headersOf(HttpHeaders.Location, "/next"))
@@ -78,7 +78,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac9_headersLoggingNeverContainsSecretsOrBodies() = runTest {
+    fun ac9HeadersLoggingNeverContainsSecretsOrBodies() = runTest {
         val sink = RecordingLogSink()
         val previousSink = Log.sink
         val previousLevel = Log.minLevel
@@ -108,7 +108,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac9_noLoggingWhenLevelIsNone() = runTest {
+    fun ac9NoLoggingWhenLevelIsNone() = runTest {
         val sink = RecordingLogSink()
         val previousSink = Log.sink
         val previousLevel = Log.minLevel
@@ -124,14 +124,14 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac10_retriesIdempotentRequestsOn5xxUpToMaxRetries() = runTest {
+    fun ac10RetriesIdempotentRequestsOn5xxUpToMaxRetries() = runTest {
         val (client, engine) = client { respond("", HttpStatusCode.ServiceUnavailable) }
         assertEquals(HttpStatusCode.ServiceUnavailable, client.get("https://www.youtube.com/").status)
         assertEquals(1 + config.maxRetries, engine.requestHistory.size)
     }
 
     @Test
-    fun ac10_succeedsAfterTransient5xx() = runTest {
+    fun ac10SucceedsAfterTransient5xx() = runTest {
         var calls = 0
         val (client, engine) = client {
             if (calls++ == 0) respond("", HttpStatusCode.BadGateway) else respond("ok")
@@ -141,14 +141,14 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac10_doesNotRetry4xx() = runTest {
+    fun ac10DoesNotRetry4xx() = runTest {
         val (client, engine) = client { respond("", HttpStatusCode.NotFound) }
         assertEquals(HttpStatusCode.NotFound, client.get("https://www.youtube.com/").status)
         assertEquals(1, engine.requestHistory.size)
     }
 
     @Test
-    fun ac10_retriesIoExceptionForIdempotentRequests() = runTest {
+    fun ac10RetriesIoExceptionForIdempotentRequests() = runTest {
         var calls = 0
         val (client, engine) = client {
             if (calls++ == 0) throw IOException("connection reset") else respond("ok")
@@ -158,7 +158,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac10_nonIdempotentRequestsAreNotRetriedUnlessOptedIn() = runTest {
+    fun ac10NonIdempotentRequestsAreNotRetriedUnlessOptedIn() = runTest {
         var calls = 0
         val (client, _) = client {
             calls++
@@ -169,8 +169,11 @@ class HttpClientFactoryTest {
 
         calls = 0
         assertFailsWith<IOException> {
-            createHttpClient(MockEngine { calls++; throw IOException("reset") }, config, RetryDelay.None) {}
-                .post("https://www.youtube.com/youtubei/v1/like/like")
+            val engine = MockEngine {
+                calls++
+                throw IOException("reset")
+            }
+            createHttpClient(engine, config, RetryDelay.None) {}.post("https://www.youtube.com/youtubei/v1/like/like")
         }
         assertEquals(1, calls)
 
@@ -180,7 +183,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac10_cleartextExceptionIsNeverRetried() = runTest {
+    fun ac10CleartextExceptionIsNeverRetried() = runTest {
         var calls = 0
         val (client, _) = client {
             calls++
@@ -191,14 +194,14 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac10_zeroMaxRetriesDisablesRetries() = runTest {
+    fun ac10ZeroMaxRetriesDisablesRetries() = runTest {
         val (client, engine) = client(config.copy(maxRetries = 0)) { respond("", HttpStatusCode.ServiceUnavailable) }
         client.get("https://www.youtube.com/")
         assertEquals(1, engine.requestHistory.size)
     }
 
     @Test
-    fun ac10_timeoutsFromConfigAreApplied() = runTest {
+    fun ac10TimeoutsFromConfigAreApplied() = runTest {
         val custom = config.copy(connectTimeout = 1.seconds, requestTimeout = 2.seconds, socketTimeout = 3.seconds)
         val (client, engine) = client(custom) { respond("ok") }
         client.get("https://www.youtube.com/")
@@ -209,7 +212,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac10_requestTimeoutFailsSlowRequests() = runTest {
+    fun ac10RequestTimeoutFailsSlowRequests() = runTest {
         val (client, _) = client(config.copy(requestTimeout = 50.milliseconds, maxRetries = 0)) {
             kotlinx.coroutines.delay(10.seconds)
             respond("late")
@@ -218,7 +221,7 @@ class HttpClientFactoryTest {
     }
 
     @Test
-    fun ac11_noAuthorizationHeaderIsAdded() = runTest {
+    fun ac11NoAuthorizationHeaderIsAdded() = runTest {
         val (client, engine) = client { respond("ok") }
         client.get("https://www.youtube.com/")
         client.post("https://oauth2.googleapis.com/token")

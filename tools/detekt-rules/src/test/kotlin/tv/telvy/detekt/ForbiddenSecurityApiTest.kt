@@ -15,7 +15,7 @@ class ForbiddenSecurityApiTest {
     }
 
     @Test
-    fun ac30_reportsExplicitImports() {
+    fun ac30ReportsExplicitImports() {
         listOf(
             "javax.net.ssl.TrustManager",
             "javax.net.ssl.X509TrustManager",
@@ -27,20 +27,20 @@ class ForbiddenSecurityApiTest {
     }
 
     @Test
-    fun ac30_reportsAliasedImports() {
+    fun ac30ReportsAliasedImports() {
         assertFindings(1, "import javax.net.ssl.X509TrustManager as Trusty\n")
         assertFindings(1, "import android.webkit.JavascriptInterface as Bridge\n")
     }
 
     @Test
-    fun ac30_reportsStarImportsOfForbiddenPackages() {
+    fun ac30ReportsStarImportsOfForbiddenPackages() {
         assertFindings(1, "import javax.net.ssl.*\n")
         assertFindings(1, "import android.webkit.*\n")
         assertFindings(0, "import javax.net.*\nimport java.security.*\n")
     }
 
     @Test
-    fun ac31_reportsFullyQualifiedSupertypes() {
+    fun ac31ReportsFullyQualifiedSupertypes() {
         assertFindings(
             1,
             """
@@ -52,14 +52,14 @@ class ForbiddenSecurityApiTest {
     }
 
     @Test
-    fun ac31_reportsFullyQualifiedTypeReferences() {
+    fun ac31ReportsFullyQualifiedTypeReferences() {
         assertFindings(1, "fun f(v: javax.net.ssl.HostnameVerifier?) = v\n")
         assertFindings(1, "val list: List<javax.net.ssl.TrustManager> = emptyList()\n")
         assertFindings(1, "fun f(h: android.webkit.SslErrorHandler) = h\n")
     }
 
     @Test
-    fun ac31_reportsFullyQualifiedAnnotations() {
+    fun ac31ReportsFullyQualifiedAnnotations() {
         assertFindings(
             1,
             """
@@ -72,14 +72,14 @@ class ForbiddenSecurityApiTest {
     }
 
     @Test
-    fun ac31_reportsClassLiteralsAndQualifiedCalls() {
+    fun ac31ReportsClassLiteralsAndQualifiedCalls() {
         assertFindings(1, "val c = javax.net.ssl.X509TrustManager::class\n")
         assertFindings(1, "val v = javax.net.ssl.HostnameVerifier { _, _ -> true }\n")
         assertFindings(1, "val c = javax.net.ssl.X509ExtendedTrustManager::class.java.name\n")
     }
 
     @Test
-    fun ac32_reportsSamLambdaConfigurationCallsWithoutImports() {
+    fun ac32ReportsSamLambdaConfigurationCallsWithoutImports() {
         assertFindings(1, "fun f(b: okhttp3.OkHttpClient.Builder) = b.hostnameVerifier { _, _ -> true }\n")
         assertFindings(1, "fun f(b: okhttp3.OkHttpClient.Builder, s: Any, t: Any) = b.sslSocketFactory(s, t)\n")
         assertFindings(
@@ -91,17 +91,21 @@ class ForbiddenSecurityApiTest {
     }
 
     @Test
-    fun ac32_reportsSetterAssignments() {
+    fun ac32ReportsSetterAssignments() {
         assertFindings(
             1,
-            "fun f(c: javax.net.ssl.HttpsURLConnection) { c.hostnameVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier() }\n",
+            """
+            fun f(c: javax.net.ssl.HttpsURLConnection) {
+                c.hostnameVerifier = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+            }
+            """.trimIndent(),
         )
         assertFindings(1, "fun f(c: javax.net.ssl.HttpsURLConnection, s: Any) { c.sslSocketFactory = s }\n")
         assertFindings(1, "class C { var hostnameVerifier: Any? = null\n fun f(v: Any) { hostnameVerifier = v } }\n")
     }
 
     @Test
-    fun ac32_reportsTrustAndSslErrorOverrides() {
+    fun ac32ReportsTrustAndSslErrorOverrides() {
         assertFindings(
             2,
             """
@@ -119,7 +123,7 @@ class ForbiddenSecurityApiTest {
     }
 
     @Test
-    fun ac33_doesNotReportAllowedApis() {
+    fun ac33DoesNotReportAllowedApis() {
         assertFindings(
             0,
             """

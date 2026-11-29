@@ -29,16 +29,22 @@ class LogTest {
     }
 
     @Test
-    fun ac2_defaultMinLevelIsWarn() {
+    fun ac2DefaultMinLevelIsWarn() {
         assertEquals(LogLevel.Warn, previousLevel)
     }
 
     @Test
-    fun ac2_messagesBelowMinLevelAreDroppedWithoutEvaluatingLambda() {
+    fun ac2MessagesBelowMinLevelAreDroppedWithoutEvaluatingLambda() {
         Log.minLevel = LogLevel.Warn
         var evaluated = false
-        Log.d("T") { evaluated = true; "debug" }
-        Log.i("T") { evaluated = true; "info" }
+        Log.d("T") {
+            evaluated = true
+            "debug"
+        }
+        Log.i("T") {
+            evaluated = true
+            "info"
+        }
         assertFalse(evaluated)
         assertTrue(entries.isEmpty())
 
@@ -48,7 +54,7 @@ class LogTest {
     }
 
     @Test
-    fun ac2_lowerMinLevelLetsDebugThrough() {
+    fun ac2LowerMinLevelLetsDebugThrough() {
         Log.minLevel = LogLevel.Debug
         Log.d("T") { "debug" }
         Log.i("T") { "info" }
@@ -56,7 +62,7 @@ class LogTest {
     }
 
     @Test
-    fun ac3_everyMessageIsRedactedBeforeReachingTheSink() {
+    fun ac3EveryMessageIsRedactedBeforeReachingTheSink() {
         Log.minLevel = LogLevel.Verbose
         Log.d("T") { "Authorization: Bearer ya29.secretvalue" }
         Log.i("T") { "GET https://x.googlevideo.com/videoplayback?sig=SECRETSIG&v=1" }
@@ -70,7 +76,7 @@ class LogTest {
     }
 
     @Test
-    fun ac3_throwableMessagesAndCausesAreRedacted() {
+    fun ac3ThrowableMessagesAndCausesAreRedacted() {
         val cause = IllegalStateException("token in url https://a.b/?access_token=SECRETCAUSE")
         val error = RuntimeException("request failed: Authorization: Bearer SECRETTOP", cause)
         Log.e("T", error) { "failed" }

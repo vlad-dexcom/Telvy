@@ -23,7 +23,7 @@ import kotlin.time.Instant
 
 class TestingTest {
     @Test
-    fun ac29_inMemorySecureStorageRoundTripsAndCopies() = runTest {
+    fun ac29InMemorySecureStorageRoundTripsAndCopies() = runTest {
         val storage = InMemorySecureStorage()
         assertTrue(storage.isAvailable())
         assertNull(storage.get("k"))
@@ -40,7 +40,7 @@ class TestingTest {
     }
 
     @Test
-    fun ac29_unavailableSecureStorageAlwaysRefuses() = runTest {
+    fun ac29UnavailableSecureStorageAlwaysRefuses() = runTest {
         val storage = UnavailableSecureStorage()
         assertFalse(storage.isAvailable())
         assertFailsWith<SecureStorageUnavailableException> { storage.put("k", byteArrayOf(1)) }
@@ -49,7 +49,7 @@ class TestingTest {
     }
 
     @Test
-    fun ac29_fakeClockReturnsSetTimeAndAdvances() {
+    fun ac29FakeClockReturnsSetTimeAndAdvances() {
         val clock = FakeClock()
         assertEquals(Instant.fromEpochMilliseconds(0), clock.now())
         clock.advanceBy(90.seconds)
@@ -59,7 +59,7 @@ class TestingTest {
     }
 
     @Test
-    fun ac29_testDispatcherProviderUsesVirtualTimeOnAllDispatchers() = runTest {
+    fun ac29TestDispatcherProviderUsesVirtualTimeOnAllDispatchers() = runTest {
         val provider = TestDispatcherProvider(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
         assertTrue(provider.main === provider.dispatcher)
         assertTrue(provider.io === provider.dispatcher)

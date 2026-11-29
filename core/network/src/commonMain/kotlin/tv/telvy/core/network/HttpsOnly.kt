@@ -7,11 +7,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.takeFrom
-import kotlinx.io.IOException
-import tv.telvy.core.common.Redactor
-
-/** Thrown for any request (or redirect target) whose scheme is not https; the request never reaches the network. */
-public class CleartextRequestException(url: String) : IOException("Cleartext request blocked: ${Redactor.redact(url)}")
 
 /** Ktor plugin installed by both factories; rejects any request (incl. redirects) whose scheme is not https. */
 public val HttpsOnly: ClientPlugin<Unit> = createClientPlugin("HttpsOnly") {

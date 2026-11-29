@@ -1,6 +1,7 @@
 package tv.telvy.core.security
 
 import com.github.javakeyring.Keyring
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -15,11 +16,12 @@ import java.util.Base64
  */
 public actual class PlatformSecureStorage internal constructor(
     private val serviceName: String,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val backendFactory: () -> KeyringBackend,
 ) : SecureStorage {
     public constructor(serviceName: String = "tv.telvy.desktop") : this(
         serviceName,
-        { JavaKeyringBackend(Keyring.create()) },
+        backendFactory = { JavaKeyringBackend(Keyring.create()) },
     )
 
     private val mutex = Mutex()
@@ -29,7 +31,7 @@ public actual class PlatformSecureStorage internal constructor(
         require(value.size <= MAX_VALUE_BYTES) { "Secure storage values are limited to $MAX_VALUE_BYTES bytes" }
         val previous = readHead(keyring, key, strict = false)
         val chunks = Base64.getEncoder().encodeToString(value).chunked(CHUNK_CHARS).ifEmpty { listOf("") }
-        val generation = Crypto.randomBytes(GENERATION_BYTES).joinToString("") { "%02x".format(it) }
+        val generation = Crypto.randomBytes(GENERATION_BYTES).toHexString()
         for (i in 1 until chunks.size) keyring.set(serviceName, chunkAccount(key, generation, i), chunks[i])
         keyring.set(serviceName, key, "$VERSION:$generation:${chunks.size}:${chunks[0]}")
         previous?.let { deleteChunks(keyring, key, it) }
@@ -59,7 +61,7 @@ public actual class PlatformSecureStorage internal constructor(
         head?.let { deleteChunks(keyring, key, it) }
     }
 
-    override suspend fun isAvailable(): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun isAvailable(): Boolean = withContext(ioDispatcher) {
         mutex.withLock {
             try {
                 backend()
@@ -70,8 +72,10 @@ public actual class PlatformSecureStorage internal constructor(
         }
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun <T> withBackend(block: (KeyringBackend) -> T): T = withContext(Dispatchers.IO) {
+    // detekt 1.23 (Kotlin 2.0.21) cannot read kotlinx-coroutines metadata built with Kotlin 2.4, so with type
+    // resolution it misses the suspend call to withContext.
+    @Suppress("TooGenericExceptionCaught", "RedundantSuspendModifier")
+    private suspend fun <T> withBackend(block: (KeyringBackend) -> T): T = withContext(ioDispatcher) {
         mutex.withLock {
             val keyring = backend()
             try {
@@ -97,12 +101,12 @@ public actual class PlatformSecureStorage internal constructor(
 
     private fun readHead(keyring: KeyringBackend, key: String, strict: Boolean): Head? {
         val raw = keyring.get(serviceName, key) ?: return null
-        val parts = raw.split(':', limit = 4)
-        val count = parts.getOrNull(2)?.toIntOrNull()
-        val valid = parts.size == 4 && parts[0] == VERSION && parts[1].matches(GENERATION) &&
-            count != null && count in 1..MAX_CHUNKS
+        val parts = raw.split(':', limit = HEAD_FIELDS)
+        val count = parts.getOrNull(HEAD_COUNT)?.toIntOrNull()
+        val valid = parts.size == HEAD_FIELDS && parts[HEAD_VERSION] == VERSION &&
+            parts[HEAD_GENERATION].matches(GENERATION) && count != null && count in 1..MAX_CHUNKS
         return when {
-            valid -> Head(parts[1], count, parts[3])
+            valid -> Head(parts[HEAD_GENERATION], count, parts[HEAD_CHUNK])
             strict -> throw SecureStorageCorruptedException("Malformed secure storage entry")
             else -> null
         }
@@ -120,6 +124,11 @@ public actual class PlatformSecureStorage internal constructor(
         const val MAX_VALUE_BYTES = 16 * 1024
         private const val MAX_CHUNKS = (MAX_VALUE_BYTES * 4 / 3 + 4) / CHUNK_CHARS + 1
         private const val VERSION = "v1"
+        private const val HEAD_FIELDS = 4
+        private const val HEAD_VERSION = 0
+        private const val HEAD_GENERATION = 1
+        private const val HEAD_COUNT = 2
+        private const val HEAD_CHUNK = 3
         private const val GENERATION_BYTES = 8
         private val GENERATION = Regex("[0-9a-f]{16}")
     }

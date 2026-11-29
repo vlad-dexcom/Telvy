@@ -85,7 +85,7 @@ internal fun createHttpClient(
         sanitizeHeader { Redactor.isSensitiveHeader(it) }
         logger = object : Logger {
             override fun log(message: String) {
-                Log.i(LOG_TAG) { message }
+                Log.i(LogTag) { message }
             }
         }
     }
@@ -109,4 +109,4 @@ private fun isRetryable(method: HttpMethod, attributes: io.ktor.util.Attributes)
     method in IDEMPOTENT_METHODS || attributes.getOrNull(RetryNonIdempotentKey) == true
 
 private val SERVER_ERRORS = 500..599
-private const val LOG_TAG = "HTTP"
+private const val LogTag = "HTTP"

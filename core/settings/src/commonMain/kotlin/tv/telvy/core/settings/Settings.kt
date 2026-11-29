@@ -42,8 +42,9 @@ public class DataStoreSettings(private val dataStore: DataStore<Preferences>) : 
 }
 
 /**
- * Preferences DataStore at [path] (must end with `.preferences_pb`). Android: `filesDir/datastore/telvy.preferences_pb`;
- * Desktop: `AppDirectories.dataDir/telvy.preferences_pb`. Only one instance may be active per file.
+ * Preferences DataStore at [path] (must end with `.preferences_pb`).
+ * Android: `filesDir/datastore/telvy.preferences_pb`; Desktop: `AppDirectories.dataDir/telvy.preferences_pb`.
+ * Only one instance may be active per file.
  */
 public fun createSettingsDataStore(path: Path, scope: CoroutineScope): DataStore<Preferences> =
     PreferenceDataStoreFactory.createWithPath(scope = scope, produceFile = { path })

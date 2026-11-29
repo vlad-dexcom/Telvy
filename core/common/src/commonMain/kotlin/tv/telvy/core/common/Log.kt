@@ -22,22 +22,22 @@ public object Log {
     public var sink: LogSink = defaultLogSink()
 
     public fun d(tag: String, message: () -> String) {
-        log(LogLevel.Debug, tag, null, message)
+        write(LogLevel.Debug, tag, null, message)
     }
 
     public fun i(tag: String, message: () -> String) {
-        log(LogLevel.Info, tag, null, message)
+        write(LogLevel.Info, tag, null, message)
     }
 
     public fun w(tag: String, throwable: Throwable? = null, message: () -> String) {
-        log(LogLevel.Warn, tag, throwable, message)
+        write(LogLevel.Warn, tag, throwable, message)
     }
 
     public fun e(tag: String, throwable: Throwable? = null, message: () -> String) {
-        log(LogLevel.Error, tag, throwable, message)
+        write(LogLevel.Error, tag, throwable, message)
     }
 
-    private inline fun log(level: LogLevel, tag: String, throwable: Throwable?, message: () -> String) {
+    private inline fun write(level: LogLevel, tag: String, throwable: Throwable?, message: () -> String) {
         if (level < minLevel) return
         sink.write(level, tag, Redactor.redact(message()), throwable?.let(::redactedThrowable))
     }

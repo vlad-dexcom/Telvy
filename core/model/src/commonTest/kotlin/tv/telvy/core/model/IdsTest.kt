@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 
 class IdsTest {
     @Test
-    fun ac5_videoIdAcceptsValidAndRejectsInvalid() {
+    fun ac5VideoIdAcceptsValidAndRejectsInvalid() {
         listOf("dQw4w9WgXcQ", "a-b_c-d_e-f", "00000000000").forEach {
             assertEquals(it, VideoId(it).value)
             assertEquals(VideoId(it), VideoId.parseOrNull(it))
@@ -19,7 +19,7 @@ class IdsTest {
     }
 
     @Test
-    fun ac5_channelIdAcceptsValidAndRejectsInvalid() {
+    fun ac5ChannelIdAcceptsValidAndRejectsInvalid() {
         val valid = "UC" + "x".repeat(22)
         listOf(valid, "UCuAXFkgsw1L7xaCfnd5JJOw").forEach {
             assertEquals(it, ChannelId(it).value)
@@ -33,7 +33,7 @@ class IdsTest {
     }
 
     @Test
-    fun ac5_playlistIdAcceptsValidAndRejectsInvalid() {
+    fun ac5PlaylistIdAcceptsValidAndRejectsInvalid() {
         listOf("PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG", "WL", "LL", "a".repeat(64)).forEach {
             assertEquals(it, PlaylistId(it).value)
             assertEquals(PlaylistId(it), PlaylistId.parseOrNull(it))

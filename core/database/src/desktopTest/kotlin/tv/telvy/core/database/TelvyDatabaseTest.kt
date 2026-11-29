@@ -19,7 +19,7 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac25_schemaCreatesOnInMemoryDriverAtVersion1() {
+    fun ac25SchemaCreatesOnInMemoryDriverAtVersion1() {
         assertEquals(1L, TelvyDatabase.Schema.version)
         val tables = driver.executeQuery(
             null,
@@ -35,13 +35,14 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac25_fileDatabaseIsCreatedAndReopened() {
+    fun ac25FileDatabaseIsCreatedAndReopened() {
         val dir = Files.createTempDirectory("db-test")
         try {
             val file = dir.resolve("nested/telvy.db").toFile()
             DatabaseDriverFactory(file).create().use { createDatabase(it).searchHistoryQueries.record("q", 1) }
             DatabaseDriverFactory(file).create().use { reopened ->
-                assertEquals(listOf("q"), createDatabase(reopened).searchHistoryQueries.selectRecent(10).executeAsList())
+                val queries = createDatabase(reopened).searchHistoryQueries
+                assertEquals(listOf("q"), queries.selectRecent(10).executeAsList())
             }
         } finally {
             dir.toFile().deleteRecursively()
@@ -49,7 +50,7 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac26_watchHistoryKeepsOneRowPerVideoWithLatestPosition() {
+    fun ac26WatchHistoryKeepsOneRowPerVideoWithLatestPosition() {
         val q = db.watchHistoryQueries
         q.upsert("dQw4w9WgXcQ", "A", "C", 10_000, 200_000, 100)
         q.upsert("aaaaaaaaaaa", "B", "C", 5_000, 100_000, 200)
@@ -63,9 +64,9 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac27_searchHistoryKeepsLatest100DistinctQueries() {
+    fun ac27SearchHistoryKeepsLatest100DistinctQueries() {
         val q = db.searchHistoryQueries
-        (1..105).forEach { q.record("query $it", it.toLong()) }
+        for (i in 1..105) q.record("query $i", i.toLong())
         val recent = q.selectRecent(1_000).executeAsList()
         assertEquals(100, recent.size)
         assertEquals("query 105", recent.first())
@@ -79,7 +80,7 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac28_queueRoundTrips() {
+    fun ac28QueueRoundTrips() {
         val q = db.queueQueries
         q.insert(1, "bbbbbbbbbbb", "Second", "C")
         q.insert(0, "aaaaaaaaaaa", "First", "C")
@@ -91,7 +92,7 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac28_sponsorBlockCategoriesRoundTrip() {
+    fun ac28SponsorBlockCategoriesRoundTrip() {
         val q = db.sponsorBlockCategoryQueries
         q.setAction("sponsor", "skip")
         q.setAction("intro", "ask")

@@ -6,7 +6,7 @@ import kotlin.test.assertFailsWith
 
 class SettingKeyTest {
     @Test
-    fun ac24_secretLookingNamesAreRejected() {
+    fun ac24SecretLookingNamesAreRejected() {
         listOf(
             "access_token", "refreshToken", "TOKEN", "client_secret", "SecretSauce", "password", "user_passwords",
             "cookie_jar", "Cookies", "credential", "googleCredentials", "auth", "auth_state", "authState", "AUTH-CODE",
@@ -20,7 +20,7 @@ class SettingKeyTest {
     }
 
     @Test
-    fun ac24_wordsMerelyContainingAuthAreAllowed() {
+    fun ac24WordsMerelyContainingAuthAreAllowed() {
         listOf("show_author", "authorName", "authority_hint", "autoplay", "playback_speed", "sponsorblock_enabled")
             .forEach { assertEquals(it, SettingKey.BooleanKey(it, true).name) }
     }

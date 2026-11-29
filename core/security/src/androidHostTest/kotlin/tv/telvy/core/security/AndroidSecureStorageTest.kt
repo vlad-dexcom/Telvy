@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class AndroidSecureStorageTest {
     private val directory: File = Files.createTempDirectory("secure-storage-test").toFile()
     private val softwareKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-    private val storage = PlatformSecureStorage(File(directory, "secure_storage"), { softwareKey })
+    private val storage = PlatformSecureStorage(File(directory, "secure_storage")) { softwareKey }
     private val secret = "1//refresh-token-PLAINTEXT-MARKER"
 
     @AfterTest
@@ -27,7 +27,7 @@ class AndroidSecureStorageTest {
     private fun storedFiles(): List<File> = directory.walkTopDown().filter { it.isFile }.toList()
 
     @Test
-    fun ac17_storedFileDoesNotContainPlaintextAndGetReturnsValue() = runTest {
+    fun ac17StoredFileDoesNotContainPlaintextAndGetReturnsValue() = runTest {
         storage.putString("account-1", secret)
         val files = storedFiles()
         assertEquals(1, files.size)
@@ -39,7 +39,7 @@ class AndroidSecureStorageTest {
     }
 
     @Test
-    fun ac17_overwriteAndRemove() = runTest {
+    fun ac17OverwriteAndRemove() = runTest {
         storage.putString("k", "one")
         storage.putString("k", "two")
         assertEquals("two", storage.getString("k"))
@@ -50,7 +50,7 @@ class AndroidSecureStorageTest {
     }
 
     @Test
-    fun ac17_tamperedFileRaisesCorrupted() = runTest {
+    fun ac17TamperedFileRaisesCorrupted() = runTest {
         storage.putString("account-1", secret)
         val file = storedFiles().single()
         val bytes = file.readBytes()
@@ -62,7 +62,7 @@ class AndroidSecureStorageTest {
     }
 
     @Test
-    fun ac17_blobCopiedToAnotherKeyFailsAad() = runTest {
+    fun ac17BlobCopiedToAnotherKeyFailsAad() = runTest {
         storage.putString("account-1", secret)
         storage.putString("account-2", "other")
         val (first, second) = listOf("account-1", "account-2").map { name ->
@@ -74,7 +74,7 @@ class AndroidSecureStorageTest {
     }
 
     @Test
-    fun ac18_keystoreFailureRefusesWithoutWritingFiles() = runTest {
+    fun ac18KeystoreFailureRefusesWithoutWritingFiles() = runTest {
         val broken = PlatformSecureStorage(File(directory, "secure_storage")) { error("Keystore unavailable") }
         assertFailsWith<SecureStorageUnavailableException> { broken.putString("account-1", secret) }
         assertFailsWith<SecureStorageUnavailableException> { broken.get("account-1") }

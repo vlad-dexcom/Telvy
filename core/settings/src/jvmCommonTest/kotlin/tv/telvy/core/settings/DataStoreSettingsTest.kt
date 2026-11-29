@@ -24,7 +24,7 @@ class DataStoreSettingsTest {
     private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Test
-    fun ac22_getSetObserveAndReset() = runTest {
+    fun ac22GetSetObserveAndReset() = runTest {
         val scope = newScope()
         val settings = DataStoreSettings(createSettingsDataStore(path, scope))
         val speed = AppSettings.PlaybackSpeed
@@ -50,7 +50,7 @@ class DataStoreSettingsTest {
     }
 
     @Test
-    fun ac23_valuesPersistAcrossDataStoreInstances() = runTest {
+    fun ac23ValuesPersistAcrossDataStoreInstances() = runTest {
         val first = newScope()
         DataStoreSettings(createSettingsDataStore(path, first)).apply {
             set(AppSettings.DeArrowEnabled, false)

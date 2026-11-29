@@ -14,7 +14,7 @@ class OkHttpEngineTest {
     private val defaults = OkHttpClient()
 
     @Test
-    fun ac8_noCleartextAndOnlyTls12Or13() {
+    fun ac8NoCleartextAndOnlyTls12Or13() {
         assertFalse(client.connectionSpecs.any { it == ConnectionSpec.CLEARTEXT || !it.isTls })
         client.connectionSpecs.forEach { spec ->
             assertEquals(setOf(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2), spec.tlsVersions?.toSet())
@@ -23,7 +23,7 @@ class OkHttpEngineTest {
     }
 
     @Test
-    fun ac8_usesDefaultHostnameVerifierAndSystemTrust() {
+    fun ac8UsesDefaultHostnameVerifierAndSystemTrust() {
         assertSame(defaults.hostnameVerifier, client.hostnameVerifier)
         assertEquals(defaults.x509TrustManager?.javaClass, client.x509TrustManager?.javaClass)
         assertEquals(defaults.sslSocketFactory.javaClass, client.sslSocketFactory.javaClass)
@@ -31,13 +31,13 @@ class OkHttpEngineTest {
     }
 
     @Test
-    fun ac8_okHttpDoesNotFollowRedirectsItself() {
+    fun ac8OkHttpDoesNotFollowRedirectsItself() {
         assertFalse(client.followRedirects)
         assertFalse(client.followSslRedirects)
     }
 
     @Test
-    fun ac8_productionFactoryBuildsAnOkHttpClient() {
+    fun ac8ProductionFactoryBuildsAnOkHttpClient() {
         createHttpClient(NetworkConfig(userAgent = "Telvy/test")).use { client ->
             assertEquals("OkHttpEngine", client.engine::class.simpleName)
         }

@@ -129,9 +129,13 @@ class ForbiddenSecurityApi(config: Config = Config.empty) : Rule(config) {
 
 /** `a.b.C` for a qualified user type (type arguments ignored); null if any segment is not a plain name. */
 private fun KtUserType.qualifiedName(): String? {
-    val name = referencedName ?: return null
-    val qualifierName = qualifier?.let { it.qualifiedName() ?: return null }
-    return if (qualifierName == null) name else "$qualifierName.$name"
+    val name = referencedName
+    val parent = qualifier
+    return when {
+        name == null -> null
+        parent == null -> name
+        else -> parent.qualifiedName()?.let { "$it.$name" }
+    }
 }
 
 /**
