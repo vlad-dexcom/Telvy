@@ -24,6 +24,7 @@ import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.testing.FakeClock
 import tv.telvy.core.testing.RecordingLogSink
 import tv.telvy.data.auth.AuthLoadState
+import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
@@ -101,7 +102,7 @@ class LibraryViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.viewModel(auth: TestAuthRepository, youtube: AuthenticatedYouTube): LibraryViewModel {
+    private fun TestScope.viewModel(auth: AuthRepository, youtube: AuthenticatedYouTube): LibraryViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         return LibraryViewModel(youtube, auth, local)
     }
@@ -224,6 +225,23 @@ class LibraryViewModelTest {
         assertEquals(0, local.reads)
         assertTrue(seen.none { it.historySource == HistorySource.Local && it.feeds.isNotEmpty() })
         assertTrue(seen.none { it.prompt != null })
+    }
+
+    /** AC-16a (review regression): Loaded reaching the VM before the loaded account never shows the guest state. */
+    @Test
+    fun ac16aLoadedBeforeTheAccountNeverShowsTheGuest() = runTest {
+        local.put(HistoryOwner.Guest, localEntry(1, 30.seconds))
+        val base = TestAuthRepository(loadState = AuthLoadState.Loading)
+        val youtube = ScriptedYouTube(base)
+        val vm = viewModel(laggingAccounts(base), youtube)
+        val seen = mutableListOf<LibraryUiState>()
+        backgroundScope.launch { vm.state.collect { seen += it } }
+        advanceUntilIdle()
+        base.finishLoading(accounts = listOf(accountA), active = accountA)
+        advanceUntilIdle()
+        assertEquals(accountA, vm.state.value.account)
+        assertEquals(LibrarySection.Subscriptions, vm.state.value.selected)
+        assertTrue(seen.none { !it.accountLoading && it.account == null }, "$seen")
     }
 
     /** AC-16a: StorageUnavailable behaves as guest, with the StorageUnavailable prompt on account sections. */

@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.dsl.koinApplication
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
 import tv.telvy.core.database.DatabaseDriverFactory
@@ -80,9 +81,14 @@ class LibraryWiringTest {
         assertSame(youtube, koin.get<AuthenticatedYouTube>())
         assertIs<DatabaseLocalWatchHistory>(koin.get<LocalWatchHistory>())
         assertIs<DefaultPlaybackHistory>(koin.get<PlaybackHistory>())
-        // core (plain), auth (OAuth, Google API), youtube (NewPipe) and features (images): nothing new for library.
+        // libraryModule binds no HttpClient: the graph without it has the same clients.
         val clients = koin.getAll<HttpClient>()
-        assertEquals(5, clients.size)
+        val withoutLibrary = koinApplication { modules(appModules(testModule(dir)).filter { it !== libraryModule }) }
+        try {
+            assertEquals(withoutLibrary.koin.getAll<HttpClient>().size, clients.size)
+        } finally {
+            withoutLibrary.close()
+        }
         assertEquals(clients.size, clients.toSet().size)
         clients.forEach { assertNotSame<Any>(it, youtube) }
     }

@@ -50,13 +50,19 @@ public class DefaultPlaybackHistory(
 
     init {
         // Step 2: purge signed-out accounts' rows, only once the account state is really loaded.
+        // The flows are only a trigger: combine collects each upstream separately, so on a multi-threaded scope it can
+        // pair Loaded with a stale empty account list. The current values are read under the lock instead, load state
+        // first: AuthRepository publishes the accounts before Loaded, so seeing Loaded guarantees the real accounts.
         scope.launch {
-            combine(auth.loadState, auth.accounts, ::Pair).collect { (state, accounts) ->
-                if (state != AuthLoadState.Loaded) return@collect
-                val owners = accounts.map { HistoryOwner.account(it.account.id) }.toSet()
-                quietly("purge") { writeLock.withLock { local.retainAccounts(owners) } }
+            combine(auth.loadState, auth.accounts) { _, _ -> }.collect {
+                quietly("purge") { writeLock.withLock { purgeSignedOutAccounts() } }
             }
         }
+    }
+
+    private suspend fun purgeSignedOutAccounts() {
+        if (auth.loadState.value != AuthLoadState.Loaded) return
+        local.retainAccounts(auth.accounts.value.map { HistoryOwner.account(it.account.id) }.toSet())
     }
 
     override suspend fun resumePosition(video: VideoId, duration: Duration?): Duration? {

@@ -17,7 +17,9 @@ public interface AuthRepository {
     /**
      * Starts at Loading; moves once to Loaded or StorageUnavailable, published together with [accounts] and
      * [activeAccount]. While Loading, an empty [accounts] and a null [activeAccount] mean "unknown", not "signed out":
-     * consumers must not act on them (e.g. delete per-account data).
+     * consumers must not act on them (e.g. delete per-account data). Read `loadState.value` before `accounts.value`:
+     * the accounts are published first, so a consumer that sees Loaded also sees the loaded accounts. Do not rely on
+     * `combine(loadState, accounts)` values for that: it may pair Loaded with a stale account list.
      */
     public val loadState: StateFlow<AuthLoadState>
 

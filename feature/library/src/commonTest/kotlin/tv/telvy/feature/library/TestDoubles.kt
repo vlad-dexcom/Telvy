@@ -1,7 +1,11 @@
 package tv.telvy.feature.library
 
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import tv.telvy.core.common.AppError
@@ -167,3 +171,24 @@ fun localEntry(n: Int, position: Duration, duration: Duration? = 600.seconds, pr
     duration = duration,
     updatedAt = Instant.fromEpochMilliseconds(n.toLong()),
 )
+
+/**
+ * A StateFlow whose [value] is current but whose collectors see each value [lag] later: deterministic stand-in for a
+ * combine() upstream collector that runs behind on another thread.
+ */
+@OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+class LaggingStateFlow<T>(private val source: StateFlow<T>, private val lag: Duration = 1.seconds) : StateFlow<T> {
+    override val value: T get() = source.value
+    override val replayCache: List<T> get() = source.replayCache
+
+    override suspend fun collect(collector: FlowCollector<T>): Nothing = source.collect {
+        delay(lag)
+        collector.emit(it)
+    }
+}
+
+/** [base] with lagging [accounts] and [activeAccount] collectors; its load state is delivered at once. */
+fun laggingAccounts(base: TestAuthRepository): AuthRepository = object : AuthRepository by base {
+    override val accounts: StateFlow<List<AuthAccount>> = LaggingStateFlow(base.accounts)
+    override val activeAccount: StateFlow<Account?> = LaggingStateFlow(base.activeAccount)
+}

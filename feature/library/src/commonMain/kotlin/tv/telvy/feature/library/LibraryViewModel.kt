@@ -107,9 +107,12 @@ public class LibraryViewModel(
     init {
         viewModelScope.launch {
             auth.loadState.first { it != AuthLoadState.Loading }
-            combine(auth.loadState, auth.accounts, auth.activeAccount, ::Triple).collect { (load, all, active) ->
-                loadState = load
-                accounts = all
+            // A trigger only: the current values are read load state first (see AuthRepository.loadState), so a stale
+            // pair from combine can never show a signed-in user as a guest.
+            combine(auth.loadState, auth.accounts, auth.activeAccount) { _, _, _ -> }.collect {
+                loadState = auth.loadState.value
+                accounts = auth.accounts.value
+                val active = auth.activeAccount.value
                 if (identity == null || identity?.account?.id != active?.id) switchTo(active) else publish()
             }
         }

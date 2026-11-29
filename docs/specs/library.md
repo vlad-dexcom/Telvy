@@ -233,9 +233,12 @@ Normative behaviour:
    first awaits `auth.loadState.first { it != Loading }`. Then
    `owner = activeAccount?.let { HistoryOwner.account(it.id) } ?: HistoryOwner.Guest`. With `StorageUnavailable`
    the identity is Guest, because no account can be active.
-2. **Account purge.** On creation, the implementation collects `combine(auth.loadState, auth.accounts)`. It calls
-   `local.retainAccounts(accounts.map { HistoryOwner.account(it.account.id) })` **only** for emissions with
-   `loadState == Loaded`.
+2. **Account purge.** On creation, the implementation collects `combine(auth.loadState, auth.accounts)` as a trigger
+   only. On each emission it reads `auth.loadState.value` and then `auth.accounts.value` (under the lock it shares
+   with local writes), and calls `local.retainAccounts(accounts.map { HistoryOwner.account(it.account.id) })` **only**
+   when that load state is `Loaded`. *PR-L1 review fix:* the values carried by `combine` are not used, because on a
+   multi-threaded scope `combine` can pair `Loaded` with a stale empty account list; `AuthSession` publishes the
+   accounts before `Loaded`, so reading the load state first is safe.
    - It never purges while the state is `Loading`, where the initial `emptyList()` means "unknown", not "no
      accounts".
    - It never purges with `StorageUnavailable`: the keyring may be locked or missing only for this start, and the

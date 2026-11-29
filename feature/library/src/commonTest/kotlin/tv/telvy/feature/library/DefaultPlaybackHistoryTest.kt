@@ -309,6 +309,27 @@ class DefaultPlaybackHistoryTest {
         assertEquals(setOf(HistoryOwner.Guest, ownerA), local.rows.value.keys.map { it.first }.toSet())
     }
 
+    /**
+     * AC-13a (review regression): Loaded may reach the purge before the loaded accounts do (combine collects each
+     * flow separately; AppScope is multi-threaded). The purge reads the current values and deletes nothing.
+     */
+    @Test
+    fun ac13aLoadedBeforeAccountsReachTheCollectorPurgesNothing() = runTest {
+        seedRows()
+        val base = TestAuthRepository(loadState = AuthLoadState.Loading)
+        DefaultPlaybackHistory(youtube, laggingAccounts(base), local, settings, FakeClock(), backgroundScope)
+        advanceTimeBy(5.seconds)
+        base.finishLoading(accounts = listOf(accountA, accountB), active = accountA)
+        runCurrent() // Loaded is delivered now; the account list only after the lag.
+        assertEquals(3, local.rows.value.size)
+        advanceTimeBy(5.seconds)
+        assertEquals(3, local.rows.value.size)
+
+        base.signOut(accountB.id)
+        advanceTimeBy(5.seconds)
+        assertEquals(setOf(HistoryOwner.Guest, ownerA), local.rows.value.keys.map { it.first }.toSet())
+    }
+
     /** AC-13b: resume waits for loading and resolves as the loaded identity, within the timeout. */
     @Test
     fun ac13bResumeWaitsForTheLoadedIdentity() = runTest {
