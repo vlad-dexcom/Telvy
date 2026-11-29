@@ -63,6 +63,8 @@ public object UiLanguageCache {
      * `displayLanguageName` read the process default locale, so it is set too: the stored language in the system
      * country, or back to the system locale.
      */
+    // :app:android disables the bundle language split (it ships every language), which this library cannot see.
+    @SuppressLint("AppBundleLocaleChanges")
     public fun wrap(base: Context): Context {
         val tag = read(base)
         val system = systemLocale()
