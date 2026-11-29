@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import tv.telvy.core.common.AppResult
+import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.model.Video
@@ -23,7 +24,11 @@ import tv.telvy.core.settings.Settings
 import tv.telvy.core.testing.FakeClock
 import tv.telvy.core.testing.Fixtures
 import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.Page
+import tv.telvy.data.youtube.api.PageToken
+import tv.telvy.data.youtube.api.PlaylistPage
 import tv.telvy.data.youtube.api.VideoDetails
+import tv.telvy.data.youtube.api.YouTubeSource
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.player.api.FrameRateController
 import tv.telvy.player.api.NoOpFrameRateController
@@ -116,6 +121,7 @@ object PlayerTestData {
 }
 
 /** Owns the ViewModel through a ViewModelStore, so tests can clear it like the navigation back stack does. */
+@Suppress("LongParameterList") // Test defaults for every PlayerViewModel dependency.
 class PlayerHarness(
     val source: FakeYouTubeSource = PlayerTestData.source(),
     val engine: PlayerEngine = FakeEngine(),
@@ -123,12 +129,14 @@ class PlayerHarness(
     val segments: SegmentSkipSource = SegmentSkipSource.None,
     val clock: FakeClock = FakeClock(kotlin.time.Instant.fromEpochSeconds(1_800_000_000)),
     startPosition: Duration = Duration.ZERO,
+    playlistId: PlaylistId? = null,
+    youtube: YouTubeSource = source,
 ) {
     private val store = ViewModelStore()
-    val args: PlayerArgs = PlayerArgs(PlayerTestData.videoId, null, startPosition)
+    val args: PlayerArgs = PlayerArgs(PlayerTestData.videoId, playlistId, startPosition)
     val viewModel: PlayerViewModel = ViewModelProvider.create(
         store,
-        viewModelFactory { initializer { PlayerViewModel(args, source, engine, settings, segments, clock) } },
+        viewModelFactory { initializer { PlayerViewModel(args, youtube, engine, settings, segments, clock) } },
     )[PlayerViewModel::class]
 
     val controller: FakePlayerController get() = (engine as FakeEngine).controller as FakePlayerController
@@ -139,3 +147,32 @@ class PlayerHarness(
 fun FakeYouTubeSource.refreshCount(): Int = calls.count { it.startsWith("streams(") && it.endsWith("true)") }
 
 fun FakeYouTubeSource.count(prefix: String): Int = calls.count { it.startsWith("$prefix(") }
+
+/**
+ * [FakeYouTubeSource] whose playlist is split into [pages] (page i+1 is requested with token "p<i+1>"); records
+ * `playlistItems` tokens, since the fake itself ignores page tokens.
+ */
+class PagedPlaylistSource(
+    private val delegate: FakeYouTubeSource,
+    private val playlist: tv.telvy.core.model.Playlist,
+    private val pages: List<List<Video>>,
+) : YouTubeSource by delegate {
+    val requestedTokens: MutableList<String> = mutableListOf()
+
+    override suspend fun playlist(id: PlaylistId): AppResult<PlaylistPage> {
+        delegate.playlist(id)
+        return AppResult.Success(PlaylistPage(playlist, null, page(0)))
+    }
+
+    override suspend fun playlistItems(id: PlaylistId, page: PageToken): AppResult<Page<Video>> {
+        delegate.playlistItems(id, page)
+        requestedTokens += page.value
+        return AppResult.Success(page(page.value.removePrefix("p").toInt()))
+    }
+
+    private fun page(index: Int): Page<Video> =
+        Page(pages[index], next = if (index + 1 < pages.size) PageToken("p${index + 1}") else null)
+}
+
+fun playlistVideo(n: Int): Video =
+    Fixtures.video.copy(id = VideoId("pl" + n.toString().padStart(9, '0')), title = "Item $n")

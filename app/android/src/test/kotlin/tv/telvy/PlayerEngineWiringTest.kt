@@ -20,6 +20,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tv.telvy.app.Distribution
 import tv.telvy.app.appModules
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.feature.player.PlayerArgs
@@ -76,6 +78,8 @@ class PlayerEngineWiringTest {
                 SqlDriver::class,
                 List::class,
                 VideoId::class,
+                ChannelId::class,
+                PlaylistId::class,
                 PlayerArgs::class,
             ) + flavorVerifyExtraTypes,
         )
