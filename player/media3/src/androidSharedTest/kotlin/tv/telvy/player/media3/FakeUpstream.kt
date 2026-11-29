@@ -19,6 +19,11 @@ internal sealed interface Route {
     class Status(val status: Int) : Route
 
     class Fail(val message: String) : Route
+
+    /** Blocks the opening thread until it is interrupted; [interrupted] then becomes true. */
+    class Hang : Route {
+        @Volatile var interrupted: Boolean = false
+    }
 }
 
 /**
@@ -66,6 +71,13 @@ internal class FakeUpstream : HttpDataSource.Factory {
                     throw IOException("Unknown URL in offline test")
                 }
                 is Route.Fail -> throw IOException(route.message)
+                is Route.Hang -> try {
+                    Thread.sleep(Long.MAX_VALUE)
+                    error("unreachable")
+                } catch (e: InterruptedException) {
+                    route.interrupted = true
+                    throw java.io.InterruptedIOException("cancelled").apply { initCause(e) }
+                }
                 is Route.Status -> throw invalid(route.status, emptyMap(), dataSpec)
                 is Route.Redirect ->
                     throw invalid(route.status, mapOf("location" to listOf(route.location)), dataSpec)

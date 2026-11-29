@@ -114,7 +114,9 @@ public class Media3PlayerController internal constructor(
     private var endedEmitted = false
     private var ownSeek = false
     private var lastSeekTarget: Duration? = null
-    private var videoDecoderName: String? = null
+
+    /** Kind of the initialized video decoder, classified once per decoder initialization. */
+    private var videoDecoderKind: DecoderKind = DecoderKind.Unknown
     private var released = false
     private val sessions = mutableListOf<AutoCloseable>()
     private val releaseListeners = mutableListOf<() -> Unit>()
@@ -130,6 +132,7 @@ public class Media3PlayerController internal constructor(
     private var probeGeneration = 0
     private var pendingStart = Duration.ZERO
     private val probeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var probeTask: java.util.concurrent.Future<*>? = null
 
     /** The source most recently handed to ExoPlayer (AC-3…AC-6 assertions). */
     internal var lastSource: androidx.media3.exoplayer.source.MediaSource? = null
@@ -171,7 +174,7 @@ public class Media3PlayerController internal constructor(
         error = null
         readyOnce = false
         endedEmitted = false
-        videoDecoderName = null
+        videoDecoderKind = DecoderKind.Unknown
         mpdDuration = null
         durationProbed = false
         lastSeekTarget = null
@@ -231,11 +234,12 @@ public class Media3PlayerController internal constructor(
      * (a seek to the very end of a window is held just before it).
      */
     private fun positionNow(): Duration {
-        val reported = exoPlayer.currentPosition.coerceAtLeast(0).milliseconds
+        // While probing ExoPlayer has no source (position 0); the position to start at is pendingStart.
+        val reported = if (isProbing) pendingStart else exoPlayer.currentPosition.coerceAtLeast(0).milliseconds
         val target = lastSeekTarget
-        if (target != null && (reported - target).absoluteValue <= SEEK_TOLERANCE) return target
-        lastSeekTarget = null
-        return reported
+        val atTarget = !isProbing && target != null && (reported - target).absoluteValue <= SEEK_TOLERANCE
+        if (!atTarget) lastSeekTarget = null
+        return if (atTarget) checkNotNull(target) else reported
     }
 
     override fun stop() {
@@ -339,8 +343,7 @@ public class Media3PlayerController internal constructor(
     private fun prepare(position: Duration) {
         val item = checkNotNull(item)
         val prefs = checkNotNull(preferences)
-        probeGeneration++
-        isProbing = false
+        cancelProbe()
         when (val result = StreamSelector.select(item, prefs, decoders)) {
             is SelectionResult.Success -> {
                 val selection = result.selection
@@ -370,7 +373,7 @@ public class Media3PlayerController internal constructor(
         pendingStart = position
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
-        probeExecutor.execute {
+        probeTask = probeExecutor.submit {
             val duration = runCatching { probeDuration(dataSourceFactory, audio) }.getOrNull()
             mainHandler.post {
                 if (released || generation != probeGeneration || item == null) return@post
@@ -380,6 +383,28 @@ public class Media3PlayerController internal constructor(
                 publish()
             }
         }
+    }
+
+    /** Invalidates and interrupts a running probe (load/stop/release/re-selection), freeing the probe thread. */
+    private fun cancelProbe() {
+        probeGeneration++
+        isProbing = false
+        probeTask?.cancel(true)
+        probeTask = null
+    }
+
+    /**
+     * `prepare` from a MediaSession controller (e.g. Media3's play-button handling on an idle player): retries the
+     * current item at the current position through the normal selection path. No-op without an item, while the
+     * duration probe runs, or when the player is already prepared.
+     */
+    internal fun prepareFromSession() {
+        checkUsable()
+        val needsPrepare = exoPlayer.playbackState == Player.STATE_IDLE || error != null
+        if (item == null || isProbing || !needsPrepare) return
+        error = null
+        prepare(positionNow())
+        publish()
     }
 
     private fun mediaItem(item: PlaybackItem): MediaItem = MediaItem.Builder()
@@ -395,15 +420,14 @@ public class Media3PlayerController internal constructor(
 
     private fun clearItem() {
         lastSeekTarget = null
-        probeGeneration++
-        isProbing = false
+        cancelProbe()
         item = null
         preferences = null
         selection = null
         error = null
         streamHosts = emptySet()
         readyOnce = false
-        videoDecoderName = null
+        videoDecoderKind = DecoderKind.Unknown
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         cuesFlow.value = emptyList()
@@ -460,11 +484,7 @@ public class Media3PlayerController internal constructor(
             height = format.height,
             frameRate = format.frameRate.takeIf { it > 0f },
             isHdr = format.isHdr(),
-            decoder = if (videoDecoderName == null) {
-                DecoderKind.Unknown
-            } else {
-                DecoderClassifier.kindOf(videoDecoderName, hooks.codecInfos)
-            },
+            decoder = videoDecoderKind,
             audioTrack = selection?.audio?.audioTrackId,
             subtitle = selection?.subtitle?.subtitleId,
         )
@@ -550,7 +570,7 @@ public class Media3PlayerController internal constructor(
             initializedTimestampMs: Long,
             initializationDurationMs: Long,
         ) {
-            videoDecoderName = decoderName
+            videoDecoderKind = DecoderClassifier.kindOf(decoderName, hooks.codecInfos)
         }
     }
 

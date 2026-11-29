@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -26,14 +27,17 @@ public object Media3VideoSurfaceRenderer : VideoSurfaceRenderer {
         BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
             val size = videoLayoutSize(video, IntSize(constraints.maxWidth, constraints.maxHeight), scaleMode)
             val density = LocalDensity.current
-            AndroidView(
-                factory = { context -> SurfaceView(context).also(controller::setVideoSurfaceView) },
-                modifier = Modifier.requiredSize(
-                    with(density) { size.width.toDp() },
-                    with(density) { size.height.toDp() }
-                ),
-                onRelease = controller::clearVideoSurfaceView,
-            )
+            // A new controller gets a new SurfaceView, attached to it and released from it.
+            key(controller) {
+                AndroidView(
+                    factory = { context -> SurfaceView(context).also(controller::setVideoSurfaceView) },
+                    modifier = Modifier.requiredSize(
+                        with(density) { size.width.toDp() },
+                        with(density) { size.height.toDp() },
+                    ),
+                    onRelease = controller::clearVideoSurfaceView,
+                )
+            }
         }
     }
 }

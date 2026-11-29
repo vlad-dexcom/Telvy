@@ -14,9 +14,18 @@ import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.unit.IntSize
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Picture-in-Picture for the player activity (spec §3.5). Actions are play/pause [RemoteAction]s with immutable,
@@ -48,7 +57,14 @@ public class PictureInPictureHelper(
         }
     }
 
+    // Keeps the params (aspect ratio, play/pause action) in sync with the player; main thread, cancelled by close().
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     init {
+        combine(controller.state.map { it.playWhenReady }, controller.videoSize) { _, _ -> }
+            .drop(1)
+            .onEach { updateParams() }
+            .launchIn(scope)
         ContextCompat.registerReceiver(
             activity,
             receiver,
@@ -77,6 +93,7 @@ public class PictureInPictureHelper(
     override fun close() {
         if (closed) return
         closed = true
+        scope.cancel()
         activity.unregisterReceiver(receiver)
     }
 

@@ -556,7 +556,10 @@ Deviations from the approved text above, each reflected in §3/§6 and justified
 1. **MPD duration probe** (§3.1): Media3's `DashManifestParser` throws "Unable to determine duration of static
    manifest" for a static MPD without `mediaPresentationDuration`, so "omitted" is not possible. Until
    youtube-newpipe adds `StreamInfo.duration`, the duration is read from the audio stream's index over the same
-   `StreamDataSource` (same header/redirect rules, one small range request per item).
+   `StreamDataSource` (same header/redirect rules, one small range request per item). The range is capped at
+   512 KiB (larger: not read, progressive fallback), the parser is bounds-checked and honours interruption, a probe
+   superseded by `load`/`stop`/`release`/re-selection is cancelled, and commands issued while probing keep the
+   pending start position.
 2. **Side-loaded subtitles** (§3.1): `ProgressiveMediaSource` + `SubtitleExtractor` instead of
    `SingleSampleMediaSource`; Media3 ≥ 1.4 parses subtitles during extraction and rejects raw `text/vtt` samples
    unless the deprecated legacy decoding is enabled. Still a side-loaded `text/vtt` source (AC-4).
@@ -567,6 +570,11 @@ Deviations from the approved text above, each reflected in §3/§6 and justified
 5. **Test seams**: `Media3PlayerController` has an `internal` constructor taking an `HttpDataSource.Factory` and
    `Media3Hooks` (Media3 `Clock`, playback looper, `RequestRecorder`, MPD capture, codec list); no public API beyond
    §3 was added.
-6. **AC-29**: OkHttp application interceptors run before redirect/cookie handling, so the canned responses prove that
+6. **Session `prepare`**: `prepare` is part of the §3.5 command set; Media3 issues it before "play" on an idle
+   player. It is routed to the controller (re-selection at the current position, clearing an error; no-op while
+   probing) instead of reaching ExoPlayer directly.
+7. **MPD escaping**: control characters that XML 1.0 cannot carry are rejected (no silent dropping); such a
+   selection uses the progressive path.
+8. **AC-29**: OkHttp application interceptors run before redirect/cookie handling, so the canned responses prove that
    `StreamDataSource` (not OkHttp) decides every hop; a socket-level check would need a TLS `MockWebServer` (§7
    decision 2).

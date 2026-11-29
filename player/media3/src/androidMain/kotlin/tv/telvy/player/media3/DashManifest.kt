@@ -86,7 +86,10 @@ private fun codecsParameter(mimeType: String): String? = mimeType.split(';').dro
 private fun isoSeconds(duration: Duration): String =
     "PT%.3fS".format(java.util.Locale.ROOT, duration.toDouble(kotlin.time.DurationUnit.SECONDS))
 
-/** XML 1.0 escaping for text and attribute values; control characters that XML cannot carry are dropped. */
+/**
+ * XML 1.0 escaping for text and attribute values. Other control characters cannot be represented faithfully, so
+ * they are rejected (IllegalArgumentException) rather than silently dropped; the caller then uses the progressive path.
+ */
 internal fun xml(value: String): String = buildString(value.length) {
     for (c in value) {
         when (c) {
@@ -96,7 +99,10 @@ internal fun xml(value: String): String = buildString(value.length) {
             '"' -> append("&quot;")
             '\'' -> append("&apos;")
             '\t', '\n', '\r' -> append("&#").append(c.code).append(';')
-            else -> if (c >= ' ') append(c)
+            else -> {
+                require(c >= ' ') { "Control character in MPD value" }
+                append(c)
+            }
         }
     }
 }

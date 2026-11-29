@@ -7,6 +7,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
 import tv.telvy.core.model.AudioStream
+import java.io.InterruptedIOException
 import java.nio.ByteBuffer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -20,11 +21,20 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal fun probeDuration(dataSources: DataSource.Factory, audio: AudioStream): Duration? {
     val isWebm = baseMimeType(audio.mimeType).endsWith("webm", ignoreCase = true)
-    val range = (if (isWebm) audio.initRange else audio.indexRange) ?: return null
+    val range = (if (isWebm) audio.initRange else audio.indexRange)
+        ?.takeIf { it.first >= 0 && it.last >= it.first && it.last - it.first < MaxProbeBytes }
+        ?: return null
     val bytes = read(dataSources.createDataSource(), audio.url, range)
-    return runCatching { if (isWebm) webmDuration(bytes) else sidxDuration(bytes) }.getOrNull()
-        ?.takeIf { it.isPositive() && it.isFinite() }
+    return parseDuration(bytes, isWebm)
 }
+
+/** Parses an fMP4 `sidx` or a WebM init segment; null for anything malformed (never loops or over-reads). */
+internal fun parseDuration(bytes: ByteArray, isWebm: Boolean): Duration? =
+    runCatching { if (isWebm) webmDuration(bytes) else sidxDuration(bytes) }.getOrNull()
+        ?.takeIf { it.isPositive() && it.isFinite() }
+
+/** Index/init segments are a few KiB; a larger (server-provided) range is not read. */
+internal const val MaxProbeBytes: Long = 512L * 1024
 
 private fun read(source: DataSource, url: String, range: LongRange): ByteArray = try {
     val length = range.last - range.first + 1
@@ -88,27 +98,39 @@ internal fun webmDuration(bytes: ByteArray): Duration? {
 }
 
 private fun EbmlReader.infoDuration(end: Long): Duration? {
+    require(end <= size) { "Info element exceeds the segment" }
     var scale = DefaultTimecodeScale
     var ticks: Double? = null
     while (position < end) {
         val child = id()
-        val childSize = size().toInt()
+        val childSize = size()
+        require(position + childSize <= end) { "Child element exceeds Info" }
         when (child) {
             EbmlTimecodeScale -> scale = uint(childSize)
             EbmlDuration -> ticks = float(childSize)
-            else -> skip(childSize.toLong())
+            else -> skip(childSize)
         }
     }
     return ticks?.let { (it * scale).toLong().nanoseconds }
 }
 
+/**
+ * Bounds-checked EBML reader: every read and skip stays inside [bytes] and moves forward, and the probe thread's
+ * interruption is honoured, so malformed or hostile input ends with an exception instead of a loop.
+ */
 private class EbmlReader(private val bytes: ByteArray) {
     var position: Long = 0
         private set
 
+    val size: Long get() = bytes.size.toLong()
+
     fun hasMore(): Boolean = position < bytes.size
 
-    private fun byte(): Int = bytes[position.toInt()].toInt().also { position++ } and ByteMask
+    private fun byte(): Int {
+        require(position < bytes.size) { "Truncated EBML" }
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Duration probe cancelled")
+        return bytes[position.toInt()].toInt().also { position++ } and ByteMask
+    }
 
     private fun vint(keepMarker: Boolean): Long {
         val first = byte()
@@ -125,6 +147,7 @@ private class EbmlReader(private val bytes: ByteArray) {
     fun size(): Long = vint(keepMarker = false)
 
     fun skip(count: Long) {
+        require(count >= 0 && position + count <= bytes.size) { "EBML element exceeds the data" }
         position += count
     }
 
@@ -133,14 +156,16 @@ private class EbmlReader(private val bytes: ByteArray) {
         skip(size())
     }
 
-    fun uint(size: Int): Long {
+    fun uint(size: Long): Long {
+        require(size in 1..MaxVintLength) { "Invalid EBML integer size" }
         var value = 0L
-        repeat(size) { value = (value shl BitsPerByte) or byte().toLong() }
+        repeat(size.toInt()) { value = (value shl BitsPerByte) or byte().toLong() }
         return value
     }
 
-    fun float(size: Int): Double {
+    fun float(size: Long): Double {
+        require(size == FloatSize.toLong() || size == MaxVintLength.toLong()) { "Invalid EBML float size" }
         val raw = uint(size)
-        return if (size == FloatSize) Float.fromBits(raw.toInt()).toDouble() else Double.fromBits(raw)
+        return if (size == FloatSize.toLong()) Float.fromBits(raw.toInt()).toDouble() else Double.fromBits(raw)
     }
 }

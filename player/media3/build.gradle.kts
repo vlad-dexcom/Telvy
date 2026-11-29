@@ -78,14 +78,13 @@ val verifyPlayerMedia3Boundaries by tasks.registering {
             seen.map { it.id.displayName }
         }
     }
-    val manifest = tasks.named("processAndroidMainManifest").map { task ->
-        task.outputs.files.asFileTree.files
-            .filter { it.name == "AndroidManifest.xml" && it.invariantSeparatorsPath.contains("/merged_manifest/") }
-    }
+    // The task's outputs as a lazy FileCollection (resolved at execution, also with the configuration cache);
+    // the merged manifest is picked out of them in doLast.
+    val manifestOutputs: FileCollection = files(tasks.named("processAndroidMainManifest"))
     inputs.property("sourceDirs", sourceDirs)
     inputs.property("runtimeClasspath", resolved)
     inputs.files(mainSources).withPropertyName("mainSources")
-    inputs.files(manifest).withPropertyName("libraryManifest")
+    inputs.files(manifestOutputs).withPropertyName("libraryManifestOutputs")
     doLast {
         val androidDirs = setOf("androidMain", "androidHostTest", "androidDeviceTest", "androidSharedTest")
         val unexpectedDirs = sourceDirs - androidDirs
@@ -123,7 +122,9 @@ val verifyPlayerMedia3Boundaries by tasks.registering {
         }
         check(violations.isEmpty()) { ":player:media3 main code uses forbidden APIs: $violations" }
 
-        val manifestText = manifest.get().joinToString("\n") { it.readText() }
+        val manifestText = manifestOutputs.asFileTree.files
+            .filter { it.name == "AndroidManifest.xml" && it.invariantSeparatorsPath.contains("/merged_manifest/") }
+            .joinToString("\n") { it.readText() }
         check(manifestText.isNotEmpty()) { "merged library manifest not found" }
         val components = listOf("<activity", "<service", "<receiver", "<provider")
             .filter { manifestText.contains(it) }

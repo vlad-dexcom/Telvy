@@ -49,8 +49,12 @@ internal class MediaSources(
     private fun vod(selection: Selection, mediaItem: MediaItem, duration: Duration?): MediaSource {
         val audio = requireNotNull(selection.audio) { "VOD selection without audio" }
         val sources = mutableListOf<MediaSource>()
-        if (selection.hasSegmentRanges() && duration != null) {
-            val mpd = buildDashManifest(selection, duration)
+        val mpd = if (selection.hasSegmentRanges() && duration != null) {
+            runCatching { buildDashManifest(selection, duration) }.getOrNull()
+        } else {
+            null
+        }
+        if (mpd != null) {
             onManifest?.invoke(mpd)
             val manifest = DashManifestParser().parse(selection.video.first().url.toUri(), mpd.byteInputStream())
             sources += DashMediaSource.Factory(dataSources).createMediaSource(manifest, mediaItem)

@@ -123,6 +123,10 @@ private class TransportOnlyPlayer(private val controller: Media3PlayerController
     override fun isCommandAvailable(command: Int): Boolean =
         Media3MediaSession.COMMANDS.contains(command) && super.isCommandAvailable(command)
 
+    // Media3 prepares an idle player before "play": that must go through the controller (selection, probe, error
+    // state), never straight to ExoPlayer.
+    override fun prepare() = whenLoaded { controller.prepareFromSession() }
+
     override fun play() = whenLoaded { controller.play() }
 
     override fun pause() = whenLoaded { controller.pause() }
