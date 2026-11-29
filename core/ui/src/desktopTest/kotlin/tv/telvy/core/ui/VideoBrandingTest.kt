@@ -74,7 +74,10 @@ class VideoBrandingTest {
                 deArrowStatus == HttpStatusCode.TemporaryRedirect -> respond(
                     "",
                     deArrowStatus,
-                    headersOf(HttpHeaders.Location, request.url.parameters["to"] ?: request.url.parameters["redirectUrl"]!!),
+                    headersOf(
+                        HttpHeaders.Location,
+                        request.url.parameters["to"] ?: request.url.parameters["redirectUrl"]!!,
+                    ),
                 )
                 else -> respond("", deArrowStatus)
             }

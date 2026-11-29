@@ -20,6 +20,7 @@ import tv.telvy.data.thirdparty.api.BrandingSource
 import tv.telvy.data.thirdparty.api.BrandingThumbnail
 import tv.telvy.data.thirdparty.api.SponsorBlockCategories
 import tv.telvy.data.thirdparty.api.SponsorBlockSegments
+import tv.telvy.data.thirdparty.api.VideoBrandingData
 import tv.telvy.feature.player.SegmentSkipSource
 import tv.telvy.player.api.SegmentAction
 import tv.telvy.player.api.SegmentProvider
@@ -60,8 +61,11 @@ internal class DeArrowVideoBrandingProvider(
     private val settings: Settings,
 ) : VideoBrandingProvider {
     override suspend fun branding(videoId: VideoId): VideoBranding? {
-        if (!settings.get(AppSettings.DeArrowEnabled)) return null
-        val data = source.branding(videoId) ?: return null
+        val data = if (settings.get(AppSettings.DeArrowEnabled)) source.branding(videoId) else null
+        return data?.let { toBranding(videoId, it) }
+    }
+
+    private fun toBranding(videoId: VideoId, data: VideoBrandingData): VideoBranding? {
         val thumbnail = (data.thumbnail as? BrandingThumbnail.Frame)
             ?.let { source.thumbnailUrl(videoId, it) }
             ?.let { Thumbnail(it, FrameWidth, FrameHeight) }
@@ -76,8 +80,8 @@ internal class DeArrowVideoBrandingProvider(
 
 /**
  * Image policy of the app's Coil loader (third-party §3.6.3): YouTube images, plus DeArrow frames only while
- * DeArrowEnabled and DeArrowThumbnailsEnabled are both on (fail-closed until the settings are loaded). The loader checks
- * it on every redirect hop.
+ * DeArrowEnabled and DeArrowThumbnailsEnabled are both on (fail-closed until the settings are loaded). The loader
+ * checks it on every redirect hop.
  */
 internal fun thirdPartyImagePolicy(settings: Settings, scope: CoroutineScope): ImageUrlPolicy {
     val thumbnailsOn = combine(

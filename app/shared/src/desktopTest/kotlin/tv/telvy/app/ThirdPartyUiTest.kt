@@ -56,7 +56,8 @@ class ThirdPartyUiTest {
     @Test
     fun ac24OnSkippedReportsOnce() = runTest {
         val segments = FakeSponsorBlockSegments()
-        val source = SponsorBlockSegmentSkipSource(segments, FakeSponsorBlockCategories(), MapSettings(), backgroundScope)
+        val categories = FakeSponsorBlockCategories()
+        val source = SponsorBlockSegmentSkipSource(segments, categories, MapSettings(), backgroundScope)
         val segment = Segment(10.seconds, 20.seconds, SegmentCategory.Sponsor)
         source.onSkipped(videoId, segment)
         assertEquals(listOf(videoId to segment), segments.reported)

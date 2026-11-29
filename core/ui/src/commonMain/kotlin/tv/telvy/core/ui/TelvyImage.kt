@@ -27,6 +27,7 @@ import tv.telvy.core.model.Thumbnail
  * [thumbnails] fails (e.g. HTTP 204 from the DeArrow thumbnail service), [fallback] is shown instead (third-party
  * §3.6.3).
  */
+@Suppress("LongParameterList") // Signature fixed by the specs (features-public §3.2.1, third-party §3.6.3).
 @Composable
 public fun TelvyImage(
     thumbnails: List<Thumbnail>,

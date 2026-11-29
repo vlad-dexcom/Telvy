@@ -84,16 +84,16 @@ class PlayerScreenTest {
             Box(Modifier.requiredSize(width.dp, height.dp)) {
                 CompositionLocalProvider(LocalVideoBranding provides branding) {
                     TelvyRoot(deviceType = deviceType) {
-                    PlayerScreen(
-                        viewModel = h.viewModel,
-                        surfaceRenderer = engine.surfaceRenderer,
-                        onNavigate = { events += "navigate(${it.videoId})" },
-                        onOpenChannel = { events += "channel" },
-                        onBack = { events += "back" },
-                        onOpenDetails = if (details) { id: VideoId -> events += "details(${id.value})" } else null,
-                        pictureInPicture = engine.pictureInPicture,
-                        fullscreen = engine.fullscreen,
-                    )
+                        PlayerScreen(
+                            viewModel = h.viewModel,
+                            surfaceRenderer = engine.surfaceRenderer,
+                            onNavigate = { events += "navigate(${it.videoId})" },
+                            onOpenChannel = { events += "channel" },
+                            onBack = { events += "back" },
+                            onOpenDetails = if (details) { id: VideoId -> events += "details(${id.value})" } else null,
+                            pictureInPicture = engine.pictureInPicture,
+                            fullscreen = engine.fullscreen,
+                        )
                     }
                 }
             }

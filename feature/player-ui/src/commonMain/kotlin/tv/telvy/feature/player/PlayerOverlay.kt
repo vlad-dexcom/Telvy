@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,10 +80,8 @@ import tv.telvy.core.resources.segment_preview
 import tv.telvy.core.resources.segment_self_promo
 import tv.telvy.core.resources.segment_sponsor
 import tv.telvy.core.resources.video_live_badge
-import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyIcon
-import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.isRetryable
 import tv.telvy.core.ui.localizedMessage
 import tv.telvy.player.api.PlaybackStatus
@@ -110,21 +107,7 @@ internal fun BoxScope.Overlay(
             .testTag(PlayerTags.OVERLAY_TOP),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
-        // third-party §3.6.3: the DeArrow title once it arrives (MediaMetadata keeps the YouTube title).
-        val brandingProvider = LocalVideoBranding.current
-        val branding by produceState<VideoBranding?>(null, state.videoId, brandingProvider) {
-            value = brandingProvider.branding(state.videoId)
-        }
-        val title = if (state.title != null) branding?.title ?: state.title else null
-        title?.let {
-            TelvyText(
-                it,
-                style = TelvyTheme.typography.titleLarge,
-                color = Color.White,
-                maxLines = 2,
-                modifier = Modifier.testTag(PlayerTags.TITLE),
-            )
-        }
+        state.title?.let { OverlayTitle(state.videoId, it) }
         state.channel?.let { channel ->
             TelvyButton(
                 onClick = actions.withActivity { onOpenChannel(channel.id) },

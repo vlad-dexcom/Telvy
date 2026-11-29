@@ -32,16 +32,19 @@ public object DeArrowThumbnailPolicy : ImageUrlPolicy {
     private const val PREFIX = "https://"
     private const val HOST = "dearrow-thumb.ajay.app"
     private const val PATH = "/api/v1/getThumbnail"
+    private const val AUTHORITY_END = "/?#"
 
     override fun isAllowed(url: String): Boolean {
-        if (!url.startsWith(PREFIX) || url.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return false
+        if (!url.startsWith(PREFIX) || url.any(::isForbidden)) return false
         val rest = url.substring(PREFIX.length)
-        val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+        val authorityEnd = rest.indexOfFirst { it in AUTHORITY_END }.let { if (it < 0) rest.length else it }
         val authority = rest.substring(0, authorityEnd)
         val path = rest.substring(authorityEnd).substringBefore('?').substringBefore('#')
         val hostOk = authority == HOST || authority == "$HOST:443"
         return hostOk && path == PATH
     }
+
+    private fun isForbidden(c: Char): Boolean = c.isWhitespace() || c.isISOControl() || c == '\\'
 }
 
 /** Branding of [videoId] from [LocalVideoBranding]: null until it arrives (the YouTube values are shown meanwhile). */

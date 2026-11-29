@@ -160,7 +160,11 @@ private fun LazyListScope.details(state: VideoUiState.Content, header: Header, a
     val details = state.details
     val video = details.video
     item(key = "title") {
-        TelvyText(header.title, style = TelvyTheme.typography.headlineMedium, modifier = Modifier.testTag(VideoTags.TITLE))
+        TelvyText(
+            header.title,
+            style = TelvyTheme.typography.headlineMedium,
+            modifier = Modifier.testTag(VideoTags.TITLE),
+        )
     }
     item(key = "play") { PlayOrPremiere(details.isUpcoming) { actions.onPlay(video.id, Duration.ZERO) } }
     item(key = "channel") {
