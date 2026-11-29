@@ -1,7 +1,7 @@
 # Spec: core-modules
 
 Task `core-modules` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `repo-setup` (#1).
-Status: **draft**. The implementation PR must reference the acceptance-criteria IDs (`AC-n`) below in test
+Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria IDs (`AC-n`) below in test
 names/KDoc and in its description.
 
 ## 1. Goal
@@ -416,19 +416,23 @@ Consumers: `auth` (SecureStorage, network), `youtube-*`/`sponsorblock`/`ryd`/`de
 `updater` (Crypto), `player/*` and `feature/*` (model, settings, common), `app-shells` (constructs
 `PlatformSecureStorage`, `DatabaseDriverFactory`, settings DataStore, sets `Log.minLevel` for debug builds).
 
-## 7. Open questions
+## 7. Resolved decisions
 
-1. **Ed25519 on Desktop**: use BouncyCastle on both platforms (one tested code path, +~8 MB on Desktop before
-   shrinking) or the JDK's built-in `Ed25519` on Desktop and BouncyCastle only on Android? Proposed: BouncyCastle on
-   both.
-2. **`jvmCommon` source set in the convention plugin** vs. per-module: proposed in the convention plugin, since
-   `youtube-newpipe` also needs it (plan §2).
-3. **Linux without Secret Service** (headless or no keyring daemon): Desktop refuses to store tokens, so the user
-   cannot stay logged in. Accept for MVP (show a clear error in `feature/auth`), or add an opt-in encrypted file
-   protected by a user passphrase later?
-4. **Desktop HTTP engine**: plan says "Java/OkHttp"; proposed OkHttp on both platforms so the TLS configuration and
-   its test (AC-8) are shared.
-5. **`kotlin.time.Clock`/`Instant`**: proposed instead of a custom `Clock` interface or kotlinx-datetime; requires
-   them to be stable (no opt-in) on Kotlin 2.4 — otherwise fall back to a small `Clock` interface in `core:common`.
-6. **Search history cap** (100) and storing watch history locally when signed in (duplicates server history) —
-   confirm defaults.
+All proposals below were accepted by the user during review of this spec.
+
+1. **Ed25519 on Desktop**: BouncyCastle lightweight API (`org.bouncycastle.math.ec.rfc8032.Ed25519`) on **both**
+   platforms — one tested code path; the extra Desktop size is accepted. The JDK `Ed25519` provider is not used.
+2. **`jvmCommon` source set**: defined once in `KmpLibraryConventionPlugin` as an intermediate source set shared by
+   `androidMain` and `desktopMain`, available to every KMP module (also needed by `youtube-newpipe`, plan §2).
+3. **Linux without Secret Service** (headless or no keyring daemon): Desktop refuses to store tokens
+   (`SecureStorageUnavailableException`), so the user cannot stay signed in. Accepted for MVP; `feature/auth` must
+   show a clear error. A passphrase-protected encrypted file is not part of this task and may be considered later.
+4. **Desktop HTTP engine**: OkHttp on both Android and Desktop, so the TLS configuration and its test (AC-8) are
+   shared.
+5. **Time API**: use `kotlin.time.Clock`/`Instant` directly (no kotlinx-datetime). Decided fallback: if they still
+   require an opt-in on the project's Kotlin version (2.4.x), `core:common` defines a small
+   `public fun interface Clock { public fun now(): Instant }` (with `Clock.System`-equivalent default) and
+   `FakeClock` implements it instead; no opt-in annotations are spread across modules. The implementation PR states
+   which variant was used.
+6. **History defaults**: search history is capped at the latest **100** distinct queries (AC-27); watch history is
+   stored locally even when signed in (it backs resume positions and works offline/signed out).
