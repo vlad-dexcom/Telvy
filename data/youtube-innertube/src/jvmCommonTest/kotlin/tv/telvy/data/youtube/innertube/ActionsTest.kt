@@ -2,20 +2,43 @@
 
 package tv.telvy.data.youtube.innertube
 
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
+import tv.telvy.core.common.DispatcherProvider
+import tv.telvy.core.model.Account
+import tv.telvy.core.network.NetworkConfig
+import tv.telvy.core.security.Secret
+import tv.telvy.data.auth.AccessTokenProvider
+import tv.telvy.data.auth.AccountStatus
+import tv.telvy.data.auth.AuthAccount
+import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.auth.DeviceFlowState
+import tv.telvy.data.auth.TokenResult
 import tv.telvy.data.youtube.api.Rating
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class ActionsTest {
     private fun Sent.json(): JsonObject = Json.parseToJsonElement(body!!).jsonObject
@@ -157,5 +180,57 @@ class ActionsTest {
             innerTube.map { it.endpoint },
         )
         assertIs<AppResult.Success<Unit>>(other.await())
+    }
+
+    /** Real threads, so this test runs outside virtual time with a minimal signed-in account. */
+    @Test
+    fun ac21CallOrderHoldsOnAMultiThreadedIoPool() = runBlocking {
+        val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val engine = MockEngine { request ->
+            order += request.url.encodedPath.removePrefix("/youtubei/v1/")
+            respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }
+        val account = Account("acct", "Test", null, emptyList())
+        val auth = object : AuthRepository {
+            override val accounts = MutableStateFlow(listOf(AuthAccount(account, AccountStatus.SignedIn)))
+            override val activeAccount = MutableStateFlow<Account?>(account)
+            override suspend fun isSecureStorageAvailable() = true
+            override fun signIn(): Flow<DeviceFlowState> = emptyFlow()
+            override suspend fun switchTo(accountId: String): AppResult<Unit> = AppResult.Success(Unit)
+            override suspend fun switchToGuest() = Unit
+            override suspend fun signOut(accountId: String): AppResult<Unit> = AppResult.Success(Unit)
+        }
+        val token = TokenResult.Token(Secret("ya29.synthetic-multithread"), Instant.DISTANT_FUTURE)
+        val tokens = object : AccessTokenProvider {
+            override suspend fun accessToken(accountId: String) = token
+            override suspend fun refreshAfterRejection(accountId: String, rejected: Secret) = token
+        }
+        val pool = object : DispatcherProvider {
+            override val main: CoroutineDispatcher get() = Dispatchers.Default
+            override val io: CoroutineDispatcher get() = Dispatchers.IO
+            override val default: CoroutineDispatcher get() = Dispatchers.Default
+        }
+        val youtube = InnerTubeFactory.create(
+            engine,
+            NetworkConfig(userAgent = "Telvy/test"),
+            InnerTubeEnv.Config,
+            auth,
+            tokens,
+            pool,
+        )
+        // Launched from one thread in call order, like a UI dispatcher.
+        withContext(Dispatchers.Default.limitedParallelism(1)) {
+            repeat(ROUNDS) {
+                val like = async { youtube.setRating(Synthetic.video(1), Rating.Like) }
+                val none = async { youtube.setRating(Synthetic.video(1), Rating.None) }
+                like.await().success()
+                none.await().success()
+            }
+        }
+        assertEquals(List(ROUNDS) { listOf("like/like", "like/removelike") }.flatten(), order.toList())
+    }
+
+    private companion object {
+        const val ROUNDS = 25
     }
 }

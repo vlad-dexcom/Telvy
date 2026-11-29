@@ -53,9 +53,9 @@ internal class TrackingWatchSession(
             !accountActive() -> notSignedIn()
             isPlaying -> playing(position)
             playing -> {
-                // Pause transition: report the segment up to here immediately.
+                // Pause transition: report the segment up to here immediately (if playback was ever reported).
                 playing = false
-                watchtime(position, state = "paused")
+                if (playbackSent) watchtime(position, state = "paused") else ok
             }
             else -> ok
         }
@@ -64,10 +64,10 @@ internal class TrackingWatchSession(
     override suspend fun onSeek(from: Duration, to: Duration): AppResult<Unit> = mutex.withLock {
         if (finished) return@withLock ok
         if (!accountActive()) return@withLock notSignedIn()
-        if (!playbackSent) return@withLock ok
-        val result = watchtime(from, state = if (playing) "playing" else "paused")
-        // The next segment starts at the seek target (only while playing; paused segments start on resume).
-        if (result is AppResult.Success) segmentStart = if (playing) to else null
+        val result = if (playbackSent) watchtime(from, state = if (playing) "playing" else "paused") else ok
+        // The next segment starts at the seek target whatever the result: a segment never spans a seek (if this ping
+        // failed, its watched time is lost rather than reported across the gap). Paused segments start on resume.
+        segmentStart = if (playing) to else null
         result
     }
 
@@ -88,20 +88,22 @@ internal class TrackingWatchSession(
     private suspend fun playing(position: Duration): AppResult<Unit> {
         playing = true
         if (segmentStart == null) segmentStart = position
-        if (!playbackSent) {
-            val result = send("playback", playbackUrl, listOf("cmt" to seconds(position)))
-            if (result is AppResult.Success) {
-                playbackSent = true
-                lastPing = clock.now()
-            }
-            return result
-        }
+        // Attempts (not only successes) are throttled, so a failing host is not pinged on every player tick.
         val last = lastPing
         if (last != null && clock.now() - last < interval) return ok
+        if (!playbackSent) {
+            lastPing = clock.now()
+            val result = send("playback", playbackUrl, listOf("cmt" to seconds(position)))
+            if (result is AppResult.Success) playbackSent = true
+            return result
+        }
         return watchtime(position, state = "playing")
     }
 
-    /** Reports [segmentStart]..[position]; on success the next segment starts at [position]. */
+    /**
+     * Reports [segmentStart]..[position]; on success the next segment starts at [position], on failure the open
+     * segment is kept so the next ping carries the cumulative watched time.
+     */
     private suspend fun watchtime(position: Duration, state: String, final: Boolean = false): AppResult<Unit> {
         val start = segmentStart ?: position
         val params = buildList {
@@ -111,11 +113,9 @@ internal class TrackingWatchSession(
             add("state" to state)
             if (final) add("final" to "1")
         }
+        lastPing = clock.now()
         val result = send("watchtime", watchtimeUrl, params)
-        if (result is AppResult.Success) {
-            segmentStart = if (playing && !final) position else null
-            lastPing = clock.now()
-        }
+        if (result is AppResult.Success) segmentStart = if (playing && !final) position else null
         return result
     }
 

@@ -80,6 +80,29 @@ class PrivacyTest {
     }
 
     @Test
+    fun ac30PingsOnEitherAllowedHostAreNeverHttpLogged() = envTest(HttpLogLevel.Headers) {
+        signIn("a")
+        val youtube = youtube()
+        listOf(
+            "https://www.youtube.com/api/stats/watchtime?docid=x",
+            "https://S.youtube.com/api/stats/watchtime?docid=x"
+        )
+            .forEach { url ->
+                val player = """{"playbackTracking":{"videostatsPlaybackUrl":{"baseUrl":"$url"},""" +
+                    """"videostatsWatchtimeUrl":{"baseUrl":"$url"}}}"""
+                script = { if (it.endpoint == "player") Reply.Json(200, player) else Reply.Status(204) }
+                youtube.startWatchSession(
+                    Synthetic.video(1)
+                ).success().onProgress(0.seconds, isPlaying = true).success()
+            }
+        val cpns = sent.mapNotNull { it.query["cpn"] }
+        assertEquals(2, cpns.size)
+        val logged = logs.entries.joinToString("\n") { it.message }
+        assertTrue("/youtubei/v1/player" in logged, "header logging was not active")
+        (cpns + "/api/stats/").forEach { assertFalse(it in logged, "log contains $it") }
+    }
+
+    @Test
     fun ac31FixturesContainNoCredentialsSessionIdsOrPersonalData() {
         assertTrue(fixtureFiles.size >= 20, "fixtures missing")
         val placeholder = FixtureScrubber.PLACEHOLDER

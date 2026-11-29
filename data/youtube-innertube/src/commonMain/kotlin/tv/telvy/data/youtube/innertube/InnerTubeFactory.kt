@@ -56,7 +56,13 @@ public object InnerTubeFactory {
             defaultAccountId = { null },
         ).config {
             // Adds a filter to the Logging plugin installed by core:network (plugin configurations are merged).
-            install(Logging) { filter { request -> request.url.host != TvClient.STATS_HOST } }
+            // Pings are skipped by marker and, defensively, by path (tracking URLs may use either allowed host).
+            install(Logging) {
+                filter { request ->
+                    val path = request.url.encodedPathSegments.joinToString("/")
+                    !request.attributes.contains(StatsPing) && "api/stats" !in path
+                }
+            }
         }
         val http = InnerTubeHttp(client, config.maxResponseBytes)
         return InnerTubeAuthenticatedYouTube(

@@ -281,13 +281,19 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         lockKey: (accountId: String) -> Any,
         check: (JsonObject) -> Boolean = { true },
         payload: JsonObjectBuilder.() -> Unit,
-    ): AppResult<Unit> = call(endpoint.path) {
-        locks.withLock(lockKey(accountId)) {
-            post(endpoint, body(payload)).flatMap { root ->
-                if (check(root)) {
-                    AppResult.Success(Unit)
-                } else {
-                    AppResult.Failure(AppError.Parsing("${endpoint.path}: not applied"))
+    ): AppResult<Unit> {
+        // The account snapshot and the queue position are taken in the caller's context, before switching to
+        // dispatchers.io: on a multi-threaded io pool, two calls launched in order could otherwise reach the lock in
+        // either order.
+        val accountId = accounts.activeAccountId() ?: return notSignedIn()
+        return locks.withLock(lockKey(accountId)) {
+            call(endpoint.path, pinnedAccount = accountId) {
+                post(endpoint, body(payload)).flatMap { root ->
+                    if (check(root)) {
+                        AppResult.Success(Unit)
+                    } else {
+                        AppResult.Failure(AppError.Parsing("${endpoint.path}: not applied"))
+                    }
                 }
             }
         }

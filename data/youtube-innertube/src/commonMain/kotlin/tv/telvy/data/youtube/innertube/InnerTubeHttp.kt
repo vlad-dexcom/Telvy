@@ -15,6 +15,7 @@ import io.ktor.http.Url
 import io.ktor.http.content.TextContent
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.util.AttributeKey
 import io.ktor.utils.io.readAvailable
 import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
@@ -50,6 +51,7 @@ internal class InnerTubeHttp(private val client: HttpClient, private val maxResp
         method = HttpMethod.Get
         url(url)
         asAccount(accountId)
+        attributes.put(StatsPing, Unit)
         retry { noRetry() }
     }.execute { response -> HttpReply(response.status.value, null) }
 
@@ -77,6 +79,9 @@ internal class InnerTubeHttp(private val client: HttpClient, private val maxResp
         const val CHUNK_BYTES = 16 * 1024
     }
 }
+
+/** Marks playback-stats pings: their URLs carry `cpn` and tracking parameters, so the HTTP logger skips them. */
+internal val StatsPing: AttributeKey<Unit> = AttributeKey("TelvyStatsPing")
 
 /** Response body above `InnerTubeConfig.maxResponseBytes`; mapped to `AppError.Parsing`. */
 internal class ResponseTooLargeException : IllegalStateException("Response body too large")

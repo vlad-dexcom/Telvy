@@ -11,6 +11,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 class WatchSessionTest {
     private suspend fun InnerTubeEnv.start(config: InnerTubeConfig = InnerTubeEnv.Config): WatchSession {
         load("player")
@@ -142,9 +143,15 @@ class WatchSessionTest {
             if (second == 20) assertEquals(500, assertIs<AppError.Http>(result.failure()).status) else result.success()
             delay(1.seconds)
         }
-        session.onProgress(21.seconds, isPlaying = true).success()
+        // Attempts are throttled too: a failing host is not pinged on every tick.
+        for (second in 21..29) {
+            session.onProgress(second.seconds, isPlaying = true).success()
+            delay(1.seconds)
+        }
+        assertEquals(3, stats.size)
+        session.onProgress(30.seconds, isPlaying = true).success()
         val last = stats.last().query
-        assertEquals("10.000" to "21.000", last["st"] to last["et"])
+        assertEquals("10.000" to "30.000", last["st"] to last["et"])
         assertTrue(logs.entries.any { "stats/watchtime ping failed" in it.message })
     }
 
@@ -155,12 +162,50 @@ class WatchSessionTest {
         statsReply = { Reply.Io }
         assertIs<AppError.Network>(session.onProgress(0.seconds, isPlaying = true).failure())
         assertEquals(1, stats.size, "an IOException must not repeat a ping")
+        delay(10.seconds)
         statsReply = { Reply.Status(503) }
-        assertEquals(503, assertIs<AppError.Http>(session.onProgress(1.seconds, isPlaying = true).failure()).status)
+        assertEquals(503, assertIs<AppError.Http>(session.onProgress(10.seconds, isPlaying = true).failure()).status)
         assertEquals(2, stats.size, "a 5xx must not repeat a ping")
+        delay(10.seconds)
         statsReply = { Reply.Status(204) }
-        session.onProgress(2.seconds, isPlaying = true).success()
-        assertEquals(3, stats.size)
+        session.onProgress(20.seconds, isPlaying = true).success()
+        assertEquals(
+            listOf("playback", "playback", "playback"),
+            stats.map { it.url.encodedPath.substringAfterLast('/') }
+        )
+    }
+
+    @Test
+    fun ac23ASegmentNeverSpansASeekEvenIfThePingFails() = envTest {
+        signIn("a")
+        val session = start()
+        session.onProgress(100.seconds, isPlaying = true).success()
+        delay(5.seconds)
+        statsReply = { Reply.Status(500) }
+        session.onSeek(from = 105.seconds, to = 50.seconds).failure()
+        statsReply = { Reply.Status(204) }
+        delay(10.seconds)
+        session.onProgress(60.seconds, isPlaying = true).success()
+        val last = stats.last().query
+        assertEquals("50.000" to "60.000", last["st"] to last["et"])
+    }
+
+    @Test
+    fun ac23NothingIsReportedBeforeThePlaybackPingSucceeded() = envTest {
+        signIn("a")
+        val session = start()
+        statsReply = { Reply.Status(500) }
+        session.onProgress(0.seconds, isPlaying = true).failure()
+        session.onProgress(1.seconds, isPlaying = false).success()
+        session.onSeek(from = 1.seconds, to = 40.seconds).success()
+        assertEquals(1, stats.size)
+        statsReply = { Reply.Status(204) }
+        delay(10.seconds)
+        session.onProgress(40.seconds, isPlaying = true).success()
+        delay(10.seconds)
+        session.onProgress(50.seconds, isPlaying = true).success()
+        val last = stats.last().query
+        assertEquals("40.000" to "50.000", last["st"] to last["et"])
     }
 
     @Test

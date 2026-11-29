@@ -272,7 +272,9 @@ ping and watch time is never counted twice (AC-24).
 "LL" (Liked videos) cannot be edited with `edit_playlist`: `addToPlaylist(LL, v)` is `setRating(v, Like)` and
 `removeFromPlaylist(LL, v)` is `setRating(v, None)` (`like/removelike`), under the rating lock of `v` (AC-19).
 
-**Mutations.** Mutations of the same target are serialised in call order: one `Mutex` per (account, video) for
+**Mutations.** Mutations of the same target are serialised in call order (the account snapshot and the lock are
+taken in the caller's context, before switching to `dispatchers.io`, so the order also holds on a multi-threaded
+pool): one `Mutex` per (account, video) for
 ratings, per (account, channel) for subscriptions, and per (account, playlist, video) for playlist edits. A quick
 Like → None from the UI therefore always ends in the last requested state. A 2xx response counts as success only if
 the JSON body has no `error` object and, for `edit_playlist`, has `status: "STATUS_SUCCEEDED"`. Anything else is
@@ -323,6 +325,10 @@ is never logged.
    is sent while paused with no new watched time.
 5. Ping failures are logged at Warn and returned as `Failure`, but they never end the session. The next ping carries
    the cumulative segment. `finish` is idempotent; calls after `finish` return `Success` and send nothing.
+   The `watchtimeInterval` throttle applies to attempts, not only to successes (a failing host is not pinged on
+   every player tick; a failed playback ping is retried by the next `onProgress` after the interval). A seek always
+   starts the new segment at its target, even if the seek ping failed: a segment never spans a seek (the unsent
+   pre-seek time is dropped). Pause/seek/finish send nothing before the playback ping has succeeded.
 6. Every call checks that the session's account is still active. If not, it sends nothing and returns
    `AuthRequired(NotSignedIn)`, so progress is never attributed to an account that was switched in during playback.
 
@@ -353,9 +359,9 @@ channel names. It is built from the endpoint name and status only.
 a call cancels its in-flight request.
 
 **Logging.** The module logs only endpoint names, HTTP status codes, durations and renderer types. It never logs
-bodies, continuation tokens, `cpn`, tracking URLs, video titles, channel names, or account identifiers. Requests to
-the playback-stats host are excluded from core-network HTTP logging (a filter added to its `Logging` plugin), because
-their URLs carry `cpn` and tracking parameters. The client's `User-Agent` is always `TvClient.USER_AGENT`.
+bodies, continuation tokens, `cpn`, tracking URLs, video titles, channel names, or account identifiers. Ping requests
+(marked by a request attribute, and any `/api/stats/` path on either allowed host) are excluded from core-network
+HTTP logging (a filter added to its `Logging` plugin), because their URLs carry `cpn` and tracking parameters. The client's `User-Agent` is always `TvClient.USER_AGENT`.
 
 ### 3.4 `:data:youtube-testing` additions (package `tv.telvy.data.youtube.testing`)
 
