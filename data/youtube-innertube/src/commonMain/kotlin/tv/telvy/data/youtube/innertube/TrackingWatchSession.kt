@@ -47,6 +47,9 @@ internal class TrackingWatchSession(
     private var segmentStart: Duration? = null
     private var lastPing: Instant? = null
 
+    /** Whether the last [send] got a 2xx from the server, even if the call then failed the account check. */
+    private var delivered = false
+
     override suspend fun onProgress(position: Duration, isPlaying: Boolean): AppResult<Unit> = mutex.withLock {
         when {
             finished -> ok
@@ -80,7 +83,7 @@ internal class TrackingWatchSession(
         }
         val result = watchtime(position, state = "paused", final = true)
         // A switched account keeps the session open but silent; any attempted send ends it.
-        if (result !is AppResult.Failure || result.error !is AppError.AuthRequired) finished = true
+        if (delivered || result !is AppResult.Failure || result.error !is AppError.AuthRequired) finished = true
         result
     }
 
@@ -94,7 +97,7 @@ internal class TrackingWatchSession(
         if (!playbackSent) {
             lastPing = clock.now()
             val result = send("playback", playbackUrl, listOf("cmt" to seconds(position)))
-            if (result is AppResult.Success) playbackSent = true
+            if (delivered) playbackSent = true
             return result
         }
         return watchtime(position, state = "playing")
@@ -115,7 +118,9 @@ internal class TrackingWatchSession(
         }
         lastPing = clock.now()
         val result = send("watchtime", watchtimeUrl, params)
-        if (result is AppResult.Success) segmentStart = if (playing && !final) position else null
+        // Advance whenever the ping reached the server (also if its result was discarded after an account switch),
+        // so a segment is never reported twice.
+        if (delivered) segmentStart = if (playing && !final) position else null
         return result
     }
 
@@ -128,7 +133,10 @@ internal class TrackingWatchSession(
             length?.let { parameters["len"] = seconds(it) }
             params.forEach { (key, value) -> parameters[key] = value }
         }.build()
-        val result = pinned("stats/$name") { ping(url, "stats/$name") }
+        delivered = false
+        val result = pinned("stats/$name") {
+            ping(url, "stats/$name").also { delivered = it is AppResult.Success }
+        }
         if (result is AppResult.Failure) Log.w(TAG) { "stats/$name ping failed: ${result.error::class.simpleName}" }
         return result
     }

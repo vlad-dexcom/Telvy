@@ -6,7 +6,7 @@ plugins {
 }
 
 // AC-1: no dependency on :data:youtube-newpipe, :core:database or :core:settings (results are held in memory only).
-// `verifyInnerTubeIsolation` (build-logic, wired into `check`) enforces it on the resolved graph.
+// `verifyYouTubeApiIsolation` (build-logic, wired into `check`) enforces it on the resolved graph.
 kotlin {
     android {
         // jvmCommonTest also runs here without Robolectric; core:common's default Log sink calls android.util.Log.

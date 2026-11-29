@@ -1,6 +1,12 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package tv.telvy.data.youtube.innertube
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.common.UnavailableReason
@@ -219,6 +225,29 @@ class WatchSessionTest {
         assertNotSignedIn(session.onSeek(20.seconds, 30.seconds).failure())
         assertNotSignedIn(session.finish(30.seconds).failure())
         assertEquals(before, sent.size)
+    }
+
+    @Test
+    fun ac25APingDeliveredDuringASwitchIsNotReportedAgain() = envTest {
+        val a = signIn("a")
+        val b = signIn("b")
+        repository.switchTo(a).success()
+        val session = start()
+        session.onProgress(0.seconds, isPlaying = true).success()
+        delay(10.seconds)
+        val gate = CompletableDeferred<Unit>()
+        statsReply = { Reply.Gated(gate, Reply.Status(204)) }
+        val ping = scope.async { session.onProgress(10.seconds, isPlaying = true) }
+        scope.runCurrent()
+        repository.switchTo(b).success()
+        gate.complete(Unit)
+        assertNotSignedIn(ping.await().failure())
+        statsReply = { Reply.Status(204) }
+        repository.switchTo(a).success()
+        delay(10.seconds)
+        session.onProgress(20.seconds, isPlaying = true).success()
+        val last = stats.last().query
+        assertEquals("10.000" to "20.000", last["st"] to last["et"])
     }
 
     @Test

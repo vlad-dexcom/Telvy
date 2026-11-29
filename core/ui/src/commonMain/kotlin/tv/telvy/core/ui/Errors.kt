@@ -5,10 +5,14 @@ import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.common.AppError
+import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.common.UnavailableReason
 import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.action_retry
+import tv.telvy.core.resources.error_auth_reauth
+import tv.telvy.core.resources.error_auth_required
+import tv.telvy.core.resources.error_auth_secure_storage
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.error_http
 import tv.telvy.core.resources.error_network
@@ -31,11 +35,21 @@ import tv.telvy.core.resources.error_unavailable_unsupported
 @Composable
 public fun AppError.localizedMessage(): String = stringResource(messageResource())
 
-/** False for [AppError.Unavailable] except [UnavailableReason.BotCheck]; true otherwise. */
+/**
+ * False for [AppError.Unavailable] except [UnavailableReason.BotCheck], and for [AppError.AuthRequired] (retrying
+ * cannot help: the user has to sign in); true otherwise.
+ */
 public val AppError.isRetryable: Boolean
-    get() = this !is AppError.Unavailable || reason == UnavailableReason.BotCheck
+    get() = when (this) {
+        is AppError.Unavailable -> reason == UnavailableReason.BotCheck
+        is AppError.AuthRequired -> false
+        else -> true
+    }
 
-/** TelvyMessage with localizedMessage(); Retry hidden for non-retryable errors (Unavailable except BotCheck). */
+/**
+ * TelvyMessage with localizedMessage(); Retry hidden for non-retryable errors (Unavailable except BotCheck,
+ * AuthRequired).
+ */
 @Composable
 public fun ErrorState(error: AppError, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val retryable = error.isRetryable
@@ -70,6 +84,13 @@ internal fun AppError.messageResource(): StringResource = when (this) {
     is AppError.Unknown -> Res.string.error_generic
     is AppError.Parsing -> Res.string.error_parsing
     is AppError.Unavailable -> reason.messageResource()
+    is AppError.AuthRequired -> reason.messageResource()
+}
+
+private fun AuthRequiredReason.messageResource(): StringResource = when (this) {
+    AuthRequiredReason.NotSignedIn -> Res.string.error_auth_required
+    AuthRequiredReason.ReauthRequired -> Res.string.error_auth_reauth
+    AuthRequiredReason.SecureStorageUnavailable -> Res.string.error_auth_secure_storage
 }
 
 private fun UnavailableReason.messageResource(): StringResource = when (this) {

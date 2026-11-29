@@ -86,6 +86,9 @@
     <string name="error_unavailable_account_terminated">Аккаунт этого канала удалён.</string>
     <string name="error_unavailable_bot_check">YouTube просит подтвердить, что вы не робот. Попробуйте позже.</string>
     <string name="error_unavailable_unsupported">Этот контент не поддерживается.</string>
+    <string name="error_auth_required">Войдите в аккаунт Google, чтобы продолжить.</string>
+    <string name="error_auth_reauth">Срок действия входа истёк. Войдите снова.</string>
+    <string name="error_auth_secure_storage">Вход недоступен: на устройстве нет защищённого хранилища для учётных данных.</string>
 
     <!-- features-public: locale data for number formatting -->
     <string name="format_decimal_separator">,</string>

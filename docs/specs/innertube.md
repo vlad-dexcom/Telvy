@@ -627,10 +627,15 @@ Changes and clarifications made by the implementation PR (allowed by §3 "minor 
    no token is available instead of sending it bare; then innertube sets it on every request. Owner: `auth` /
    `security-tests`.
 3. **AC-1 build check.** The existing `verifyYouTubeApiIsolation` task in `build-logic` (wired into `check`) now also
-   forbids `:data:youtube-innertube`, `:data:auth` and `io.ktor:*` for `:data:youtube-api`, `:data:youtube-testing`
-   and `:feature:*`, and `:data:youtube-newpipe`, `:core:database`, `:core:settings` and NewPipe for
-   `:data:youtube-innertube` (the only `build-logic` change; §6 expected none).
-4. **`AppError.AuthRequired`.** No exhaustive `when` over `AppError` existed in the merged code (the only `when`,
-   `AppError.toUpdateError()` in `:data:updater`, has an `else`); all modules compile unchanged.
+   forbids `:data:youtube-innertube` and `:data:auth` (every classpath) and `io.ktor:*` (main **compile** classpaths
+   only) for `:data:youtube-api`, `:data:youtube-testing` and `:feature:*`, and `:data:youtube-newpipe`,
+   `:core:database`, `:core:settings` and NewPipe for `:data:youtube-innertube` (the only `build-logic` change; §6
+   expected none). AC-1 "do not resolve Ktor" is narrowed to "cannot compile against Ktor": features legitimately get
+   Ktor at runtime through `:core:ui` (Coil's Ktor network fetcher, `:core:network`).
+4. **`AppError.AuthRequired`.** Exhaustive `when`s over `AppError` are updated: `:core:ui` `Errors.kt`
+   (`messageResource()`, one en/ru string per `AuthRequiredReason`: "sign in to continue", "sign in again", "sign-in
+   unavailable without secure storage"), and `isRetryable` is false for `AuthRequired`, so `ErrorState` hides Retry
+   (features-public AC-12 updated, covered by `:core:ui` `ErrorsTest`). `AppError.toUpdateError()` in `:data:updater`
+   has an `else` and needs no change.
 5. **Contract shape.** `createSignedIn`/`createSignedOut` are `suspend` extensions on `TestScope` (§3.4), and
    `FakeAuthenticatedYouTube` records watch-session calls as `WatchReport`s.

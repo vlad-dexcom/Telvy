@@ -249,7 +249,8 @@ public class Pager<T, C>(
 /** Localized title/body for an AppError (one string per AppError type and per UnavailableReason). Never shows
  *  AppError.message (it is developer text, possibly English, possibly technical). */
 @Composable public fun AppError.localizedMessage(): String
-/** TelvyError with localizedMessage(); Retry hidden for non-retryable errors (Unavailable except BotCheck). */
+/** TelvyError with localizedMessage(); Retry hidden for non-retryable errors (Unavailable except BotCheck,
+ *  AuthRequired — added by the innertube PR). */
 @Composable public fun ErrorState(error: AppError, onRetry: () -> Unit, modifier: Modifier = Modifier)
 public val AppError.isRetryable: Boolean
 /** Route-argument guard (AC-6): content for a valid value, else ErrorState(Unavailable(NotFound)) without Retry. */
@@ -777,9 +778,9 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
 - AC-11 (UI) `VideoCard` shows duration or a LIVE badge, title, channel and the views/date line. It has
   `Role.Button` and a content description built from resources. On TV it renders `focusHighlight` (designsystem
   AC-15 style pixel check).
-- AC-12 `AppError.localizedMessage()` has a distinct resource for every `AppError` subtype and every
-  `UnavailableReason`. It never contains `AppError.message`. `isRetryable` is false for `Unavailable` except
-  `BotCheck`.
+- AC-12 `AppError.localizedMessage()` has a distinct resource for every `AppError` subtype, every
+  `UnavailableReason` and every `AuthRequiredReason`. It never contains `AppError.message`. `isRetryable` is false
+  for `Unavailable` except `BotCheck`, and for `AuthRequired` (the user has to sign in; innertube PR).
 - AC-13 The new `AppSettings` keys have the §3.3 names and defaults, and their names pass the `SettingKey`
   secret-name guard.
 
