@@ -1,0 +1,409 @@
+# Spec: app-shells
+
+Task `app-shells` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `core-modules` ([spec](core-modules.md))
+and `designsystem` ([spec](designsystem.md)).
+Status: **accepted** (decisions in §7). The implementation PR must reference the
+acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in its description.
+
+## 1. Goal
+
+Turn the placeholder `:app:android` and `:app:desktop` from #1 into real application shells that every later task
+plugs into:
+
+- **`:core:navigation`** (plan §2): type-safe top-level routes and navigation helpers on JetBrains
+  navigation-compose (Multiplatform), shared by the shells and `feature/*`.
+- **`:app:shared`** (new, see §7 decision 1): the common app UI — `TelvyApp()` (theme via `TelvyRoot`, adaptive top-level
+  navigation, `NavHost` with placeholder screens) and the Koin module graph that wires `core-modules`
+  implementations. Implementations are bound **only** here and in `app/*` (plan §2 dependency rule).
+- **`:app:android`**: one APK for TV and mobile — `TelvyApplication` starts Koin, `MainActivity` hosts `TelvyApp`;
+  secured manifest (only the launcher activity exported, no cleartext, no backups, `LAUNCHER` +
+  `LEANBACK_LAUNCHER`); flavors `full` (`tv.telvy`) and `foss` (`tv.telvy.foss`) with a per-flavor Koin module as
+  the extension point for later full-only features (self-update, Crashlytics).
+- **`:app:desktop`**: `main()` starts Koin, opens the Telvy window with `TelvyApp`, closes resources on exit.
+- **Build-time guards**: a merged-manifest security check for all four Android variants and a check that the
+  `foss` runtime classpath contains no Google/Firebase proprietary artifacts, both part of `./gradlew prePr`.
+
+## 2. Out of scope
+
+- Real screens (home, search, library, settings, video, channel, playlist, player) — `features-public`,
+  `library`, `settings-feature`. This task shows localized placeholder screens for the four top-level
+  destinations only.
+- Detail routes (`VideoRoute`, `ChannelRoute`, `PlaylistRoute`, player) — added by `features-public` together
+  with their screens.
+- Deep links (`ACTION_VIEW` intent filters, URL parsing, Desktop URL arguments) — see §7 decision 4.
+- Players, YouTube data sources, auth, PoToken — their Koin bindings are added by their own tasks.
+- Self-update and Crashlytics (`updater`, `crash-reporting`); this task only provides the `full`/`foss`
+  flavor module extension point and the `foss` dependency guard.
+- Release signing, packaging, notarization, MSI/DMG/DEB details beyond what #1 already configured (`packaging`).
+- App icons/banner artwork beyond the #1 placeholders; Android TV home-screen channels / Watch Next (P2).
+- Navigation 3 (`navigation3`) — the plan fixes navigation-compose.
+
+## 3. Public interfaces
+
+Signatures are normative for names and semantics; minor shape changes (extra default parameters, helpers) are
+allowed if this spec is updated in the same PR. All modules use `explicitApi()`.
+
+### 3.1 `:core:navigation` (package `tv.telvy.core.navigation`, `commonMain`)
+
+Conventions: `telvy.kmp.library` + `telvy.compose` + Kotlin serialization plugin. `api` dependency on
+`org.jetbrains.androidx.navigation:navigation-compose`. Depends on no other Telvy module.
+
+```kotlin
+/** Marker for routes of top-level destinations. Routes are @Serializable (type-safe navigation). */
+@Serializable public sealed interface TopLevelRoute
+
+@Serializable public data object HomeRoute : TopLevelRoute
+@Serializable public data object SearchRoute : TopLevelRoute
+@Serializable public data object LibraryRoute : TopLevelRoute
+@Serializable public data object SettingsRoute : TopLevelRoute
+
+/** Order of declaration = order in the navigation bar/rail/side menu. Home is the start destination. */
+public enum class TopLevelDestination(public val route: TopLevelRoute) {
+    Home(HomeRoute), Search(SearchRoute), Library(LibraryRoute), Settings(SettingsRoute);
+
+    public companion object {
+        public val Start: TopLevelDestination   // Home
+    }
+}
+
+/**
+ * Switches to a top-level destination: pops up to the start destination saving state, launchSingleTop,
+ * restoreState. Re-selecting the current destination pops its stack to its root.
+ */
+public fun NavController.navigateToTopLevel(destination: TopLevelDestination)
+
+/** Top-level destination that [this] destination belongs to (via NavDestination.hierarchy + hasRoute), or null. */
+public fun NavDestination?.topLevelDestination(): TopLevelDestination?
+
+/** Observes the current back stack entry and maps it with [topLevelDestination]. */
+@Composable public fun NavController.currentTopLevelDestinationAsState(): State<TopLevelDestination?>
+```
+
+### 3.2 `:app:shared` (package `tv.telvy.app`)
+
+Conventions: `telvy.kmp.library` + `telvy.compose`. Depends on `:core:navigation`, `:core:designsystem`,
+`:core:resources`, `:core:common`, `:core:model`, `:core:network`, `:core:security`, `:core:settings`,
+`:core:database`, Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`).
+
+```kotlin
+// ---- UI (commonMain) ----
+
+/**
+ * Root composable of both apps: TelvyRoot(deviceType) { AdaptiveScaffold(navigation = top-level navigation) {
+ * NavHost(startDestination = HomeRoute) } }. Resolves dependencies with koinInject()/koinViewModel(), so a
+ * Koin application must be started before composition.
+ */
+@Composable
+public fun TelvyApp(
+    modifier: Modifier = Modifier,
+    deviceType: DeviceType = rememberDeviceType(),
+    navController: NavHostController = rememberNavController(),
+)
+```
+
+Internal (not public API, listed for review): `TopLevelNavigation(layout: NavigationLayout, selected:
+TopLevelDestination?, onSelect: (TopLevelDestination) -> Unit)` renders one focusable item per destination
+(text labels `nav_home`, `nav_search`, `nav_library`, `nav_settings` from `:core:resources`, no icons) as a
+horizontal bottom bar or a vertical rail/side menu per `NavigationLayout`; items are a `dpadFocusGroup`, use
+`focusHighlight`, and expose the selected state for accessibility (`Role.Tab`, `selected`).
+`PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
+`features-public`.
+
+```kotlin
+// ---- DI (commonMain) ----
+
+/** App identity, provided by the platform/flavor module. */
+public enum class Distribution { Full, Foss, Desktop }
+
+public data class AppInfo(
+    val versionName: String,
+    val distribution: Distribution,
+    val isDebug: Boolean,
+)
+
+/** Platform-independent definitions (all `single`, lazy, none createdAtStart):
+ *  DispatcherProvider → DefaultDispatcherProvider; kotlin.time.Clock → Clock.System (or the core-modules fallback);
+ *  NetworkConfig (userAgent "Telvy/<versionName>"); HttpClient → createHttpClient(get()) with onClose { close() };
+ *  Settings → DataStoreSettings(createSettingsDataStore(get<SettingsPath>().path, appScope));
+ *  TelvyDatabase → createDatabase(get<DatabaseDriverFactory>().create()) with onClose closing the driver;
+ *  CoroutineScope (named "app") → SupervisorJob + Dispatchers.Default, cancelled onClose. */
+public val coreModule: Module
+
+/** Platform bindings: SecureStorage → PlatformSecureStorage, DatabaseDriverFactory, SettingsPath, AppInfo pieces. */
+public expect fun platformModule(): Module
+
+/** Everything the app needs, in override-safe order. [extra] lets an app module add flavor/test modules last. */
+public fun appModules(vararg extra: Module): List<Module>   // = listOf(platformModule(), coreModule) + extra
+
+/** Location of the non-secret settings DataStore file (core-modules §3.5). */
+public data class SettingsPath(val path: okio.Path)
+
+/** Applies process-wide settings before Koin starts: Log.minLevel = Debug if [isDebug] else Warn (core-modules §3.1). */
+public fun configureLogging(isDebug: Boolean)
+```
+
+Platform actuals of `platformModule()`:
+
+| Binding | `androidMain` | `desktopMain` |
+|---|---|---|
+| `SecureStorage` | `PlatformSecureStorage(androidContext())` | `PlatformSecureStorage("tv.telvy.desktop")` |
+| `DatabaseDriverFactory` | `DatabaseDriverFactory(androidContext())` | `DatabaseDriverFactory(File(appDataDir, "telvy.db"))` |
+| `SettingsPath` | `filesDir/datastore/telvy.preferences_pb` | `AppDirectories` data dir `/telvy.preferences_pb` |
+
+`AppInfo` is bound by the app module (Android: per flavor, `versionName` from `PackageManager`, `isDebug` from
+`ApplicationInfo.FLAG_DEBUGGABLE`; Desktop: `Distribution.Desktop`, version from the packaged app, `isDebug` false
+unless system property `telvy.debug=true`).
+
+### 3.3 `:app:android` (package `tv.telvy`)
+
+```kotlin
+/** Declared in the manifest as android:name. Starts Koin once; no Koin logger (EmptyLogger) to avoid leaking
+ *  definitions/values into logcat (§3.8). */
+public class TelvyApplication : Application() {
+    override fun onCreate()   // configureLogging(isDebuggable); startKoin { androidContext(this); modules(appModules(flavorModule)) }
+}
+
+public class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?)   // enableEdgeToEdge(); setContent { TelvyApp() }
+}
+
+// src/full/kotlin/tv/telvy/FlavorModule.kt and src/foss/kotlin/tv/telvy/FlavorModule.kt
+/** Binds AppInfo with Distribution.Full / Distribution.Foss. updater and crash-reporting add their
+ *  full-only bindings here; foss gets no-op alternatives where an interface must be satisfied. */
+internal val flavorModule: Module
+```
+
+Manifest (`src/main/AndroidManifest.xml`) after this task:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-feature android:name="android.software.leanback" android:required="false" />
+<uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+<application
+    android:name=".TelvyApplication"
+    android:allowBackup="false"
+    android:fullBackupContent="false"
+    android:dataExtractionRules="@xml/data_extraction_rules"
+    android:usesCleartextTraffic="false"
+    android:networkSecurityConfig="@xml/network_security_config"
+    android:theme="@style/Theme.Telvy"
+    android:banner="@drawable/banner" android:icon="@drawable/ic_launcher"
+    android:label="@string/app_name" android:supportsRtl="true">
+    <!-- Theme.Telvy = DeviceDefault.NoActionBar with a black window background (no white flash). -->
+    <activity android:name=".MainActivity" android:exported="true" android:configChanges="…as in #1…">
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent-filter>
+    </activity>
+    <!-- §7 decision 3: AndroidX ProfileInstallerReceiver (exported by default) is removed. -->
+    <receiver android:name="androidx.profileinstaller.ProfileInstallerReceiver" tools:node="remove" />
+</application>
+```
+
+`MainActivity` is exported because Android requires it for `LAUNCHER`/`LEANBACK_LAUNCHER`; it is the single
+exception allowed by §3.5. It accepts no extras/data: the intent is not read.
+
+### 3.4 `:app:desktop` (package `tv.telvy.desktop`)
+
+```kotlin
+/** configureLogging(isDebug); startKoin { modules(appModules(desktopAppModule)) }; application {
+ *  Window(title = app_name, state = rememberWindowState(size = 1280×800 dp), onCloseRequest = ::exitApplication)
+ *  { window.minimumSize = 640×480; TelvyApp() } }; stopKoin() after application() returns. */
+public fun main()
+```
+
+Back on Desktop: `Esc` pops the back stack when it is not at the start destination and no focused child consumed
+the key (text fields keep `Esc`). `Backspace` is not a back key.
+
+### 3.5 Build checks (`build-logic`)
+
+```kotlin
+/** Pure checker, unit-tested in build-logic (src/test) with fixture manifests. */
+object ManifestSecurityRules {
+    data class Violation(val rule: String, val message: String)
+    fun check(mergedManifestXml: String, applicationId: String, isRelease: Boolean): List<Violation>
+}
+```
+
+- `telvy.android.application` registers `check<Variant>ManifestSecurity` for every variant
+  (`androidComponents.onVariants`, input `SingleArtifact.MERGED_MANIFEST`), failing on any violation.
+- It also registers `checkFossDependencies`: fails if `fossReleaseRuntimeClasspath` resolves any module in the
+  groups `com.google.firebase`, `com.google.android.gms`, `com.google.android.play`, `com.google.mlkit`.
+- It also registers `checkNetworkSecurityConfig`: fails if a `network_security_config.xml` exists in any source set
+  other than `src/main`, or if the main one allows cleartext, trusts anything but `system` anchors, or has
+  `debug-overrides`.
+- `prePr` depends on all four `check*ManifestSecurity` tasks, `checkFossDependencies`, `checkNetworkSecurityConfig` and
+  `gradle.includedBuild("build-logic").task(":convention:test")`.
+
+Rules enforced by `ManifestSecurityRules` (each has its own rule id):
+
+| Rule | Requirement |
+|---|---|
+| `backup` | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules` set |
+| `cleartext` | `usesCleartextTraffic="false"` and `networkSecurityConfig` set |
+| `launcher` | exactly one activity has `MAIN` + `LAUNCHER` + `LEANBACK_LAUNCHER`, and it is `tv.telvy.MainActivity` |
+| `exported` | no `activity`/`activity-alias`/`service`/`receiver`/`provider` other than the launcher activity has `exported="true"` |
+| `provider` | no `provider` is exported, and none sets `grantUriPermissions="true"` without being non-exported |
+| `permissions` | `uses-permission` ⊆ { `INTERNET`, `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` } |
+| `features` | `leanback` and `touchscreen` `uses-feature` present with `required="false"` |
+| `release` | for release variants: no `debuggable="true"`, no `testOnly="true"` |
+
+## 4. Acceptance criteria
+
+Each AC maps to at least one test named/annotated with its ID. UI tests use `runComposeUiTest` in
+`desktopTest` (designsystem decision 6: no emulator/Robolectric in `prePr`).
+
+**navigation (`:core:navigation`)**
+- AC-1 `TopLevelDestination` entries are `Home, Search, Library, Settings` in that order; `Start` is `Home`; each
+  route serializes/deserializes (type-safe navigation round-trip via a `NavHost` in a UI test).
+- AC-2 (UI) `navigateToTopLevel(Search)` from Home shows Search; Back then returns to Home (not the previous
+  top-level destination chain), i.e. at most `Home` + one other top-level entry are on the back stack.
+- AC-3 (UI) Switching Search → Library → Search restores Search's saved state (a `rememberSaveable` counter
+  in the placeholder survives the switch); `launchSingleTop` prevents duplicate entries when re-selecting.
+- AC-4 `topLevelDestination()` maps each top-level destination (and a nested destination inside its graph) to the
+  right enum value and returns null for `null`.
+
+**app UI (`:app:shared`)**
+- AC-5 (UI) `TelvyApp` with `DeviceType.Tv` renders a side menu, `Phone` at compact width a bottom bar,
+  `Desktop` at 1280dp a side menu and at 800dp a rail (designsystem §3.1 table), each with four items labelled
+  from `:core:resources` (English test locale).
+- AC-6 (UI) Clicking/pressing Enter on a navigation item navigates to that destination and marks only that item
+  selected (semantics `selected`).
+- AC-7 (UI, TV) After launch with `DeviceType.Tv`, the selected Home item has focus without any pointer input;
+  `Down` moves focus to Search, `Enter` opens Search; `Up` from the first item keeps focus in the menu.
+- AC-8 (UI, Desktop) `Esc` on a non-start destination returns to Home; `Esc` at Home does nothing (window stays,
+  back stack unchanged); `Esc` while a text field is focused does not navigate.
+- AC-9 (UI) A `ViewModel` declared with Koin `viewModelOf` and obtained with `koinViewModel()` inside a
+  destination is scoped to its back stack entry: same instance while the destination is shown, `onCleared`
+  called after the entry is popped.
+
+**DI**
+- AC-10 Koin `verify()` (koin-test) passes for `appModules()` on Desktop and for the Android
+  `platformModule()` + `coreModule` + each flavor module (with `Context` as an extra type).
+- AC-11 Starting Koin with `appModules()` and composing `TelvyApp` does not create `SecureStorage`,
+  `HttpClient` or `TelvyDatabase` (recording test overrides), so startup does no keyring access, file I/O for the
+  database, or network I/O.
+- AC-12 `stopKoin()` closes the `HttpClient`, the SQL driver and cancels the app `CoroutineScope`.
+- AC-13 `configureLogging(false)` sets `Log.minLevel = Warn`; `configureLogging(true)` sets `Debug`.
+- AC-14 Each flavor module binds `AppInfo.distribution` `Full` / `Foss` respectively (Android host unit test per
+  flavor: `testFullDebugUnitTest`, `testFossDebugUnitTest`); Desktop binds `Desktop`.
+
+**Android manifest and flavors**
+- AC-15 `ManifestSecurityRules` unit tests: the real-world-shaped valid fixture has no violations; one fixture per
+  rule in §3.5 produces exactly that rule's violation (e.g. an extra exported receiver, a missing
+  `LEANBACK_LAUNCHER`, `allowBackup="true"`, `usesCleartextTraffic="true"`, an exported provider, an extra
+  `READ_EXTERNAL_STORAGE` permission, `debuggable="true"` in release).
+- AC-16 `check<Variant>ManifestSecurity` passes for `fullDebug`, `fossDebug`, `fullRelease`, `fossRelease` merged
+  manifests (incl. components merged from AndroidX libraries) and runs as part of `prePr`.
+- AC-17 `applicationId` is `tv.telvy` for `full` and `tv.telvy.foss` for `foss` (asserted by the variant check,
+  which also verifies the launcher activity class `tv.telvy.MainActivity`).
+- AC-18 `checkFossDependencies` passes and fails when a forbidden group is added (test via a fixture/`GradleRunner`
+  or a unit-tested pure function over resolved coordinates).
+- AC-19 `network_security_config.xml` exists only in `src/main` (no flavor/build-type overrides), keeps
+  `cleartextTrafficPermitted="false"`, trusts only `system` anchors and has no `debug-overrides` (`checkNetworkSecurityConfig`, with
+  unit-tested failing fixtures for each condition).
+
+**Desktop**
+- AC-20 (UI) The desktop window content (`TelvyApp` under `Distribution.Desktop`) renders Home on start; window
+  title is the localized `app_name`.
+
+**build**
+- AC-21 `./gradlew prePr` passes: all four Android variants and the Desktop distributable build, release R8
+  succeeds with Koin/navigation/serialization (no missing-class warnings promoted to errors), dependency
+  verification metadata is updated for every new artifact. The placeholder `Platform`/`appTitle` from #1 is no
+  longer used by `app/*` (removed if nothing else uses it).
+
+## 5. §3 security checklist
+
+| § | Applies | How it is satisfied |
+|---|---|---|
+| 3.1 Network | Yes | `usesCleartextTraffic="false"` + `network_security_config` (cleartext off, system trust anchors only, no debug overrides) enforced per variant (AC-15, AC-16, AC-19). The only `HttpClient` binding is `core:network`'s `createHttpClient` (HTTPS-only); no engine/TLS customization in app modules (detekt `ForbiddenSecurityApi` from core-modules). |
+| 3.2 Tokens | Yes (wiring) | `SecureStorage` is bound only to `PlatformSecureStorage` (Keystore / OS keyring, refusal fallback); no plaintext alternative is registered (AC-10). Created lazily, so the keyring is not touched at startup (AC-11). |
+| 3.3 Auth-header isolation | No | No auth plugin in this task; the bound `HttpClient` adds no `Authorization` (core-modules AC-11). |
+| 3.4 Backups | Yes | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules` excluding all domains; enforced by the `backup` rule in all variants (AC-15, AC-16). |
+| 3.5 Android components | Yes | **Exception: `MainActivity` is `exported="true"`** — Android requires it for the `LAUNCHER`/`LEANBACK_LAUNCHER` intent filter, and §3.5 allows the launcher activity explicitly; it reads no intent extras/data, so no action can be triggered from outside. Every other component is not exported: AndroidX `ProfileInstallerReceiver` is removed with `tools:node="remove"`, any other library-merged component must be `exported="false"`; no exported providers; permissions allow-listed (AC-15…AC-17). No deep link filters in this task (§7 decision 4). |
+| 3.6 Updates | No | `updater` task; the `full` flavor module is its extension point. |
+| 3.7 Remote JS | No | No WebView/JCEF in the shells. |
+| 3.8 Logs | Yes | `Log.minLevel` Warn unless the build is debuggable (AC-13); Koin runs with no logger, so definitions/values are never logged. |
+| 3.9 Privacy | Yes | `foss` has no Google/Firebase proprietary artifacts (AC-18); no analytics/crash reporting added here. |
+| 3.10 Supply chain | Yes | Koin, navigation-compose, kotlinx-serialization plugin pinned in the catalog and recorded in `verification-metadata.xml` (AC-21). |
+| 3.11 R8 / debuggable | Yes | Release keeps `isMinifyEnabled`/`isShrinkResources`, `isDebuggable = false`; the `release` rule rejects `debuggable`/`testOnly` in merged release manifests (AC-15, AC-16); release builds in `prePr` (AC-21). |
+| 3.12 DIAL / cast | No | Future (P2). |
+
+## 6. Dependencies and impact on other modules
+
+New catalog entries (latest stable compatible with Compose Multiplatform 1.12.x; final versions in the
+implementation PR): `org.jetbrains.androidx.navigation:navigation-compose`, Koin BOM 4.x (`koin-core`,
+`koin-android`, `koin-compose`, `koin-compose-viewmodel`, `koin-test`), Kotlin serialization Gradle plugin
+(`org.jetbrains.kotlin.plugin.serialization`, `version.ref = "kotlin"`) if core-modules has not already added it,
+`kotlinx-serialization-core` via navigation.
+
+Module graph (all `implementation` unless noted):
+
+```
+core:navigation                     (api navigation-compose)
+app:shared  → core:navigation (api), core:designsystem (api), core:resources,
+              core:common, core:model, core:network, core:security, core:settings, core:database
+app:android → app:shared, koin-android, androidx.activity-compose
+app:desktop → app:shared, compose.desktop.currentOs
+```
+
+Shared-file changes:
+- `settings.gradle.kts`: `include(":core:navigation")`, `include(":app:shared")`.
+- `gradle/libs.versions.toml`: append-only entries above.
+- `gradle/verification-metadata.xml`: additive.
+- `build-logic`: `AndroidApplicationConventionPlugin` registers the manifest and foss checks; `ManifestSecurityRules`
+  + its unit tests (adds `kotlin-test`/JUnit to `build-logic` test dependencies); `build.gradle.kts` `prePr` gains
+  the new dependencies listed in §3.5.
+- `app/android`: manifest (`android:name`, `INTERNET`, theme, overrides for library components), `res/values/themes.xml`,
+  `src/full`, `src/foss` source sets, `TelvyApplication`, new `MainActivity`.
+- `app/desktop`: new `Main.kt`.
+- `core/common`: remove the #1 `Platform`/`appTitle` placeholder and its test if unused (core-modules kept it
+  only for `app/*`).
+
+Consumers / impact:
+- `features-public`: adds detail routes and real screens, replaces `PlaceholderScreen` destinations in the
+  `NavHost` of `:app:shared`, and binds its ViewModels/repositories in Koin modules passed to `appModules`.
+- `updater`, `crash-reporting`: add bindings to the `full` `flavorModule` (and no-ops in `foss`); their artifacts
+  must keep `checkFossDependencies` green.
+- `auth`, `youtube-newpipe`, `potoken`, `player-*`: provide Koin modules that the app modules include; feature
+  modules keep depending only on `*-api`, `player/api`, `core/*` (plan §2).
+- The dependency rule (plan §2) is unchanged: `core:navigation` is a leaf core module; `:app:shared` is an
+  `app/*` module and is the only common place where implementations are wired.
+
+## 7. Resolved decisions
+
+All proposals below were accepted (decided by the coordinator on behalf of the user); decision 3 was refined.
+
+1. **Where does the common app UI and Koin graph live?** Plan §2 lists only `app/android` and `app/desktop`, which
+   are platform application modules and cannot share Kotlin code directly.
+   *Decision*: a new KMP module `:app:shared` (commonMain + androidMain + desktopMain). It is an `app/*` module, so
+   wiring implementations there respects the dependency rule; `app/android` and `app/desktop` stay thin entry
+   points.
+2. **Placeholder screens or nothing?** *Decision*: four localized placeholder top-level screens (`TelvyMessage`
+   with the destination label) so navigation, focus and back behaviour are testable now (AC-2…AC-8);
+   `features-public` replaces them.
+3. **Library components exported by default** (e.g. AndroidX `ProfileInstallerReceiver`, exported with the
+   `DUMP` permission). §3.5 allows only the launcher activity and deep links.
+   *Decision*: strict reading. `ProfileInstallerReceiver` is **removed** from the merged manifest with
+   `<receiver android:name="androidx.profileinstaller.ProfileInstallerReceiver" tools:node="remove" />` in
+   `src/main/AndroidManifest.xml` (baseline profiles are still installed at app startup by the profileinstaller
+   initializer; only the adb/benchmark broadcast triggers are lost). Removal is preferred over flipping
+   `exported`; any other library component exported by default is removed the same way, or set to
+   `exported="false"` only if the app needs it internally. The `exported` rule makes any new one fail `prePr`, so
+   future libraries are reviewed explicitly.
+4. **Deep links in this task?** *Decision*: no. No `ACTION_VIEW` filters and no URL parsing now; they come with
+   the destinations in `features-public` (or later), with strict `VideoId`/`ChannelId`/`PlaylistId` validation
+   and no account/state-changing actions from intents (§3.5). `MainActivity` ignores intent data until then.
+5. **Back on TV at the start destination.** *Decision*: system default (finish the activity). No
+   "press Back again to exit" and no focus-to-menu-on-Back behaviour in this task; revisit in `features-public`
+   if the device matrix shows a need.
+6. **Debug mode on Desktop** (no build types). *Decision*: release-level logging (`Warn`) always, unless
+   `-Dtelvy.debug=true` is passed; the packaged app never sets it.
+7. **Koin logging.** *Decision*: no Koin logger in any build (`EmptyLogger`); Koin's own logs could print
+   definitions and values, which would bypass `Redactor`. Resolution errors still surface as exceptions.
+8. **Window defaults on Desktop.** *Decision*: 1280×800 dp initial size, 640×480 minimum, no persisted window
+   position/size in this task (can be added later via `:core:settings`).
