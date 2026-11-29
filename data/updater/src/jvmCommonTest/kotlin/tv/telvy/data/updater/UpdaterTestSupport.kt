@@ -145,8 +145,12 @@ internal class FakeOsVerifier(
     private val log: CallLog,
     var result: OsSignatureResult = OsSignatureResult.NotApplicable,
 ) : OsSignatureVerifier {
+    /** When set, verify() suspends on it (after completing [entered]). */
+    var gate: Gate? = null
+
     override suspend fun verify(file: Path, artifact: UpdateManifest.Artifact): OsSignatureResult {
         log.add("osVerify")
+        gate?.pass()
         return result
     }
 }
@@ -155,8 +159,12 @@ internal class FakeOsVerifier(
 internal class FakeInstaller(private val log: CallLog, var canInstall: Boolean = true) : PackageInstallerGateway {
     var installed: Path? = null
 
+    /** When set, install() suspends on it (after completing [entered]), like waiting for the system confirmation. */
+    var gate: Gate? = null
+
     override suspend fun install(file: Path, sha256: String, artifact: UpdateManifest.Artifact): AppResult<Unit> {
         log.add("install")
+        gate?.pass()
         if (sha256Hex(Files.readAllBytes(file.toNioPath())) != sha256) {
             return AppResult.Failure(AppError.Security("HashMismatch"))
         }
@@ -167,6 +175,17 @@ internal class FakeInstaller(private val log: CallLog, var canInstall: Boolean =
     override fun canInstall(): Boolean = canInstall
 
     override fun openInstallPermissionSettings(): Boolean = true
+}
+
+/** A suspension point a test can observe ([entered]) and release ([open]). */
+internal class Gate {
+    val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+    val open = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    suspend fun pass() {
+        entered.complete(Unit)
+        open.await()
+    }
 }
 
 internal class RecordingSelector(private val log: CallLog, private val delegate: ArtifactSelector) : ArtifactSelector {

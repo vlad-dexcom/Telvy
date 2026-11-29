@@ -13,14 +13,15 @@ import androidx.navigation.navDeepLink
 import org.junit.runner.RunWith
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import tv.telvy.app.updateUiModule
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.data.updater.UpdateService
+import tv.telvy.feature.update.UpdateViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -38,7 +39,7 @@ import kotlin.test.assertTrue
 class MainActivityIntentTest {
     @BeforeTest
     fun startUpdateUi() {
-        startKoin { modules(updateUiModule, module { single<UpdateService> { UpdateService.Disabled } }) }
+        startKoin { modules(module { viewModel { UpdateViewModel(UpdateService.Disabled) } }) }
     }
 
     @AfterTest

@@ -10,6 +10,7 @@ plugins {
 // the Kotlin platform attribute.
 kotlin {
     jvmToolchain(libs.versions.jvmToolchain.get().toInt())
+    explicitApi()
     compilerOptions {
         allWarningsAsErrors.set(true)
     }

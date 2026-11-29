@@ -15,7 +15,7 @@ internal const val Usage: String = """usage:
 
 Passphrases are read from the terminal only. See docs/updates.md."""
 
-fun main(args: Array<String>) {
+public fun main(args: Array<String>) {
     val environment = SignerEnvironment(
         console = SystemPassphraseConsole,
         stdout = System.out,
@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
 }
 
 /** Runs one command; returns the process exit code (0 success, 1 failure, 2 usage error). */
-fun run(args: List<String>, env: SignerEnvironment): Int {
+internal fun run(args: List<String>, env: SignerEnvironment): Int {
     val commands = Commands(env)
     val command: ((List<String>) -> Unit)? = when (args.firstOrNull()) {
         "keygen" -> commands::keygen

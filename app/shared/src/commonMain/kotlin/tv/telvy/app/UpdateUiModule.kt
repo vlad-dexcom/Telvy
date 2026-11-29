@@ -9,6 +9,6 @@ import tv.telvy.feature.update.UpdateViewModel
  * Update UI bindings (updater spec §6). `UpdateService` itself is bound by the app modules: the updater for `full`
  * and Desktop, `UpdateService.Disabled` for `foss`.
  */
-public val updateUiModule: Module = module {
+internal val updateUiModule: Module = module {
     viewModel { UpdateViewModel(get()) }
 }

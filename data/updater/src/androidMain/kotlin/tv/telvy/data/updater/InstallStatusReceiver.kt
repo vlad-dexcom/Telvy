@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Non-exported receiver of the PackageInstaller commit status, reached only through the explicit PendingIntent of
  * [AndroidPackageInstallerGateway]. Broadcasts for a session id the gateway did not create are ignored (AC-21).
  */
-public class InstallStatusReceiver : BroadcastReceiver() {
+internal class InstallStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, NoSession)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)

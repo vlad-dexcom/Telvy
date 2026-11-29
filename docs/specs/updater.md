@@ -598,3 +598,9 @@ Minor shape changes made in the implementation PR, with justification (§3 allow
   once per app start (not on recomposition or rotation) without `:app:shared` resolving `UpdateService` itself.
 - `DefaultUpdateService` resolves the `HttpClient` and `Settings` lazily (internal constructor), so composing
   `TelvyApp` with the real updater still creates no `HttpClient` at startup (app-shells AC-11).
+- Cancellation: `check()`, `download()` and `install()` run as a job that `cancel()` stops. When that job or the
+  calling coroutine (a screen's `viewModelScope`) is cancelled, the service restores a usable state under
+  `NonCancellable`: `Checking` → `Idle`; `Downloading`/`Verifying` → partial file deleted, `Available`; `Installing`
+  → `ReadyToInstall` with the verified file kept. The app singleton is never left busy.
+- Startup cleanup (§3.2 Android/Desktop, AC-16) runs at the start of every `check()`, so it also runs on startup
+  when the auto-check is not due, `AutoCheck` is off, or the updater is `NotConfigured`.

@@ -1,7 +1,7 @@
 package tv.telvy.tools.updatesigner
 
 /** Thrown for invalid command lines; leads to the usage text and exit code 2. */
-class UsageException(message: String, cause: Throwable? = null) : Exception(message, cause)
+internal class UsageException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 internal fun usageError(message: String, cause: Throwable? = null): Nothing = throw UsageException(message, cause)
 

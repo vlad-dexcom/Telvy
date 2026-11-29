@@ -190,16 +190,27 @@ class UpdateServiceDownloadTest {
         assertTrue(h.artifactRequests().isEmpty())
     }
 
-    /** AC-16: startup cleanup deletes downloads for versions ≤ installed and partial files, keeps newer ones. */
+    /**
+     * AC-16: startup cleanup deletes downloads for versions ≤ installed and partial files, keeps newer ones — on every
+     * startup check, even when the auto-check is not due or AutoCheck is off.
+     */
     @Test
     fun ac16StartupCleanup() = runTest {
         val h = UpdaterHarness()
         val fs = FileSystem.SYSTEM
+        h.settings.set(UpdateSettings.LastCheckEpochSeconds, h.clock.now().epochSeconds.toString())
+        h.settings.set(UpdateSettings.AutoCheck, false)
         listOf("update-1.1.0.apk", "update-1.2.0.apk", "update-1.3.0.apk.part", "junk.bin", "update-1.4.0.apk")
             .forEach { fs.write(h.downloadDir / it) { writeUtf8("x") } }
-        h.overrides[UpdateEndpoints.MANIFEST_URL] = { respond("", HttpStatusCode.NotFound) }
-        h.service.check(userInitiated = true)
+        h.service.check(userInitiated = false)
         assertEquals(listOf("update-1.4.0.apk"), h.files().map { it.name })
+        assertTrue(h.requests.isEmpty())
+
+        val unconfigured = UpdaterHarness(publicKeys = emptyList())
+        fs.write(unconfigured.downloadDir / "update-1.1.0.apk") { writeUtf8("x") }
+        unconfigured.service.check(userInitiated = false)
+        assertTrue(unconfigured.files().isEmpty())
+        assertEquals(UpdateState.NotConfigured, unconfigured.service.state.value)
     }
 
     /** AC-17: the verified file modified before install() → HashMismatch from the gateway re-hash; file deleted. */

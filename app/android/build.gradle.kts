@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     testImplementation(libs.koin.test)
+    testImplementation(projects.feature.update)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
     robolectricSdk(libs.robolectric.android.all)

@@ -106,28 +106,53 @@ public class DefaultUpdateService internal constructor(
     @Volatile
     private var ready: Ready? = null
 
+    /** The running check, download or install ([cancel] stops it). */
     @Volatile
-    private var downloadJob: Job? = null
+    private var activeJob: Job? = null
 
     private fun isConfigured(): Boolean = publicKeys.isNotEmpty() && installedApp.version != null
 
     @Suppress("ReturnCount")
     override suspend fun check(userInitiated: Boolean) {
-        if (!isConfigured()) {
-            mutableState.value = UpdateState.NotConfigured
-            return
-        }
         if (!busy.tryLock()) return
         try {
-            if (!userInitiated && !isAutoCheckDue()) return
+            // Every startup (check(false) runs once per app start), independent of AutoCheck and the interval (AC-16).
             withContext(dispatchers.io) { cleanupDownloads() }
+            if (!isConfigured()) {
+                mutableState.value = UpdateState.NotConfigured
+                return
+            }
+            if (!userInitiated && !isAutoCheckDue()) return
             pending = null
             ready = null
             mutableState.value = UpdateState.Checking
             settings.set(UpdateSettings.LastCheckEpochSeconds, clock.now().epochSeconds.toString())
-            mutableState.value = runCheck(userInitiated)
+            runCancellable(onCancelled = { mutableState.value = UpdateState.Idle }) {
+                mutableState.value = runCheck(userInitiated)
+            }
         } finally {
             busy.unlock()
+        }
+    }
+
+    /**
+     * Runs [block] as a job that [cancel] can stop. When it is cancelled — by [cancel] or because the caller (e.g. a
+     * screen's ViewModel) went away — [onCancelled] restores a usable state under [NonCancellable], so the singleton
+     * service never stays in Checking/Downloading/Verifying/Installing with a partial file (spec §3.1 `cancel()`).
+     */
+    private suspend fun runCancellable(onCancelled: suspend () -> Unit, block: suspend () -> Unit) {
+        try {
+            coroutineScope {
+                val job = launch { block() }
+                activeJob = job
+                job.join()
+                if (job.isCancelled) withContext(NonCancellable) { onCancelled() }
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { onCancelled() }
+            throw e
+        } finally {
+            activeJob = null
         }
     }
 
@@ -185,17 +210,14 @@ public class DefaultUpdateService internal constructor(
         if (mutableState.value !is UpdateState.Available) return
         if (!busy.tryLock()) return
         try {
-            coroutineScope {
-                val job = launch { downloadAndVerify(target) }
-                downloadJob = job
-                job.join()
-                if (job.isCancelled) {
-                    withContext(NonCancellable) { deleteDownloads() }
-                    mutableState.value = UpdateState.Available(target.release)
-                }
+            val restore: suspend () -> Unit = {
+                withContext(dispatchers.io) { deleteDownloads() }
+                ready = null
+                pending = target
+                mutableState.value = UpdateState.Available(target.release)
             }
+            runCancellable(onCancelled = restore) { downloadAndVerify(target) }
         } finally {
-            downloadJob = null
             busy.unlock()
         }
     }
@@ -236,7 +258,7 @@ public class DefaultUpdateService internal constructor(
             OsSignatureResult.NotApplicable -> OsSignatureStatus.NotApplicable
         }
         pending = null
-        ready = Ready(release, artifact, file)
+        ready = Ready(release, artifact, file, osSignature)
         mutableState.value = UpdateState.ReadyToInstall(release, osSignature)
     }
 
@@ -307,12 +329,18 @@ public class DefaultUpdateService internal constructor(
             }
             // Android: the system confirmation follows; Desktop: Installing only once the OS installer runs.
             if (target.artifact.kind == ApkKind) mutableState.value = UpdateState.Installing
-            // V7: the gateway re-hashes the file while consuming it (TOCTOU, AC-17).
-            when (val result = installer.install(target.file, target.artifact.sha256, target.artifact)) {
-                is AppResult.Success -> mutableState.value = UpdateState.Installing
-                is AppResult.Failure -> {
-                    ready = null
-                    failAndDelete(result.error.toUpdateError())
+            // V7: the gateway re-hashes the file while consuming it (TOCTOU, AC-17). If the caller goes away before the
+            // installer reports, the verified file stays and Install can be pressed again.
+            val restore: suspend () -> Unit = {
+                mutableState.value = UpdateState.ReadyToInstall(target.release, target.osSignature)
+            }
+            runCancellable(onCancelled = restore) {
+                when (val result = installer.install(target.file, target.artifact.sha256, target.artifact)) {
+                    is AppResult.Success -> mutableState.value = UpdateState.Installing
+                    is AppResult.Failure -> {
+                        ready = null
+                        failAndDelete(result.error.toUpdateError())
+                    }
                 }
             }
         } finally {
@@ -321,7 +349,7 @@ public class DefaultUpdateService internal constructor(
     }
 
     override fun cancel() {
-        downloadJob?.cancel()
+        activeJob?.cancel()
     }
 
     override suspend fun skip(version: AppVersion) {
@@ -388,7 +416,12 @@ public class DefaultUpdateService internal constructor(
 
     private data class Pending(val release: ReleaseInfo, val artifact: UpdateManifest.Artifact)
 
-    private data class Ready(val release: ReleaseInfo, val artifact: UpdateManifest.Artifact, val file: Path)
+    private data class Ready(
+        val release: ReleaseInfo,
+        val artifact: UpdateManifest.Artifact,
+        val file: Path,
+        val osSignature: OsSignatureStatus,
+    )
 
     private sealed interface Fetched {
         class Bytes(val bytes: ByteArray) : Fetched

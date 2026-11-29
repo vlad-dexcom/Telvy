@@ -13,7 +13,7 @@ import java.time.Clock
 import kotlin.io.encoding.Base64
 
 /** Environment of one invocation; everything a test needs to fake. */
-class SignerEnvironment(
+internal class SignerEnvironment(
     val console: PassphraseConsole,
     val stdout: PrintStream,
     val stderr: PrintStream,

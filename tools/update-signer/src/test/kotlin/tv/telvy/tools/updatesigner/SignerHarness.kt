@@ -8,7 +8,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 /** Fake terminal: hands out queued passphrases and records the prompts. */
-class FakeConsole(vararg passphrases: String) : PassphraseConsole {
+internal class FakeConsole(vararg passphrases: String) : PassphraseConsole {
     private val queue = ArrayDeque(passphrases.toList())
     val prompts = mutableListOf<String>()
 
@@ -19,7 +19,7 @@ class FakeConsole(vararg passphrases: String) : PassphraseConsole {
 }
 
 /** Runs commands in [dir] and accumulates everything printed, so tests can check that no secret ever appears. */
-class SignerHarness(val dir: Path, private val embeddedKeys: List<String> = emptyList()) {
+internal class SignerHarness(val dir: Path, private val embeddedKeys: List<String> = emptyList()) {
     private val stdoutBytes = ByteArrayOutputStream()
     private val stderrBytes = ByteArrayOutputStream()
     val clock: Clock = Clock.fixed(Instant.parse("2026-11-29T15:23:39.616Z"), ZoneOffset.UTC)
