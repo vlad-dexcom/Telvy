@@ -15,6 +15,8 @@ kotlin {
             implementation(projects.core.security)
             implementation(projects.core.settings)
             implementation(projects.core.database)
+            implementation(projects.data.auth)
+            implementation(projects.feature.auth)
             implementation(project.dependencies.platform(libs.koin.bom))
             api(libs.koin.core)
             implementation(libs.koin.compose)
@@ -26,6 +28,7 @@ kotlin {
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)
             implementation(libs.koin.test)
+            implementation(libs.ktor.client.mock)
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
         }

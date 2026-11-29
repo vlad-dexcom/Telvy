@@ -235,16 +235,30 @@ Manager 2560-byte blob limit):
 
 Write order credential → profile → index (the index write commits the account); deletion order index → credential
 → profile. On load, ids not in the index are deleted; an indexed id with missing/corrupted credential becomes
-`ReauthRequired`; a corrupted index resets to empty and the orphan entries are deleted. Nothing related to auth
+`ReauthRequired`; a corrupted index resets to empty and the orphan entries are deleted.
+*Implementation note (impl PR):* `SecureStorage` has no key enumeration, so "ids not in the index" are the ones the
+repository can know about: a failed sign-in write rolls back immediately (new account: its credential/profile keys are
+removed; re-signed account: the previous credential/profile are restored), and for a corrupted index every 32-hex id
+still recognizable in its raw bytes is deleted. The profile is shrunk in memory exactly as stored (AC-16); drop order
+when a value would exceed 1536 bytes: avatar URL → email → display name truncated to 100 chars → empty name (only the
+first step is reachable with the AC-16 maximum inputs). Every state mutation (sign-in persist, refresh, `switchTo`,
+`switchToGuest`, `signOut`) runs non-cancellably under the state lock, so a cancelled caller can never leave storage and
+memory disagreeing; the sign-out revoke is launched in the repository scope from inside that section.
+AC-9 additionally rejects (falls back for) unparseable URLs — never an exception — and URLs longer than 512 chars, so
+`qrContent` always fits a QR code; the ViewModel still guards encoding (falls back to `verificationUrl`) and maps any
+unexpected failure to `Error(Unknown)` without logging its message. Nothing related to auth
 is stored in `:core:settings` or `:core:database`. Tokens in memory are held only as `Secret`; all classes holding
-tokens have `toString()` without token values.
+tokens have `toString()` without token values. (Impl PR: `DeviceFlowState.AwaitingUser` and `SignInUiState.ShowCode` also mask the user
+code / QR content in `toString()`, since a user code grants sign-in to whoever enters it first.)
 
 **Refresh**: `POST TOKEN_URL` form `client_id`, `client_secret`, `refresh_token`, `grant_type=refresh_token`. One
 `Mutex` (or in-flight `Deferred`) per account id. A rotated `refresh_token` in the response is persisted.
 `invalid_grant` → credential deleted, status `ReauthRequired`, active account → guest if it was active.
 
 **Revoke**: `POST REVOKE_URL` with form body `token=<refresh_token>` (never in the query string), 10 s timeout;
-failures are logged at Warn without the token and do not block local deletion.
+failures are logged at Warn without the token and do not block local deletion. `signOut` deletes the local data first
+and then revokes (so local deletion never waits for the network); the replaced refresh token of a re-signed account is
+revoked in the background.
 
 ### 3.3 `:feature:auth` (package `tv.telvy.feature.auth`)
 
@@ -311,7 +325,8 @@ Screen layout and behaviour (uses `TelvyTheme`, `TelvyText`, `TelvyButton`, `Tel
 - Strings are added to `:core:resources` (en + ru): `auth_title`, `auth_instructions`, `auth_scan_qr`,
   `auth_qr_description`, `auth_code_expires_in`, `auth_code_expired`, `auth_get_new_code`, `auth_denied`,
   `auth_open_in_browser`, `auth_storage_unavailable`, `auth_client_rejected`, `auth_too_many_accounts`,
-  `auth_default_account_name`.
+  `auth_default_account_name`, `auth_close` (label of the **Close** button; added in the impl PR — no existing string
+  says "Close"). Network/unknown errors reuse `error_network`/`error_generic`, Retry/Cancel reuse `action_*`.
 
 ## 4. Acceptance criteria
 
@@ -458,7 +473,10 @@ tests            ← :core:testing, ktor-client-mock, turbine, compose ui-test
 ```
 
 New catalog entries: `com.google.zxing:core` 3.5.x only (Apache-2.0, pure Java, no transitive deps; no `javase`/`android-*` artifacts),
-`org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose` 2.9.x (if not yet added by `app-shells`).
+`org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose` 2.11.0 (if not yet added by `app-shells`).
+*Impl PR:* 2.11.0 instead of 2.9.x because Compose Multiplatform 1.12.2 already resolves `androidx.lifecycle` 2.11.0;
+pinning 2.9.x is silently upgraded by Gradle's lifecycle alignment to a 2.11.0-beta01 mix, so the stable 2.11.0 is
+declared explicitly.
 
 Shared-file changes (append-only): `settings.gradle.kts` (3 includes), `gradle/libs.versions.toml`,
 `gradle/verification-metadata.xml`, `:core:resources` `values/strings.xml` + `values-ru/strings.xml` (`auth_*`).
@@ -470,6 +488,9 @@ Consumers:
 - `library`, `settings-feature`: observe `accounts`/`activeAccount`; settings shows account list, switch, sign-out.
 - `app-shells`: constructs `DefaultAuthRepository` (single instance) with `PlatformSecureStorage`, a plain
   `createHttpClient` for OAuth and `InnerTubeAccountProfileSource`; registers the sign-in route.
+  *Done in the auth impl PR (auth merged after app-shells):* `authModule` in `:app:shared` (qualified
+  `OAuthHttpClient`/`GoogleApiHttpClient`, unqualified client stays plain) and `SignInRoute` in `:core:navigation`;
+  see app-shells §3.2.
 - `sponsorblock`/`ryd`/`dearrow`/`updater`: must keep using plain `createHttpClient` (no `GoogleAuth`).
 - `security-tests`: reuses AC-26…31 as the §3.3 regression suite.
 

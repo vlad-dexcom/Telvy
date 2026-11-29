@@ -28,6 +28,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import org.koin.compose.viewmodel.koinViewModel
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
@@ -36,9 +37,12 @@ import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.LibraryRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SettingsRoute
+import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.feature.auth.SignInScreen
+import tv.telvy.feature.auth.SignInViewModel
 
 /**
  * Root composable of both apps: TelvyRoot(deviceType) { AdaptiveScaffold(navigation = top-level navigation) {
@@ -51,7 +55,7 @@ public fun TelvyApp(
     deviceType: DeviceType = rememberDeviceType(),
     navController: NavHostController = rememberNavController(),
 ) {
-    TelvyAppContent(modifier, deviceType, navController, NavGraphBuilder::placeholderDestinations)
+    TelvyAppContent(modifier, deviceType, navController) { appDestinations(navController) }
 }
 
 /** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
@@ -95,11 +99,19 @@ internal fun TelvyAppContent(
     }
 }
 
-private fun NavGraphBuilder.placeholderDestinations() {
+internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }
     composable<SearchRoute> { PlaceholderScreen(TopLevelDestination.Search) }
     composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
     composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
+    // No deep link (§7 decision 4): only reachable by in-app navigation.
+    composable<SignInRoute> {
+        SignInScreen(
+            viewModel = koinViewModel<SignInViewModel>(),
+            onSignedIn = { navController.popBackStack() },
+            onClose = { navController.popBackStack() },
+        )
+    }
 }
 
 /**

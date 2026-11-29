@@ -1,0 +1,35 @@
+package tv.telvy.data.auth
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import tv.telvy.core.common.AppResult
+import tv.telvy.core.model.Account
+
+public interface AuthRepository {
+    /** Accounts in sign-in order; empty when signed out or SecureStorage is unavailable. */
+    public val accounts: StateFlow<List<AuthAccount>>
+
+    /** null = guest. Only a SignedIn account can be active. */
+    public val activeAccount: StateFlow<Account?>
+
+    public suspend fun isSecureStorageAvailable(): Boolean
+
+    /**
+     * Cold flow. Each collection starts a new device authorization and cancels any other running one.
+     * Terminal states: SignedIn, Failed. Cancelling the collector stops polling immediately.
+     * On success the account is persisted and becomes active; signing in an account that already exists
+     * replaces its credentials (old refresh token revoked) and keeps its position.
+     */
+    public fun signIn(): Flow<DeviceFlowState>
+
+    /** Fails with AppError.Storage for an unknown or ReauthRequired account. */
+    public suspend fun switchTo(accountId: String): AppResult<Unit>
+
+    public suspend fun switchToGuest()
+
+    /**
+     * Revokes the refresh token (best effort, ≤ 10 s) and always deletes local credentials and profile.
+     * If it was the active account, the app becomes guest (no automatic switch to another identity).
+     */
+    public suspend fun signOut(accountId: String): AppResult<Unit>
+}

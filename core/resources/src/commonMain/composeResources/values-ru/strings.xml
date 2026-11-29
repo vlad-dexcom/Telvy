@@ -17,6 +17,21 @@
     <string name="nav_library">Библиотека</string>
     <string name="nav_settings">Настройки</string>
 
+    <string name="auth_title">Вход в YouTube</string>
+    <string name="auth_instructions">Откройте %1$s на телефоне или компьютере и введите код</string>
+    <string name="auth_scan_qr">или отсканируйте QR-код</string>
+    <string name="auth_qr_description">QR-код для перехода на страницу входа</string>
+    <string name="auth_code_expires_in">Код действует ещё %1$s</string>
+    <string name="auth_code_expired">Срок действия кода истёк.</string>
+    <string name="auth_get_new_code">Получить новый код</string>
+    <string name="auth_denied">Вход отклонён.</string>
+    <string name="auth_open_in_browser">Открыть в браузере</string>
+    <string name="auth_storage_unavailable">На этом устройстве нет защищённого хранилища, поэтому Telvy не может сохранить вход. В Linux установите и разблокируйте связку ключей Secret Service (например, GNOME Keyring или KWallet) и повторите попытку.</string>
+    <string name="auth_client_rejected">Вход временно недоступен, обновите Telvy.</string>
+    <string name="auth_too_many_accounts">Можно добавить не более 10 аккаунтов. Сначала выйдите из одного в настройках.</string>
+    <string name="auth_default_account_name">Аккаунт Google</string>
+    <string name="auth_close">Закрыть</string>
+
     <plurals name="subscriber_count">
         <item quantity="one">%1$d подписчик</item>
         <item quantity="few">%1$d подписчика</item>
