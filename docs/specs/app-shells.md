@@ -108,7 +108,8 @@ horizontal bottom bar or a vertical rail/side menu per `NavigationLayout`; items
 `focusHighlight`, and expose the selected state for accessibility (`Role.Tab`, `selected`).
 On TV and Desktop the selected item takes initial focus once known, so
 remote/keyboard input (incl. Desktop `Esc`, which Compose only delivers along the focused path) works without a
-pointer. The vertical layouts have a fixed width (side menu 240dp, rail 96dp).
+pointer. The vertical layouts have a fixed width (side menu 240dp, rail 96dp). The scaffold applies `safeDrawingPadding()` because
+`MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
 `features-public`.
 

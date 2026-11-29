@@ -3,6 +3,7 @@ package tv.telvy.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,7 +60,8 @@ public fun TelvyApp(
                         focusSelectedOnStart = deviceType != DeviceType.Phone,
                     )
                 },
-                modifier = modifier.fillMaxSize(),
+                // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
+                modifier = modifier.fillMaxSize().safeDrawingPadding(),
             ) { padding ->
                 NavHost(
                     navController = navController,
