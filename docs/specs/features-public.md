@@ -172,21 +172,35 @@ public fun createTelvyImageLoader(
 /** Failure of a request rejected by the policy; the message never contains the URL. */
 public class ImageUrlRejectedException : IllegalArgumentException
 
-/** Smallest thumbnail with width ≥ [widthPx] (else the largest). Ignores entries [YouTubeImagePolicy] rejects. */
+/**
+ * Smallest thumbnail with width ≥ [widthPx] (else the largest). Ignores entries that neither [YouTubeImagePolicy] nor
+ * DeArrowThumbnailPolicy (third-party §3.6.3) allows; the loader's policy still decides whether a DeArrow URL is fetched.
+ */
 public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail?
 
-/** AsyncImage over bestFor(measured width). Placeholder: surfaceVariant box. No crossfade on TV. */
+/**
+ * AsyncImage over bestFor(measured width). Placeholder: surfaceVariant box. No crossfade on TV.
+ * [fallback] (third-party §3.6.3) is shown if loading [thumbnails] fails (e.g. HTTP 204 from DeArrow).
+ */
 @Composable public fun TelvyImage(
     thumbnails: List<Thumbnail>, contentDescription: String?, modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop, shape: Shape = RectangleShape,
+    fallback: List<Thumbnail> = emptyList(),
 )
 ```
+
+Video branding (third-party §3.6.3): `VideoBranding(title, thumbnail)`, `VideoBrandingProvider` (+ `None`),
+`LocalVideoBranding` (default `None`, provided over DeArrow by `TelvyApp`) and `DeArrowThumbnailPolicy` (https, host
+exactly `dearrow-thumb.ajay.app`, default port, path exactly `/api/v1/getThumbnail`). `VideoCard`, the `VideoScreen`
+header and the player overlay show `branding.title ?: video.title` and `branding.thumbnail` (with
+`fallback = video.thumbnails`) or else `video.thumbnails`; the YouTube values are shown until the branding arrives.
 
 #### 3.2.2 Cards and collections
 
 ```kotlin
 /**
- * TelvyCard: 16:9 thumbnail with duration or LIVE badge, title (2 lines), channel name, "views · date" line.
+ * TelvyCard: 16:9 thumbnail with duration or LIVE badge, title (2 lines), channel name, "views · date" line. Title,
+ * thumbnail and content description follow LocalVideoBranding (§3.2.1, third-party §3.6.3).
  * library §3.5: [progress] draws a watched-progress bar along the bottom of the thumbnail (clamped to 0..1, not drawn
  * when null or 0) and adds `library_watched_percent` to the content description.
  */
@@ -437,10 +451,14 @@ public sealed interface VideoUiState {
         val related: List<ContentItem>,
         val relatedError: AppError?,       // details still shown if only related failed
         val descriptionExpanded: Boolean,
+        val votes: VideoVotes? = null,     // third-party §3.6.2: RYD estimate; null until loaded and on failure
     ) : VideoUiState
 }
 
-public class VideoViewModel(videoId: VideoId, source: YouTubeSource) : ViewModel() {
+public class VideoViewModel(
+    videoId: VideoId, source: YouTubeSource,
+    dislikes: DislikeSource = DislikeSource.None,   // third-party §3.6.2
+) : ViewModel() {
     public val state: StateFlow<VideoUiState>
     public fun retry()
     public fun retryRelated()
@@ -460,6 +478,10 @@ public class VideoViewModel(videoId: VideoId, source: YouTubeSource) : ViewModel
   no `UriHandler` is used, and nothing leaves the app (§5 row 3.7).
 - Chapters are a focusable list. Selecting one calls `onPlay(id, chapter.start)`.
 - Upcoming videos (`isUpcoming`) show a "Premieres soon" label instead of Play.
+- Counts row (third-party §3.6.2): the YouTube like count (`video_likes`) and, when `votes != null`, the compact
+  dislike count (`video_dislikes`) whose content description is `video_dislikes_estimate`. The dislike request runs
+  concurrently with `videoDetails`/`related` and never delays or fails the screen. The title and header thumbnail
+  follow `LocalVideoBranding` (§3.2.1).
 - TV and Desktop: **Play** has `initialFocus`. On TV, Play returns to the player it was opened from (§3.1).
 
 ### 3.7 Player (`:feature:player-ui`, package `tv.telvy.feature.player`)
@@ -490,10 +512,12 @@ public interface FullscreenControl { public val isFullscreen: StateFlow<Boolean>
 /** Used when no engine is available (engine not merged yet, mpv natives missing): every load → Error(UnsupportedFormat). */
 public object UnavailablePlayerEngine : PlayerEngine
 
-/** Segment hook for third-party; default binding = SegmentProvider.None + empty actions. */
+/** Segment hook; `:app:shared` binds SponsorBlock (third-party §3.6.1). None = SegmentProvider.None + empty actions. */
 public interface SegmentSkipSource {
     public val provider: SegmentProvider
     public val actions: StateFlow<Map<SegmentCategory, SegmentAction>>
+    /** Called by PlayerViewModel on SegmentEvent.Skipped and after skipSegment(). Default no-op. */
+    public fun onSkipped(videoId: VideoId, segment: Segment) {}
     public companion object { public val None: SegmentSkipSource }
 }
 ```
@@ -646,7 +670,7 @@ so other keys still reach the FocusSystem.
 
 #### 3.7.5 Overlay, menus and cues
 
-- **Overlay**: title and channel (top); play/pause, −10 s, +10 s, next (when available), **Details** (when
+- **Overlay**: title (`LocalVideoBranding` title once it arrives, third-party §3.6.3) and channel (top); play/pause, −10 s, +10 s, next (when available), **Details** (when
   `onOpenDetails` is non-null, i.e. TV: pauses, then opens `VideoRoute` with description, chapters and related),
   settings, subtitles, PiP and fullscreen when the hooks are non-null (bottom). Then a seek bar with buffered range, segment markers and
   time labels "position / duration" (duration hidden for live). Above it a LIVE badge for live items.
@@ -666,8 +690,8 @@ so other keys still reach the FocusSystem.
 
 #### 3.7.6 Settings and segment wiring summary
 
-The VM reads only the §3.3 keys. Segment skipping is fully implemented against `SegmentSkipSource`, but
-`:app:shared` binds `SegmentSkipSource.None` until `third-party` provides SponsorBlock (§7 decision 11).
+The VM reads only the §3.3 keys. Segment skipping is fully implemented against `SegmentSkipSource`; `:app:shared`
+binds `SponsorBlockSegmentSkipSource` (third-party §3.6.1, replacing the earlier `None` binding of §7 decision 11).
 
 ### 3.8 Channel and playlist
 
@@ -911,7 +935,7 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   nothing. Media Next plays it immediately. The app uses `replacePlayer` (AC-7).
 - AC-37 Segments: with a `SegmentSkipSource` backed by `FakeSegmentProvider` and `Ask`, a Prompt shows the localized
   Skip button. `skipSegment()` seeks to the segment end. `Skip` shows the transient "Skipped" message. The default
-  binding is `SegmentSkipSource.None`.
+  binding was `SegmentSkipSource.None` until third-party, which binds SponsorBlock (third-party AC-25).
 - AC-38 `UnavailablePlayerEngine`: the player screen shows the localized "player unavailable" error, and the app
   does not crash (Desktop Koin `verify()` with mpv `Unavailable`).
 - AC-39 Lifecycle: clearing the `PlayerViewModel` releases the controller exactly once, on the main dispatcher. No

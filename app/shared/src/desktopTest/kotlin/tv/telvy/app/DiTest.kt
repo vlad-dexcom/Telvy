@@ -50,7 +50,7 @@ class DiTest {
         dir.deleteRecursively()
     }
 
-    /** third-party AC-25 (replaces features-public AC-37's `None`): the app binds SegmentSkipSource to SponsorBlock. */
+    /** third-party AC-25 (supersedes features-public AC-37's `None` binding): SegmentSkipSource is SponsorBlock. */
     @Test
     fun thirdPartyAc25SegmentSkipSourceIsSponsorBlock() {
         val koin = startKoin { modules(appModules(testModule(dir))) }.koin
