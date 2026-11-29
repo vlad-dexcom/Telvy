@@ -2,7 +2,7 @@
 
 Task `updater` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `app-shells` ([spec](app-shells.md)), which
 depends on `core-modules` ([spec](core-modules.md)).
-Status: **draft** (open questions in §7). The implementation PR must reference the acceptance-criteria IDs (`AC-n`)
+Status: **accepted** (decisions in §7). The implementation PR must reference the acceptance-criteria IDs (`AC-n`)
 below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -12,7 +12,7 @@ distributed only through GitHub Releases of `vlad-dexcom/Telvy`; the `foss` flav
 
 | Module | Purpose |
 |---|---|
-| `:data:updater-api` (new, §7 Q1) | Contracts used by UI: `UpdateService`, `UpdateState`, `ReleaseInfo`, `UpdateError` (commonMain only) |
+| `:data:updater-api` (new, §7 decision 1) | Contracts used by UI: `UpdateService`, `UpdateState`, `ReleaseInfo`, `UpdateError` (commonMain only) |
 | `:data:updater` | Manifest fetch from the fixed URL, Ed25519 verification, artifact download + SHA-256, Android verification (`getPackageArchiveInfo` certificate check) and `PackageInstaller` install, Desktop OS code-signing check and installer hand-off, downgrade/rollback protection |
 | `:feature:update` | Update screen, "update available" banner, `UpdateViewModel` |
 | `:tools:update-signer` (new) | Offline JVM CLI: Ed25519 key generation (encrypted key file), manifest generation, signing, verification |
@@ -44,11 +44,11 @@ V7 install: Android PackageInstaller session (file re-hashed while streamed into
   `UpdateRoute`, the setting key and the screen.
 - Any updater in the `foss` flavor (F-Droid updates the app itself later).
 - Beta/prerelease channels, delta/partial updates, resumable downloads, background (WorkManager) checks, silent
-  installs (`USER_ACTION_NOT_REQUIRED`), APK signing-key rotation (APK Signature Scheme v3 lineage) — §7 Q5, Q13.
+  installs (`USER_ACTION_NOT_REQUIRED`), APK signing-key rotation (APK Signature Scheme v3 lineage) — §7 decisions 5, 13.
 - Generating or committing any real key. The repository contains **no** private key and, until the user creates the
-  offline key, an **empty** public-key list (updater reports `NotConfigured`, §7 Q6). Tests generate throw-away
+  offline key, an **empty** public-key list (updater reports `NotConfigured`, §7 decision 6). Tests generate throw-away
   keys at runtime.
-- Linux package-manager signatures (DEB/RPM GPG) and AppImage updates — §7 Q7.
+- Linux package-manager signatures (DEB/RPM GPG) and AppImage updates — §7 decision 7.
 
 ## 3. Public interfaces
 
@@ -128,7 +128,7 @@ public object UpdateEndpoints {
 public object UpdateTrust {
     /** Domain-separation prefix: the signed message is DOMAIN.encodeToByteArray() + manifestBytes. */
     public const val DOMAIN: String = "telvy-update-manifest-v1\n"
-    /** Base64 (standard) 32-byte Ed25519 public keys; at most 2 (rotation, §7 Q5). Empty until the user adds one. */
+    /** Base64 (standard) 32-byte Ed25519 public keys; at most 2 (rotation, §7 decision 5). Empty until the user adds one. */
     public val PUBLIC_KEYS: List<String>
 }
 
@@ -181,7 +181,7 @@ public interface PackageInstallerGateway {         // Android PackageInstaller /
     public suspend fun install(file: okio.Path, sha256: String, artifact: UpdateManifest.Artifact): AppResult<Unit>
 }
 
-/** Desktop code-signing identities, set by `packaging` (null = not available for this build, §7 Q8). */
+/** Desktop code-signing identities, set by `packaging` (null = not available for this build, §7 decision 8). */
 public object DesktopSigningIdentity {
     public val MACOS_TEAM_ID: String?               // e.g. "ABCDE12345"
     public val WINDOWS_SIGNER_CERT_SHA256: String?  // SHA-256 of the Authenticode leaf certificate (DER), hex
@@ -209,7 +209,7 @@ while keeping connect/socket timeouts. Only GET requests are made, no cookies, n
 **Platform selection.** Android `full`: `platform == ANDROID && kind == "apk"`, exactly one entry. Desktop: OS from
 `os.name`, arch from `os.arch` (`amd64`/`x86_64` → `x64`, `aarch64` → `arm64`), kind: Windows `msi`, macOS `dmg`,
 Linux `deb` if `/usr/bin/dpkg-query -S <launcher>` owns the running launcher, `rpm` if `/usr/bin/rpm -qf` does,
-otherwise `NoArtifactForPlatform` (§7 Q7). Missing or duplicate entry → `NoArtifactForPlatform`.
+otherwise `NoArtifactForPlatform` (§7 decision 7). Missing or duplicate entry → `NoArtifactForPlatform`.
 
 **Version rules (V3/V4).** `version` must parse as `AppVersion`. Rollback: if a verified manifest's version is lower
 than `HighestSeenVersion`, `ManifestRollback`; otherwise `HighestSeenVersion` is raised after V2/V3 succeed.
@@ -291,7 +291,7 @@ this build." Strings go to `:core:resources` (en + ru) with prefix `update_`.
 
 `:core:navigation` gains `@Serializable data object UpdateRoute` (non-top-level, no deep link); `:app:shared`
 registers it and shows `UpdateBanner`. Automatic check: once after startup if `AutoCheck` is on and
-`LastCheckEpochSeconds` is ≥ 24 h ago (§7 Q9); never in `foss`.
+`LastCheckEpochSeconds` is ≥ 24 h ago (§7 decision 9); never in `foss`.
 
 ### 3.4 `:tools:update-signer` (Kotlin/JVM application, package `tv.telvy.tools.updatesigner`)
 
@@ -510,51 +510,51 @@ Consumers / impact:
   (hidden in `foss`).
 - `security-tests`: reuses AC-2, AC-3, AC-11/12, AC-14, AC-19 as the plan §5 updater tests.
 
-## 7. Open questions
+## 7. Resolved decisions
 
-Each has a proposed answer; the coordinator decides.
+All proposals were accepted (decided by the coordinator on behalf of the user); decisions 6 and 12 were explicitly endorsed.
 
 1. **Module split.** Plan §2 lists only `data/updater`, but `feature → data/*-api` (plan §2 rule) and `foss` must not
-   ship installer code. *Proposal*: `:data:updater-api` (contracts, in `:app:shared` for all builds) + `:data:updater`
+   ship installer code. *Decision*: `:data:updater-api` (contracts, in `:app:shared` for all builds) + `:data:updater`
    (implementation, only `full` and Desktop), mirroring `auth`.
-2. **Signature format.** *Proposal*: detached `telvy-update.json.sig` (Base64 of the raw 64-byte signature) over
+2. **Signature format.** *Decision*: detached `telvy-update.json.sig` (Base64 of the raw 64-byte signature) over
    `DOMAIN || exact manifest bytes`; verify before parsing — no JSON canonicalization problems, and the domain prefix
    prevents reuse of a signature made with the same key for anything else.
-3. **One manifest for all platforms or one per platform?** *Proposal*: one `telvy-update.json` per release listing all
+3. **One manifest for all platforms or one per platform?** *Decision*: one `telvy-update.json` per release listing all
    artifacts; one signature per release, simpler offline procedure.
 4. **Freeze/replay of an old, validly signed manifest.** An attacker who controls the network (despite HTTPS) or
-   GitHub could serve an older signed manifest to withhold updates. *Proposal*: no expiry field (an offline key cannot
+   GitHub could serve an older signed manifest to withhold updates. *Decision*: no expiry field (an offline key cannot
    re-sign on a schedule); rollback to a lower version is rejected via `HighestSeenVersion` (AC-10); withholding is
    accepted as a residual risk and documented in `docs/updates.md`.
-5. **Key rotation.** *Proposal*: up to two embedded manifest keys (any may verify). APK signing-key rotation (v3
+5. **Key rotation.** *Decision*: up to two embedded manifest keys (any may verify). APK signing-key rotation (v3
    lineage) is not supported: the certificate sets must be equal, so a rotated APK key would require a manual
    reinstall — revisit if the APK key ever changes.
-6. **No public key yet.** The user must create the offline key; this task must not. *Proposal*: ship with an empty
+6. **No public key yet.** The user must create the offline key; this task must not. *Decision*: ship with an empty
    `PUBLIC_KEYS`; the updater is `NotConfigured` (no network, UI says updates are unavailable) — fails closed. The
    user adds the public key in a one-line PR after running `keygen` offline; `packaging` blocks public releases until
    then.
-7. **Desktop install method.** *Proposal*: hand off to the OS installer and quit (Windows `msiexec /i`, macOS `open`
+7. **Desktop install method.** *Decision*: hand off to the OS installer and quit (Windows `msiexec /i`, macOS `open`
    the DMG for the user to drag-replace, Linux `xdg-open` the DEB/RPM for the system package UI). No in-place
    replacement of the running app, no elevation by Telvy. AppImage is not a current target format; if `packaging`
    adds it, AppImage gets "notify + open releases page" only.
-8. **Desktop OS code signing "where available".** *Proposal*: enforced whenever `packaging` sets the identity
+8. **Desktop OS code signing "where available".** *Decision*: enforced whenever `packaging` sets the identity
    (`MACOS_TEAM_ID`, `WINDOWS_SIGNER_CERT_SHA256`); if `null` (unsigned/dev builds) or on Linux the OS check is
    `NotAvailable` and the update proceeds on manifest signature + hash, with a visible note. `packaging` must set
    both identities before the first public Windows/macOS release.
-9. **Automatic checks.** *Proposal*: on by default in `full`/Desktop, at most once per 24 h at app start, user can
+9. **Automatic checks.** *Decision*: on by default in `full`/Desktop, at most once per 24 h at app start, user can
    disable; no background checks; banner is non-modal and does not steal TV focus; `foss` never checks.
-10. **Signing tool: Kotlin CLI or shell script (openssl)?** *Proposal*: Kotlin/JVM CLI in `:tools:update-signer` reusing
+10. **Signing tool: Kotlin CLI or shell script (openssl)?** *Decision*: Kotlin/JVM CLI in `:tools:update-signer` reusing
     the app's `UpdateManifest`/`ManifestVerifier` (one implementation, tested in `prePr`); openssl differs across
     macOS (LibreSSL) and Linux and cannot reuse the verifier.
-11. **Key-file encryption.** *Proposal*: Argon2id (m = 64 MiB, t = 3, p = 1) + AES-256-GCM via BouncyCastle (already
+11. **Key-file encryption.** *Decision*: Argon2id (m = 64 MiB, t = 3, p = 1) + AES-256-GCM via BouncyCastle (already
     a dependency) and `core:security` `Crypto`; passphrase only from the console.
 12. **`getPackageArchiveInfo` signing info on API 28–32.** Some OEM builds may return no `signingInfo` for archives.
-    *Proposal*: platform API, fail closed on `null` (AC-19); if AC-23 shows nulls on a real device of the plan §5
+    *Decision*: platform API, fail closed on `null` (AC-19); if AC-23 shows nulls on a real device of the plan §5
     matrix, add Google's `com.android.tools.build:apksig` to read the APK signing block (spec update + verification
     metadata in the same PR).
-13. **Prerelease/beta channel.** *Proposal*: none in MVP; `releases/latest` excludes GitHub prereleases, so test
+13. **Prerelease/beta channel.** *Decision*: none in MVP; `releases/latest` excludes GitHub prereleases, so test
     releases can be published as prereleases without reaching users.
-14. **Where the UI lives.** *Proposal*: `UpdateScreen` behind `UpdateRoute` (entry added by `settings-feature`) +
+14. **Where the UI lives.** *Decision*: `UpdateScreen` behind `UpdateRoute` (entry added by `settings-feature`) +
     `UpdateBanner` in `:app:shared`; no blocking dialog (designsystem has none, and TV focus must not be stolen).
-15. **Resumable downloads.** *Proposal*: no; a failed/cancelled download restarts from zero (simpler, no partial
+15. **Resumable downloads.** *Decision*: no; a failed/cancelled download restarts from zero (simpler, no partial
     files to trust).
