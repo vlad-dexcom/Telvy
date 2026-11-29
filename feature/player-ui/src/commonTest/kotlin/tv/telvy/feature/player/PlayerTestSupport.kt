@@ -1,6 +1,5 @@
 package tv.telvy.feature.player
 
-import tv.telvy.core.model.Segment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.Segment
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.model.Video

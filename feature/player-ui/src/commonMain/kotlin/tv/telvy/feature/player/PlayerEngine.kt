@@ -1,6 +1,5 @@
 package tv.telvy.feature.player
 
-import tv.telvy.core.model.VideoId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -12,7 +11,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import tv.telvy.core.model.Segment
 import tv.telvy.core.model.SegmentCategory
+import tv.telvy.core.model.VideoId
 import tv.telvy.player.api.AudioPreference
 import tv.telvy.player.api.CodecPreference
 import tv.telvy.player.api.FrameRateController

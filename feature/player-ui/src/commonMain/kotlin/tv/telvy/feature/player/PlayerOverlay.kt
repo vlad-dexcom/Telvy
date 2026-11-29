@@ -1,8 +1,5 @@
 package tv.telvy.feature.player
 
-import tv.telvy.core.ui.VideoBranding
-import tv.telvy.core.ui.LocalVideoBranding
-import androidx.compose.runtime.produceState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,8 +81,10 @@ import tv.telvy.core.resources.segment_preview
 import tv.telvy.core.resources.segment_self_promo
 import tv.telvy.core.resources.segment_sponsor
 import tv.telvy.core.resources.video_live_badge
+import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.isRetryable
 import tv.telvy.core.ui.localizedMessage
 import tv.telvy.player.api.PlaybackStatus
