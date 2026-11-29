@@ -1,0 +1,45 @@
+[versions]
+# Toolchain
+jvmToolchain = "21"
+android-compileSdk = "37"
+android-targetSdk = "37"
+android-minSdk = "28"
+
+# Plugins
+kotlin = "2.4.21"
+agp = "9.5.3"
+compose-multiplatform = "1.12.2"
+detekt = "1.23.8"
+# detekt 1.23.x is compiled against this Kotlin version and must run with it.
+detekt-kotlin = "2.0.21"
+kover = "0.9.11"
+
+# Libraries
+androidx-activity = "1.13.0"
+kotlinx-coroutines = "1.11.0"
+
+[libraries]
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+detekt-formatting = { module = "io.gitlab.arturbosch.detekt:detekt-formatting", version.ref = "detekt" }
+
+# Gradle plugins used by build-logic
+kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+compose-compiler-gradle-plugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
+android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+compose-gradle-plugin = { module = "org.jetbrains.compose:compose-gradle-plugin", version.ref = "compose-multiplatform" }
+detekt-gradle-plugin = { module = "io.gitlab.arturbosch.detekt:detekt-gradle-plugin", version.ref = "detekt" }
+kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }
+
+[plugins]
+telvy-kmp-library = { id = "telvy.kmp.library" }
+telvy-compose = { id = "telvy.compose" }
+telvy-android-application = { id = "telvy.android.application" }
+telvy-desktop-application = { id = "telvy.desktop.application" }
+telvy-detekt = { id = "telvy.detekt" }
+telvy-kover = { id = "telvy.kover" }

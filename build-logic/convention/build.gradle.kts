@@ -1,0 +1,47 @@
+plugins {
+    `kotlin-dsl`
+}
+
+group = "tv.telvy.buildlogic"
+
+kotlin {
+    jvmToolchain(libs.versions.jvmToolchain.get().toInt())
+}
+
+dependencies {
+    implementation(libs.kotlin.gradle.plugin)
+    implementation(libs.compose.compiler.gradle.plugin)
+    implementation(libs.android.gradle.plugin)
+    implementation(libs.compose.gradle.plugin)
+    implementation(libs.detekt.gradle.plugin)
+    implementation(libs.kover.gradle.plugin)
+}
+
+gradlePlugin {
+    plugins {
+        register("kmpLibrary") {
+            id = libs.plugins.telvy.kmp.library.get().pluginId
+            implementationClass = "KmpLibraryConventionPlugin"
+        }
+        register("compose") {
+            id = libs.plugins.telvy.compose.get().pluginId
+            implementationClass = "ComposeConventionPlugin"
+        }
+        register("androidApplication") {
+            id = libs.plugins.telvy.android.application.get().pluginId
+            implementationClass = "AndroidApplicationConventionPlugin"
+        }
+        register("desktopApplication") {
+            id = libs.plugins.telvy.desktop.application.get().pluginId
+            implementationClass = "DesktopApplicationConventionPlugin"
+        }
+        register("detekt") {
+            id = libs.plugins.telvy.detekt.get().pluginId
+            implementationClass = "DetektConventionPlugin"
+        }
+        register("kover") {
+            id = libs.plugins.telvy.kover.get().pluginId
+            implementationClass = "KoverConventionPlugin"
+        }
+    }
+}
