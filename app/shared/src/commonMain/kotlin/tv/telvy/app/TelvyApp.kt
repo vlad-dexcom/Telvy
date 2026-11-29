@@ -223,6 +223,7 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     }
     composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
     composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
+    channelAndPlaylistDestinations(navController)
     // No deep link (§7 decision 4): only reachable by in-app navigation.
     composable<SignInRoute> {
         SignInScreen(
@@ -289,14 +290,14 @@ internal fun NavController.openVideoCard(id: VideoId, directToPlayer: Boolean) {
     if (registered != null) openVideo(id.value, directToPlayer)
 }
 
-/** No-op until PR-D registers [ChannelRoute]. */
+/** Channel callbacks of every screen (search, video, player, playlist) open [ChannelRoute] (AC-48). */
 internal fun NavController.openChannel(id: ChannelId) {
-    if (graph.findNode<ChannelRoute>() != null) navigate(ChannelRoute(id.value))
+    navigate(ChannelRoute(id.value))
 }
 
-/** No-op until PR-D registers [PlaylistRoute]. */
+/** Playlist callbacks of every screen (search, video, channel) open [PlaylistRoute] (AC-48). */
 internal fun NavController.openPlaylist(id: PlaylistId) {
-    if (graph.findNode<PlaylistRoute>() != null) navigate(PlaylistRoute(id.value))
+    navigate(PlaylistRoute(id.value))
 }
 
 /** Non-modal update banner above the NavHost; hidden on the update screen itself, never takes focus. */

@@ -217,4 +217,15 @@
     <string name="error_player_decoder">The video could not be decoded on this device.</string>
     <string name="error_player_unknown">Playback failed.</string>
     <string name="error_player_unavailable">The video player is not available on this device.</string>
+
+    <!-- features-public PR-D: channel and playlist -->
+    <string name="channel_tab_videos">Videos</string>
+    <string name="channel_tab_shorts">Shorts</string>
+    <string name="channel_tab_live">Live</string>
+    <string name="channel_tab_playlists">Playlists</string>
+    <string name="channel_verified">Verified</string>
+    <string name="channel_tab_empty">Nothing here yet</string>
+    <string name="channel_no_tabs">This channel has no public content</string>
+    <string name="playlist_play_all">Play all</string>
+    <string name="playlist_empty">This playlist has no videos</string>
 </resources>

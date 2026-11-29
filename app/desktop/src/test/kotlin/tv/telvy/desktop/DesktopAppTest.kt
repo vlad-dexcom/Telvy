@@ -28,6 +28,8 @@ import tv.telvy.app.AppInfo
 import tv.telvy.app.Distribution
 import tv.telvy.app.appModules
 import tv.telvy.core.crash.LocalCrashLogWriter
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.security.SecureStorage
 import tv.telvy.core.testing.InMemorySecureStorage
@@ -83,9 +85,12 @@ class DesktopAppTest {
                 CoroutineScope::class,
                 // HomeViewModel's categories parameter has a default value.
                 List::class,
-                // features-public: route arguments passed as Koin parameters (VideoRoute, PlayerRoute).
+                // features-public: route arguments passed as Koin parameters (VideoRoute, PlayerRoute,
+                // ChannelRoute, PlaylistRoute).
                 VideoId::class,
                 PlayerArgs::class,
+                ChannelId::class,
+                PlaylistId::class,
             ),
         )
     }

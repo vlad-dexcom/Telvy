@@ -27,6 +27,8 @@ kotlin {
             implementation(projects.feature.video)
             implementation(projects.feature.playerUi)
             implementation(projects.player.api)
+            implementation(projects.feature.channel)
+            implementation(projects.feature.playlist)
             implementation(project.dependencies.platform(libs.koin.bom))
             api(libs.koin.core)
             implementation(libs.koin.compose)
