@@ -129,15 +129,35 @@ class SignInViewModelTest {
     }
 
     @Test
-    fun ac35StartAfterTerminalStateStartsAgain() = runTest {
+    fun ac35OnlyRetryRestartsAfterATerminalState() = runTest {
         val vm = viewModel()
         vm.start()
         runCurrent()
         repository.finish(DeviceFlowState.Failed(AuthError.CodeExpired))
         runCurrent()
-        vm.start()
+        vm.start() // e.g. the screen re-entering composition
+        runCurrent()
+        assertEquals(1, repository.sessions.size)
+        assertEquals(SignInUiState.Error(SignInErrorReason.Expired), vm.state.value)
+        vm.retry()
         runCurrent()
         assertEquals(2, repository.sessions.size)
+    }
+
+    @Test
+    fun ac39SuccessIsHandedOutOnce() = runTest {
+        val vm = viewModel()
+        vm.start()
+        runCurrent()
+        assertEquals(null, vm.takeSuccess())
+        repository.finish(DeviceFlowState.SignedIn(sampleAccount))
+        runCurrent()
+        assertEquals(sampleAccount, vm.takeSuccess())
+        assertEquals(null, vm.takeSuccess())
+        vm.start()
+        runCurrent()
+        assertEquals(SignInUiState.Success(sampleAccount), vm.state.value)
+        assertEquals(1, repository.sessions.size)
     }
 
     @Test

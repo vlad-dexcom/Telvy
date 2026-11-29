@@ -53,11 +53,15 @@ public class SignInViewModel(
     private val mutableState = MutableStateFlow<SignInUiState>(SignInUiState.Loading)
     private var job: Job? = null
 
+    // A finished flow (Success/Error) is only restarted by retry(), not by start() on screen re-entry.
+    private var finished = false
+    private var successReported = false
+
     public val state: StateFlow<SignInUiState> = mutableState.asStateFlow()
 
-    /** Idempotent while a flow is running. */
+    /** Idempotent while a flow is running; after a terminal state only [retry] starts a new one. */
     public fun start() {
-        if (job?.isActive == true) return
+        if (job?.isActive == true || finished) return
         mutableState.value = SignInUiState.Loading
         job = viewModelScope.launch { collect() }
     }
@@ -65,6 +69,7 @@ public class SignInViewModel(
     /** New code (Expired / Denied / Network / Unknown). */
     public fun retry() {
         cancel()
+        finished = false
         start()
     }
 
@@ -81,10 +86,22 @@ public class SignInViewModel(
             when (flowState) {
                 DeviceFlowState.RequestingCode -> mutableState.value = SignInUiState.Loading
                 is DeviceFlowState.AwaitingUser -> countdown = launch { showCode(flowState) }
-                is DeviceFlowState.SignedIn -> mutableState.value = SignInUiState.Success(flowState.account)
-                is DeviceFlowState.Failed -> mutableState.value = SignInUiState.Error(flowState.error.toReason())
+                is DeviceFlowState.SignedIn -> finish(SignInUiState.Success(flowState.account))
+                is DeviceFlowState.Failed -> finish(SignInUiState.Error(flowState.error.toReason()))
             }
         }
+    }
+
+    /** The signed-in account the first time it is asked for, then null (onSignedIn fires once per ViewModel). */
+    internal fun takeSuccess(): Account? {
+        val success = (mutableState.value as? SignInUiState.Success)?.takeUnless { successReported }
+        if (success != null) successReported = true
+        return success?.account
+    }
+
+    private fun finish(terminal: SignInUiState) {
+        finished = true
+        mutableState.value = terminal
     }
 
     private suspend fun showCode(awaiting: DeviceFlowState.AwaitingUser) {

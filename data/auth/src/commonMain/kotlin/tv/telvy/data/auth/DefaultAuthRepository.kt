@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.DispatcherProvider
@@ -96,7 +97,8 @@ public class DefaultAuthRepository(
                 ?: AppResult.Success(Unit)
             next to (entry to result)
         }
-        removed?.credential?.let { session.revokeQuietly(it.refreshToken) }
+        // In the session scope: the local copy is already gone, so a cancelled caller must not abort the revoke.
+        removed?.credential?.let { session.scope.launch { session.revokeQuietly(it.refreshToken) }.join() }
         return result
     }
 
