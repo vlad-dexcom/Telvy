@@ -15,6 +15,23 @@ public sealed interface AppError {
     public data class Storage(override val message: String, val cause: Throwable? = null) : AppError
 
     public data class Unknown(override val message: String, val cause: Throwable? = null) : AppError
+
+    /** The content exists in some form but cannot be shown/played for [reason]. */
+    public data class Unavailable(val reason: UnavailableReason, override val message: String) : AppError
+
+    /** A response could not be parsed (unexpected format, malformed input). */
+    public data class Parsing(override val message: String, val cause: Throwable? = null) : AppError
+}
+
+public enum class UnavailableReason {
+    NotFound,
+    Private,
+    AgeRestricted,
+    GeoRestricted,
+    Paid,
+    AccountTerminated,
+    BotCheck,
+    Unsupported,
 }
 
 public sealed interface AppResult<out T> {
