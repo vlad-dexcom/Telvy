@@ -1,0 +1,16 @@
+CREATE TABLE sponsorblock_category (
+    category TEXT NOT NULL PRIMARY KEY,
+    action TEXT NOT NULL CHECK (action IN ('skip', 'ask', 'show', 'off'))
+);
+
+setAction:
+INSERT OR REPLACE INTO sponsorblock_category(category, action) VALUES (?, ?);
+
+selectAll:
+SELECT * FROM sponsorblock_category ORDER BY category;
+
+selectAction:
+SELECT action FROM sponsorblock_category WHERE category = ?;
+
+deleteAll:
+DELETE FROM sponsorblock_category;

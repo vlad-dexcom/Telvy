@@ -3,8 +3,14 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
-/** Kotlin Multiplatform library with Android and Desktop (JVM) targets. */
+/**
+ * Kotlin Multiplatform library with Android and Desktop (JVM) targets.
+ *
+ * Source sets: `commonMain` → `jvmCommonMain` (JVM code shared by Android and Desktop) → `androidMain` / `desktopMain`,
+ * and the same shape for tests (`jvmCommonTest` → `androidHostTest` / `desktopTest`).
+ */
 class KmpLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("org.jetbrains.kotlin.multiplatform")
@@ -28,6 +34,16 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
                 }
             }
             jvm("desktop")
+
+            applyDefaultHierarchyTemplate {
+                common {
+                    group("jvmCommon") {
+                        withCompilations {
+                            it.platformType == KotlinPlatformType.jvm || it.platformType == KotlinPlatformType.androidJvm
+                        }
+                    }
+                }
+            }
 
             sourceSets.getByName("commonTest").dependencies {
                 implementation(libs.library("kotlin-test"))

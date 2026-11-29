@@ -6,7 +6,9 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.withType
 
-/** detekt + ktlint (detekt-formatting) with the shared config in `config/detekt/detekt.yml`. */
+private const val DETEKT_RULES_PROJECT = ":tools:detekt-rules"
+
+/** detekt + ktlint (detekt-formatting) + `telvy-security` rules with the shared config in `config/detekt/detekt.yml`. */
 class DetektConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("io.gitlab.arturbosch.detekt")
@@ -24,6 +26,10 @@ class DetektConventionPlugin : Plugin<Project> {
         }
         dependencies {
             add("detektPlugins", libs.library("detekt-formatting"))
+            // Custom rule set `telvy-security`; the rule module itself is linted without it (no circular dependency).
+            if (path != DETEKT_RULES_PROJECT) {
+                add("detektPlugins", project(DETEKT_RULES_PROJECT))
+            }
         }
         // detekt 1.23.x embeds the Kotlin compiler it was built with; keep KGP from upgrading it.
         configurations.matching { it.name == "detekt" }.configureEach {

@@ -1,0 +1,4 @@
+telvy-security:
+  active: true
+  ForbiddenSecurityApi:
+    active: true
