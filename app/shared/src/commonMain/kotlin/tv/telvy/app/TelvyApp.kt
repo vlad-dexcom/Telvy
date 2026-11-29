@@ -51,18 +51,30 @@ import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.VideoId
+import tv.telvy.core.navigation.ChannelRoute
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.LibraryRoute
+import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.core.navigation.PlaylistRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SettingsRoute
 import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.UpdateRoute
+import tv.telvy.core.navigation.VideoRoute
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.navigation.openVideo
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
+import tv.telvy.feature.home.HomeScreen
+import tv.telvy.feature.home.HomeViewModel
+import tv.telvy.feature.search.SearchScreen
+import tv.telvy.feature.search.SearchViewModel
 import tv.telvy.feature.update.UpdateBanner
 import tv.telvy.feature.update.UpdateScreen
 import tv.telvy.feature.update.UpdateViewModel
@@ -172,8 +184,22 @@ private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, 
 private const val FallbackFocusFrames = 2
 
 internal fun NavGraphBuilder.appDestinations(navController: NavController) {
-    composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }
-    composable<SearchRoute> { PlaceholderScreen(TopLevelDestination.Search) }
+    composable<HomeRoute> {
+        val directToPlayer = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+        HomeScreen(
+            viewModel = koinViewModel<HomeViewModel>(),
+            onOpenVideo = { navController.openVideoCard(it, directToPlayer) },
+        )
+    }
+    composable<SearchRoute> {
+        val directToPlayer = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+        SearchScreen(
+            viewModel = koinViewModel<SearchViewModel>(),
+            onOpenVideo = { navController.openVideoCard(it, directToPlayer) },
+            onOpenChannel = { navController.openChannel(it) },
+            onOpenPlaylist = { navController.openPlaylist(it) },
+        )
+    }
     composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
     composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
     // No deep link (§7 decision 4): only reachable by in-app navigation.
@@ -187,6 +213,25 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     composable<UpdateRoute> {
         UpdateScreen(viewModel = koinViewModel<UpdateViewModel>(), onClose = { navController.popBackStack() })
     }
+}
+
+/**
+ * Video card selection (features-public §3.1, §7 decision 1): TV opens the player directly, Phone/Desktop the
+ * details. A no-op while the target route is not registered yet (AC-23: PR-C adds `VideoRoute`/`PlayerRoute`).
+ */
+internal fun NavController.openVideoCard(id: VideoId, directToPlayer: Boolean) {
+    val registered = if (directToPlayer) graph.findNode<PlayerRoute>() else graph.findNode<VideoRoute>()
+    if (registered != null) openVideo(id.value, directToPlayer)
+}
+
+/** No-op until PR-D registers [ChannelRoute]. */
+internal fun NavController.openChannel(id: ChannelId) {
+    if (graph.findNode<ChannelRoute>() != null) navigate(ChannelRoute(id.value))
+}
+
+/** No-op until PR-D registers [PlaylistRoute]. */
+internal fun NavController.openPlaylist(id: PlaylistId) {
+    if (graph.findNode<PlaylistRoute>() != null) navigate(PlaylistRoute(id.value))
 }
 
 /** Non-modal update banner above the NavHost; hidden on the update screen itself, never takes focus. */

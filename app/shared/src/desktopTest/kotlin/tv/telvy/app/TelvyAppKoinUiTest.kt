@@ -61,7 +61,10 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
         assertEquals(1, CountingViewModel.cleared)
     }
 
-    /** AC-11: starting Koin and composing TelvyApp creates no SecureStorage, HttpClient or TelvyDatabase. */
+    /**
+     * AC-11: starting Koin and composing TelvyApp creates no SecureStorage, HttpClient or TelvyDatabase; neither does
+     * visiting the destinations, except that Search opens the database for its local history (features-public §3.5).
+     */
     @Test
     fun ac11StartupCreatesNoIoResources() = runComposeUiTest {
         val created = mutableListOf<String>()
@@ -73,11 +76,28 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
             },
         )
         app(DeviceType.Desktop, 1024.dp, 768.dp)
-        TopLevelDestination.entries.forEach {
+        TopLevelDestination.entries.filter { it != TopLevelDestination.Search }.forEach {
             item(it).performClick()
             waitForIdle()
         }
         assertEquals(emptyList(), created)
+    }
+
+    /** features-public AC-23: Search reads its history from the database but creates no SecureStorage/HttpClient. */
+    @Test
+    fun searchCreatesOnlyTheDatabase() = runComposeUiTest {
+        val created = mutableListOf<String>()
+        start(
+            module {
+                single<SecureStorage> { created.record("SecureStorage") }
+                single<HttpClient> { created.record("HttpClient") }
+            },
+        )
+        app(DeviceType.Desktop, 1024.dp, 768.dp)
+        item(TopLevelDestination.Search).performClick()
+        waitForIdle()
+        assertEquals(emptyList(), created)
+        assertEquals(TopLevelDestination.Search, currentDestination())
     }
 }
 

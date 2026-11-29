@@ -114,7 +114,7 @@ moves it instead of recreating it and keeps `rememberSaveable` state (AC-3). An 
 destinations)` lets tests use stateful destinations. The vertical layouts have a fixed width (side menu 240dp, rail 96dp). The scaffold applies `safeDrawingPadding()` because
 `MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
-`features-public`.
+`features-public` (since features-public PR-B Home and Search are the real screens; Library and Settings still use it).
 Since features-public PR-A the chrome (`TopLevelNavigation`) is shown only while the current destination is
 top-level (or before the first back-stack entry); other destinations get the whole window with `safeDrawingPadding()`
 and `LocalAdaptiveInfo.contentPadding`, except full-window destinations (`isFullWindow()`, the player), which get

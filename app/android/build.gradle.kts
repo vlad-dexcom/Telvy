@@ -37,6 +37,8 @@ dependencies {
 
     testImplementation(libs.koin.test)
     testImplementation(projects.feature.update)
+    testImplementation(projects.feature.home)
+    testImplementation(projects.data.youtubeTesting)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
