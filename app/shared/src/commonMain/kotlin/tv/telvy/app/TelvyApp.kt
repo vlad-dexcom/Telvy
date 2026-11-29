@@ -1,11 +1,13 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
 import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +51,29 @@ public fun TelvyApp(
     deviceType: DeviceType = rememberDeviceType(),
     navController: NavHostController = rememberNavController(),
 ) {
+    TelvyAppContent(modifier, deviceType, navController, NavGraphBuilder::placeholderDestinations)
+}
+
+/** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
+@Composable
+internal fun TelvyAppContent(
+    modifier: Modifier,
+    deviceType: DeviceType,
+    navController: NavHostController,
+    destinations: NavGraphBuilder.() -> Unit,
+) {
+    // Movable: a layout switch (e.g. phone rotation across 600dp moves between AdaptiveScaffold's Column and Row)
+    // must move the NavHost, not recreate it, or every rememberSaveable in its destinations would be lost.
+    val navHost = remember(navController) {
+        movableContentOf { padding: PaddingValues ->
+            NavHost(
+                navController = navController,
+                startDestination = TopLevelDestination.Start.route,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                builder = destinations,
+            )
+        }
+    }
     TelvyRoot(deviceType = deviceType) {
         val selected by navController.currentTopLevelDestinationAsState()
         val scaffold: @Composable () -> Unit = {
@@ -62,21 +88,18 @@ public fun TelvyApp(
                 },
                 // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
                 modifier = modifier.fillMaxSize().safeDrawingPadding(),
-            ) { padding ->
-                NavHost(
-                    navController = navController,
-                    startDestination = TopLevelDestination.Start.route,
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                ) {
-                    composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }
-                    composable<SearchRoute> { PlaceholderScreen(TopLevelDestination.Search) }
-                    composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
-                    composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
-                }
-            }
+                content = navHost,
+            )
         }
         if (deviceType == DeviceType.Desktop) EscapeToBack(navController, scaffold) else scaffold()
     }
+}
+
+private fun NavGraphBuilder.placeholderDestinations() {
+    composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }
+    composable<SearchRoute> { PlaceholderScreen(TopLevelDestination.Search) }
+    composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
+    composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
 }
 
 /**

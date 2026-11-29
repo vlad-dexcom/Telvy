@@ -32,6 +32,8 @@ object ManifestSecurityRules {
             "exported by default (DUMP permission); app-shells §7 decision 3",
     )
 
+    const val NETWORK_SECURITY_CONFIG = "@xml/network_security_config"
+
     private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
     private const val ACTION_MAIN = "android.intent.action.MAIN"
     private const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
@@ -75,8 +77,11 @@ object ManifestSecurityRules {
         if (application.android("usesCleartextTraffic") != "false") {
             add(Violation("cleartext", "usesCleartextTraffic must be false"))
         }
-        if (application.android("networkSecurityConfig").isNullOrEmpty()) {
-            add(Violation("cleartext", "networkSecurityConfig must be set"))
+        // Pinned to the one file checkNetworkSecurityConfig verifies, so a build-type/flavor manifest cannot point
+        // the app at a differently named (unchecked) config.
+        val config = application.android("networkSecurityConfig")
+        if (config != NETWORK_SECURITY_CONFIG) {
+            add(Violation("cleartext", "networkSecurityConfig must be $NETWORK_SECURITY_CONFIG, was $config"))
         }
     }
 
@@ -118,7 +123,7 @@ object ManifestSecurityRules {
         for (provider in application.children("provider")) {
             val name = provider.android("name")
             if (provider.isExported()) add(Violation("provider", "provider $name is exported"))
-            if (provider.android("grantUriPermissions") == "true" && provider.android("exported") != "false") {
+            if (provider.isNotFalse("grantUriPermissions") && provider.android("exported") != "false") {
                 add(Violation("provider", "provider $name grants URI permissions without exported=\"false\""))
             }
         }
@@ -133,7 +138,7 @@ object ManifestSecurityRules {
 
     private fun MutableList<Violation>.checkPermissions(manifest: Element, applicationId: String) {
         val allowed = AllowedPermissions.keys.map { it.replace("{applicationId}", applicationId) }.toSet()
-        manifest.children("uses-permission", "uses-permission-sdk-23")
+        manifest.children("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m")
             .mapNotNull { it.android("name") }
             .filter { it !in allowed }
             .forEach { add(Violation("permissions", "permission $it is not in the allow-list")) }
@@ -149,18 +154,23 @@ object ManifestSecurityRules {
     }
 
     private fun MutableList<Violation>.checkRelease(application: Element) {
-        if (application.android("debuggable") == "true") add(Violation("release", "release is debuggable"))
-        if (application.android("testOnly") == "true") add(Violation("release", "release is testOnly"))
+        if (application.isNotFalse("debuggable")) add(Violation("release", "release is debuggable"))
+        if (application.isNotFalse("testOnly")) add(Violation("release", "release is testOnly"))
     }
 
     private fun Element.isLauncherActivity(): Boolean = tagName == "activity" && android("name") == LAUNCHER_ACTIVITY
 
-    /** Explicit `exported="true"`, or no `exported` attribute and an intent filter (implicitly exported). */
+    /**
+     * Fails closed: exported unless `exported` is exactly `"false"`, or absent without an intent filter (aapt2 also
+     * accepts `TRUE`/`True`/`@bool/…`, which must not slip through).
+     */
     private fun Element.isExported(): Boolean = when (android("exported")) {
-        "true" -> true
-        "false" -> false
-        else -> children("intent-filter").isNotEmpty()
+        null -> children("intent-filter").isNotEmpty()
+        else -> isNotFalse("exported")
     }
+
+    /** Present with any value other than exactly `"false"` (e.g. `true`, `TRUE`, `@bool/x`): treated as true. */
+    private fun Element.isNotFalse(name: String): Boolean = android(name).let { it != null && it != "false" }
 
     private fun Element.android(name: String): String? =
         if (hasAttributeNS(ANDROID_NS, name)) getAttributeNS(ANDROID_NS, name) else null

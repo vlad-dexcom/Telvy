@@ -28,6 +28,9 @@ bouncycastle = "1.87"
 turbine = "1.2.1"
 navigation-compose = "2.10.0"
 koin = "4.2.2"
+robolectric = "4.18.1"
+# Robolectric's Android framework jar for SDK 37, resolved by Gradle (dependency verification) and used offline.
+robolectric-android-all = "17-robolectric-16653203-i7"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -67,6 +70,8 @@ koin-android = { module = "io.insert-koin:koin-android" }
 koin-compose = { module = "io.insert-koin:koin-compose" }
 koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel" }
 koin-test = { module = "io.insert-koin:koin-test" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-all = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-android-all" }
 
 # Gradle plugins used by build-logic
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

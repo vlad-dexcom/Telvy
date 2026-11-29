@@ -16,7 +16,10 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
-/** Fails on any [ManifestSecurityRules] violation in a variant's merged manifest. */
+/**
+ * Fails on any [ManifestSecurityRules] violation in a variant's merged manifest, including components merged from
+ * libraries (app-shells AC-16), and on a flavor applicationId other than tv.telvy / tv.telvy.foss (AC-17).
+ */
 @CacheableTask
 abstract class ManifestSecurityCheckTask : DefaultTask() {
     @get:InputFile
@@ -56,7 +59,7 @@ abstract class ManifestSecurityCheckTask : DefaultTask() {
     }
 }
 
-/** Fails if the foss release runtime classpath resolves any [FossDependencyRules.ForbiddenGroups] module. */
+/** AC-18: fails if the foss release runtime classpath resolves any [FossDependencyRules.ForbiddenGroups] module. */
 abstract class FossDependenciesCheckTask : DefaultTask() {
     @get:Internal
     abstract val rootComponent: Property<ResolvedComponentResult>
@@ -81,7 +84,7 @@ abstract class FossDependenciesCheckTask : DefaultTask() {
     }
 }
 
-/** Fails if `network_security_config.xml` is overridden outside `src/main` or weakens HTTPS/trust (AC-19). */
+/** AC-19: fails if `network_security_config.xml` is overridden outside `src/main` or weakens HTTPS/trust (AC-19). */
 @CacheableTask
 abstract class NetworkSecurityConfigCheckTask : DefaultTask() {
     @get:Internal

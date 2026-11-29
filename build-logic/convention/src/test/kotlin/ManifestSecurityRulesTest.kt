@@ -50,6 +50,13 @@ class ManifestSecurityRulesTest {
     }
 
     @Test
+    fun ac15CleartextRuleRejectsOtherNetworkSecurityConfig() {
+        // e.g. a build-type manifest using tools:replace to point at an unchecked file.
+        val xml = valid.replacing("@xml/network_security_config", "@xml/dev_network_security_config")
+        assertEquals(listOf("cleartext"), rules(xml))
+    }
+
+    @Test
     fun ac15LauncherRuleMissingLeanback() {
         val xml = valid.replacing("<category android:name=\"android.intent.category.LEANBACK_LAUNCHER\" />", "")
         assertEquals(listOf("launcher"), rules(xml))
@@ -79,6 +86,14 @@ class ManifestSecurityRulesTest {
     }
 
     @Test
+    fun ac15ExportedRuleFailsClosedOnNonLiteralBooleans() {
+        for (value in listOf("TRUE", "True", "@bool/exported", "1")) {
+            val xml = valid.addToApplication("<service android:name=\"lib.Service\" android:exported=\"$value\" />")
+            assertEquals(listOf("exported"), rules(xml), value)
+        }
+    }
+
+    @Test
     fun ac15ExportedRuleImplicitViaIntentFilter() {
         val xml = valid.addToApplication(
             """
@@ -102,6 +117,16 @@ class ManifestSecurityRulesTest {
             "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:grantUriPermissions=\"true\" />",
         )
         assertEquals(listOf("provider"), rules(grants))
+        for (value in listOf("TRUE", "@bool/grant")) {
+            val lenient = valid.addToApplication(
+                "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:grantUriPermissions=\"$value\" />",
+            )
+            assertEquals(listOf("provider"), rules(lenient), value)
+        }
+        val exportedUpper = valid.addToApplication(
+            "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:exported=\"TRUE\" />",
+        )
+        assertEquals(listOf("provider"), rules(exportedUpper))
     }
 
     @Test
@@ -115,6 +140,14 @@ class ManifestSecurityRulesTest {
         // The allow-list entry with {applicationId} is bound to this variant's ID.
         val foreign = valid.replace("tv.telvy.foss.DYNAMIC_RECEIVER", "tv.telvy.DYNAMIC_RECEIVER")
         assertEquals(listOf("permissions"), rules(foreign))
+        for (tag in listOf("uses-permission-sdk-23", "uses-permission-sdk-m")) {
+            val sdk = valid.addToApplication("").replacing(
+                "<uses-permission android:name=\"android.permission.INTERNET\" />",
+                "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                    "<$tag android:name=\"android.permission.CAMERA\" />",
+            )
+            assertEquals(listOf("permissions"), rules(sdk), tag)
+        }
     }
 
     @Test
@@ -133,6 +166,11 @@ class ManifestSecurityRulesTest {
         assertEquals(emptyList(), rules(debuggable, isRelease = false))
         val testOnly = valid.replacing("<application", "<application android:testOnly=\"true\"")
         assertEquals(listOf("release"), rules(testOnly))
+        for (value in listOf("True", "TRUE", "@bool/debug")) {
+            assertEquals(listOf("release"), rules(valid.replacing("<application", "<application android:debuggable=\"$value\"")))
+            assertEquals(listOf("release"), rules(valid.replacing("<application", "<application android:testOnly=\"$value\"")))
+        }
+        assertEquals(emptyList(), rules(valid.replacing("<application", "<application android:debuggable=\"false\"")))
     }
 
     @Test

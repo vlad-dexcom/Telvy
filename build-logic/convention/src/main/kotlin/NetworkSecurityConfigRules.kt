@@ -19,9 +19,10 @@ object NetworkSecurityConfigRules {
         if (base == null || base.getAttribute("cleartextTrafficPermitted") != "false") {
             add("base-config must set cleartextTrafficPermitted=\"false\"")
         }
+        // Fails closed: the platform parses booleans leniently ("1", "TRUE"), so anything but "false" counts.
         root.descendants("domain-config")
-            .filter { it.getAttribute("cleartextTrafficPermitted") == "true" }
-            .forEach { _ -> add("a domain-config permits cleartext traffic") }
+            .filter { it.hasAttribute("cleartextTrafficPermitted") && it.getAttribute("cleartextTrafficPermitted") != "false" }
+            .forEach { add("a domain-config sets cleartextTrafficPermitted=\"${it.getAttribute("cleartextTrafficPermitted")}\"") }
         root.descendants("certificates")
             .map { it.getAttribute("src") }
             .filter { it != "system" }

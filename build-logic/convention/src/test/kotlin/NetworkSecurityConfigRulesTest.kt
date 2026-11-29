@@ -4,6 +4,9 @@ import kotlin.test.assertTrue
 
 /** AC-19: the network security config lives only in src/main, keeps cleartext off and trusts only system CAs. */
 class NetworkSecurityConfigRulesTest {
+    // A differently named config referenced from a manifest is rejected by the `cleartext` manifest rule
+    // (ManifestSecurityRulesTest.ac15CleartextRuleRejectsOtherNetworkSecurityConfig).
+
     private val valid = """
         <network-security-config>
             <base-config cleartextTrafficPermitted="false">
@@ -40,6 +43,10 @@ class NetworkSecurityConfigRulesTest {
                 "</network-security-config>",
         )
         assertEquals(1, NetworkSecurityConfigRules.check(domain).size)
+        for (value in listOf("1", "TRUE", "True", "@bool/cleartext")) {
+            assertEquals(1, NetworkSecurityConfigRules.check(domain.replace("\"true\"", "\"$value\"")).size, value)
+        }
+        assertEquals(emptyList(), NetworkSecurityConfigRules.check(domain.replace("\"true\"", "\"false\"")))
     }
 
     @Test

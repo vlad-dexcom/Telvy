@@ -108,7 +108,10 @@ horizontal bottom bar or a vertical rail/side menu per `NavigationLayout`; items
 `focusHighlight`, and expose the selected state for accessibility (`Role.Tab`, `selected`).
 On TV and Desktop the selected item takes initial focus once known, so
 remote/keyboard input (incl. Desktop `Esc`, which Compose only delivers along the focused path) works without a
-pointer. The vertical layouts have a fixed width (side menu 240dp, rail 96dp). The scaffold applies `safeDrawingPadding()` because
+pointer. The `NavHost` is hoisted into `movableContentOf`, so a layout switch (e.g. phone rotation across 600dp
+moves between `AdaptiveScaffold`'s `Column` and `Row`; `MainActivity` handles `orientation|screenSize` itself)
+moves it instead of recreating it and keeps `rememberSaveable` state (AC-3). An internal `TelvyAppContent(…,
+destinations)` lets tests use stateful destinations. The vertical layouts have a fixed width (side menu 240dp, rail 96dp). The scaffold applies `safeDrawingPadding()` because
 `MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
 `features-public`.
@@ -169,7 +172,8 @@ public class TelvyApplication : Application() {
 }
 
 public class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?)   // enableEdgeToEdge(); setContent { TelvyApp() }
+    override fun onCreate(savedInstanceState: Bundle?)   // intent = clean launcher intent; enableEdgeToEdge(); setContent { TelvyApp() }
+    override fun onNewIntent(intent: Intent)              // super.onNewIntent(clean launcher intent); the new intent is dropped
 }
 
 // src/full/kotlin/tv/telvy/FlavorModule.kt and src/foss/kotlin/tv/telvy/FlavorModule.kt
@@ -216,7 +220,12 @@ exist, so `tools:node="remove"` would have been a silent no-op); the `removed` r
 every merged manifest.
 
 `MainActivity` is exported because Android requires it for `LAUNCHER`/`LEANBACK_LAUNCHER`; it is the single
-exception allowed by §3.5. It accepts no extras/data: the intent is not read.
+exception allowed by §3.5. It accepts no extras/data. On Android, setting the `NavHost` graph makes the
+`NavController` call `handleDeepLink(activity.intent)` (explicit `android-support-nav:controller:deepLinkIds/Args`
+extras and `intent.data` matched against `NavDeepLink`s), so "not read by app code" is not enough. `MainActivity`
+therefore replaces its intent with a clean `ACTION_MAIN` + `CATEGORY_LAUNCHER` intent for itself **before**
+`setContent`, and `onNewIntent` forwards only such a clean intent (AC-22). Deep links added later (§7 decision 4) must
+re-introduce intent handling explicitly, with validation.
 
 ### 3.4 `:app:desktop` (package `tv.telvy.desktop`)
 
@@ -263,19 +272,25 @@ Rules enforced by `ManifestSecurityRules` (each has its own rule id):
 | Rule | Requirement |
 |---|---|
 | `backup` | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules` set |
-| `cleartext` | `usesCleartextTraffic="false"` and `networkSecurityConfig` set |
+| `cleartext` | `usesCleartextTraffic="false"` and `networkSecurityConfig` is exactly `@xml/network_security_config` (the one file `checkNetworkSecurityConfig` verifies; a differently named override is rejected) |
 | `applicationId` | merged manifest `package` equals the variant's `applicationId` |
 | `launcher` | exactly one activity has `MAIN` + `LAUNCHER` + `LEANBACK_LAUNCHER`, and it is `tv.telvy.MainActivity` |
-| `exported` | no `activity`/`activity-alias`/`service`/`receiver` other than the launcher activity is exported: `exported="true"`, or no `exported` attribute and an `intent-filter` (implicitly exported). Providers are covered by `provider` only, so one fixture yields one rule |
-| `provider` | no `provider` is exported (explicitly or implicitly, as above), and none sets `grantUriPermissions="true"` without an explicit `exported="false"` |
+| `exported` | no `activity`/`activity-alias`/`service`/`receiver` other than the launcher activity is exported: `exported` present with any value other than exactly `"false"` (`true`, `TRUE`, `@bool/…`), or no `exported` attribute and an `intent-filter` (implicitly exported). Providers are covered by `provider` only, so one fixture yields one rule |
+| `provider` | no `provider` is exported (explicitly or implicitly, as above), and none sets `grantUriPermissions` (any value other than exactly `"false"`) without an explicit `exported="false"` |
 | `removed` | none of `ManifestSecurityRules.RemovedComponents` (`androidx.profileinstaller.ProfileInstallReceiver`) is present |
-| `permissions` | `uses-permission`/`uses-permission-sdk-23` ⊆ `ManifestSecurityRules.AllowedPermissions` = { `INTERNET`, `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` }; later tasks extend that map (one entry with its justification) in the PR that needs the permission |
+| `permissions` | `uses-permission`/`uses-permission-sdk-23`/`uses-permission-sdk-m` ⊆ `ManifestSecurityRules.AllowedPermissions` = { `INTERNET`, `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` }; later tasks extend that map (one entry with its justification) in the PR that needs the permission |
 | `features` | `leanback` and `touchscreen` `uses-feature` present with `required="false"` |
-| `release` | for release variants: no `debuggable="true"`, no `testOnly="true"` |
+| `release` | for release variants: `debuggable` and `testOnly` absent or exactly `"false"` |
+
+All boolean checks fail closed: aapt2 accepts `TRUE`/`True`/`@bool/…`, so any value other than the expected literal
+counts as the unsafe one. `checkNetworkSecurityConfig` likewise flags a `domain-config` whose
+`cleartextTrafficPermitted` is present and not exactly `"false"` (the platform also accepts `1`/`TRUE`).
 
 ## 4. Acceptance criteria
 
-Each AC maps to at least one test named/annotated with its ID. UI tests use `runComposeUiTest` in
+Each AC maps to at least one test named/annotated with its ID. AC-22 is the only Robolectric test: it needs a real
+`Activity`/`Intent`/`NavController` on Android; Robolectric runs offline with its SDK jar
+(`org.robolectric:android-all-instrumented`) resolved by Gradle, so the jar is covered by dependency verification. UI tests use `runComposeUiTest` in
 `desktopTest` (designsystem decision 6: no emulator/Robolectric in `prePr`).
 
 **navigation (`:core:navigation`)**
@@ -338,6 +353,12 @@ Each AC maps to at least one test named/annotated with its ID. UI tests use `run
   verification metadata is updated for every new artifact. The placeholder `Platform`/`appTitle` from #1 is no
   longer used by `app/*` (removed if nothing else uses it).
 
+**intents**
+- AC-22 (Android host test, Robolectric) `MainActivity` started (or re-delivered via `onNewIntent`) with a hostile
+  intent (`ACTION_VIEW` + matching deep-link `data` + `deepLinkIds`/other extras) ends up with a clean launcher intent
+  (no data, no extras), and a `NavController` bound to it stays at Home, while a control activity that keeps the
+  intent is navigated to the deep-linked destination.
+
 ## 5. §3 security checklist
 
 | § | Applies | How it is satisfied |
@@ -346,12 +367,12 @@ Each AC maps to at least one test named/annotated with its ID. UI tests use `run
 | 3.2 Tokens | Yes (wiring) | `SecureStorage` is bound only to `PlatformSecureStorage` (Keystore / OS keyring, refusal fallback); no plaintext alternative is registered (AC-10). Created lazily, so the keyring is not touched at startup (AC-11). |
 | 3.3 Auth-header isolation | No | No auth plugin in this task; the bound `HttpClient` adds no `Authorization` (core-modules AC-11). |
 | 3.4 Backups | Yes | `allowBackup="false"`, `fullBackupContent="false"`, `dataExtractionRules` excluding all domains; enforced by the `backup` rule in all variants (AC-15, AC-16). |
-| 3.5 Android components | Yes | **Exception: `MainActivity` is `exported="true"`** — Android requires it for the `LAUNCHER`/`LEANBACK_LAUNCHER` intent filter, and §3.5 allows the launcher activity explicitly; it reads no intent extras/data, so no action can be triggered from outside. Every other component is not exported: AndroidX `ProfileInstallReceiver` is removed with `tools:node="remove"`, any other library-merged component must be `exported="false"`; no exported providers; permissions allow-listed (AC-15…AC-17). No deep link filters in this task (§7 decision 4). |
+| 3.5 Android components | Yes | **Exception: `MainActivity` is `exported="true"`** — Android requires it for the `LAUNCHER`/`LEANBACK_LAUNCHER` intent filter, and §3.5 allows the launcher activity explicitly; it reads no intent extras/data, so no action can be triggered from outside. Every other component is not exported: AndroidX `ProfileInstallReceiver` is removed with `tools:node="remove"`, any other library-merged component must be `exported="false"`; no exported providers; permissions allow-listed (AC-15…AC-17). No deep link filters in this task (§7 decision 4); the incoming intent is replaced before NavHost can act on it (AC-22). |
 | 3.6 Updates | No | `updater` task; the `full` flavor module is its extension point. |
 | 3.7 Remote JS | No | No WebView/JCEF in the shells. |
 | 3.8 Logs | Yes | `Log.minLevel` Warn unless the build is debuggable (AC-13); Koin runs with no logger, so definitions/values are never logged. |
 | 3.9 Privacy | Yes | `foss` has no Google/Firebase proprietary artifacts (AC-18); no analytics/crash reporting added here. |
-| 3.10 Supply chain | Yes | Koin, navigation-compose, kotlinx-serialization plugin pinned in the catalog and recorded in `verification-metadata.xml` (AC-21). |
+| 3.10 Supply chain | Yes | Koin, navigation-compose, kotlinx-serialization plugin, Robolectric (+ its SDK jar, test-only) pinned in the catalog and recorded in `verification-metadata.xml` (AC-21). |
 | 3.11 R8 / debuggable | Yes | Release keeps `isMinifyEnabled`/`isShrinkResources`, `isDebuggable = false`; the `release` rule rejects `debuggable`/`testOnly` in merged release manifests (AC-15, AC-16); release builds in `prePr` (AC-21). |
 | 3.12 DIAL / cast | No | Future (P2). |
 
