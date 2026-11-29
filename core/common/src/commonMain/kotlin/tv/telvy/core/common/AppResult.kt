@@ -21,6 +21,20 @@ public sealed interface AppError {
 
     /** A response could not be parsed (unexpected format, malformed input). */
     public data class Parsing(override val message: String, val cause: Throwable? = null) : AppError
+
+    /** The call needs a signed-in Google account (show the sign-in prompt); nothing was returned as account data. */
+    public data class AuthRequired(val reason: AuthRequiredReason, override val message: String) : AppError
+}
+
+public enum class AuthRequiredReason {
+    /** No active account (guest), or the active account changed or was signed out during the call. */
+    NotSignedIn,
+
+    /** Refresh token rejected (auth TokenResult.ReauthRequired) or 401 persisted after one refresh-and-retry. */
+    ReauthRequired,
+
+    /** SecureStorage unavailable (auth TokenResult.SecureStorageUnavailable). */
+    SecureStorageUnavailable,
 }
 
 public enum class UnavailableReason {

@@ -1,0 +1,322 @@
+package tv.telvy.data.youtube.innertube
+
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import tv.telvy.core.common.AppError
+import tv.telvy.core.common.AppResult
+import tv.telvy.core.common.DispatcherProvider
+import tv.telvy.core.common.UnavailableReason
+import tv.telvy.core.common.flatMap
+import tv.telvy.core.model.Channel
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.Playlist
+import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.VideoId
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.FeedEntry
+import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.Page
+import tv.telvy.data.youtube.api.PageToken
+import tv.telvy.data.youtube.api.PlaylistMembership
+import tv.telvy.data.youtube.api.Rating
+import tv.telvy.data.youtube.api.VideoAccountState
+import tv.telvy.data.youtube.api.WatchSession
+import kotlin.concurrent.Volatile
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.Duration
+
+/**
+ * [AuthenticatedYouTube] over authenticated InnerTube requests as the YouTube TV client (innertube spec §3.3).
+ * Created by [InnerTubeFactory]; holds results in memory only.
+ */
+@Suppress("TooManyFunctions")
+public class InnerTubeAuthenticatedYouTube internal constructor(
+    private val http: InnerTubeHttp,
+    private val accounts: AccountCalls,
+    private val dispatchers: DispatcherProvider,
+    private val clock: Clock,
+    initialConfig: InnerTubeConfig,
+) : AuthenticatedYouTube {
+    private class Locale(val language: String, val country: String)
+
+    @Volatile
+    private var locale = Locale(initialConfig.languageTag, initialConfig.country)
+    private val watchtimeInterval: Duration = initialConfig.watchtimeInterval
+    private val locks = KeyedMutex()
+
+    /** Changes hl/gl for subsequent requests. */
+    public fun updateLocale(languageTag: String, country: String) {
+        locale = Locale(languageTag, country)
+    }
+
+    // ---- Feeds
+
+    override suspend fun subscriptionsFeed(page: PageToken?): AppResult<Page<FeedEntry>> =
+        browse(BROWSE_SUBSCRIPTIONS, TokenKind.Subscriptions, page, parse = TvParser::entries)
+
+    override suspend fun recommendations(page: PageToken?): AppResult<Page<FeedSection>> = call(Endpoint.Browse.path) {
+        browseRaw(BROWSE_HOME, TokenKind.Recommendations, page, parse = TvParser::sections).flatMap { raw ->
+            val sections = raw.items.map { section ->
+                FeedSection(
+                    section.title,
+                    section.items,
+                    PageTokens.encode(accountId, TokenKind.Section, section.continuation)
+                )
+            }
+            AppResult.Success(Page(sections, PageTokens.encode(accountId, TokenKind.Recommendations, raw.continuation)))
+        }
+    }
+
+    override suspend fun sectionItems(page: PageToken): AppResult<Page<FeedEntry>> =
+        browse(browseId = null, TokenKind.Section, page, parse = TvParser::sectionEntries)
+
+    override suspend fun history(page: PageToken?): AppResult<Page<FeedEntry>> =
+        browse(BROWSE_HISTORY, TokenKind.History, page, parse = TvParser::entries)
+
+    override suspend fun subscribedChannels(page: PageToken?): AppResult<Page<Channel>> =
+        browse(BROWSE_CHANNELS, TokenKind.Channels, page, parse = TvParser::channels)
+
+    // ---- Playlists
+
+    override suspend fun myPlaylists(page: PageToken?): AppResult<Page<Playlist>> =
+        browse(BROWSE_PLAYLISTS, TokenKind.Playlists, page, parse = TvParser::playlists)
+
+    override suspend fun playlistEntries(id: PlaylistId, page: PageToken?): AppResult<Page<FeedEntry>> =
+        browse(
+            "VL${id.value}",
+            TokenKind.PlaylistEntries,
+            page,
+            forbiddenMeansPrivate = true,
+            parse = TvParser::entries
+        )
+
+    override suspend fun saveTargets(video: VideoId): AppResult<List<PlaylistMembership>> =
+        call(Endpoint.AddToPlaylistTargets.path) {
+            post(Endpoint.AddToPlaylistTargets, body { putJsonArray("videoIds") { add(JsonPrimitive(video.value)) } })
+                .flatMap { AppResult.Success(TvParser.saveTargets(it)) }
+        }
+
+    override suspend fun addToPlaylist(playlist: PlaylistId, video: VideoId): AppResult<Unit> =
+        if (playlist.value == LIKED) {
+            setRating(video, Rating.Like)
+        } else {
+            editPlaylist(playlist, video, add = true)
+        }
+
+    override suspend fun removeFromPlaylist(playlist: PlaylistId, video: VideoId): AppResult<Unit> =
+        if (playlist.value == LIKED) {
+            // "Liked videos" only changes through ratings: removing a video from it is an unlike.
+            setRating(video, Rating.None)
+        } else {
+            editPlaylist(playlist, video, add = false)
+        }
+
+    // ---- Per-video state and actions
+
+    override suspend fun videoState(video: VideoId): AppResult<VideoAccountState> = call(Endpoint.Next.path) {
+        post(Endpoint.Next, body { put("videoId", video.value) }, forbiddenMeansPrivate = true).flatMap { root ->
+            val state = TvParser.videoState(root)
+                ?: return@flatMap AppResult.Failure(AppError.Unavailable(UnavailableReason.NotFound, "next: not found"))
+            AppResult.Success(
+                VideoAccountState(
+                    video,
+                    state.rating,
+                    state.channel,
+                    state.isSubscribed,
+                    state.isInWatchLater,
+                    state.progress
+                ),
+            )
+        }
+    }
+
+    override suspend fun setRating(video: VideoId, rating: Rating): AppResult<Unit> {
+        val endpoint = when (rating) {
+            Rating.Like -> Endpoint.Like
+            Rating.Dislike -> Endpoint.Dislike
+            Rating.None -> Endpoint.RemoveLike
+        }
+        return mutation(endpoint, lockKey = { listOf("rating", it, video.value) }) {
+            putJsonObject("target") { put("videoId", video.value) }
+        }
+    }
+
+    override suspend fun subscribe(channel: ChannelId): AppResult<Unit> = subscription(Endpoint.Subscribe, channel)
+
+    override suspend fun unsubscribe(channel: ChannelId): AppResult<Unit> = subscription(Endpoint.Unsubscribe, channel)
+
+    // ---- Watch history
+
+    override suspend fun startWatchSession(video: VideoId): AppResult<WatchSession> = call(Endpoint.Player.path) {
+        post(Endpoint.Player, body { put("videoId", video.value) }).flatMap { root ->
+            if (TvParser.isBotCheck(root)) {
+                return@flatMap AppResult.Failure(AppError.Unavailable(UnavailableReason.BotCheck, "player: bot check"))
+            }
+            val tracking = TvParser.playbackTracking(root) ?: return@flatMap AppResult.Failure(
+                AppError.Unavailable(UnavailableReason.Unsupported, "player: no playback tracking"),
+            )
+            val pinnedAccount = accountId
+            val session = TrackingWatchSession(
+                video = video,
+                playbackUrl = ServerUrls.validate(tracking.playbackUrl),
+                watchtimeUrl = ServerUrls.validate(tracking.watchtimeUrl),
+                length = tracking.length,
+                interval = watchtimeInterval,
+                clock = clock,
+                accountActive = { accounts.activeAccountId() == pinnedAccount },
+                pinned = { name, block -> call(name, pinnedAccount, block) },
+            )
+            AppResult.Success(session)
+        }
+    }
+
+    // ---- Internals
+
+    /**
+     * Lifecycle (§3.3): snapshot the active account (or require [pinnedAccount] to still be active), run [block]
+     * on `dispatchers.io`, and discard a successful result if the active account changed meanwhile.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun <T> call(
+        name: String,
+        pinnedAccount: String? = null,
+        block: suspend AccountScope.() -> AppResult<T>,
+    ): AppResult<T> = withContext(dispatchers.io) {
+        val active = accounts.activeAccountId()
+        val accountId = (if (pinnedAccount == null) active else pinnedAccount.takeIf { it == active })
+            ?: return@withContext notSignedIn()
+        val result = try {
+            AccountScope(accountId, accounts, http).block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PreflightFailure) {
+            return@withContext AppResult.Failure(e.error)
+        } catch (e: Exception) {
+            AppResult.Failure(mapThrowable(name, e))
+        }
+        if (result is AppResult.Success && accounts.activeAccountId() != accountId) notSignedIn() else result
+    }
+
+    private suspend fun <T> browse(
+        browseId: String?,
+        kind: TokenKind,
+        page: PageToken?,
+        forbiddenMeansPrivate: Boolean = false,
+        parse: (JsonElement) -> RawPage<T>,
+    ): AppResult<Page<T>> = call(Endpoint.Browse.path) {
+        browseRaw(browseId, kind, page, forbiddenMeansPrivate, parse).flatMap { raw ->
+            AppResult.Success(Page(raw.items, PageTokens.encode(accountId, kind, raw.continuation)))
+        }
+    }
+
+    /** Initial page ([page] == null, [browseId] required) or a continuation; token errors send no request. */
+    @Suppress("ReturnCount")
+    private suspend fun <T> AccountScope.browseRaw(
+        browseId: String?,
+        kind: TokenKind,
+        page: PageToken?,
+        forbiddenMeansPrivate: Boolean = false,
+        parse: (JsonElement) -> RawPage<T>,
+    ): AppResult<RawPage<T>> {
+        val continuation = page?.let {
+            when (val decoded = PageTokens.decode(it, accountId, kind)) {
+                is PageTokens.Decoded.Ok -> decoded.continuation
+                PageTokens.Decoded.Malformed -> return AppResult.Failure(AppError.Parsing("browse: invalid page token"))
+                PageTokens.Decoded.OtherAccount -> return notSignedIn()
+            }
+        }
+        val payload = body {
+            if (continuation != null) put("continuation", continuation) else put("browseId", checkNotNull(browseId))
+        }
+        return post(Endpoint.Browse, payload, forbiddenMeansPrivate).flatMap { root ->
+            if (continuation == null && TvParser.isErrorAlert(root)) {
+                AppResult.Failure(AppError.Unavailable(UnavailableReason.NotFound, "browse: not found"))
+            } else {
+                AppResult.Success(parse(TvParser.browseBody(root, isContinuation = continuation != null)))
+            }
+        }
+    }
+
+    private suspend fun editPlaylist(playlist: PlaylistId, video: VideoId, add: Boolean): AppResult<Unit> =
+        mutation(
+            Endpoint.EditPlaylist,
+            lockKey = { listOf("playlist", it, playlist.value, video.value) },
+            check = { it["status"].let { status -> (status as? JsonPrimitive)?.content == STATUS_SUCCEEDED } },
+        ) {
+            put("playlistId", playlist.value)
+            putJsonArray("actions") {
+                add(
+                    buildJsonObject {
+                        if (add) {
+                            put("action", "ACTION_ADD_VIDEO")
+                            put("addedVideoId", video.value)
+                        } else {
+                            put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID")
+                            put("removedVideoId", video.value)
+                        }
+                    },
+                )
+            }
+        }
+
+    private suspend fun subscription(endpoint: Endpoint, channel: ChannelId): AppResult<Unit> =
+        mutation(endpoint, lockKey = { listOf("subscription", it, channel.value) }) {
+            putJsonArray("channelIds") { add(JsonPrimitive(channel.value)) }
+        }
+
+    /**
+     * A mutation, serialised per [lockKey] (computed from the account) and never retried automatically. Success
+     * needs a 2xx body without an `error` object that also passes [check].
+     */
+    private suspend fun mutation(
+        endpoint: Endpoint,
+        lockKey: (accountId: String) -> Any,
+        check: (JsonObject) -> Boolean = { true },
+        payload: JsonObjectBuilder.() -> Unit,
+    ): AppResult<Unit> = call(endpoint.path) {
+        locks.withLock(lockKey(accountId)) {
+            post(endpoint, body(payload)).flatMap { root ->
+                if (check(root)) {
+                    AppResult.Success(Unit)
+                } else {
+                    AppResult.Failure(AppError.Parsing("${endpoint.path}: not applied"))
+                }
+            }
+        }
+    }
+
+    private fun body(extra: JsonObjectBuilder.() -> Unit): String {
+        val current = locale
+        return buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", TvClient.NAME)
+                    put("clientVersion", TvClient.VERSION)
+                    put("hl", current.language)
+                    put("gl", current.country)
+                }
+            }
+            extra()
+        }.toString()
+    }
+
+    override fun toString(): String = "InnerTubeAuthenticatedYouTube"
+
+    private companion object {
+        const val BROWSE_SUBSCRIPTIONS = "FEsubscriptions"
+        const val BROWSE_HOME = "default"
+        const val BROWSE_HISTORY = "FEhistory"
+        const val BROWSE_CHANNELS = "FEchannels"
+        const val BROWSE_PLAYLISTS = "FEplaylist_aggregation"
+        const val LIKED = "LL"
+        const val STATUS_SUCCEEDED = "STATUS_SUCCEEDED"
+    }
+}

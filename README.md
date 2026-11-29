@@ -65,6 +65,21 @@ are not part of `check`/`prePr`:
 
 Review the fixture diff after recording: `FixtureScanTest` fails on cookies, `visitorData` or `ip`/`pot` values.
 
+`:data:youtube-innertube` (signed-in account data) replays fixtures the same way. They are currently synthetic
+(`data/youtube-innertube/tools/generate_synthetic_fixtures.py`). Recording and the live smoke test need a **dedicated
+test Google account** (never a personal one), signed in through the device flow printed on the console:
+
+```bash
+TELVY_FIXTURE_VIDEO=<videoId> TELVY_FIXTURE_PLAYLIST=<private playlist of the account> \
+TELVY_FIXTURE_PRIVATE_TERMS='<channel ID>,<other identifying strings>' \
+  ./gradlew :data:youtube-innertube:recordFixtures
+TELVY_LIVE_VIDEO=<videoId> TELVY_LIVE_CHANNEL=<channelId> TELVY_LIVE_PLAYLIST=<playlistId> \
+  ./gradlew :data:youtube-innertube:liveSmokeTest
+```
+
+Review the diff after recording: `PrivacyTest` (AC-31) fails on credentials, cookies, `visitorData`/`cpn`/`ei`,
+e-mail addresses and the private terms.
+
 ## Project layout
 
 - `build-logic/` — convention plugins: `telvy.kmp.library`, `telvy.compose`, `telvy.android.application`,
