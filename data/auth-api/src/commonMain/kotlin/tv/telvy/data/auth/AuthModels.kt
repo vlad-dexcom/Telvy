@@ -58,3 +58,15 @@ public sealed interface DeviceFlowState {
 
     public data class Failed(val error: AuthError) : DeviceFlowState
 }
+
+/** Whether [AuthRepository.accounts]/[AuthRepository.activeAccount] reflect the stored state yet (library §3.9). */
+public enum class AuthLoadState {
+    /** Accounts are being read from SecureStorage; accounts/activeAccount are not meaningful yet. */
+    Loading,
+
+    /** accounts/activeAccount reflect the stored state (possibly none). */
+    Loaded,
+
+    /** SecureStorage is unavailable or loading failed: no accounts this process; stored accounts are unknown. */
+    StorageUnavailable,
+}

@@ -15,7 +15,11 @@ class BuildConfigurationTest {
     @Test
     fun ac1ApiGainsOnlyTheSpecTypesAndTheImplementationKeepsItsBoundaries() {
         val apiSources = File(root, "data/youtube-api/src/commonMain/kotlin/tv/telvy/data/youtube/api").list().orEmpty()
-        assertEquals(setOf("AuthenticatedYouTube.kt", "PoToken.kt", "YouTubeSource.kt"), apiSources.toSet())
+        // PlaybackHistory.kt: the playback-history contract added by library §3.1 (pure Kotlin, no new dependency).
+        assertEquals(
+            setOf("AuthenticatedYouTube.kt", "PlaybackHistory.kt", "PoToken.kt", "YouTubeSource.kt"),
+            apiSources.toSet(),
+        )
         val apiBuild = File(root, "data/youtube-api/build.gradle.kts").readText()
         assertEquals(
             listOf("projects.core.common", "projects.core.model"),

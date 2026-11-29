@@ -40,4 +40,12 @@ class AppSettingsTest {
             assertEquals(false, looksSecret(key.name), key.name)
         }
     }
+
+    /** library AC-3: `record_watch_history`, default true, passes the secret-name guard. */
+    @Test
+    fun libraryAc3RecordWatchHistoryKey() {
+        assertEquals("record_watch_history", AppSettings.RecordWatchHistory.name)
+        assertEquals(true, AppSettings.RecordWatchHistory.default)
+        assertEquals(false, looksSecret(AppSettings.RecordWatchHistory.name))
+    }
 }

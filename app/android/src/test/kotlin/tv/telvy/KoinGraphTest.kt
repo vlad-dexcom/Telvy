@@ -9,8 +9,10 @@ import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.dsl.module
 import org.koin.test.verify.verify
 import tv.telvy.app.Distribution
+import tv.telvy.app.authModule
 import tv.telvy.app.coreModule
 import tv.telvy.app.featuresModule
+import tv.telvy.app.libraryModule
 import tv.telvy.app.platformModule
 import tv.telvy.app.thirdPartyModule
 import tv.telvy.app.youtubeModule
@@ -25,14 +27,23 @@ class KoinGraphTest {
     /**
      * AC-10 (app-shells and crash-reporting): platformModule() + coreModule + this variant's flavor module verify,
      * with Context as an extra type;
-     * features-public AC-23: including youtubeModule and featuresModule; third-party AC-25: and thirdPartyModule.
+     * features-public AC-23: including youtubeModule and featuresModule; third-party AC-25: and thirdPartyModule;
+     * library AC-27: including authModule and libraryModule.
      */
     @OptIn(KoinExperimentalAPI::class)
     @Test
     fun ac10AndroidGraphVerifies() {
-        module {
-            includes(platformModule(), coreModule, youtubeModule, featuresModule, thirdPartyModule, flavorModule)
-        }.verify(
+        val modules = listOf(
+            platformModule(),
+            coreModule,
+            authModule,
+            libraryModule,
+            youtubeModule,
+            featuresModule,
+            thirdPartyModule,
+            flavorModule,
+        )
+        module { includes(modules) }.verify(
             extraTypes = listOf(
                 Context::class,
                 // Constructor arguments that definitions build themselves rather than inject.

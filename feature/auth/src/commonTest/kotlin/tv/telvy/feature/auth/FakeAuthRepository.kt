@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flow
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.model.Account
 import tv.telvy.data.auth.AuthAccount
+import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.auth.DeviceFlowState
 
@@ -18,6 +19,7 @@ class FakeAuthRepository : AuthRepository {
 
     override val accounts: StateFlow<List<AuthAccount>> = MutableStateFlow(emptyList())
     override val activeAccount: StateFlow<Account?> = MutableStateFlow(null)
+    override val loadState: StateFlow<AuthLoadState> = MutableStateFlow(AuthLoadState.Loaded)
 
     override suspend fun isSecureStorageAvailable(): Boolean = true
 

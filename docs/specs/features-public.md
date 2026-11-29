@@ -185,8 +185,13 @@ public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail?
 #### 3.2.2 Cards and collections
 
 ```kotlin
-/** TelvyCard: 16:9 thumbnail with duration or LIVE badge, title (2 lines), channel name, "views · date" line. */
-@Composable public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier)
+/**
+ * TelvyCard: 16:9 thumbnail with duration or LIVE badge, title (2 lines), channel name, "views · date" line.
+ * library §3.5: [progress] draws a watched-progress bar along the bottom of the thumbnail (clamped to 0..1, not drawn
+ * when null or 0) and adds `library_watched_percent` to the content description.
+ */
+@Composable public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier,
+                                 progress: Float? = null)
 /** Round avatar, name, subscriber count (+ optional description/video count line). */
 @Composable public fun ChannelCard(channel: Channel, onClick: () -> Unit, modifier: Modifier = Modifier,
                                    subtitle: String? = null)

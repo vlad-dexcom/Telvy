@@ -30,6 +30,7 @@ import tv.telvy.core.security.Secret
 import tv.telvy.data.auth.AccessTokenProvider
 import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthAccount
+import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.auth.DeviceFlowState
 import tv.telvy.data.auth.TokenResult
@@ -194,6 +195,7 @@ class ActionsTest {
         val auth = object : AuthRepository {
             override val accounts = MutableStateFlow(listOf(AuthAccount(account, AccountStatus.SignedIn)))
             override val activeAccount = MutableStateFlow<Account?>(account)
+            override val loadState = MutableStateFlow(AuthLoadState.Loaded)
             override suspend fun isSecureStorageAvailable() = true
             override fun signIn(): Flow<DeviceFlowState> = emptyFlow()
             override suspend fun switchTo(accountId: String): AppResult<Unit> = AppResult.Success(Unit)

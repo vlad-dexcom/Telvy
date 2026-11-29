@@ -33,6 +33,8 @@ public class DefaultAuthRepository(
 
     override val activeAccount: StateFlow<Account?> get() = session.activeAccount
 
+    override val loadState: StateFlow<AuthLoadState> get() = session.loadState
+
     @Suppress("TooGenericExceptionCaught")
     override suspend fun isSecureStorageAvailable(): Boolean = try {
         !session.state().unavailable && session.store.isAvailable()

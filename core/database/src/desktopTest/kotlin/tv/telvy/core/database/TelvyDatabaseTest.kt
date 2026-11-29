@@ -19,8 +19,9 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac25SchemaCreatesOnInMemoryDriverAtVersion1() {
-        assertEquals(1L, TelvyDatabase.Schema.version)
+    fun ac25SchemaCreatesOnInMemoryDriverAtCurrentVersion() {
+        // Version 2: library §3.3 migrated watch_history.
+        assertEquals(2L, TelvyDatabase.Schema.version)
         val tables = driver.executeQuery(
             null,
             "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
@@ -50,17 +51,19 @@ class TelvyDatabaseTest {
     }
 
     @Test
-    fun ac26WatchHistoryKeepsOneRowPerVideoWithLatestPosition() {
+    fun ac26WatchHistoryKeepsOneRowPerOwnerAndVideoWithLatestPosition() {
         val q = db.watchHistoryQueries
-        q.upsert("dQw4w9WgXcQ", "A", "C", 10_000, 200_000, 100)
-        q.upsert("aaaaaaaaaaa", "B", "C", 5_000, 100_000, 200)
-        q.upsert("dQw4w9WgXcQ", "A", "C", 42_000, 200_000, 300)
-        val rows = q.selectRecent(10).executeAsList()
+        q.upsert("guest", "dQw4w9WgXcQ", "A", "UCuAXFkgsw1L7xaCfnd5JJOw", "C", 10_000, 200_000, 100)
+        q.upsert("guest", "aaaaaaaaaaa", "B", "UCuAXFkgsw1L7xaCfnd5JJOw", "C", 5_000, 100_000, 200)
+        q.upsert("guest", "dQw4w9WgXcQ", "A", "UCuAXFkgsw1L7xaCfnd5JJOw", "C", 42_000, 200_000, 300)
+        q.upsert("acct:0123456789abcdef", "dQw4w9WgXcQ", "A", "UCuAXFkgsw1L7xaCfnd5JJOw", "C", 1_000, 200_000, 400)
+        val rows = q.selectRecent("guest", 10).executeAsList()
         assertEquals(listOf("dQw4w9WgXcQ", "aaaaaaaaaaa"), rows.map { it.video_id })
         assertEquals(42_000L, rows.first().position_ms)
-        assertEquals(42_000L, q.selectById("dQw4w9WgXcQ").executeAsOne().position_ms)
-        q.deleteById("dQw4w9WgXcQ")
-        assertNull(q.selectById("dQw4w9WgXcQ").executeAsOneOrNull())
+        assertEquals(42_000L, q.selectOne("guest", "dQw4w9WgXcQ").executeAsOne().position_ms)
+        q.deleteOwner("guest")
+        assertNull(q.selectOne("guest", "dQw4w9WgXcQ").executeAsOneOrNull())
+        assertEquals(1_000L, q.selectOne("acct:0123456789abcdef", "dQw4w9WgXcQ").executeAsOne().position_ms)
     }
 
     @Test
