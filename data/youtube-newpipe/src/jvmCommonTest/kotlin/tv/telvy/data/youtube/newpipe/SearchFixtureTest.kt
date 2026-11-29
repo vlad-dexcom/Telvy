@@ -75,7 +75,22 @@ class SearchFixtureTest : LogCheckingTest() {
         assertTrue("\"gl\":\"RU\"" in compact, "gl missing")
     }
 
+    @Test
+    fun ac5CyrillicQuerySearchesAndSuggests() = runTest {
+        val config = NewPipeConfig(languageTag = "ru-RU", country = "RU")
+        val fixture = FixtureSupport.source("search-cyrillic", config = config)
+        val result = fixture.source.search(CYRILLIC_QUERY).success()
+        assertTrue(result.items.isNotEmpty(), "no results for a Cyrillic query")
+        val suggestions = fixture.source.searchSuggestions(CYRILLIC_QUERY).success()
+        assertTrue(suggestions.isNotEmpty(), "no suggestions for a Cyrillic query")
+        assertTrue(suggestions.any { it.contains(CYRILLIC_QUERY, ignoreCase = true) }, "$suggestions")
+        val body = fixture.requests.all.first { "/youtubei/v1/search" in it.url }.body.orEmpty()
+        assertTrue(CYRILLIC_QUERY in body, "query not sent as UTF-8 JSON")
+        assertEquals(emptyList(), fixture.unexpectedRequests)
+    }
+
     private companion object {
+        const val CYRILLIC_QUERY = "котики"
         const val MIXED_QUERY = "veritasium"
     }
 }

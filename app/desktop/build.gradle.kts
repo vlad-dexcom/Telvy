@@ -60,6 +60,17 @@ compose.desktop {
             packageVersion = "0.1.0"
             vendor = "Telvy"
             licenseFile.set(rootProject.file("LICENSE"))
+            // app-shells §3.4: everything jdeps reports for the runtime classpath (checked by verifyRuntimeModules);
+            // java.sql is needed by the SQLite JDBC driver.
+            modules(
+                "java.instrument",
+                "java.management",
+                "java.net.http",
+                "java.sql",
+                "jdk.dynalink",
+                "jdk.security.auth",
+                "jdk.unsupported",
+            )
             macOS {
                 bundleID = "tv.telvy.desktop"
                 // macOS rejects app versions with a zero major component.
@@ -81,3 +92,19 @@ compose.desktop {
 }
 
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(mpvAppResources) }
+
+// app-shells AC-21a: the jlinked runtime of the packaged app must contain every JDK module the classpath needs.
+val jvmToolchainVersion = libs.versions.jvmToolchain.get().toInt()
+val verifyRuntimeModules by tasks.registering(RuntimeModulesCheckTask::class) {
+    group = "verification"
+    description = "Fails if the desktop runtime classpath needs a JDK module missing from nativeDistributions.modules."
+    val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(jvmToolchainVersion)) }
+    val jdepsName = if (System.getProperty("os.name").startsWith("Windows")) "bin/jdeps.exe" else "bin/jdeps"
+    jdeps.set(launcher.map { it.metadata.installationPath.file(jdepsName) })
+    mainJar.set(tasks.jar.flatMap { it.archiveFile })
+    classpath.from(configurations.runtimeClasspath)
+    jvmVersion.set(jvmToolchainVersion)
+    declaredModules.set(provider { compose.desktop.application.nativeDistributions.modules })
+    report.set(layout.buildDirectory.file("reports/runtimeModules.txt"))
+}
+tasks.named("check") { dependsOn(verifyRuntimeModules) }
