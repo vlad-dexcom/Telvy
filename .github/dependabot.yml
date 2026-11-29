@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directories: ["/", "/build-logic"]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      kotlin-compose:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "org.jetbrains.compose*"
+          - "org.jetbrains.androidx*"
+      android-gradle-plugin:
+        patterns:
+          - "com.android.tools.build*"
+      androidx:
+        patterns:
+          - "androidx.*"

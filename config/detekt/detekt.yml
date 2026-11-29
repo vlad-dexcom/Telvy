@@ -1,0 +1,40 @@
+# Builds upon detekt's default config (buildUponDefaultConfig = true); only overrides live here.
+config:
+  validation: true
+  warningsAsErrors: true
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9]*'
+
+style:
+  # Security requirements §3.1 and §3.7 (telvy-plan.md): no custom TLS trust decisions, no JS bridges.
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'javax.net.ssl.TrustManager'
+        reason: 'Custom TrustManager is forbidden (§3.1): use the system trust store.'
+      - value: 'javax.net.ssl.X509TrustManager'
+        reason: 'Custom TrustManager is forbidden (§3.1): use the system trust store.'
+      - value: 'javax.net.ssl.X509ExtendedTrustManager'
+        reason: 'Custom TrustManager is forbidden (§3.1): use the system trust store.'
+      - value: 'javax.net.ssl.HostnameVerifier'
+        reason: 'Custom HostnameVerifier is forbidden (§3.1).'
+      - value: 'android.webkit.JavascriptInterface'
+        reason: 'JS bridges into app code are forbidden (§3.7).'
+      - value: 'android.webkit.SslErrorHandler'
+        reason: 'Overriding WebView TLS errors is forbidden (§3.1).'
+  MagicNumber:
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+
+formatting:
+  active: true
+  android: false
+  autoCorrect: true
+  MaximumLineLength:
+    maxLineLength: 120
+  FunctionNaming:
+    ignoreWhenAnnotatedWith: ['Composable']
