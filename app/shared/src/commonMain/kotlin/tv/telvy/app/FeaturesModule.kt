@@ -15,6 +15,7 @@ import tv.telvy.core.network.createHttpClient
 import tv.telvy.feature.channel.ChannelViewModel
 import tv.telvy.feature.home.HomeViewModel
 import tv.telvy.feature.player.PlayerArgs
+import tv.telvy.feature.player.PlayerEngine
 import tv.telvy.feature.player.PlayerViewModel
 import tv.telvy.feature.player.SegmentSkipSource
 import tv.telvy.feature.playlist.PlaylistViewModel
@@ -29,7 +30,8 @@ public val ImageHttpClient: Qualifier = named("images")
 /**
  * features-public bindings (§3.10): the image client (the Coil `ImageLoader` itself is bound in [platformModule]:
  * platform context and cache directory), the feature ViewModels and the segment hook (`SegmentSkipSource.None` until
- * `third-party`). `YouTubeSource` comes from [youtubeModule], the `PlayerEngine` from [playerEngineModule].
+ * `third-party`). `YouTubeSource` comes from [youtubeModule], the `PlayerEngine` from [playerEngineModule] (through the
+ * [PlayerEngineLoader]).
  */
 public val featuresModule: Module = module {
     single<HttpClient>(ImageHttpClient) { createHttpClient(get<NetworkConfig>()) } onClose { it?.close() }
@@ -41,4 +43,9 @@ public val featuresModule: Module = module {
     viewModel { (args: PlayerArgs) -> PlayerViewModel(args, get(), get(), get(), get(), get()) }
     viewModel { (id: ChannelId) -> ChannelViewModel(id, get()) }
     viewModel { (id: PlaylistId) -> PlaylistViewModel(id, get()) }
+    // Synchronous by default; the Desktop app overrides it to create the engine (libmpv) in the background.
+    single {
+        val koin = getKoin()
+        PlayerEngineLoader { koin.get<PlayerEngine>() }
+    }
 }

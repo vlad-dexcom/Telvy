@@ -396,6 +396,41 @@ class PlayerViewModelTest {
         assertNull(h.viewModel.state.value.upNext)
     }
 
+    /** AC-32/AC-36 (Media Pause): pause() pauses while playing, never replays an ended item, stops the countdown. */
+    @Test
+    fun ac32PauseNeverReplaysAnEndedItem() = test {
+        val h = PlayerHarness()
+        val routes = mutableListOf<PlayerRoute>()
+        backgroundScope.launch { h.viewModel.navigateTo.collect { routes += it } }
+        h.controller.becomeReady()
+        h.viewModel.pause()
+        assertEquals("pause", h.controller.commands.last())
+        h.viewModel.togglePlayPause()
+        h.controller.finish()
+        val before = h.controller.commands.size
+        h.viewModel.pause()
+        assertEquals(before, h.controller.commands.size, "no seek/play after the end")
+        assertEquals(UpNext(PlayerTestData.next, null), h.viewModel.state.value.upNext)
+        advanceTimeBy(10.seconds)
+        assertTrue(routes.isEmpty())
+    }
+
+    /** AC-32 (Details, §3.1): pauseForDetails after the end sends no command and drops "Up next". */
+    @Test
+    fun ac32PauseForDetailsAfterEndDropsUpNext() = test {
+        val h = PlayerHarness()
+        val routes = mutableListOf<PlayerRoute>()
+        backgroundScope.launch { h.viewModel.navigateTo.collect { routes += it } }
+        h.controller.becomeReady()
+        h.controller.finish()
+        val before = h.controller.commands.size
+        h.viewModel.pauseForDetails()
+        assertEquals(before, h.controller.commands.size)
+        assertNull(h.viewModel.state.value.upNext)
+        advanceTimeBy(10.seconds)
+        assertTrue(routes.isEmpty())
+    }
+
     /** AC-37: Ask → Prompt; skipSegment seeks to the end. Skip → transient "Skipped". Default binding is None. */
     @Test
     fun ac37SegmentsPromptAndSkip() = test {

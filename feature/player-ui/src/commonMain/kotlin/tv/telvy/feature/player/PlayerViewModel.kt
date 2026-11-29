@@ -214,6 +214,24 @@ public class PlayerViewModel(
         }
     }
 
+    /**
+     * Pauses only: never resumes or replays an ended item (Media Pause, Details). Stops an "Up next" countdown like
+     * any user input (the card stays).
+     */
+    public fun pause() {
+        if (released) return
+        if (countdownJob?.isActive == true) countdownJob?.cancel()
+        ui.update { s -> s.copy(upNext = s.upNext?.copy(countdown = null)) }
+        val s = controller.state.value
+        if (s.playWhenReady && s.status != PlaybackStatus.Ended) controller.pause()
+    }
+
+    /** Details (TV, §3.1): pause and drop "Up next", so nothing plays or navigates under the details screen. */
+    public fun pauseForDetails() {
+        pause()
+        cancelUpNext()
+    }
+
     public fun seekBy(offset: Duration) {
         command { controller.seekBy(offset) }
     }

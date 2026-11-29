@@ -16,8 +16,12 @@ import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okio.Path
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.context.startKoin
@@ -26,6 +30,7 @@ import org.koin.dsl.module
 import org.koin.test.verify.verify
 import tv.telvy.app.AppInfo
 import tv.telvy.app.Distribution
+import tv.telvy.app.PlayerEngineLoader
 import tv.telvy.app.appModules
 import tv.telvy.core.crash.LocalCrashLogWriter
 import tv.telvy.core.model.ChannelId
@@ -46,12 +51,14 @@ import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
 import tv.telvy.feature.player.UnavailablePlayerEngine
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalTestApi::class)
 class DesktopAppTest {
@@ -91,11 +98,17 @@ class DesktopAppTest {
                 PlayerArgs::class,
                 ChannelId::class,
                 PlaylistId::class,
+                // PlayerEngineLoader: the background dispatcher and the factory lambda.
+                CoroutineContext::class,
+                Function0::class,
             ),
         )
     }
 
-    /** features-public AC-38 / AC-42: until :player:mpv merges, Desktop binds UnavailablePlayerEngine. */
+    /**
+     * features-public AC-38 / AC-42: without verified mpv natives (none in tests) Desktop binds UnavailablePlayerEngine
+     * with the Desktop defaults, and the app's loader is the background one (libmpv loads off the UI thread).
+     */
     @Test
     fun featuresAc38DesktopBindsUnavailablePlayerEngine() {
         val koin = startKoin { modules(appModules(desktopAppModule)) }.koin
@@ -104,6 +117,9 @@ class DesktopAppTest {
             PlaybackDefaults(allowSoftwareDecoding = true, preferHdr = false),
             koin.get<PlayerEngine>().defaults
         )
+        val engine = koin.get<PlayerEngineLoader>().start()
+        val loaded = runBlocking { withTimeout(5.seconds) { engine.filterNotNull().first() } }
+        assertSame(UnavailablePlayerEngine, loaded)
     }
 
     /** updater AC-26: the shell exits only once the installer was handed off (state Installing). */

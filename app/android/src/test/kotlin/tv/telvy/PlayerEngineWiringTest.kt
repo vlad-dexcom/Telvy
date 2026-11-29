@@ -81,6 +81,8 @@ class PlayerEngineWiringTest {
                 ChannelId::class,
                 PlaylistId::class,
                 PlayerArgs::class,
+                // PlayerEngineLoader's factory lambda (it resolves PlayerEngine lazily).
+                Function0::class,
             ) + flavorVerifyExtraTypes,
         )
     }

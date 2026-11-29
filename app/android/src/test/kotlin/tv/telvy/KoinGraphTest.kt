@@ -48,6 +48,8 @@ class KoinGraphTest {
                 PlaylistId::class,
                 PlayerArgs::class,
                 PlayerEngine::class,
+                // PlayerEngineLoader's factory lambda (it resolves PlayerEngine lazily).
+                Function0::class,
             ) + flavorVerifyExtraTypes,
         )
     }

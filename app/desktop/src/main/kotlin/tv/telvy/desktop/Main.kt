@@ -24,9 +24,11 @@ import org.koin.dsl.module
 import tv.telvy.app.AppInfo
 import tv.telvy.app.DesktopFullscreenControl
 import tv.telvy.app.Distribution
+import tv.telvy.app.PlayerEngineLoader
 import tv.telvy.app.TelvyApp
 import tv.telvy.app.appModules
 import tv.telvy.app.configureLogging
+import tv.telvy.app.desktopPlayerEngineLoaderModule
 import tv.telvy.core.common.AppDirectories
 import tv.telvy.core.crash.CrashReporter
 import tv.telvy.core.crash.CrashReporting
@@ -50,10 +52,11 @@ internal fun appVersion(): String = System.getProperty("jpackage.app-version") ?
 
 /**
  * Desktop app identity: [Distribution.Desktop], the self-updater ([updaterModule], updater spec §6) and
- * [crashReporting] (created before Koin) as CrashReporting/CrashReporter (crash-reporting §3.4).
+ * [crashReporting] (created before Koin) as CrashReporting/CrashReporter (crash-reporting §3.4), and the background
+ * player engine loader ([desktopPlayerEngineLoaderModule], features-public §3.10).
  */
 internal fun desktopAppModule(crashReporting: DesktopCrashReporting): Module = module {
-    includes(updaterModule)
+    includes(updaterModule, desktopPlayerEngineLoaderModule)
     single { AppInfo(versionName = appVersion(), distribution = Distribution.Desktop, isDebug = isDebug()) }
     single { crashReporting } binds arrayOf(CrashReporting::class, CrashReporter::class)
 }
@@ -92,6 +95,8 @@ public fun main() {
         modules(appModules(desktopAppModule(crash.reporting)))
     }.koin
     crash.settings.bind(koin.get<Settings>())
+    // Warm the player engine (libmpv) up off the UI thread (features-public §3.10).
+    koin.get<PlayerEngineLoader>().start()
     try {
         application {
             val updates = remember { GlobalContext.get().get<UpdateService>() }

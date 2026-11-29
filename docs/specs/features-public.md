@@ -475,7 +475,7 @@ public interface PlayerEngine {
     public val defaults: PlaybackDefaults
     /** Non-null only where PiP is enabled (Android TV in MVP, player-media3 §7 decision 6). */
     public val pictureInPicture: PictureInPictureControl? get() = null
-    /** Desktop: window fullscreen; phone: immersive system bars; TV: null (always full screen). */
+    /** Desktop: window fullscreen; TV and phone: null (phones go immersive automatically, §3.10). */
     public val fullscreen: FullscreenControl? get() = null
 }
 public data class PlaybackDefaults(val allowSoftwareDecoding: Boolean, val preferHdr: Boolean)
@@ -614,7 +614,9 @@ Back only), because `Playback(UnsupportedFormat)` would wrongly blame the video 
 9. **Lifecycle**: `onCleared` closes `SegmentSkipper` and `AutoFrameRate`, then calls `controller.release()` on the
    main dispatcher. When the screen leaves composition but the VM survives (configuration change, or `VideoRoute`
    pushed above it on TV), the VM stays alive. Playback continues on a configuration change. Opening Details pauses
-   it first (§3.1).
+   it first (§3.1): `pauseForDetails()` = `pause()` plus `cancelUpNext()`, so nothing plays or navigates under the
+   details screen. `pause()` (Details, Media Pause) only pauses: unlike `togglePlayPause()` it never replays an
+   ended item, and it stops an "Up next" countdown like any user input.
 
 #### 3.7.4 Input (normative; the same keys work on TV remotes and Desktop keyboards)
 
@@ -623,8 +625,8 @@ Back only), because `Playback(UnsupportedFormat)` would wrongly blame the video 
 | Center / Enter | show overlay, focus play/pause | activate focused control | select item |
 | Left / Right | `seekBy(∓SeekStep)` and show the seek bar briefly | move focus (FocusSystem) | move focus |
 | Up / Down | show overlay | move focus; Down from the controls row focuses the seek bar row | move focus inside the trapped menu |
-| Back / `Esc` | leave the player (`onBack`) | hide overlay | close menu (submenu → Main → closed) |
-| Media Play/Pause, Play, Pause, Space, `K` | `togglePlayPause`/play/pause | same | same |
+| Back / `Esc` (on KeyUp after its KeyDown; auto-repeat ignored) | leave the player (`onBack`) | hide overlay | close menu (submenu → Main → closed) |
+| Media Play/Pause, Play, Pause, Space, `K` | `togglePlayPause`/play/`pause()` | same | same |
 | Media Fast-forward / Rewind, `L` / `J` | `seekBy(±SeekStep)` | same | ignored |
 | Media Next | `playUpNext()` if a next video exists | same | ignored |
 | `F` (Desktop), fullscreen button | toggle `FullscreenControl` | same | ignored |
@@ -739,9 +741,14 @@ binding shared by every feature PR. `PlayerEngine` is bound per platform:
 PR-C/PR-E (Android) wiring: `:app:shared` `androidMain` has `public class PlayerActivityHolder` (bound in Koin) with
 `attach(activity)`/`detach(activity)` (called from `MainActivity.onCreate`/`onDestroy`),
 `onPictureInPictureModeChanged(Boolean)` and `onUserLeaveHint()` (API 28–30 enter PiP while playing). Each controller
-the Media3 engine creates gets a `Media3MediaSession` and, on TV, a `PictureInPictureHelper` with auto-enter; both are
-closed (auto-enter off) when that controller is released, so PiP never triggers outside the player. AFR uses a
-`DisplayFrameRateController` on the attached window (TV only). `MainActivity` declares `supportsPictureInPicture` and
+the Media3 engine creates gets a `Media3MediaSession` and, on TV, a `PictureInPictureHelper`; both are closed when
+that controller is released and rebuilt when a re-created activity (locale, font scale) is attached while it lives.
+`TelvyApp` reports whether a `PlayerRoute` is the visible destination (`setPlayerVisible`); PiP auto-enter (API 31+)
+and the API 28–30 `onUserLeaveHint` entry are on only while it is and the controller is playing (`playWhenReady`,
+`Ready`/`Buffering`), so Home on Details, on a paused player or outside the player never enters PiP. On phones the
+holder hides the system bars (transient on swipe) while a `PlayerRoute` is visible (§7 decision 12). AFR uses a
+holder-backed `FrameRateController` that forwards to a `DisplayFrameRateController` on the currently attached window
+(TV only), so a surviving `PlayerViewModel` never drives a destroyed window. `MainActivity` declares `supportsPictureInPicture` and
 `resizeableActivity`; the merged manifest drops Media3's exported `BluetoothValidationActivity` (no
 `MediaSessionService`; added to `ManifestSecurityRules.RemovedComponents`) and `WAKE_LOCK` (no ExoPlayer wake mode), and
 `foss` drops `ACCESS_NETWORK_STATE` (Media3 then reports an unknown network type; `full` allows it for Firebase).
@@ -749,11 +756,16 @@ closed (auto-enter off) when that controller is released, so PiP never triggers 
 Desktop (PR-C, as PR-E): `desktopMain` includes `mpvPlayerModule` and binds an mpv `PlayerEngine` when
 `MpvLoadResult.Loaded` (controllers from its `PlayerController` factory, `MpvVideoSurfaceRenderer`,
 `NoOpFrameRateController`, `allowSoftwareDecoding = true, preferHdr = false`, `fullscreen` = `DesktopFullscreenControl`,
-which the window applies to `WindowPlacement`), else `UnavailablePlayerEngine`. `:app:desktop` syncs the
+which the window applies to `WindowPlacement`; it is reset when no `PlayerRoute` is visible any more), else
+`UnavailablePlayerEngine`. The player route gets its engine through `PlayerEngineLoader`: synchronous by default, but
+the Desktop app binds a loader that creates the engine on `DispatcherProvider.io` and starts it at startup, because
+`MpvRuntime.load()` hashes the natives, loads libmpv and runs the decoder probe. Composition never blocks on it; until
+it is ready the route shows `TelvyLoading`. `:app:desktop` syncs the
 `mpvNativesElements` directory into `appResources` as `common/natives/mpv` (player-mpv AC-33).
 
 Back keys (PR-C): an unconsumed remote/system `Back` key event (and `Esc` on Desktop) pops the back stack in
-`TelvyApp`. Without it Compose on Android spends unconsumed `Back` presses moving focus out of nested focus groups,
+`TelvyApp`, on the KeyUp that follows a KeyDown it saw; the remote's auto-repeated KeyDowns of a held Back are ignored,
+so holding Back pops one screen (the player screen handles its Back the same way). Without it Compose on Android spends unconsumed `Back` presses moving focus out of nested focus groups,
 so leaving a detail screen with a remote took several presses.
 
 ## 4. Acceptance criteria
@@ -880,7 +892,8 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   With the overlay visible, arrows move focus and do not seek. Back closes menu → hides overlay → calls `onBack`. A
   menu traps focus. The overlay hides after 5 s of virtual time while playing, but not while paused or with a menu
   open. Details button: shown with `onOpenDetails` (TV) and absent without it (Phone/Desktop). Activating it calls
-  `pause` on the controller, then `onOpenDetails(id)`.
+  `pause` on the controller, then `onOpenDetails(id)`. After the end, Details and Media Pause send no command (no
+  replay) and Details drops "Up next". A held Back (repeated KeyDowns) acts once, on KeyUp.
 - AC-33 (UI, Phone) Tap toggles the overlay, double-tap on the left/right third seeks ∓/±10 s, and menus open as a
   bottom sheet.
 - AC-34 Cues: `FakePlayerController` cues render as text (a cue containing `<b>x</b>` is shown literally), at most 3
@@ -1068,8 +1081,8 @@ The coordinator decided on behalf of the user: proposals 2–19 were accepted as
 11. **Segment skipping without a provider.** *Decision*: implement and test the UI now against
     `SegmentSkipSource` (AC-37), and bind `None`. `third-party` then only binds SponsorBlock.
 12. **Fullscreen.** *Decision*: `FullscreenControl` hook. Desktop toggles `WindowPlacement.Fullscreen` (button and
-    `F`; `Esc` first leaves fullscreen, then goes back). Phone hides the system bars while the player is shown. TV:
-    none.
+    `F`; `Esc` first leaves fullscreen, then goes back; leaving the player resets it). Phone hides the system bars
+    while the player is shown, automatically through the Android holder (no hook, no button). TV: none.
 13. **Timing of PR-B vs youtube-newpipe.** The youtube-newpipe implementation is in progress. *Decision*: PR-B waits
     for `:data:youtube-api` + `:data:youtube-testing` on main. If the NewPipe implementation is delayed, ask that
     task to land the two API/testing modules first as their own PR (they are pure Kotlin with no NewPipe), so

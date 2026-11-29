@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.koin.core.Koin
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.feature.player.FullscreenControl
 import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.feature.player.PlayerEngine
@@ -30,6 +31,18 @@ internal actual fun playerEngineModule(): Module = module {
             is MpvLoadResult.Loaded -> MpvPlayerEngine(getKoin(), get<DesktopFullscreenControl>())
             is MpvLoadResult.Unavailable -> UnavailablePlayerEngine
         }
+    }
+}
+
+/**
+ * Desktop app override of the [PlayerEngineLoader] (features-public §3.10): the engine, and with it
+ * `MpvRuntime.load()` (hashing the natives, loading libmpv, the decoder probe), is created on the IO dispatcher. The
+ * app starts it at startup, so the first player open neither freezes the window nor usually waits.
+ */
+public val desktopPlayerEngineLoaderModule: Module = module {
+    single {
+        val koin = getKoin()
+        PlayerEngineLoader(get<DispatcherProvider>().io) { koin.get<PlayerEngine>() }
     }
 }
 
