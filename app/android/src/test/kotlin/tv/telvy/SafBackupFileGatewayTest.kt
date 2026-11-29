@@ -116,8 +116,8 @@ class SafBackupFileGatewayTest {
 
     @Test
     fun ac35AvailableOnlyWhenBothPickersResolve() {
-        val gateway = SafBackupFileGateway(context)
-        assertFalse(gateway.available)
+        // `available` is resolved once per gateway, so each check uses a new one.
+        assertFalse(SafBackupFileGateway(context).available)
         val packageManager = shadowOf(context.packageManager)
         listOf(Intent.ACTION_CREATE_DOCUMENT, Intent.ACTION_OPEN_DOCUMENT).forEach { action ->
             val type = if (action == Intent.ACTION_CREATE_DOCUMENT) "application/octet-stream" else "*/*"
@@ -131,9 +131,9 @@ class SafBackupFileGatewayTest {
                     addDataType(type)
                 },
             )
-            if (action == Intent.ACTION_CREATE_DOCUMENT) assertFalse(gateway.available)
+            if (action == Intent.ACTION_CREATE_DOCUMENT) assertFalse(SafBackupFileGateway(context).available)
         }
-        assertTrue(gateway.available)
+        assertTrue(SafBackupFileGateway(context).available)
     }
 
     /** A document provider stand-in that records open modes and delete calls. */

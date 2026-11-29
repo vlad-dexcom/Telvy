@@ -202,7 +202,12 @@ public class SettingsViewModel(
     public fun setUiLanguage(tag: String) {
         if (tag !in SettingsRegistry.UiLanguages) return
         scope.launch(dispatchers.io) {
-            if (settings.get(AppSettings.UiLanguage) == tag) return@launch
+            if (settings.get(AppSettings.UiLanguage) == tag) {
+                // Already stored: re-apply quietly, so a platform copy (the Android startup cache) that missed the
+                // last change catches up; the applier does nothing when it is current.
+                language.apply(tag)
+                return@launch
+            }
             settings.set(AppSettings.UiLanguage, tag)
             applyLanguage(tag)
         }

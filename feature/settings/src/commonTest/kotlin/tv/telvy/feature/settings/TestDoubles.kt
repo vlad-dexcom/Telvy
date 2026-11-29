@@ -22,6 +22,7 @@ import tv.telvy.core.settings.Settings
 import tv.telvy.core.settings.SettingsEditor
 import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthAccount
+import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.auth.DeviceFlowState
 
@@ -70,6 +71,7 @@ class FakeAuthRepository(
 ) : AuthRepository {
     override val accounts = MutableStateFlow(accounts)
     override val activeAccount = MutableStateFlow(active)
+    override val loadState = MutableStateFlow(AuthLoadState.Loaded)
     val calls = mutableListOf<String>()
     var switchResult: AppResult<Unit> = AppResult.Success(Unit)
     var signOutResult: AppResult<Unit> = AppResult.Success(Unit)

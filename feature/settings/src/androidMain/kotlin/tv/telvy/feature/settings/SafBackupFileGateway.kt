@@ -35,9 +35,11 @@ public class SafBackupFileGateway internal constructor(
     private var openLauncher: ActivityResultLauncher<Array<String>>? = null
     private var pending: CompletableDeferred<Uri?>? = null
 
-    override val available: Boolean
-        get() = resolves(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(MIME)) &&
+    /** Resolved once per gateway (two PackageManager queries), not on every UI state emission. */
+    override val available: Boolean by lazy {
+        resolves(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(MIME)) &&
             resolves(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"))
+    }
 
     /** Registers the two SAF contracts on [registry]; closing unregisters them (the screen left). */
     public fun register(registry: ActivityResultRegistry): AutoCloseable {

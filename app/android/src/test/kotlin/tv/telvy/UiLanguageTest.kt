@@ -19,6 +19,7 @@ import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.app.UiLanguageCache
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.action_retry
+import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.feature.home.HomeViewModel
@@ -44,6 +45,7 @@ class UiLanguageTest {
                     viewModel { UpdateViewModel(UpdateService.Disabled) }
                     viewModel { HomeViewModel(FakeYouTubeSource()) }
                     single { PlayerActivityHolder() }
+                    single { VideoBrandingProvider.None }
                 },
             )
         }

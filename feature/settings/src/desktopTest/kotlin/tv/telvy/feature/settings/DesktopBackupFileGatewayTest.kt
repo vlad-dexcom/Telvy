@@ -48,12 +48,21 @@ class DesktopBackupFileGatewayTest {
         if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(written)))
         }
-        // Overwrite replaces the file in one move.
-        assertEquals(FileResult.Written, gateway.save("second".encodeToByteArray()))
+        // Overwriting the file the user chose replaces it in one move.
         chosen = written
         assertEquals(FileResult.Written, gateway.save("second".encodeToByteArray()))
         assertContentEquals("second".encodeToByteArray(), Files.readAllBytes(written))
         assertEquals(1, Files.list(dir).use { it.count() })
+    }
+
+    /** AC-37: adding the extension never overwrites a file the user did not confirm. */
+    @Test
+    fun ac37ExtensionNeverOverwritesAnUnconfirmedFile() = runTest {
+        val existing = Files.writeString(dir.resolve("backup.telvy-settings"), "keep")
+        chosen = dir.resolve("backup")
+        assertEquals(FileResult.Failed, gateway.save("new".encodeToByteArray()))
+        assertEquals("keep", Files.readString(existing))
+        assertEquals(listOf(existing), Files.list(dir).use { it.toList() })
     }
 
     /** AC-37: a failed write reports Failed and leaves no temp file (AC-34: incomplete files are deleted). */

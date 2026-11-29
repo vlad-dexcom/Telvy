@@ -126,6 +126,7 @@ internal object StrictJson {
             }
         }
 
+        @Suppress("ThrowsCount")
         private fun escape(): Char = when (next()) {
             '"' -> '"'
             '\\' -> '\\'
@@ -139,7 +140,8 @@ internal object StrictJson {
                 if (pos + HexDigits > text.length) throw JsonFormatException("bad escape")
                 val hex = text.substring(pos, pos + HexDigits)
                 pos += HexDigits
-                hex.toIntOrNull(radix = HexRadix)?.toChar() ?: throw JsonFormatException("bad escape")
+                if (!hex.all(::isHexDigit)) throw JsonFormatException("bad escape")
+                hex.toInt(radix = HexRadix).toChar()
             }
             else -> throw JsonFormatException("bad escape")
         }
@@ -164,6 +166,8 @@ internal object StrictJson {
             if (next() != c) throw JsonFormatException("expected $c")
         }
     }
+
+    private fun isHexDigit(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
     private const val HexDigits = 4
     private const val HexRadix = 16

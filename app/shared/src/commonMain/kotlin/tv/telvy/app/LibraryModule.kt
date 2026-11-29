@@ -24,7 +24,8 @@ import tv.telvy.feature.library.LocalWatchHistory
 public val libraryModule: Module = module {
     single<AuthenticatedYouTube> {
         val auth = get<DefaultAuthRepository>()
-        InnerTubeFactory.create(null, get<NetworkConfig>(), innerTubeConfig(get<ContentLocale>()), auth, auth, get(), get())
+        val config = innerTubeConfig(get<ContentLocale>())
+        InnerTubeFactory.create(null, get<NetworkConfig>(), config, auth, auth, get(), get())
     }
     single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }
     single<PlaybackHistory>(createdAtStart = false) {

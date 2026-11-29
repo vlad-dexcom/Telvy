@@ -771,21 +771,25 @@ Shape changes and additions made by the implementation PR (allowed by §3; behav
    (`register(registry)`, called by `SettingsScreen` from `LocalActivityResultRegistryOwner`) instead of
    `rememberLauncherForActivityResult` — the same registry, testable with a test registry (AC-36). The app manifest
    declares `<queries>` for the two SAF intents (package visibility on API 30+); no permission, provider or component.
-   `FileResult.Read` is a plain class (it holds a `ByteArray`).
+   `FileResult.Read` is a plain class (it holds a `ByteArray`). The SAF gateway resolves `available` once. The Desktop
+   gateway adds `.telvy-settings` when missing and then refuses to replace an existing file the user did not pick.
 7. **UI language, Android**: `UiLanguageCache` (`:app:shared`, a private `SharedPreferences` copy written by the
    applier) is read in `MainActivity.attachBaseContext`, which wraps the context **and** sets `Locale.getDefault()`
    to the app language in the system country, because Compose resources and `displayLanguageName` read the default
-   locale. The content locale therefore uses the device locale from `Resources.getSystem()`.
+   locale. The content locale therefore uses the device locale from `Resources.getSystem()`. Reselecting the stored
+   language re-applies it without a message, so a cache that missed the last change (process death) catches up; the
+   Android applier recreates only when the cache differs.
 8. **Content locale**: `ContentLocale(language, country)` (`:app:shared`) drives `NewPipeConfig` (tag
-   `<language>-<country>`, the existing fallbacks kept). Android binds it in `platformModule()`; Desktop in the app's
-   `desktopAppModule`, resolved lazily after `main()` ran `applyStartupLocale`.
+   `<language>-<country>`, the existing fallbacks kept) and the InnerTube `hl`/`gl` (library's `InnerTubeConfig`).
+   Android binds it in `platformModule()`; Desktop in the app's `desktopAppModule`, resolved lazily after `main()` ran
+   `applyStartupLocale`.
 9. **Licenses**: the AboutLibraries plugin runs offline, so most license *texts* are absent; the list shows license
    names and the website, and the text view says the text is not included (the §3.8 fallback). Android reads the
    variant's `res/raw/aboutlibraries.json` through `GeneratedLicenses` (bound by `:app:android`); Desktop packages
    `aboutlibraries.json` as a classpath resource. `licenses-extra.json` entries carry a `platforms` list (the mpv
    natives are Desktop-only).
 10. **Settings and startup I/O**: visiting Settings resolves `AuthRepository` (secure storage) and the SponsorBlock
-    categories (database), like Search and Library; app-shells AC-11's test exempts it, and a test checks that it
-    creates no `HttpClient`. AC-16 is tested with the SQLite database of the app test module (a temp file).
+    categories (database), like Search and Library; app-shells AC-11's test exempts it, library AC-27's test no longer
+    visits it, and a test checks that it creates no `HttpClient`. AC-16 is tested with the SQLite database of the app test module (a temp file).
 11. `settingsModule` is public (`:app:android`'s Koin verify includes it). `AccountRow` and `Confirmation.SignOut`
     redact account identifiers in `toString()` (AC-15).

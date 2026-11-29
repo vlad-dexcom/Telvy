@@ -44,7 +44,16 @@ public class DesktopBackupFileGateway internal constructor(
 
     override suspend fun save(bytes: ByteArray): FileResult? {
         val target = chooser.choose(save = true, suggestedName = "telvy-settings-${today()}$EXTENSION") ?: return null
-        return withContext(io) { write(withExtension(target), bytes) }
+        val path = withExtension(target)
+        return withContext(io) {
+            // The user confirmed overwriting `target`, not a different file with the extension added.
+            if (path != target && Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                Log.w(Tag) { "write refused: unconfirmed overwrite" }
+                FileResult.Failed
+            } else {
+                write(path, bytes)
+            }
+        }
     }
 
     override suspend fun open(maxBytes: Int): FileResult? {

@@ -271,6 +271,12 @@ class SettingsViewModelTest {
         h.vm.setUiLanguage("de")
         advanceUntilIdle()
         assertEquals(listOf("ru", "en"), h.language.applied)
+        // Reselecting the stored language re-applies it quietly (a platform cache that missed a change catches up).
+        h.vm.messageShown()
+        h.vm.setUiLanguage("en")
+        advanceUntilIdle()
+        assertEquals(listOf("ru", "en", "en"), h.language.applied)
+        assertNull(h.state.message)
     }
 
     /** AC-31: a short password or a mismatched confirmation shows a message and opens no file picker. */

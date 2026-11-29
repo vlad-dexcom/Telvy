@@ -88,7 +88,10 @@ internal class AndroidUiLanguageApplier(
     private val dispatchers: DispatcherProvider,
 ) : UiLanguageApplier {
     override suspend fun apply(languageTag: String): Boolean {
-        withContext(dispatchers.io) { UiLanguageCache.write(context, languageTag) }
+        val changed = withContext(dispatchers.io) {
+            (UiLanguageCache.read(context) != languageTag).also { if (it) UiLanguageCache.write(context, languageTag) }
+        }
+        if (!changed) return true
         withContext(dispatchers.main) { holder.currentActivity?.recreate() }
         return true
     }
