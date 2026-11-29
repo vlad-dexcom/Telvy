@@ -160,8 +160,12 @@ internal fun TelvyAppContent(
                             layout = layout,
                             selected = selected,
                             onSelect = navController::navigateToTopLevel,
-                            focusSelectedOnStart = focusNavigationOnStart,
-                            contentHasFocus = { contentFocus.hasFocus },
+                            // A destination that already focused its own initial element (Home's first card) keeps it.
+                            focusSelectedOnStart = if (focusNavigationOnStart) {
+                                { !contentFocus.hasFocus }
+                            } else {
+                                null
+                            },
                         )
                     },
                     // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.

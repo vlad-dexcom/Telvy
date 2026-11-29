@@ -119,7 +119,7 @@ class LibraryWiringTest {
             single<PlayerEngine> { UnavailablePlayerEngine }
             single<PlaybackHistory> {
                 attempts++
-                throw IllegalStateException("cannot open telvy.db")
+                error("cannot open telvy.db")
             }
             single { PlaybackHistoryLoader(null) { getKoin().get<PlaybackHistory>() } }
         }

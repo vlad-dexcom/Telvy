@@ -151,4 +151,3 @@ class TelvyAppLayoutUiTest : TelvyAppUiTest() {
         item(TopLevelDestination.Home).assertIsNotFocused()
     }
 }
-
