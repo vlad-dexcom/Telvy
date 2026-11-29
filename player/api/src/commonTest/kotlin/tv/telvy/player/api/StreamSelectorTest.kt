@@ -121,6 +121,12 @@ class StreamSelectorTest {
             listOf(video(VideoCodec.VP9, 2160, 60), video(VideoCodec.VP9, 720, 60), video(VideoCodec.VP9, 480, 30)),
         )
         assertEquals(720, select(fixed(1440, 60), item = gap).video.single().height)
+        // isHdr is part of the exact match: an SDR quality listed next to HDR stays selectable.
+        val hdrAndSdr = prefs.copy(preferHdr = true, codec = CodecPreference.Prefer(VideoCodec.VP9))
+        val sdr = select(hdrAndSdr.copy(quality = VideoQualityPreference.Fixed(VideoQuality(1080, 60, false))))
+        assertEquals(Triple(1080, 60, false), sdr.video.single().let { Triple(it.height, it.fps, it.isHdr) })
+        val hdr = select(hdrAndSdr.copy(quality = VideoQualityPreference.Fixed(VideoQuality(1080, 60, true))))
+        assertEquals(Triple(1080, 60, true), hdr.video.single().let { Triple(it.height, it.fps, it.isHdr) })
     }
 
     @Test
@@ -137,6 +143,12 @@ class StreamSelectorTest {
             if (isHdr) DecoderSupport.Unsupported else DecoderSupport.Hardware
         })
         assertTrue(select(prefs.copy(preferHdr = true), noHdr).video.none { it.isHdr })
+        // Across codecs at the same height/fps: HDR VP9 beats SDR AV1 when HDR is preferred, not otherwise.
+        val mixed = item(listOf(video(VideoCodec.AV1, 2160, 60), video(VideoCodec.VP9, 2160, 60, hdr = true)))
+        val hdrPreferred = select(prefs.copy(preferHdr = true), item = mixed)
+        assertEquals(VideoCodec.VP9, hdrPreferred.codec)
+        assertTrue(hdrPreferred.video.first().isHdr)
+        assertEquals(VideoCodec.AV1, select(item = mixed).codec)
     }
 
     @Test

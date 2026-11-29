@@ -198,10 +198,11 @@ Selection algorithm (normative; engines must call `StreamSelector` and not re-im
 3. **Cap**: `Auto(maxHeight)` → `maxHeight` (or unbounded); `Fixed(q)` → `q.height`. If no playable stream is within
    the cap, the cap becomes the lowest playable height.
 4. **Codec**: `Prefer(c)` → `c` if it has a playable stream within the cap. Otherwise (and for `Auto`) choose the
-   codec whose best playable stream within the cap has the greatest height; ties: Hardware over Software, then
-   AV1 > VP9 > H264.
+   codec whose best playable stream within the cap has the greatest height; ties: (if `preferHdr`) a codec whose best
+   stream is HDR, then Hardware over Software, then AV1 > VP9 > H264.
 5. **Video candidates** of the chosen codec within the cap, sorted height desc, fps desc, HDR rule (2), bitrate desc.
-   `Fixed(q)`: the first candidate with `height == q.height && fps == q.fps`; else the first with
+   `Fixed(q)`: the first candidate with `height == q.height && fps == q.fps && isHdr == q.isHdr`; else the first
+   with `height == q.height && fps == q.fps`; else the first with
    `height == q.height`; else the first candidate (nearest lower height).
 6. **Audio**: candidate tracks grouped by `AudioTrackId`; tracks without any stream whose
    `decoders.audio(codecName) != Unsupported` are dropped (also from `tracks.audioTracks`). `Track(id)` → that track;
@@ -367,8 +368,10 @@ public class AutoFrameRate(
 
 Behaviour: when `enabled` and `state.current.frameRate` becomes known for a new `videoId`, compute `bestMode`; if it
 differs from `currentMode`: if `pauseDuringSwitch > 0` and the player is playing → `pause()`, `switchTo`, wait
-`pauseDuringSwitch`, `play()`; otherwise just `switchTo`. On status `Idle`, on `release()` and on `close()` →
-`restore()` if a switch happened. Settings changes apply to the next item.
+`pauseDuringSwitch`, then `play()` only if the same item is still `Ready` and paused (no resume after the user
+pressed play, or after the item ended/failed/stopped); otherwise just `switchTo`. On status `Idle`, on `release()`,
+on `close()` and when `scope` is cancelled → `restore()` if a switch happened (run under `NonCancellable` from the
+collector's `finally`, so a scope cancelled before `close()` still restores). Settings changes apply to the next item.
 
 ### 3.7 Segment skipping hook
 
@@ -444,12 +447,30 @@ public class FakeFrameRateController(
 public class FakeSegmentProvider(
     public var segments: Map<VideoId, List<Segment>> = emptyMap(), public var failure: Throwable? = null,
 ) : SegmentProvider { public val calls: List<VideoId> }
-public object PlayerFixtures { /* StreamInfo with AV1/VP9/H264 at 2160/1440/1080/720/480/360 × 30/60 fps, SDR (+HDR
-    for AV1/VP9), 2 audio tracks (en default, de), opus+mp4a, en manual + en/de auto subtitles; stream URLs carry
-    sig=/pot= on STREAM_HOST, subtitles on SUBTITLE_HOST; vodItem(), liveItem(), itemWithHeaders(), preferences */ }
+/** AV1/VP9/H264 at 2160/1440/1080/720/480/360 × 30/60 fps, SDR (+HDR for AV1/VP9), 2 audio tracks (en default, de)
+ *  in opus+mp4a, en manual + en/de auto subtitles on www.youtube.com; stream URLs carry sig=/pot= on STREAM_HOST. */
+public object PlayerFixtures {
+    public const val STREAM_HOST: String
+    public const val SIG_VALUE: String; public const val POT_VALUE: String   // for redaction assertions
+    public val videoId: VideoId
+    public fun streamUrl(itag: Int): String
+    public fun video(codec: VideoCodec, height: Int, fps: Int, hdr: Boolean = false, bitrate: Long? = null): VideoStream
+    public fun audio(language: String, codecName: String, bitrate: Long, isDefault: Boolean,
+                     trackId: String? = "$language.${if (isDefault) 4 else 3}"): AudioStream
+    public val videoStreams: List<VideoStream>; public val audioStreams: List<AudioStream>
+    public val subtitles: List<SubtitleTrack>; public val metadata: MediaMetadata
+    public fun streamInfo(videoId = this.videoId, video = videoStreams, audio = audioStreams, subtitles = this.subtitles,
+                          hlsUrl: String? = null, dashUrl: String? = null, requestHeaders = emptyMap()): StreamInfo
+    public fun vodItem(streams: StreamInfo = streamInfo(), headers = streams.requestHeaders): PlaybackItem
+    public fun liveItem(videoId: VideoId = this.videoId): PlaybackItem
+    public fun itemWithHeaders(): PlaybackItem          // User-Agent/Referer on the stream host (AC-2, AC-38)
+    public val preferences: PlaybackPreferences         // allowSoftwareDecoding = true
+}
 
 /** A media request an engine issued (toString() hides the URL and header values). */
 public data class RecordedRequest(val url: String, val headers: Map<String, String>)
+// PlayerFixtures members are public because the tests that use them (:player:api, engine modules) live in other
+// modules; everything else in it is private.
 // FakePlayerController additionally exposes `public val requests: List<RecordedRequest>` (selected video/audio/
 // manifest/subtitle URLs with RequestHeaderPolicy headers, recorded on load and on re-selection).
 
@@ -457,7 +478,8 @@ public data class RecordedRequest(val url: String, val headers: Map<String, Stri
 public abstract class PlayerControllerContract {
     protected val testScheduler: TestCoroutineScheduler             // fresh per test
     protected abstract fun createController(): PlayerController
-    protected abstract fun playableItem(): PlaybackItem      // engine-specific local/fixture media, ≥ 10 s
+    // engine-specific local/fixture media, ≥ 10 s, ≥ 2 playable codecs with ≥ 2 qualities, ≥ 2 audio tracks, ≥ 1 subtitle
+    protected abstract fun playableItem(): PlaybackItem
     protected abstract fun itemWithRequestHeaders(): PlaybackItem   // headers; subtitle on another host (AC-38)
     protected abstract fun recordedRequests(controller: PlayerController): List<RecordedRequest>
     protected abstract suspend fun induceFailure(controller: PlayerController)   // AC-17 error path
@@ -465,6 +487,7 @@ public abstract class PlayerControllerContract {
     protected open fun runPlayerTest(body: suspend TestScope.() -> Unit): TestResult   // runTest on testScheduler
     protected open suspend fun awaitReady(controller: PlayerController)              // default: state Ready
     protected open suspend fun advancePlayback(controller: PlayerController, by: Duration)   // default: delay
+    protected open fun now(): Duration      // AC-19 clock: virtual by default, monotonic for real-time engines
     // public @Test methods for AC-17…AC-23 and AC-38
 }
 ```
@@ -499,9 +522,11 @@ Each AC maps to at least one test named/annotated with its ID; all run in `commo
   another codec; otherwise the result equals `Auto`.
 - AC-9 `Auto(maxHeight)` candidates contain only streams of the chosen codec with `height ≤ maxHeight`, sorted
   height desc, fps desc, bitrate desc; if nothing fits the cap, the lowest playable height is used.
-- AC-10 `Fixed(q)`: exact height+fps match; else same height other fps; else nearest lower height.
+- AC-10 `Fixed(q)`: exact height+fps+HDR match (an SDR quality listed next to HDR stays selectable); else
+  height+fps; else same height other fps; else nearest lower height.
 - AC-11 HDR: `preferHdr = false` selects SDR whenever an SDR stream is playable, HDR only if no SDR exists;
-  `preferHdr = true` selects HDR over SDR at the same height/fps when the decoder supports HDR.
+  `preferHdr = true` selects HDR over SDR at the same height/fps when the decoder supports HDR, also across codecs
+  (VP9 HDR beats AV1 SDR at the same height).
 - AC-12 Audio: `Default` → default track (else first); `Language("de-DE")` matches track `de`; unknown language falls
   back to default; `Track(id)` exact; within a track the highest-bitrate supported codec wins; unsupported audio
   codecs are skipped; no supported audio → `NoPlayableAudio`.
@@ -698,3 +723,9 @@ Deviations/additions made by the implementation PR (each also reflected in the s
 7. AC-35 is enforced by `:player:api:verifyPlayerApiBoundaries` (wired into `check`): only `commonMain`/`commonTest`
    source directories, and no `androidx.media3`, `mpv`, `net.java.dev.jna` or `newpipe` component in the resolved
    Desktop/Android runtime dependency graphs.
+8. Review round 1: `StreamInfo`/`PlaybackItem` keep defensive copies of their lists/maps, so validated headers and URLs
+   cannot be changed later through a caller's mutable collection (AC-2, core-modules AC-38); codec choice honours
+   `preferHdr` (step 4, AC-11) and `Fixed(q)` matches `isHdr` first (step 5, AC-10); `AutoFrameRate` restores from
+   the collector's `finally` (scope cancellation) and resumes only its own pause; the contract checks AC-19 gaps on an
+   overridable `now()` clock including the first/last gap, proves AC-21 re-selection through `state.current`, and
+   asserts that `release()` passes through Idle (AC-23).

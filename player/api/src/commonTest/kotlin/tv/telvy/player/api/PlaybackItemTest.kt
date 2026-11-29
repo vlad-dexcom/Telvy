@@ -55,6 +55,17 @@ class PlaybackItemTest {
     }
 
     @Test
+    fun ac2MutatingTheCallersCollectionsAfterConstructionHasNoEffect() {
+        val headers = mutableMapOf("User-Agent" to "ua")
+        val subtitles = PlayerFixtures.subtitles.toMutableList()
+        val item = PlayerFixtures.vodItem(PlayerFixtures.streamInfo(subtitles = subtitles), headers = headers)
+        headers["Authorization"] = "Bearer secret"
+        subtitles += PlayerFixtures.subtitles[0].copy(url = "http://insecure.example/sub.vtt")
+        assertEquals(mapOf("User-Agent" to "ua"), item.headers)
+        assertEquals(PlayerFixtures.subtitles, item.streams.subtitles)
+    }
+
+    @Test
     fun ac2HeadersDefaultToStreamRequestHeaders() {
         val item = PlayerFixtures.itemWithHeaders()
         assertEquals(item.streams.requestHeaders, item.headers)

@@ -30,8 +30,11 @@ public class PlaybackItem(
     public val streams: StreamInfo,
     public val isLive: Boolean,
     public val metadata: MediaMetadata,
-    public val headers: Map<String, String> = streams.requestHeaders,
+    headers: Map<String, String> = streams.requestHeaders,
 ) {
+    /** Defensive copy: validated below, so it cannot be changed later through the caller's mutable map. */
+    public val headers: Map<String, String> = headers.toMap()
+
     init {
         streams.video.forEachIndexed { i, s -> requireHttps(s.url, "video[$i]") }
         streams.audio.forEachIndexed { i, s -> requireHttps(s.url, "audio[$i]") }

@@ -78,25 +78,55 @@ public data class SubtitleTrack(val url: String, val language: String, val isAut
  * other hosts. Keys are limited to `User-Agent`, `Referer` and `Origin` (case-insensitive) and values must not
  * contain line breaks; anything else (e.g. `Authorization`, `Cookie`) makes the constructor throw
  * [IllegalArgumentException]. [expiresAt] is when the stream URLs stop working, if known.
+ *
+ * Value semantics like a data class (`equals`/`hashCode`/`copy`), but the lists and the header map are defensive
+ * copies taken at construction, so validated content cannot be changed later through a caller's mutable collection.
  */
-public data class StreamInfo(
-    val videoId: VideoId,
-    val video: List<VideoStream>,
-    val audio: List<AudioStream>,
-    val subtitles: List<SubtitleTrack>,
-    val hlsUrl: String?,
-    val dashUrl: String?,
-    val expiresAt: Instant? = null,
-    val requestHeaders: Map<String, String> = emptyMap(),
+@Suppress("LongParameterList") // mirrors the data-class shape of the spec
+public class StreamInfo(
+    public val videoId: VideoId,
+    video: List<VideoStream>,
+    audio: List<AudioStream>,
+    subtitles: List<SubtitleTrack>,
+    public val hlsUrl: String?,
+    public val dashUrl: String?,
+    public val expiresAt: Instant? = null,
+    requestHeaders: Map<String, String> = emptyMap(),
 ) {
+    public val video: List<VideoStream> = video.toList()
+    public val audio: List<AudioStream> = audio.toList()
+    public val subtitles: List<SubtitleTrack> = subtitles.toList()
+    public val requestHeaders: Map<String, String> = requestHeaders.toMap()
+
     init {
-        requestHeaders.forEach { (name, value) ->
+        this.requestHeaders.forEach { (name, value) ->
             require(AllowedRequestHeaders.any { it.equals(name, ignoreCase = true) }) {
                 "Request header not allowed: $name"
             }
             require('\r' !in value && '\n' !in value) { "Invalid value for request header $name" }
         }
     }
+
+    @Suppress("LongParameterList")
+    public fun copy(
+        videoId: VideoId = this.videoId,
+        video: List<VideoStream> = this.video,
+        audio: List<AudioStream> = this.audio,
+        subtitles: List<SubtitleTrack> = this.subtitles,
+        hlsUrl: String? = this.hlsUrl,
+        dashUrl: String? = this.dashUrl,
+        expiresAt: Instant? = this.expiresAt,
+        requestHeaders: Map<String, String> = this.requestHeaders,
+    ): StreamInfo = StreamInfo(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders)
+
+    override fun equals(other: Any?): Boolean = this === other || (
+        other is StreamInfo && videoId == other.videoId && video == other.video && audio == other.audio &&
+            subtitles == other.subtitles && hlsUrl == other.hlsUrl && dashUrl == other.dashUrl &&
+            expiresAt == other.expiresAt && requestHeaders == other.requestHeaders
+        )
+
+    override fun hashCode(): Int =
+        listOf(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders).hashCode()
 
     /** Never prints URLs or header values. */
     override fun toString(): String = "StreamInfo(videoId=$videoId, video=$video, audio=$audio, " +

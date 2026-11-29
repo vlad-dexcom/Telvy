@@ -98,13 +98,16 @@ public object StreamSelector {
         val pool = if (prefs.preferHdr) playable else playable.filter { !it.isHdr }.ifEmpty { playable }
         val order = videoOrder(prefs.preferHdr)
         val withinCap = withinCap(pool, prefs.quality)
-        val codec = chooseCodec(withinCap, prefs.codec, support, order)
+        val codec = chooseCodec(withinCap, prefs, support, order)
         // 5. Candidates.
         val candidates = withinCap.filter { it.codec == codec }.sortedWith(order)
         val chosen = when (val q = prefs.quality) {
             is VideoQualityPreference.Auto -> candidates
             is VideoQualityPreference.Fixed -> listOf(
-                candidates.firstOrNull { it.height == q.quality.height && it.fps == q.quality.fps }
+                candidates.firstOrNull {
+                    it.height == q.quality.height && it.fps == q.quality.fps && it.isHdr == q.quality.isHdr
+                }
+                    ?: candidates.firstOrNull { it.height == q.quality.height && it.fps == q.quality.fps }
                     ?: candidates.firstOrNull { it.height == q.quality.height }
                     ?: candidates.first(),
             )
@@ -128,20 +131,24 @@ public object StreamSelector {
         }
     }
 
-    /** Step 4: preferred codec if available, else greatest height, then Hardware, then AV1 > VP9 > H264. */
+    /**
+     * Step 4: preferred codec if available, else greatest height, then (with preferHdr) an HDR best stream, then
+     * Hardware, then AV1 > VP9 > H264.
+     */
     private fun chooseCodec(
         withinCap: List<VideoStream>,
-        preference: CodecPreference,
+        prefs: PlaybackPreferences,
         support: Map<VideoStream, DecoderSupport>,
         order: Comparator<VideoStream>,
     ): VideoCodec {
-        val preferred = (preference as? CodecPreference.Prefer)?.codec
+        val preferred = (prefs.codec as? CodecPreference.Prefer)?.codec
         if (preferred != null && withinCap.any { it.codec == preferred }) return preferred
         return withinCap.groupBy { it.codec }
             .mapValues { (_, list) -> list.sortedWith(order).first() }
             .entries
             .sortedWith(
                 compareByDescending<Map.Entry<VideoCodec, VideoStream>> { it.value.height }
+                    .thenBy { prefs.preferHdr && !it.value.isHdr }
                     .thenBy { support.getValue(it.value) != DecoderSupport.Hardware }
                     .thenBy { it.key.ordinal },
             )

@@ -1,7 +1,11 @@
 package tv.telvy.player.api
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -55,12 +59,13 @@ class FrameRateTest {
         enabled: Boolean,
         pause: Duration = Duration.ZERO,
         supported: Boolean = true,
+        afrScope: CoroutineScope = scope.backgroundScope,
     ) {
         val current = DisplayMode(1, 3840, 2160, 60f)
         val display = FakeFrameRateController(listOf(current, DisplayMode(2, 3840, 2160, 23.976f)), current, supported)
         val player = FakePlayerController(scheduler = scope.testScheduler)
         val settings = MutableStateFlow(AfrSettings(enabled = enabled, pauseDuringSwitch = pause))
-        val afr = AutoFrameRate(player, display, settings, scope.backgroundScope)
+        val afr = AutoFrameRate(player, display, settings, afrScope)
 
         fun start(fps: Float, playWhenReady: Boolean = true) {
             player.load(PlayerFixtures.vodItem(), PlayerFixtures.preferences, playWhenReady = playWhenReady)
@@ -154,14 +159,55 @@ class FrameRateTest {
         assertEquals(1, closed.display.restoreCount)
         closed.player.release()
 
+        // The owner's scope is cancelled before (or instead of) close(), e.g. viewModelScope in onCleared().
+        val ownerScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        val cancelled = Setup(this, enabled = true, afrScope = ownerScope)
+        cancelled.start(23.976f)
+        runCurrent()
+        assertEquals(1, cancelled.display.switches.size)
+        ownerScope.cancel()
+        cancelled.afr.close()
+        runCurrent()
+        assertEquals(1, cancelled.display.restoreCount)
+        cancelled.afr.close()
+        runCurrent()
+        assertEquals(1, cancelled.display.restoreCount)
+        cancelled.player.release()
+
         assertFalse(NoOpFrameRateController.isSupported)
         val player = FakePlayerController(scheduler = testScheduler)
         val afr = AutoFrameRate(player, NoOpFrameRateController, MutableStateFlow(AfrSettings(true)), backgroundScope)
         player.load(PlayerFixtures.vodItem(), PlayerFixtures.preferences)
-        player.becomeReady()
+        player.becomeReady(Setup(this, enabled = false).currentFormat(23.976f))
         runCurrent()
-        assertNull(NoOpFrameRateController.currentMode.value)
         afr.close()
         player.release()
+
+        val unsupported = Setup(this, enabled = true, supported = false)
+        unsupported.start(23.976f)
+        runCurrent()
+        assertTrue(unsupported.display.switches.isEmpty())
+        unsupported.player.release()
+    }
+
+    @Test
+    fun ac27DoesNotResumeWhenTheUserResumedOrTheItemEndedDuringTheSwitch() = runTest {
+        val userPlayed = Setup(this, enabled = true, pause = 2.seconds)
+        userPlayed.start(23.976f)
+        runCurrent()
+        userPlayed.player.play()
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertEquals(1, userPlayed.player.commands.count { it == "play" })
+        userPlayed.player.release()
+
+        val ended = Setup(this, enabled = true, pause = 2.seconds)
+        ended.start(23.976f)
+        runCurrent()
+        ended.player.finish()
+        advanceTimeBy(3.seconds)
+        runCurrent()
+        assertTrue("play" !in ended.player.commands)
+        ended.player.release()
     }
 }

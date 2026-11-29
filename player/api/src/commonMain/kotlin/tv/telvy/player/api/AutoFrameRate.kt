@@ -26,20 +26,20 @@ public class AutoFrameRate(
 ) {
     private var handledVideoId: VideoId? = null
     private var switched = false
-    private var closed = false
 
+    // The restore lives in the collector's `finally`, so it also runs when [scope] itself is cancelled (e.g. a
+    // ViewModel scope cleared before close()), not only via close().
     private val job: Job = scope.launch {
-        player.state.collect { state -> onState(state) }
+        try {
+            player.state.collect { state -> onState(state) }
+        } finally {
+            restoreIfSwitched()
+        }
     }
 
+    /** Stops observing and restores the original display mode if a switch happened. Idempotent. */
     public fun close() {
-        if (closed) return
-        closed = true
         job.cancel()
-        if (switched) {
-            switched = false
-            scope.launch { display.restore() }
-        }
     }
 
     @Suppress("ReturnCount") // guard clauses
@@ -62,8 +62,10 @@ public class AutoFrameRate(
             player.pause()
             switchTo(mode)
             delay(afr.pauseDuringSwitch)
-            // The item may have been stopped/released/replaced meanwhile; resume only the paused item.
-            if (player.state.value.videoId == videoId && player.state.value.status != PlaybackStatus.Idle) player.play()
+            // Resume only our own pause: same item, still Ready and still paused (the user did not press play,
+            // and the item did not end, fail, stop or get released meanwhile).
+            val now = player.state.value
+            if (now.videoId == videoId && now.status == PlaybackStatus.Ready && !now.playWhenReady) player.play()
         } else {
             switchTo(mode)
         }

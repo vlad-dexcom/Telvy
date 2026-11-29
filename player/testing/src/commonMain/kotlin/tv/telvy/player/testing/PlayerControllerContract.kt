@@ -13,7 +13,6 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import tv.telvy.core.model.VideoCodec
 import tv.telvy.player.api.AudioPreference
 import tv.telvy.player.api.AvailableTracks
 import tv.telvy.player.api.CodecPreference
@@ -22,6 +21,7 @@ import tv.telvy.player.api.PlaybackPreferences
 import tv.telvy.player.api.PlaybackStatus
 import tv.telvy.player.api.PlayerController
 import tv.telvy.player.api.PlayerEvent
+import tv.telvy.player.api.PlayerState
 import tv.telvy.player.api.SeekReason
 import tv.telvy.player.api.SubtitlePreference
 import tv.telvy.player.api.VideoQualityPreference
@@ -52,7 +52,10 @@ public abstract class PlayerControllerContract {
 
     protected abstract fun createController(): PlayerController
 
-    /** Engine-specific local/fixture media of at least 10 s with a known duration. */
+    /**
+     * Engine-specific local/fixture media of at least 10 s with a known duration, with at least two playable codecs,
+     * two qualities per codec, two audio tracks and one subtitle (AC-21 switches between them).
+     */
     protected abstract fun playableItem(): PlaybackItem
 
     /**
@@ -79,6 +82,9 @@ public abstract class PlayerControllerContract {
     protected open suspend fun advancePlayback(controller: PlayerController, by: Duration) {
         delay(by)
     }
+
+    /** Clock for AC-19 update intervals: virtual time by default; real-time engines return a monotonic clock. */
+    protected open fun now(): Duration = testScheduler.currentTime.milliseconds
 
     private suspend fun loadReady(
         controller: PlayerController,
@@ -217,20 +223,25 @@ public abstract class PlayerControllerContract {
         val controller = createController()
         val events = collectEvents(controller)
         loadReady(controller)
-        val updates = mutableListOf<Pair<Long, Duration>>()
+        val updates = mutableListOf<Pair<Duration, Duration>>()
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            controller.progress.collect { updates += testScheduler.currentTime to it.position }
+            controller.progress.collect { updates += now() to it.position }
         }
+        val start = now()
         controller.play()
         advancePlayback(controller, 3.seconds)
+        val end = now()
         controller.pause()
         job.cancel()
 
-        val positions = updates.map { it.second }
+        val playing = updates.filter { it.first >= start && it.first <= end }
+        val positions = playing.map { it.second }
         assertEquals(positions.sorted(), positions, "position must not go backwards")
         assertTrue(positions.last() - positions.first() >= 2.seconds, positions.toString())
-        val gaps = updates.zipWithNext { a, b -> b.first - a.first }
-        assertTrue(gaps.all { it <= 500 }, "update gaps (ms): $gaps")
+        // Bounded from play() to the first update, between updates, and from the last update to the end.
+        val times = listOf(start) + playing.map { it.first } + end
+        val gaps = times.zipWithNext { a, b -> b - a }
+        assertTrue(gaps.all { it <= 500.milliseconds }, "update gaps: $gaps")
         assertTrue(events.none { it is PlayerEvent.PositionDiscontinuity }, events.toString())
         controller.release()
     }
@@ -261,37 +272,52 @@ public abstract class PlayerControllerContract {
     }
 
     @Test
-    public fun ac21TrackChangesKeepPlaybackAndUpdateState(): TestResult = runPlayerTest {
+    public fun ac21TrackChangesReselectKeepPlaybackAndUpdateState(): TestResult = runPlayerTest {
         val controller = createController()
         loadReady(controller, playWhenReady = true)
         controller.seekTo(3.seconds)
-        val start = preferences()
-        val changes: List<Pair<PlaybackPreferences, () -> Unit>> = listOf(
-            start.copy(quality = VideoQualityPreference.Auto(maxHeight = 720)) to
-                { controller.setVideoQuality(VideoQualityPreference.Auto(maxHeight = 720)) },
-            start.copy(quality = VideoQualityPreference.Auto(720), codec = CodecPreference.Prefer(VideoCodec.H264)) to
-                { controller.setCodecPreference(CodecPreference.Prefer(VideoCodec.H264)) },
-            start.copy(
-                quality = VideoQualityPreference.Auto(720),
-                codec = CodecPreference.Prefer(VideoCodec.H264),
-                audio = AudioPreference.Language("de"),
-            ) to { controller.setAudio(AudioPreference.Language("de")) },
-            start.copy(
-                quality = VideoQualityPreference.Auto(720),
-                codec = CodecPreference.Prefer(VideoCodec.H264),
-                audio = AudioPreference.Language("de"),
-                subtitles = SubtitlePreference.Language("en"),
-            ) to { controller.setSubtitles(SubtitlePreference.Language("en")) },
-        )
-        for ((expected, change) in changes) {
+        var expected = preferences()
+
+        suspend fun change(
+            update: (PlaybackPreferences) -> PlaybackPreferences,
+            command: () -> Unit,
+            rendered: (PlayerState) -> Boolean,
+        ) {
             val before = controller.progress.value.position
-            change()
-            val state = controller.state.value
+            expected = update(expected)
+            command()
+            // Proves StreamSelector re-ran: what the engine renders follows the new preference.
+            val state = controller.state.first(rendered)
             assertEquals(expected, state.preferences)
             assertNotEquals(AvailableTracks.Empty, state.tracks)
             assertTrue(state.playWhenReady)
             val drift = controller.progress.value.position - before
             assertTrue(drift.absoluteValue <= 1.seconds, "position moved by $drift")
+        }
+
+        val initial = assertNotNull(controller.state.value.current, "current format once ready")
+        val codec = controller.state.value.tracks.codecs.first { it != initial.codec }
+        val codecPreference = CodecPreference.Prefer(codec)
+        change({ it.copy(codec = codecPreference) }, { controller.setCodecPreference(codecPreference) }) {
+            it.current?.codec == codec
+        }
+
+        val height = controller.state.value.current?.height
+        val quality = controller.state.value.tracks.qualities.first { it.height != height }
+        val fixed = VideoQualityPreference.Fixed(quality)
+        change({ it.copy(quality = fixed) }, { controller.setVideoQuality(fixed) }) {
+            it.current?.height == quality.height
+        }
+
+        val currentAudio = controller.state.value.current?.audioTrack
+        val audioTrack = controller.state.value.tracks.audioTracks.first { it.id != currentAudio }
+        val audio = AudioPreference.Track(audioTrack.id)
+        change({ it.copy(audio = audio) }, { controller.setAudio(audio) }) { it.current?.audioTrack == audioTrack.id }
+
+        val subtitle = controller.state.value.tracks.subtitles.first()
+        val subtitles = SubtitlePreference.Track(subtitle.id)
+        change({ it.copy(subtitles = subtitles) }, { controller.setSubtitles(subtitles) }) {
+            it.current?.subtitle == subtitle.id
         }
         controller.release()
     }
@@ -316,6 +342,9 @@ public abstract class PlayerControllerContract {
         val controller = createController()
         loadReady(controller)
         controller.release()
+        // release() passes through Idle without an item (AutoFrameRate relies on it).
+        assertEquals(PlaybackStatus.Idle, controller.state.value.status)
+        assertNull(controller.state.value.videoId)
         controller.release()
         val commands: List<() -> Unit> = listOf(
             { controller.load(playableItem(), preferences()) },

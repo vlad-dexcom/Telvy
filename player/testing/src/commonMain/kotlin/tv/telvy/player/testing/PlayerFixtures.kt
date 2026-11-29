@@ -15,19 +15,21 @@ import tv.telvy.player.api.PlaybackPreferences
 /**
  * Stream fixtures: AV1/VP9/H264 at 2160/1440/1080/720/480/360 × 30/60 fps (SDR for all codecs, HDR for AV1/VP9),
  * 2 audio tracks (en default, de) in opus + mp4a, en manual + en/de auto-generated subtitles.
- * Stream URLs live on [STREAM_HOST] and carry `sig=`/`pot=` values; subtitles live on [SUBTITLE_HOST].
+ * Stream URLs live on [STREAM_HOST] and carry `sig=`/`pot=` values; subtitles live on `www.youtube.com`.
+ *
+ * Public members are building blocks for selection/redaction tests in `:player:api` and the engine modules
+ * (player-api spec §3.8); they cannot be `internal` because those tests live in other modules.
  */
 public object PlayerFixtures {
     public const val STREAM_HOST: String = "rr1---sn-fixture.googlevideo.com"
-    public const val SUBTITLE_HOST: String = "www.youtube.com"
+    private const val SUBTITLE_HOST: String = "www.youtube.com"
     public const val SIG_VALUE: String = "FIXTURESIGVALUE"
     public const val POT_VALUE: String = "FIXTUREPOTVALUE"
-    public const val USER_AGENT: String = "FixtureUserAgent/1.0"
+    private const val USER_AGENT: String = "FixtureUserAgent/1.0"
 
     public val videoId: VideoId = VideoId("dQw4w9WgXcQ")
-    public val otherVideoId: VideoId = VideoId("jNQXAC9IVRw")
-    public val heights: List<Int> = listOf(2160, 1440, 1080, 720, 480, 360)
-    public val frameRates: List<Int> = listOf(30, 60)
+    private val heights: List<Int> = listOf(2160, 1440, 1080, 720, 480, 360)
+    private val frameRates: List<Int> = listOf(30, 60)
 
     public fun streamUrl(itag: Int): String =
         "https://$STREAM_HOST/videoplayback?itag=$itag&sig=$SIG_VALUE&pot=$POT_VALUE"
@@ -88,7 +90,7 @@ public object PlayerFixtures {
         audio("de", "opus", 140_000, isDefault = false),
     )
 
-    public fun subtitle(language: String, auto: Boolean): SubtitleTrack = SubtitleTrack(
+    private fun subtitle(language: String, auto: Boolean): SubtitleTrack = SubtitleTrack(
         url = "https://$SUBTITLE_HOST/api/timedtext?v=dQw4w9WgXcQ&lang=$language&fmt=vtt&sig=$SIG_VALUE" +
             if (auto) "&kind=asr" else "",
         language = language,

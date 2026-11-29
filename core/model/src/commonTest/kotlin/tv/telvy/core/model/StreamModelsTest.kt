@@ -42,4 +42,17 @@ class StreamModelsTest {
         }
         assertFailsWith<IllegalArgumentException> { info(mapOf("User-Agent" to "ua\r\nCookie: x")) }
     }
+
+    @Test
+    fun ac38MutatingTheCallersCollectionsAfterConstructionHasNoEffect() {
+        val headers = mutableMapOf("User-Agent" to "ua")
+        val video = info().video.toMutableList()
+        val created = info(headers).copy(video = video)
+        headers["Cookie"] = "SID=secret"
+        video.clear()
+        assertEquals(mapOf("User-Agent" to "ua"), created.requestHeaders)
+        assertEquals(1, created.video.size)
+        assertEquals(created, created.copy())
+        assertEquals(created.hashCode(), created.copy().hashCode())
+    }
 }

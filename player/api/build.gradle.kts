@@ -25,7 +25,10 @@ kotlin {
 val verifyPlayerApiBoundaries by tasks.registering {
     group = "verification"
     description = "Fails if :player:api has platform source sets or engine artifacts on its runtime classpath."
-    val sourceDirs = layout.projectDirectory.dir("src").asFile.listFiles().orEmpty().map { it.name }.sorted()
+    val sourceDirs = layout.projectDirectory.dir("src").asFile.listFiles().orEmpty()
+        .filter { it.isDirectory && !it.isHidden }
+        .map { it.name }
+        .sorted()
     // Walk the resolved dependency graphs (no artifact selection needed, so this also works for the Android target).
     val resolved = listOf("desktopRuntimeClasspath", "androidRuntimeClasspath").map { name ->
         configurations.named(name).flatMap { config ->
