@@ -10,11 +10,25 @@ The roadmap, architecture and mandatory security requirements are in [`telvy-pla
 Requirements: JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties` with `sdk.dir`).
 
 ```bash
+./gradlew prePr                                   # mandatory before publishing/updating a PR (see below)
 ./gradlew check                                   # detekt + ktlint, Android lint, unit tests
 ./gradlew koverHtmlReport                         # merged coverage report: build/reports/kover/html
 ./gradlew :app:android:assembleFullDebug          # Android APK (flavors: full, foss)
 ./gradlew :app:desktop:run                        # run the desktop app
 ```
+
+## Pull requests: local checks are mandatory
+
+There is no CI. Before publishing or updating a pull request, run:
+
+```bash
+./gradlew prePr
+```
+
+It runs detekt/ktlint, Android lint, unit tests, Kover reports, dependency verification (on every resolved
+dependency), all four Android variants (`full`/`foss` × debug/release) and the desktop app image for the current OS.
+A PR may only be published when `prePr` passes, and its description must say so, including the OS it was run on.
+OS-specific changes must additionally be checked by hand on the other desktop OSes.
 
 ## Dependency verification
 
@@ -24,7 +38,7 @@ build resolve the native artifacts of every desktop OS so they are all recorded:
 
 ```bash
 ./gradlew --no-configuration-cache --write-verification-metadata sha256 -Ptelvy.allDesktopTargets \
-  check :app:android:assembleRelease :app:desktop:createDistributable koverXmlReport
+  prePr
 ```
 
 ## Project layout

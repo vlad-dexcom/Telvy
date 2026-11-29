@@ -94,7 +94,7 @@ app/
 
 Правило зависимостей: `feature → data/*-api, player/api, core/*`; реализации подключаются только в `app/*` через DI. Feature-модули не знают про NewPipe/Media3/mpv.
 
-## 3. Требования безопасности (обязательные, проверяются в CI/ревью)
+## 3. Требования безопасности (обязательные, проверяются локальным `./gradlew prePr` и на ревью)
 
 1. **Сеть**: только HTTPS; `cleartextTrafficPermitted=false` (network_security_config), системный trust store, никаких кастомных TrustManager/HostnameVerifier (detekt-правило-запрет). TLS 1.2+.
 2. **Токены**: Android — AES-GCM ключ в Android Keystore (StrongBox при наличии), данные в private storage; Desktop — OS keyring (macOS Keychain, Windows Credential Manager/DPAPI, Linux Secret Service) через `java-keyring`; fallback — явный отказ хранить, а не plaintext.
@@ -105,14 +105,14 @@ app/
 7. **Удалённый JS**: код YouTube для дешифровки (n-param/sig) исполняется только через NewPipeExtractor (Rhino, без доступа к Java-классам — `ClassShutter`), без JS-мостов. Для PoToken допускается **изолированный** BotGuard-раннер: WebView на Android и JCEF на Desktop, используемые **только** для BotGuard. Обязательно: никаких `addJavascriptInterface`/JS-мостов к коду приложения (результат возвращается только через `evaluateJavascript`/CEF query-callback c проверкой формата); навигация запрещена — `shouldOverrideUrlLoading`/`CefRequestHandler` блокируют всё, кроме фиксированного allow-list (локальная страница-обёртка + хосты BotGuard Google); `file://`/`content://` доступ, геолокация, камера/микрофон, всплывающие окна и загрузки выключены; отдельные cookie/storage, не разделяемые с основным HTTP-клиентом и OAuth-токенами (на Android — `setDataDirectorySuffix`/отдельный процесс, на Desktop — отдельный cache-path JCEF); WebView/JCEF не показываются пользователю и уничтожаются после получения токена; Safe Browsing и обновляемый системный WebView, JCEF фиксированной проверенной версии с контролем SHA-256 нативных бинарников.
 8. **Логи**: никаких токенов/кук/URL с подписями в логах; release-сборки — только warn+; редактирование `Authorization`, `access_token`, `refresh_token`, `sig`.
 9. **Приватность**: SponsorBlock/DeArrow — запросы по 4-символьному префиксу SHA-256; каждый сторонний сервис можно выключить; Crashlytics — opt-in, без PII, отсутствует в `foss`.
-10. **Supply chain**: Gradle dependency verification (`verification-metadata.xml`), Dependabot/Renovate, OSV-scanner, подпись релизов, воспроизводимые сборки (для F-Droid), CI без секретов в PR от форков.
+10. **Supply chain**: Gradle dependency verification (`verification-metadata.xml`), Dependabot/Renovate, OSV-scanner, подпись релизов, воспроизводимые сборки (для F-Droid). GitHub Actions для проверок не используется; если позже появятся workflow — только `pull_request` (не `pull_request_target`), read-only токен, actions по SHA, без секретов для PR из форков.
 11. **R8/ProGuard** в release, `debuggable=false`, отключён `android:testOnly`.
 12. **Будущий DIAL/cast**: привязка только к LAN-интерфейсу, явное подтверждение сопряжения на ТВ, выключен по умолчанию, токен сопряжения в SecureStorage.
 
 ## 4. Этапы и приоритеты
 
 **P0 — Фундамент**
-- Репозиторий vlad-dexcom/Telvy, лицензия GPL-3.0, build-logic, version catalog, CI (Android + Desktop на 3 ОС), detekt/ktlint, Kover, dependency verification.
+- Репозиторий vlad-dexcom/Telvy, лицензия GPL-3.0, build-logic, version catalog, локальная проверка `./gradlew prePr` (вместо CI), detekt/ktlint, Kover, dependency verification.
 - core/common, model, network, security, settings, database, testing.
 - designsystem: тема, FocusSystem для D-pad, InputMode, адаптивные раскладки (TV / phone / desktop).
 - Локализация: core/resources, строки ru + en через Compose Multiplatform resources.
@@ -168,7 +168,7 @@ app/
 
 | ID | Задача | Описание | Зависит от |
 |---|---|---|---|
-| repo-setup | Настройка репозитория и сборки | Репозиторий vlad-dexcom/Telvy, GPL-3.0, build-logic, version catalog, CI для Android + Desktop (3 ОС), detekt/ktlint, Kover, dependency verification | — |
+| repo-setup | Настройка репозитория и сборки | Репозиторий vlad-dexcom/Telvy, GPL-3.0, build-logic, version catalog, локальный агрегатный таск `prePr` (без CI), detekt/ktlint, Kover, dependency verification | — |
 | core-modules | Core-модули | core/common, model, network (Ktor, HTTPS-only), security (SecureStorage expect/actual), settings, database (SQLDelight), testing | repo-setup |
 | designsystem | Дизайн-система и фокус | Тема, компоненты, D-pad FocusSystem, InputMode, адаптивные раскладки TV/phone/desktop; core/resources со строками ru/en (Compose resources) | repo-setup |
 | app-shells | Каркасы приложений | app/android (LAUNCHER+LEANBACK, flavors full/foss, защищённый манифест) и app/desktop с навигацией и DI | core-modules, designsystem |
@@ -192,6 +192,8 @@ app/
 
 ## 8. Указания для агента-исполнителя
 - Одна сессия на задачу из §7; результат каждой задачи — отдельный PR в `vlad-dexcom/Telvy`.
+- CI (GitHub Actions) для проверок **не используется**. Перед публикацией (и каждым обновлением) PR обязательно локально выполнить `./gradlew prePr` — detekt/ktlint, Android lint, тесты, Kover, dependency verification, сборка всех Android-вариантов (full/foss × debug/release) и Desktop-приложения. Красный `prePr` — PR не публикуется.
+- В описании PR обязательно указать, что `./gradlew prePr` пройден: ОС, на которой запускался, и результат. Desktop собирается только под текущую ОС; изменения, зависящие от ОС (player-mpv, packaging, keyring), дополнительно проверять вручную на остальных ОС и указывать это в PR.
 - Выполнять задачи в порядке зависимостей; независимые (например, player-mpv прототип и youtube-newpipe) можно вести параллельно.
 - Требования раздела 3 обязательны для каждой задачи; нарушение — блокер ревью.
 - Не тащить код SmartTube напрямую (другая архитектура и известные уязвимости: trust-all TLS, токены в plaintext-бэкапах, exported-компоненты без защиты).
