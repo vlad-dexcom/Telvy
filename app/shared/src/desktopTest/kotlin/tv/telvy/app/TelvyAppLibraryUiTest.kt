@@ -23,6 +23,7 @@ import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.TopLevelDestination
+import tv.telvy.core.navigation.VideoRoute
 import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthAccount
 import tv.telvy.data.auth.AuthLoadState
@@ -132,10 +133,10 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
         // History stays selected and now shows the account's history (library §3.5 "Account changes").
         assertEquals(listOf("history(false)"), youtube.calls)
 
-        // No VideoRoute/PlayerRoute yet: openVideoCard is a no-op and Library stays.
+        // Card callbacks use openVideoCard: on Desktop a video card opens the video details.
         onNode(hasText("Watched video")).performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
-        assertEquals(TopLevelDestination.Library, currentDestination())
+        assertTrue(runOnIdle { nav.currentDestination?.hasRoute<VideoRoute>() == true })
     }
 
     /**
