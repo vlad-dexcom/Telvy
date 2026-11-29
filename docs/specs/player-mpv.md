@@ -206,6 +206,13 @@ Normative behaviour of `MpvVideoSurfaceRenderer.VideoSurface`:
   with the window, not the source; `ScaleMode.Fit` = `keepaspect=yes, panscan=0` (letterbox), `Zoom` =
   `keepaspect=yes, panscan=1` (crop to fill), `Fill` = `keepaspect=no` (stretch);
 - leaving composition frees the render context; the controller keeps playing audio (player-ui decides pause);
+  disabling video and freeing the context happen on the controller's engine thread, so neither composition nor
+  the UI thread ever waits for mpv (scale-mode changes use async commands as well);
+- a GL failure after the context was created (driver error, lost context, failed render) frees the GL context and
+  continues on path B with the same composable; whenever the path in use is B, `hwdec` is switched to
+  `auto-copy-safe` (§3.2);
+- libmpv is never called from inside the `telvy://` stream callbacks or from the render thread: failures detected
+  there are handed to the engine thread;
 - `mpv_render_context_report_swap` is called per presented frame so mpv's frame timing and drop counters stay valid.
 
 ### 3.6 Natives
@@ -434,7 +441,8 @@ no Lua/JS); GPU drivers run in-process; live HLS uses ffmpeg's TLS stack rather 
   `PlayerControllerContract`, `PlayerFixtures` from player-api (no changes expected). If the real-time engine needs
   another hook in `PlayerControllerContract`, it is added there in the same PR and player-api §3.8 is updated.
 - `StreamInfo.requestHeaders` semantics from youtube-newpipe §7 decision 13 via `PlaybackItem.headers`.
-- `core:network` `createHttpClient(NetworkConfig)`; the bridge uses `HttpClient.config { followRedirects = false }`.
+- `core:network` `createHttpClient(NetworkConfig)`; the bridge builds its own client on that client's engine with
+  `HttpsOnly` and redirects disabled (§3.3).
 - `core:common` `Redactor`, `Log`, `DispatcherProvider`.
 
 ### 6.3 Consumers

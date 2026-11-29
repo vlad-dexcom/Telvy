@@ -250,6 +250,8 @@ class MpvPlayerControllerTest {
             val (error, _) = errorAfterAudioSwitch(mode)
             assertIs<PlayerError.SourceExpired>(error, mode.name)
             assertSanitized(error)
+            // Detected inside mpv's stream callback, handled on the engine thread (libmpv is not reentrant there).
+            assertEquals("mpv-engine", controllers.last().errorThread)
         }
     }
 
@@ -480,5 +482,88 @@ class MpvPlayerControllerTest {
         )
         assertIs<PlayerError.UnsupportedFormat>(c.state.value.error)
         assertEquals(PlaybackStatus.Error, c.state.value.status)
+    }
+
+    @Test
+    fun ac14AudioSwitchAfterRebufferStepDownKeepsTheSteppedDownVideo() = test {
+        val c = controller().withRenderer()
+        val vp9 = prefs.copy(codec = tv.telvy.player.api.CodecPreference.Prefer(VideoCodec.VP9))
+        c.load(FixtureServer.item(), vp9, playWhenReady = true)
+        c.state.first { it.status == PlaybackStatus.Ready && it.current?.height == 180 }
+        c.stepDown(force = true) // > 3 rebuffers in 60 s → next candidate (spec §7 decision 7)
+        c.state.first { it.status == PlaybackStatus.Ready && it.current?.height == 90 }
+        delay(500.milliseconds)
+        val videoPath = loadedPath(c)
+        val statuses = mutableListOf<PlaybackStatus>()
+        val watcher = scope.launch { c.state.collect { statuses += it.status } }
+        c.setAudio(AudioPreference.Track(AudioTrackId("de.3")))
+        c.state.first { it.current?.audioTrack == AudioTrackId("de.3") }
+        c.setSubtitles(SubtitlePreference.Track(SubtitleId("en:manual")))
+        c.state.first { it.current?.subtitle == SubtitleId("en:manual") }
+        delay(500.milliseconds)
+        watcher.cancel()
+        assertEquals(videoPath, loadedPath(c), "audio/subtitle switch must not reload the video")
+        assertEquals(90, c.state.value.current?.height)
+        assertFalse(PlaybackStatus.Loading in statuses, statuses.toString())
+    }
+
+    @Test
+    fun ac20ReleaseWaitsForTheTickerAndLeavesNoUsableHandle() = test {
+        val c = controller().withRenderer()
+        c.load(FixtureServer.item(), prefs, playWhenReady = true)
+        c.awaitStatus(PlaybackStatus.Ready)
+        // Hammer the release path while the ticker polls mpv every 200 ms.
+        c.release()
+        c.awaitReleased()
+        assertTrue(c.handle.isDestroyed)
+        assertEquals(null, c.handle.getDouble("time-pos"))
+        assertTrue(c.handle.command("stop") < 0)
+        delay(500.milliseconds) // a late ticker would crash the JVM here
+    }
+
+    @Test
+    fun detachingASurfaceNeverBlocksTheCaller() = test {
+        val c = controller()
+        val renderer = c.attachRenderer().apply { setViewport(320, 180, fit = true) }
+        c.load(FixtureServer.item(), prefs, playWhenReady = true)
+        c.awaitStatus(PlaybackStatus.Ready)
+        val start = System.nanoTime()
+        c.renderHost.detachRenderer(renderer)
+        val tookMs = (System.nanoTime() - start) / 1_000_000
+        assertTrue(tookMs < 50, "detach took $tookMs ms on the caller thread")
+        withTimeout(5.seconds) { while (renderer.path != null) delay(20.milliseconds) }
+    }
+
+    @Test
+    fun softwarePathUsesCopyBackHwdec() = test {
+        assertEquals("auto-safe", MpvOptions.hwdecFor(MpvOptions.Profile.Production, RenderPath.OpenGlReadback))
+        assertEquals("auto-copy-safe", MpvOptions.hwdecFor(MpvOptions.Profile.Production, RenderPath.Software))
+        assertEquals(null, MpvOptions.hwdecFor(MpvOptions.Profile.Test, RenderPath.Software))
+        // RenderMode.Auto falling back to software (no GL) switches the Production default to copy-back.
+        val c = requireRuntime().createController(
+            httpClient = server.client(),
+            dispatchers = TestDispatchers,
+            renderMode = RenderMode.Auto,
+            userAgent = "Telvy/Test",
+            profile = MpvOptions.Profile.Production,
+            glContextFactory = GlContextFactory { null },
+        ).also { controllers += it }
+        assertEquals("auto-safe", c.handle.getString("hwdec"))
+        c.attachRenderer()
+        withTimeout(5.seconds) { while (c.handle.getString("hwdec") != "auto-copy-safe") delay(20.milliseconds) }
+        assertEquals(RenderPath.Software, c.diagnostics.value.renderPath)
+    }
+
+    @Test
+    fun serverIgnoringRangeIsReadInBoundedChunks() = test {
+        val bytes = FixtureServer.fixture("vp9-180p.webm")
+        server.routes["/norange"] = {
+            respond(bytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "${bytes.size}"))
+        }
+        val c = controller(chunk = 8 * 1024).withRenderer()
+        c.load(itemWithVideoUrl("https://${FixtureServer.STREAM_HOST}/norange?sig=x"), prefs, playWhenReady = true)
+        c.awaitStatus(PlaybackStatus.Ready)
+        withTimeout(10.seconds) { c.progress.first { it.position >= 1.seconds } }
+        assertEquals(null, c.state.value.error)
     }
 }

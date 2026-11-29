@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Software render path inside Compose (AC-27), GL→software fallback (AC-28), render context lifetime (AC-29). */
+@Suppress("TooManyFunctions") // one function per AC case
 class MpvVideoSurfaceTest {
     private val server = FixtureServer()
     private val controllers = mutableListOf<MpvPlayerController>()
@@ -166,5 +167,43 @@ class MpvVideoSurfaceTest {
         setContent { MpvVideoSurfaceRenderer.VideoSurface(other, Modifier.size(10.dp, 10.dp), ScaleMode.Fit) }
         waitForIdle()
         onRoot().assertExists()
+    }
+
+    /** GL works at creation but fails while rendering (driver error / lost context): continue on software (§3.5). */
+    @Test
+    fun ac28GlFailureAfterCreationFallsBackToSoftware() {
+        val c = controller(RenderMode.Auto)
+        val failing = object : RenderApi by LibRenderApi(c.handle.lib) {
+            override fun renderGl(ctx: Pointer, fbo: Int, width: Int, height: Int): Int =
+                error("simulated GL driver error")
+        }
+        // Loaded first: the untracked renderer then enables video when it attaches (vid=auto).
+        c.load(FixtureServer.item(), prefs, playWhenReady = true)
+        val paths = java.util.concurrent.CopyOnWriteArrayList<RenderPath?>()
+        lateinit var renderer: MpvRenderer
+        renderer = MpvRenderer(
+            handle = c.handle,
+            mode = RenderMode.Auto,
+            onPath = { path ->
+                paths += path
+                c.renderHost.onRendererChanged(renderer.takeIf { path != null }, path)
+            },
+            onFrame = {},
+            renderApi = failing,
+            videoSize = { null },
+        )
+        try {
+            renderer.setViewport(320, 180, fit = true)
+            val deadline = System.currentTimeMillis() + 5_000
+            while (paths.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+            org.junit.Assume.assumeTrue("no OpenGL context here", paths.firstOrNull() == RenderPath.OpenGlReadback)
+            val until = System.currentTimeMillis() + 15_000
+            while (renderer.frames.acquireFront() == null && System.currentTimeMillis() < until) Thread.sleep(20)
+            assertEquals(listOf(RenderPath.OpenGlReadback, RenderPath.Software), paths.toList())
+            assertEquals(RenderPath.Software, renderer.path)
+            assertTrue(renderer.frames.acquireFront() != null, "software frames after the GL failure")
+        } finally {
+            renderer.close()
+        }
     }
 }

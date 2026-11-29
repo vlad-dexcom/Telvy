@@ -104,6 +104,16 @@ internal object MpvOptions {
             listOf("vo" to "libmpv", "hwdec" to hwdec) + DECODING + AUDIO + test
     }
 
+    /**
+     * `hwdec` for the render path actually in use (§3.2): GL path → `auto-safe` (GPU interop), software path →
+     * `auto-copy-safe` (frames copied back to RAM). null for [Profile.Test], which keeps `hwdec=no`.
+     */
+    fun hwdecFor(profile: Profile, path: RenderPath): String? = when {
+        profile == Profile.Test -> null
+        path == RenderPath.Software -> "auto-copy-safe"
+        else -> "auto-safe"
+    }
+
     /** Linux: first existing distro CA bundle (Debian/Ubuntu, Fedora/RHEL, openSUSE, Alpine/Arch). */
     fun linuxCaBundle(exists: (String) -> Boolean = { java.io.File(it).isFile }): String? = listOf(
         "/etc/ssl/certs/ca-certificates.crt",

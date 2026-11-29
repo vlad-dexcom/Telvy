@@ -51,7 +51,7 @@ meson_build() { # <srcdir> <meson args...>
     local dir="$1"
     shift
     meson setup "$dir/_build" "$dir" ${MESON_CROSS[@]+"${MESON_CROSS[@]}"} --prefix="$PREFIX" --libdir=lib --buildtype=release \
-        --default-library=static --prefer-static -Db_ndebug=true "$@"
+        --default-library=static --prefer-static --wrap-mode=nodownload -Db_ndebug=true "$@"
     meson install -C "$dir/_build" --quiet
 }
 

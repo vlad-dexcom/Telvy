@@ -57,6 +57,19 @@ class MpvNativesPackagingTest {
         assertTrue(File(licenses.parentFile, "SOURCES.lock").isFile)
     }
 
+    /** Spec §7 decision 8: committed fixtures and probe clips match their SHA256SUMS manifests exactly. */
+    @Test
+    fun fixturesMatchTheirManifests() {
+        val dirs = listOf("src/desktopTest/resources/fixtures", "src/desktopMain/resources/tv/telvy/player/mpv/probe")
+        for (dir in dirs) {
+            val sums = File(dir, "SHA256SUMS").readLines().filter { it.isNotBlank() }
+                .associate { it.substringAfter("  ") to it.substringBefore("  ") }
+            val files = File(dir).list().orEmpty().filter { it != "SHA256SUMS" }.toSet()
+            assertEquals(files, sums.keys, dir)
+            sums.forEach { (name, sha) -> assertEquals(sha, MpvNatives.sha256(File(dir, name).toPath()), "$dir/$name") }
+        }
+    }
+
     /**
      * AC-33 on the current OS: the natives copied to `<app resources>/natives/mpv` (the Compose Desktop packaged
      * layout, `compose.application.resources.dir`) verify against the bundled manifest and load in a fresh JVM.

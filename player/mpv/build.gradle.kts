@@ -28,7 +28,8 @@ kotlin {
     }
 }
 
-val nativesPlatform = MpvNativesLock.currentPlatform().orEmpty()
+// A supported OS without a lock entry (Windows/Linux until their natives are published) builds without natives.
+val nativesPlatform = MpvNativesLock.read(file("natives.lock.toml")).nativesPlatform().orEmpty()
 val prepareMpvNatives by tasks.registering(PrepareMpvNativesTask::class) {
     group = "build"
     description = "Downloads (Gradle-cached), verifies and extracts the pinned libmpv natives for this OS/arch."

@@ -4,7 +4,10 @@ import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
 import kotlin.concurrent.thread
+import kotlin.concurrent.write
 
 /**
  * One `mpv_handle` with the §3.2 options applied, plus the event thread. Thread-safe: libmpv's client API may be
@@ -68,37 +71,53 @@ internal class MpvHandle(
         }
     }
 
-    fun command(vararg args: String): Int = lib.mpv_command(ctx, arrayOf(*args, null))
+    /**
+     * Every client call holds the read lock and is a no-op once [destroy] started, so a late caller (ticker, event
+     * handler, test) can never touch a freed `mpv_handle`. [destroy] takes the write lock for `mpv_terminate_destroy`.
+     */
+    private val guard = ReentrantReadWriteLock()
 
-    fun commandAsync(vararg args: String): Int = lib.mpv_command_async(ctx, 0, arrayOf(*args, null))
+    private inline fun <T> alive(dead: T, block: () -> T): T = guard.read { if (destroyed) dead else block() }
+
+    fun command(vararg args: String): Int =
+        alive(MPV_ERROR_UNINITIALIZED) { lib.mpv_command(ctx, arrayOf(*args, null)) }
+
+    fun commandAsync(vararg args: String): Int =
+        alive(MPV_ERROR_UNINITIALIZED) { lib.mpv_command_async(ctx, 0, arrayOf(*args, null)) }
 
     /** Async command whose completion arrives as EVENT_COMMAND_REPLY with [replyUserdata]. */
     fun commandAsyncWithReply(replyUserdata: Long, vararg args: String): Int =
-        lib.mpv_command_async(ctx, replyUserdata, arrayOf(*args, null))
+        alive(MPV_ERROR_UNINITIALIZED) { lib.mpv_command_async(ctx, replyUserdata, arrayOf(*args, null)) }
 
-    fun setProperty(name: String, value: String): Int = lib.mpv_set_property_string(ctx, name, value)
+    fun setProperty(name: String, value: String): Int =
+        alive(MPV_ERROR_UNINITIALIZED) { lib.mpv_set_property_string(ctx, name, value) }
 
-    fun getString(name: String): String? = lib.mpv_get_property_string(ctx, name)?.let { ptr ->
-        try {
-            ptr.getString(0, "UTF-8")
-        } finally {
-            lib.mpv_free(ptr)
+    fun getString(name: String): String? = alive(null) {
+        lib.mpv_get_property_string(ctx, name)?.let { ptr ->
+            try {
+                ptr.getString(0, "UTF-8")
+            } finally {
+                lib.mpv_free(ptr)
+            }
         }
     }
 
-    fun getDouble(name: String): Double? {
+    fun getDouble(name: String): Double? = alive(null) {
         val mem = Memory(DOUBLE_SIZE)
-        return if (lib.mpv_get_property(ctx, name, MpvLib.FORMAT_DOUBLE, mem) >= 0) mem.getDouble(0) else null
+        if (lib.mpv_get_property(ctx, name, MpvLib.FORMAT_DOUBLE, mem) >= 0) mem.getDouble(0) else null
     }
 
-    fun getLong(name: String): Long? {
+    fun getLong(name: String): Long? = alive(null) {
         val mem = Memory(LONG_SIZE)
-        return if (lib.mpv_get_property(ctx, name, MpvLib.FORMAT_INT64, mem) >= 0) mem.getLong(0) else null
+        if (lib.mpv_get_property(ctx, name, MpvLib.FORMAT_INT64, mem) >= 0) mem.getLong(0) else null
     }
 
     fun observe(id: Long, name: String, format: Int) {
-        lib.mpv_observe_property(ctx, id, name, format)
+        alive(Unit) { lib.mpv_observe_property(ctx, id, name, format) }
     }
+
+    /** Raw handle for calls that must happen while alive (stream callback registration, render contexts). */
+    fun <T> withCtx(dead: T, block: (Pointer) -> T): T = alive(dead) { block(ctx) }
 
     fun destroy() {
         synchronized(this) {
@@ -108,7 +127,8 @@ internal class MpvHandle(
         // The handle must not be used by the event thread while it is destroyed: stop the loop first.
         lib.mpv_wakeup(ctx)
         if (Thread.currentThread() != eventThread) eventThread.join(JOIN_TIMEOUT_MS)
-        lib.mpv_terminate_destroy(ctx)
+        // Waits for in-flight client calls (read lock holders) before the handle is freed.
+        guard.write { lib.mpv_terminate_destroy(ctx) }
     }
 
     val isDestroyed: Boolean get() = destroyed
@@ -119,5 +139,6 @@ internal class MpvHandle(
         const val DOUBLE_SIZE = 8L
         const val LONG_SIZE = 8L
         const val JOIN_TIMEOUT_MS = 5_000L
+        const val MPV_ERROR_UNINITIALIZED = -3
     }
 }

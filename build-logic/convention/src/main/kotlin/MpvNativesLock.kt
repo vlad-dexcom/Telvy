@@ -18,6 +18,13 @@ data class MpvNativesLock(val global: Map<String, String>, val platforms: Map<St
         )
     }
 
+    /**
+     * The platform whose natives this build uses: [current] if the lock has an entry for it, otherwise null — a
+     * supported OS without locked natives (e.g. Windows/Linux before their natives are published, spec §7 decision
+     * 14) is treated like an unsupported one: no download, empty outputs, engine tests skipped with a message.
+     */
+    fun nativesPlatform(current: String? = currentPlatform()): String? = current?.takeIf { it in platforms }
+
     companion object {
         private val TABLE = Regex("""^\[platforms\.([a-z0-9-]+)]$""")
         private val ENTRY = Regex("""^([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|([0-9]+))$""")

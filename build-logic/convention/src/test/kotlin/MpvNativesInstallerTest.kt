@@ -93,6 +93,14 @@ class MpvNativesInstallerTest {
     }
 
     @Test
+    fun ac7PaxPathTraversalIsRejected() {
+        val pax = paxRecord("path", "../evil.dylib")
+        val archive = tarGz(TarEntry("PaxHeader", pax, type = 'x'), TarEntry("libmpv.2.dylib", "x".toByteArray()))
+        assertFailsWith<NativesVerificationException> { install(archive) }
+        assertFalse(File(tmp, "evil.dylib").exists())
+    }
+
+    @Test
     fun ac7MissingLibraryFails() {
         assertFailsWith<NativesVerificationException> { install(tarGz(TarEntry("other.dylib", "x".toByteArray()))) }
     }
@@ -142,6 +150,36 @@ class MpvNativesInstallerTest {
         assertEquals(12L, entry.size)
         assertFailsWith<IllegalStateException> { lock.platform("macos-arm64") }
         assertFailsWith<IllegalStateException> { MpvNativesLock.parse("url = https://unquoted") }
+    }
+
+    @Test
+    fun supportedPlatformWithoutLockEntryHasNoNatives() {
+        val lock = MpvNativesLock.parse("[platforms.macos-arm64]\nurl = \"https://x/y.tar.gz\"\n")
+        assertEquals("macos-arm64", lock.nativesPlatform("macos-arm64"))
+        assertNull(lock.nativesPlatform("linux-x64"))
+        assertNull(lock.nativesPlatform("windows-x64"))
+        assertNull(lock.nativesPlatform(null))
+    }
+
+    /** Windows/Linux before their natives are locked: the task succeeds with empty outputs and never downloads. */
+    @Test
+    fun prepareTaskOnPlatformWithoutLockEntryProducesEmptyOutputs() {
+        val project = org.gradle.testfixtures.ProjectBuilder.builder().withProjectDir(File(tmp, "project")).build()
+        val lock = File(tmp, "natives.lock.toml").apply {
+            writeText("[platforms.macos-arm64]\nurl = \"https://x/y.tar.gz\"\nsha256 = \"00\"\nsize = 1\n")
+        }
+        val task = project.tasks.register("prepare", PrepareMpvNativesTask::class.java) {
+            lockFile.set(lock)
+            platform.set("linux-x64")
+            cacheDir.set(File(tmp, "cache"))
+            nativesDir.set(File(tmp, "natives"))
+            manifestResourcesDir.set(File(tmp, "resources"))
+        }.get()
+        task.prepare()
+        assertTrue(File(tmp, "natives").isDirectory)
+        assertEquals(emptyList(), File(tmp, "natives").list().orEmpty().toList())
+        assertFalse(File(tmp, "resources").exists())
+        assertFalse(File(tmp, "cache").exists())
     }
 
     @Test

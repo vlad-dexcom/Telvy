@@ -9,16 +9,20 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
-import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
+import io.ktor.http.contentLength
+import io.ktor.utils.io.discard
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.io.readByteArray
 import tv.telvy.core.common.Log
 import tv.telvy.core.network.HttpsOnly
 import tv.telvy.player.api.PlaybackItem
@@ -83,6 +87,12 @@ internal class StreamBridge(
     }
 
     val openStreams: Int get() = open.size
+
+    /** Closes the bridge's own client (the shared engine stays open: it belongs to core:network). */
+    fun close() {
+        reset()
+        client.close()
+    }
 
     // --- mpv callbacks (strong references) ---
 
@@ -232,15 +242,18 @@ internal class StreamBridge(
                         throw BridgeException(PlayerError.SourceExpired("HTTP ${status.value}"))
                     status == HttpStatusCode.RequestedRangeNotSatisfiable -> return null
                     status == HttpStatusCode.PartialContent || status == HttpStatusCode.OK -> {
-                        val body = response.bodyAsBytes()
+                        val channel = response.bodyAsChannel()
+                        val length = to - from + 1
                         total = totalLength(response.headers[HttpHeaders.ContentRange])
-                            ?: if (status == HttpStatusCode.OK) body.size.toLong() else total
-                        // A server ignoring Range returns the whole file: keep only the requested window.
-                        return if (status == HttpStatusCode.OK && from > 0) {
-                            body.copyOfRange(minOf(from, body.size.toLong()).toInt(), body.size)
-                        } else {
-                            body
-                        }
+                            ?: response.contentLength()?.takeIf { status == HttpStatusCode.OK }
+                            ?: total
+                        // A server ignoring Range sends the whole file: skip to the window. Never buffer more than
+                        // one chunk, whatever the server sends.
+                        if (status == HttpStatusCode.OK && from > 0) channel.discard(from)
+                        val body = channel.readBuffer(length).readByteArray()
+                        channel.cancel(null)
+                        if (total == null && status == HttpStatusCode.OK && body.size < length) total = from + body.size
+                        return body
                     }
                     else -> throw BridgeException(PlayerError.Network("HTTP ${status.value}"))
                 }

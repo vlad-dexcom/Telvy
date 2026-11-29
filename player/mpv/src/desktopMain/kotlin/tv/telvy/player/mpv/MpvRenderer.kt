@@ -84,12 +84,14 @@ internal class MpvRenderer(
         if (Thread.currentThread() != thread) thread.join(JOIN_TIMEOUT_MS)
     }
 
+    @Suppress("CyclomaticComplexMethod", "NestedBlockDepth", "ReturnCount") // the single render loop + fallback
     private fun run() {
-        val ctx = createContext()
-        if (ctx == null) {
+        var ctx: Pointer = createContext() ?: run {
             onPath(null)
             return
         }
+        // The context the finally block must free (null once it was freed by a failed GL→software switch).
+        var owned: Pointer? = ctx
         onPath(path)
         renderApi.setUpdateCallback(ctx, updateCallback)
         var fpsWindowStart = System.nanoTime()
@@ -102,13 +104,24 @@ internal class MpvRenderer(
                     RenderRequest(targetWidth, targetHeight, fitInside, timedOut = !pendingUpdate)
                         .also { pendingUpdate = false }
                 }
-                // Nothing new for a while (e.g. paused): publish the frame still sitting in the readback pipeline.
-                if (request.timedOut) flushPending()
                 val (w, h, fit) = request
-                val flags = renderApi.update(ctx)
-                if (flags and MpvLib.RENDER_UPDATE_FRAME == 0L || w <= 0 || h <= 0) continue
-                val (rw, rh) = renderSize(w, h, fit)
-                if (renderFrame(ctx, rw, rh)) {
+                val rendered = try {
+                    // Nothing new for a while (e.g. paused): publish the frame still in the readback pipeline.
+                    if (request.timedOut) flushPending()
+                    val flags = renderApi.update(ctx)
+                    if (flags and MpvLib.RENDER_UPDATE_FRAME == 0L || w <= 0 || h <= 0) continue
+                    val (rw, rh) = renderSize(w, h, fit)
+                    renderFrame(ctx, rw, rh)
+                } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                    // GL driver errors / context loss after creation (§3.5): continue on the software path.
+                    if (path != RenderPath.OpenGlReadback) throw e
+                    Log.w(LogTag, e) { "OpenGL render path failed, switching to software" }
+                    owned = null
+                    ctx = switchToSoftware(ctx) ?: return
+                    owned = ctx
+                    false
+                }
+                if (rendered) {
                     renderApi.reportSwap(ctx)
                     fpsFrames++
                 }
@@ -120,14 +133,41 @@ internal class MpvRenderer(
                 }
             }
         } finally {
-            renderApi.setUpdateCallback(ctx, null)
-            renderApi.free(ctx)
-            readback?.release()
-            gl?.close()
+            owned?.let {
+                renderApi.setUpdateCallback(it, null)
+                renderApi.free(it)
+            }
+            releaseGl()
             frames.clear()
             path = null
             onPath(null)
         }
+    }
+
+    /** Frees the GL render context and GL resources, then creates a software one; null if that fails too. */
+    private fun switchToSoftware(glCtx: Pointer): Pointer? {
+        renderApi.setUpdateCallback(glCtx, null)
+        renderApi.free(glCtx)
+        releaseGl()
+        path = null
+        val sw = handle.withCtx(null) { renderApi.create(it, apiType = "sw", glInit = null) }
+        if (sw == null) {
+            onPath(null)
+            return null
+        }
+        path = RenderPath.Software
+        onPath(path)
+        renderApi.setUpdateCallback(sw, updateCallback)
+        lock.withLock { pendingUpdate = true }
+        return sw
+    }
+
+    private fun releaseGl() {
+        runCatching { readback?.release() }
+        readback = null
+        glFns = null
+        runCatching { gl?.close() }
+        gl = null
     }
 
     /** GL first unless [RenderMode.Software]; any GL failure falls back to software (AC-28), never to option C. */
@@ -143,7 +183,7 @@ internal class MpvRenderer(
             gl?.close()
             gl = null
         }
-        val sw = renderApi.create(handle.ctx, apiType = "sw", glInit = null)
+        val sw = handle.withCtx(null) { renderApi.create(it, apiType = "sw", glInit = null) }
         if (sw != null) path = RenderPath.Software
         return sw
     }
@@ -158,7 +198,7 @@ internal class MpvRenderer(
             getProcAddress = this@MpvRenderer.getProcAddress
             write()
         }
-        return renderApi.create(handle.ctx, apiType = "opengl", glInit = init)
+        return handle.withCtx(null) { renderApi.create(it, apiType = "opengl", glInit = init) }
     }
 
     @Suppress("ReturnCount") // guard clauses
@@ -188,7 +228,8 @@ internal class MpvRenderer(
             readback?.release()
             Readback(fns, w, h).also { readback = it }
         }
-        if (renderApi.renderGl(ctx, rb.fbo, w, h) < 0) return false
+        // mpv reports a failed GL render (e.g. lost context) as an error code: treat it like a driver error.
+        check(renderApi.renderGl(ctx, rb.fbo, w, h) >= 0) { "mpv OpenGL render failed" }
         // Pipelined readback: start this frame's transfer, publish the previous one (one frame of latency).
         flushPending()
         rb.start()

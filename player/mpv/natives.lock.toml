@@ -1,6 +1,7 @@
 # Pinned libmpv natives (spec player-mpv §3.6, plan §3.10). Built by tools/libmpv from tools/libmpv/sources.lock and
 # published as release assets of vlad-dexcom/Telvy. `prepareMpvNatives` verifies sha256 + size before extracting;
 # the runtime re-verifies every extracted file against the generated manifest. Updating = new entries in a reviewed PR.
+# `recipe` names the git tree of tools/libmpv the artifact was built from (later recipe edits need a rebuild).
 mpv = "0.42.0"
 ffmpeg = "9.1"
 release = "natives-libmpv-0.42.0-1"

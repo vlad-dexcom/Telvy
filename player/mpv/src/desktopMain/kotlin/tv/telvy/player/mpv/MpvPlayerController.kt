@@ -8,7 +8,7 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.common.Log
 import tv.telvy.core.model.VideoStream
@@ -43,7 +45,10 @@ import tv.telvy.player.api.VideoQualityPreference
 import tv.telvy.player.api.audioTrackId
 import tv.telvy.player.api.subtitleId
 import java.util.Locale
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -152,6 +157,24 @@ public class MpvPlayerController internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     private val lock = Any()
+    private val profile = profile
+
+    /**
+     * Serial "engine" thread for mpv calls that must not run where they are triggered: inside stream callbacks
+     * (libmpv must not be called from them), on the UI thread (§3.5: never block it) and on the render thread.
+     * [release] runs as its last task, so everything posted before it completes first.
+     */
+    private val engine = Executors.newSingleThreadExecutor { r -> Thread(r, "mpv-engine").apply { isDaemon = true } }
+
+    private fun post(task: () -> Unit) {
+        try {
+            engine.execute {
+                runCatching(task).onFailure { Log.e(LogTag, it) { "engine task failed" } }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Released: nothing left to do.
+        }
+    }
 
     // --- mutable playback state, guarded by [lock] ---
     private var released = false
@@ -168,6 +191,7 @@ public class MpvPlayerController internal constructor(
     private var ticker: Job? = null
     private val rebuffers = ArrayDeque<Long>()
     private val renderers = mutableSetOf<MpvRenderer>()
+    private val pathReported = java.util.Collections.newSetFromMap(java.util.WeakHashMap<MpvRenderer, Boolean>())
 
     @Volatile
     private var videoSize: Pair<Int, Int>? = null
@@ -356,20 +380,23 @@ public class MpvPlayerController internal constructor(
             renderers.toList().also { renderers.clear() }
         }
         resetToIdle()
-        scope.cancel()
-        // The render contexts must be freed before mpv_terminate_destroy; neither may block the caller.
-        releaseThread = thread(name = "mpv-release", isDaemon = true) {
+        // Off the caller's thread, after every task posted before. Order matters: no coroutine (ticker, step-down)
+        // may still be inside a client call, and every render context must be freed, before mpv_terminate_destroy.
+        releaseTask = engine.submit {
+            runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             renderersToClose.forEach { it.close() }
             handle.destroy()
+            bridge.close()
         }
+        engine.shutdown()
     }
 
     @Volatile
-    private var releaseThread: Thread? = null
+    private var releaseTask: Future<*>? = null
 
     /** Tests (AC-20): waits until the engine is destroyed. */
     internal fun awaitReleased(timeoutMs: Long = RELEASE_TIMEOUT_MS) {
-        releaseThread?.join(timeoutMs)
+        releaseTask?.get(timeoutMs, TimeUnit.MILLISECONDS)
     }
 
     override fun setSpeed(speed: Float) {
@@ -427,7 +454,8 @@ public class MpvPlayerController internal constructor(
         synchronized(lock) { selection = next }
         _state.update { it.copy(preferences = prefs, tracks = next.tracks) }
         if (current.isLive) return
-        val videoChanged = old.video.getOrNull(videoIndex)?.url != next.video.first().url
+        // Same candidate list → keep the current candidate (also one stepped down to after rebuffering, decision 7).
+        val videoChanged = old.video.map { it.url } != next.video.map { it.url }
         val audioChanged = old.audio?.url != next.audio?.url
         if (videoChanged) {
             synchronized(lock) {
@@ -449,8 +477,9 @@ public class MpvPlayerController internal constructor(
             audioUri = uri
             audioMpvId
         }
+        // Set before the command: its reply (which removes the old track) may arrive at once.
+        pendingAudioRemove = oldId
         handle.commandAsyncWithReply(REPLY_AUDIO_ADD, "audio-add", uri, "select")
-        if (oldId != null) pendingAudioRemove = oldId
     }
 
     @Volatile
@@ -470,21 +499,37 @@ public class MpvPlayerController internal constructor(
 
     // --- RenderHost ---
 
+    /** Render thread: never calls mpv itself (§3.5), posts to the engine thread. */
     private fun onRendererChanged(renderer: MpvRenderer?, path: RenderPath?) {
         _diagnostics.update { it.copy(renderPath = path) }
-        if (renderer == null) return
-        // vo=libmpv needs a render context: video was loaded disabled (vid=no) while no surface was attached.
-        val enableVideo = synchronized(lock) { item != null && !released }
-        if (enableVideo) handle.commandAsync("set", "vid", "auto")
+        if (renderer == null || path == null) return
+        // A renderer reporting a second path switched GL → software at runtime: mpv dropped its VO with the old
+        // render context, so the video track has to be re-initialised on the new one.
+        val switched = synchronized(lock) { !pathReported.add(renderer) }
+        post {
+            // §3.2: path A decodes with `auto-safe`, path B (incl. every fallback to it) with `auto-copy-safe`.
+            MpvOptions.hwdecFor(profile, path)?.let { handle.setProperty("hwdec", it) }
+            if (synchronized(lock) { item != null && !released }) {
+                // mpv deselected the track when the old context went away while `vid` stayed `auto`: cycle it.
+                if (switched) handle.setProperty("vid", "no")
+                // vo=libmpv needs a render context: video was loaded disabled (vid=no) while no surface existed.
+                handle.setProperty("vid", "auto")
+            }
+        }
     }
 
-    /** Called by VideoSurface before it frees its render context (AC-29): playback continues without video. */
+    /**
+     * Called by VideoSurface when it leaves composition (AC-29): returns at once; the engine thread disables video
+     * and frees the render context, and playback continues without video.
+     */
     internal fun detachRenderer(renderer: MpvRenderer) {
-        val last = synchronized(lock) {
-            renderers.remove(renderer) && renderers.isEmpty()
+        val last = synchronized(lock) { renderers.remove(renderer) && renderers.isEmpty() }
+        post {
+            if (last && !released) handle.command("set", "vid", "no")
+            renderer.close()
         }
-        if (last && !released) handle.command("set", "vid", "no")
-        renderer.close()
+        // Released (engine shut down): release() already closed it; close() is idempotent.
+        if (engine.isShutdown) renderer.close()
     }
 
     /** Creates a tracked renderer (VideoSurface, or headless in tests); all are closed before the handle dies. */
@@ -615,10 +660,14 @@ public class MpvPlayerController internal constructor(
         enterError(error)
     }
 
+    /** Called inside mpv's stream callbacks, where libmpv must not be called: handled on the engine thread. */
     private fun onBridgeFailure(error: PlayerError) {
-        if (synchronized(lock) { item == null }) return
-        enterError(error)
+        post { if (synchronized(lock) { item != null }) enterError(error) }
     }
+
+    /** Thread that last entered Error (tests: bridge failures must not call mpv from stream callbacks). */
+    @Volatile
+    internal var errorThread: String? = null
 
     private fun enterError(error: PlayerError) {
         synchronized(lock) {
@@ -626,6 +675,7 @@ public class MpvPlayerController internal constructor(
             errorLatched = true
         }
         Log.w(LogTag) { "playback error: ${error::class.simpleName} ${error.detail}" }
+        errorThread = Thread.currentThread().name
         handle.commandAsync("set", "pause", "yes")
         // The position stays in `progress`: the caller re-resolves and reloads there (SourceExpired).
         _state.update { it.copy(status = PlaybackStatus.Error, error = error) }
@@ -684,7 +734,13 @@ public class MpvPlayerController internal constructor(
     /** §7 decision 7: > 3 rebuffers within 60 s → next candidate of `Selection.video`, preferences unchanged. */
     private fun stepDownOnRebuffering() {
         val now = System.nanoTime()
+        stepDown(now)
+    }
+
+    /** Internal for the AC-14 step-down test; otherwise only called from [stepDownOnRebuffering]. */
+    internal fun stepDown(now: Long = System.nanoTime(), force: Boolean = false) {
         val stepDown = synchronized(lock) {
+            if (force) repeat(MAX_REBUFFERS) { rebuffers.addLast(now) }
             rebuffers.addLast(now)
             while (rebuffers.isNotEmpty() && now - rebuffers.first() > REBUFFER_WINDOW_NS) rebuffers.removeFirst()
             val candidates = selection?.video?.size ?: 0

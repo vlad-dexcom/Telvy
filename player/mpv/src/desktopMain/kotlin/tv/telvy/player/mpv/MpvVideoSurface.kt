@@ -29,20 +29,14 @@ import tv.telvy.player.api.ui.ScaleMode
 
 /** `ScaleMode` → mpv properties (§3.5). */
 internal fun MpvHandle.applyScaleMode(scaleMode: ScaleMode) {
-    when (scaleMode) {
-        ScaleMode.Fit -> {
-            setProperty("keepaspect", "yes")
-            setProperty("panscan", "0")
-        }
-        ScaleMode.Zoom -> {
-            setProperty("keepaspect", "yes")
-            setProperty("panscan", "1")
-        }
-        ScaleMode.Fill -> {
-            setProperty("keepaspect", "no")
-            setProperty("panscan", "0")
-        }
+    val (keepAspect, panscan) = when (scaleMode) {
+        ScaleMode.Fit -> "yes" to "0"
+        ScaleMode.Zoom -> "yes" to "1"
+        ScaleMode.Fill -> "no" to "0"
     }
+    // Async: called from composition (UI thread), which must never wait for mpv (§3.5).
+    commandAsync("set", "keepaspect", keepAspect)
+    commandAsync("set", "panscan", panscan)
 }
 
 /**

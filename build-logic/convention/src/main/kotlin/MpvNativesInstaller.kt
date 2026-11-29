@@ -46,11 +46,18 @@ class MpvNativesInstaller(
     /** [fetch] + verify + [extract] into [destination] (emptied first) + manifest; returns manifest lines. */
     fun install(entry: MpvNativesEntry, destination: File, manifest: File) {
         val archive = fetch(entry)
-        // Re-check right before extracting: the cache directory is writable by the user.
-        if (!matches(archive, entry)) throw NativesVerificationException("cached natives changed: ${entry.platform}")
-        destination.deleteRecursively()
-        destination.mkdirs()
-        extract(archive, destination)
+        // The cache directory is writable by the user: verify and extract one private copy, so the bytes that were
+        // hashed are exactly the bytes that are extracted (no check-then-use race on the cached file).
+        val private = File.createTempFile("natives", ".tar.gz", destination.parentFile.apply { mkdirs() })
+        try {
+            archive.copyTo(private, overwrite = true)
+            if (!matches(private, entry)) throw NativesVerificationException("cached natives changed: ${entry.platform}")
+            destination.deleteRecursively()
+            destination.mkdirs()
+            extract(private, destination)
+        } finally {
+            private.delete()
+        }
         if (!File(destination, entry.library).isFile) {
             throw NativesVerificationException("${entry.library} missing in the ${entry.platform} natives")
         }
