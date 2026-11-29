@@ -249,4 +249,6 @@
     <string name="sponsorblock_action_show">Show on the timeline</string>
     <string name="sponsorblock_action_off">Off</string>
     <string name="video_dislikes_estimate">%1$s dislikes (estimate from Return YouTube Dislike)</string>
+    <string name="video_likes">%1$s likes</string>
+    <string name="video_dislikes">%1$s dislikes</string>
 </resources>

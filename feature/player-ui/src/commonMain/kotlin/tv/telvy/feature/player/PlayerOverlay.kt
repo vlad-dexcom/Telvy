@@ -1,5 +1,8 @@
 package tv.telvy.feature.player
 
+import tv.telvy.core.ui.VideoBranding
+import tv.telvy.core.ui.LocalVideoBranding
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -107,7 +110,21 @@ internal fun BoxScope.Overlay(
             .testTag(PlayerTags.OVERLAY_TOP),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
-        state.title?.let { TelvyText(it, style = TelvyTheme.typography.titleLarge, color = Color.White, maxLines = 2) }
+        // third-party §3.6.3: the DeArrow title once it arrives (MediaMetadata keeps the YouTube title).
+        val brandingProvider = LocalVideoBranding.current
+        val branding by produceState<VideoBranding?>(null, state.videoId, brandingProvider) {
+            value = brandingProvider.branding(state.videoId)
+        }
+        val title = if (state.title != null) branding?.title ?: state.title else null
+        title?.let {
+            TelvyText(
+                it,
+                style = TelvyTheme.typography.titleLarge,
+                color = Color.White,
+                maxLines = 2,
+                modifier = Modifier.testTag(PlayerTags.TITLE),
+            )
+        }
         state.channel?.let { channel ->
             TelvyButton(
                 onClick = actions.withActivity { onOpenChannel(channel.id) },

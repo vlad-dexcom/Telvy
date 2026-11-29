@@ -28,16 +28,16 @@ public val ImageHttpClient: Qualifier = named("images")
 
 /**
  * features-public bindings (§3.10): the image client (the Coil `ImageLoader` itself is bound in [platformModule]:
- * platform context and cache directory), the feature ViewModels and the segment hook (`SegmentSkipSource.None` until
- * `third-party`). `YouTubeSource` comes from [youtubeModule], the `PlayerEngine` from [playerEngineModule].
+ * platform context and cache directory), the feature ViewModels and the segment hook (SponsorBlock, third-party
+ * §3.6.1; its services come from [thirdPartyModule]). `YouTubeSource` comes from [youtubeModule], the `PlayerEngine` from [playerEngineModule].
  */
 public val featuresModule: Module = module {
     single<HttpClient>(ImageHttpClient) { createHttpClient(get<NetworkConfig>()) } onClose { it?.close() }
     single<SearchHistoryRepository> { DatabaseSearchHistoryRepository(get(), get(), get()) }
     viewModel { HomeViewModel(get()) }
     viewModel { SearchViewModel(get(), get(), get()) }
-    single<SegmentSkipSource> { SegmentSkipSource.None }
-    viewModel { (id: VideoId) -> VideoViewModel(id, get()) }
+    single<SegmentSkipSource> { SponsorBlockSegmentSkipSource(get(), get(), get(), get(AppScope)) }
+    viewModel { (id: VideoId) -> VideoViewModel(id, get(), get()) }
     viewModel { (args: PlayerArgs) -> PlayerViewModel(args, get(), get(), get(), get(), get()) }
     viewModel { (id: ChannelId) -> ChannelViewModel(id, get()) }
     viewModel { (id: PlaylistId) -> PlaylistViewModel(id, get()) }

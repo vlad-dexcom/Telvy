@@ -21,6 +21,7 @@ public actual fun platformModule(): Module = module {
             context = PlatformContext.INSTANCE,
             httpClient = get(ImageHttpClient),
             diskCacheDir = AppDirectories.cacheDir.resolve("images").toOkioPath(),
+            policy = thirdPartyImagePolicy(get(), get(AppScope)),
         )
     } onClose { it?.shutdown() }
 }

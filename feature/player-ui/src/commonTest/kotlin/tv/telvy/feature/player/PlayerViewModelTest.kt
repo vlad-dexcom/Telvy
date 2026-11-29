@@ -424,6 +424,27 @@ class PlayerViewModelTest {
         assertTrue(SegmentSkipSource.None.actions.value.isEmpty())
     }
 
+    /** third-party AC-24: an automatic Skip and skipSegment() after a Prompt each reach onSkipped exactly once. */
+    @Test
+    fun thirdPartyAc24SkipsAreReportedToTheSegmentSource() = test {
+        val ask = Segment(10.seconds, 20.seconds, SegmentCategory.Sponsor)
+        val skip = Segment(60.seconds, 70.seconds, SegmentCategory.Intro)
+        val provider = FakeSegmentProvider(mapOf(PlayerTestData.videoId to listOf(ask, skip)))
+        val segments = FakeSegmentSource(
+            provider,
+            mapOf(SegmentCategory.Sponsor to SegmentAction.Ask, SegmentCategory.Intro to SegmentAction.Skip),
+        )
+        val h = PlayerHarness(segments = segments)
+        h.controller.becomeReady()
+        h.controller.advanceTo(12.seconds)
+        assertTrue(segments.skipped.isEmpty(), "a Prompt alone is not a skip")
+        h.viewModel.skipSegment()
+        assertEquals(listOf(PlayerTestData.videoId to ask), segments.skipped)
+        h.controller.advanceTo(61.seconds)
+        assertEquals(listOf(PlayerTestData.videoId to ask, PlayerTestData.videoId to skip), segments.skipped)
+        h.clear()
+    }
+
     /** AC-38: UnavailablePlayerEngine → EngineUnavailable without any data request; its controller fails loads. */
     @Test
     fun ac38UnavailableEngine() = test {

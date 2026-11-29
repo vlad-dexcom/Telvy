@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,19 +46,28 @@ private val AvatarSize = 56.dp
 @Composable
 public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val now = remember { Clock.System.now() }
+    // third-party §3.6.3: the DeArrow title and thumbnail when they arrive, the YouTube ones until then.
+    val branding by rememberVideoBranding(video.id)
+    val title = branding?.title ?: video.title
+    val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
     val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
     val description = listOf(
-        stringResource(Res.string.video_card_description, video.title, video.channel.name),
+        stringResource(Res.string.video_card_description, title, video.channel.name),
         badge,
         meta,
     ).filter { it.isNotEmpty() }.joinToString(", ")
     TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
-            TelvyImage(video.thumbnails, contentDescription = null, modifier = Modifier.fillMaxSize())
+            TelvyImage(
+                thumbnails = brandedThumbnail?.let(::listOf) ?: video.thumbnails,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                fallback = if (brandedThumbnail != null) video.thumbnails else emptyList(),
+            )
             if (badge.isNotEmpty()) Badge(badge, Modifier.align(Alignment.BottomEnd))
         }
-        CardText(title = video.title, lines = listOf(video.channel.name, meta))
+        CardText(title = title, lines = listOf(video.channel.name, meta))
     }
 }
 

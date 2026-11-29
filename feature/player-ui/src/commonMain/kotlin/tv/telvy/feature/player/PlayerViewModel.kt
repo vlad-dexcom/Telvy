@@ -118,7 +118,7 @@ public class PlayerViewModel(
     private val source: YouTubeSource,
     private val engine: PlayerEngine,
     private val settings: Settings,
-    segments: SegmentSkipSource,
+    private val segments: SegmentSkipSource,
     private val clock: Clock,
 ) : ViewModel() {
     /** For VideoSurface. */
@@ -260,6 +260,7 @@ public class PlayerViewModel(
         val segment = ui.value.segmentPrompt ?: return
         if (released) return
         skipper.skip(segment)
+        segments.onSkipped(ui.value.videoId, segment)
         ui.update { it.copy(segmentPrompt = null) }
     }
 
@@ -466,6 +467,7 @@ public class PlayerViewModel(
         when (event) {
             is SegmentEvent.Prompt -> ui.update { it.copy(segmentPrompt = event.segment) }
             is SegmentEvent.Skipped -> {
+                segments.onSkipped(ui.value.videoId, event.segment)
                 ui.update { it.copy(skipped = event.segment) }
                 skippedJob?.cancel()
                 skippedJob = viewModelScope.launch {

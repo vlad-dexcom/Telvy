@@ -266,4 +266,6 @@
     <string name="sponsorblock_action_show">Показывать на шкале</string>
     <string name="sponsorblock_action_off">Выключено</string>
     <string name="video_dislikes_estimate">Дизлайков: %1$s (оценка Return YouTube Dislike)</string>
+    <string name="video_likes">Лайков: %1$s</string>
+    <string name="video_dislikes">Дизлайков: %1$s</string>
 </resources>

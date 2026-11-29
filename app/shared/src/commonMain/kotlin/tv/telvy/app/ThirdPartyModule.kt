@@ -7,6 +7,7 @@ import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.data.dearrow.DeArrowService
 import tv.telvy.data.dearrow.createDeArrowHttpClient
 import tv.telvy.data.ryd.RydService
@@ -48,6 +49,7 @@ public val thirdPartyModule: Module = module {
         val koin = getKoin()
         RydService({ koin.get(RydHttpClient) }, get(), get(), get(), get<CoroutineScope>(AppScope))
     }
+    single<VideoBrandingProvider> { DeArrowVideoBrandingProvider(get(), get()) }
     single<BrandingSource> {
         val koin = getKoin()
         DeArrowService({ koin.get(DeArrowHttpClient) }, get(), get(), get(), get<CoroutineScope>(AppScope))

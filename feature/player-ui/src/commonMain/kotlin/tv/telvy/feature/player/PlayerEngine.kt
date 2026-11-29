@@ -1,5 +1,6 @@
 package tv.telvy.feature.player
 
+import tv.telvy.core.model.VideoId
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -92,6 +93,12 @@ public object UnavailablePlayerEngine : PlayerEngine {
 public interface SegmentSkipSource {
     public val provider: SegmentProvider
     public val actions: StateFlow<Map<SegmentCategory, SegmentAction>>
+
+    /**
+     * Called by PlayerViewModel on SegmentEvent.Skipped and after skipSegment() (third-party §3.6.1, for the opt-in
+     * SponsorBlock "viewed" ping). Default no-op.
+     */
+    public fun onSkipped(videoId: VideoId, segment: Segment) {}
 
     public companion object {
         public val None: SegmentSkipSource = object : SegmentSkipSource {
