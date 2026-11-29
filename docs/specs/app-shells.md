@@ -271,7 +271,9 @@ public fun main()
 Back on Desktop: `Esc` pops the back stack when it is not at the start destination and no focused child consumed
 the key (text fields keep `Esc`). `Backspace` is not a back key. Compose text fields do not consume `Esc`, so the
 handler (internal `EscapeToBack` in `:app:shared`) also ignores `Esc` while a text field below it has an active text
-input session (tracked with `InterceptPlatformTextInput`).
+input session (tracked with `InterceptPlatformTextInput`). Since features-public PR-C the same handler also pops on
+an unconsumed `Back` key event on every device (TV remotes), which Compose on Android would otherwise spend on moving
+focus out of nested focus groups; `Back` is not blocked by text fields (the IME consumes it while shown).
 
 `AppInfo` (`desktopAppModule(crashReporting)`, internal; it also binds the eagerly created `DesktopCrashReporting` as
 `CrashReporting`/`CrashReporter`, crash-reporting §3.4): `versionName` = system property `jpackage.app-version` (set by the packaged

@@ -1,0 +1,515 @@
+package tv.telvy.feature.player
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import tv.telvy.core.common.AppError
+import tv.telvy.core.common.AppResult
+import tv.telvy.core.common.Log
+import tv.telvy.core.model.ChannelRef
+import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.Segment
+import tv.telvy.core.model.StreamInfo
+import tv.telvy.core.model.Video
+import tv.telvy.core.model.VideoCodec
+import tv.telvy.core.model.VideoId
+import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.core.settings.AppSettings
+import tv.telvy.core.settings.Settings
+import tv.telvy.core.ui.bestFor
+import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.VideoDetails
+import tv.telvy.data.youtube.api.YouTubeSource
+import tv.telvy.player.api.AfrSettings
+import tv.telvy.player.api.AudioPreference
+import tv.telvy.player.api.AutoFrameRate
+import tv.telvy.player.api.CodecPreference
+import tv.telvy.player.api.MediaMetadata
+import tv.telvy.player.api.PlaybackItem
+import tv.telvy.player.api.PlaybackPreferences
+import tv.telvy.player.api.PlaybackProgress
+import tv.telvy.player.api.PlaybackStatus
+import tv.telvy.player.api.PlayerController
+import tv.telvy.player.api.PlayerError
+import tv.telvy.player.api.PlayerEvent
+import tv.telvy.player.api.PlayerState
+import tv.telvy.player.api.SegmentEvent
+import tv.telvy.player.api.SegmentSkipper
+import tv.telvy.player.api.SubtitleCue
+import tv.telvy.player.api.SubtitlePreference
+import tv.telvy.player.api.VideoQualityPreference
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+public data class PlayerArgs(val videoId: VideoId, val playlistId: PlaylistId?, val startPosition: Duration)
+
+public enum class PlayerMenu { Main, Quality, Codec, AudioTrack, Speed, Subtitles }
+
+public sealed interface PlayerScreenError {
+    /** videoDetails/streams failed. */
+    public data class Resolve(val error: AppError) : PlayerScreenError
+
+    /** Engine failure, including SourceExpired after one automatic re-resolve. */
+    public data class Playback(val error: PlayerError) : PlayerScreenError
+
+    /** The app bound [UnavailablePlayerEngine]: no engine can play on this platform/build (AC-38). */
+    public data object EngineUnavailable : PlayerScreenError
+}
+
+/** [countdown] null = shown, not counting. */
+public data class UpNext(val video: Video, val countdown: Duration?) {
+    /** Never prints thumbnail URLs. */
+    override fun toString(): String = "UpNext(video=${video.id}, countdown=$countdown)"
+}
+
+public data class PlayerUiState(
+    val videoId: VideoId,
+    val title: String?,
+    val channel: ChannelRef?,
+    /** Mirrored from PlayerController.state. */
+    val player: PlayerState,
+    val progress: PlaybackProgress,
+    val cues: List<SubtitleCue>,
+    val overlayVisible: Boolean,
+    val menu: PlayerMenu?,
+    /** Timeline markers. */
+    val segments: List<Segment>,
+    /** "Skip" button for SegmentEvent.Prompt. */
+    val segmentPrompt: Segment?,
+    val upNext: UpNext?,
+    val error: PlayerScreenError?,
+    val isResolving: Boolean,
+    /** A next video exists (overlay "next" button, Media Next). */
+    val hasNext: Boolean = false,
+    /** Transient "Skipped: <category>" message after SegmentEvent.Skipped. */
+    val skipped: Segment? = null,
+)
+
+/**
+ * Player screen logic (features-public §3.7.3). All engine commands run on the main thread (viewModelScope) and
+ * none is sent after [onCleared] released the controller.
+ */
+@Suppress("TooManyFunctions", "LongParameterList") // the normative command surface of §3.7.2
+public class PlayerViewModel(
+    private val args: PlayerArgs,
+    private val source: YouTubeSource,
+    private val engine: PlayerEngine,
+    private val settings: Settings,
+    segments: SegmentSkipSource,
+    private val clock: Clock,
+) : ViewModel() {
+    /** For VideoSurface. */
+    public val controller: PlayerController = engine.createController()
+
+    private val engineAvailable = engine !== UnavailablePlayerEngine
+
+    private val ui = MutableStateFlow(
+        PlayerUiState(
+            videoId = args.videoId,
+            title = null,
+            channel = null,
+            player = controller.state.value,
+            progress = controller.progress.value,
+            cues = emptyList(),
+            overlayVisible = true,
+            menu = null,
+            segments = emptyList(),
+            segmentPrompt = null,
+            upNext = null,
+            error = if (engineAvailable) null else PlayerScreenError.EngineUnavailable,
+            isResolving = engineAvailable,
+        ),
+    )
+    public val state: StateFlow<PlayerUiState> = ui.asStateFlow()
+
+    private val navigation = MutableSharedFlow<PlayerRoute>(extraBufferCapacity = 1)
+
+    /** Result for the screen: navigate to this route (replacing the player) when autoplay fires. */
+    public val navigateTo: SharedFlow<PlayerRoute> = navigation.asSharedFlow()
+
+    // AutoFrameRate runs in its own child scope so onCleared can wait for its display-mode restore before releasing.
+    private val afrJob = SupervisorJob()
+    private val mainContext = viewModelScope.coroutineContext.minusKey(Job)
+    private val afrSettings: StateFlow<AfrSettings> = combine(
+        settings.observe(AppSettings.AfrEnabled),
+        settings.observe(AppSettings.AfrPauseMs),
+    ) { enabled, pauseMs -> AfrSettings(enabled, pauseMs.coerceAtLeast(0).milliseconds) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AfrSettings())
+    private val autoFrameRate =
+        AutoFrameRate(controller, engine.frameRateController, afrSettings, CoroutineScope(mainContext + afrJob))
+    private val skipper = SegmentSkipper(controller, segments.provider, segments.actions, viewModelScope)
+
+    private var details: VideoDetails? = null
+    private var item: PlaybackItem? = null
+    private var basePreferences: PlaybackPreferences? = null
+    private var nextVideo: Video? = null
+    private var lastRefreshAt: Instant? = null
+    private var released = false
+    private var resolveJob: Job? = null
+    private var refreshJob: Job? = null
+    private var overlayJob: Job? = null
+    private var countdownJob: Job? = null
+    private var skippedJob: Job? = null
+
+    init {
+        viewModelScope.launch { controller.state.collect { s -> ui.update { it.copy(player = s) } } }
+        viewModelScope.launch { controller.state.map { it.error }.distinctUntilChanged().collect(::onPlayerError) }
+        viewModelScope.launch { controller.progress.collect(::onProgress) }
+        viewModelScope.launch { controller.cues.collect { c -> ui.update { it.copy(cues = c) } } }
+        viewModelScope.launch { controller.events.collect { if (it is PlayerEvent.ItemEnded) onEnded() } }
+        viewModelScope.launch { skipper.segments.collect { s -> ui.update { it.copy(segments = s) } } }
+        viewModelScope.launch { skipper.events.collect(::onSegmentEvent) }
+        if (engineAvailable) resolve()
+        scheduleOverlayHide()
+    }
+
+    /** Shows the overlay, restarts the auto-hide timer and stops an "Up next" countdown (the card stays). */
+    public fun onUserActivity() {
+        if (countdownJob?.isActive == true) countdownJob?.cancel()
+        ui.update { s -> s.copy(overlayVisible = true, upNext = s.upNext?.copy(countdown = null)) }
+        scheduleOverlayHide()
+    }
+
+    public fun hideOverlay() {
+        overlayJob?.cancel()
+        ui.update { it.copy(overlayVisible = false) }
+    }
+
+    /** Pauses, or resumes — re-resolving first when the stream URLs expire within 60 s (§3.7.3 step 5). */
+    public fun togglePlayPause() {
+        if (released) return
+        val s = controller.state.value
+        val expiresAt = item?.streams?.expiresAt
+        when {
+            s.playWhenReady && s.status != PlaybackStatus.Ended -> controller.pause()
+            expiresAt != null && expiresAt - clock.now() <= ProactiveRefreshWindow ->
+                refresh(controller.progress.value.position, playWhenReady = true)
+            else -> {
+                if (s.status == PlaybackStatus.Ended) controller.seekTo(Duration.ZERO)
+                controller.play()
+            }
+        }
+    }
+
+    public fun seekBy(offset: Duration) {
+        command { controller.seekBy(offset) }
+    }
+
+    public fun seekTo(position: Duration) {
+        command { controller.seekTo(position) }
+    }
+
+    public fun openMenu(menu: PlayerMenu) {
+        ui.update { it.copy(menu = menu, overlayVisible = true) }
+    }
+
+    public fun closeMenu() {
+        ui.update { it.copy(menu = null) }
+    }
+
+    public fun selectQuality(preference: VideoQualityPreference) {
+        command { controller.setVideoQuality(preference) }
+        closeMenu()
+    }
+
+    public fun selectCodec(preference: CodecPreference) {
+        command { controller.setCodecPreference(preference) }
+        closeMenu()
+    }
+
+    public fun selectAudio(preference: AudioPreference) {
+        command { controller.setAudio(preference) }
+        closeMenu()
+    }
+
+    public fun selectSpeed(speed: Float) {
+        if (speed !in MinSpeed..MaxSpeed) return
+        command { controller.setSpeed(speed) }
+        closeMenu()
+    }
+
+    public fun selectSubtitles(preference: SubtitlePreference) {
+        command { controller.setSubtitles(preference) }
+        closeMenu()
+    }
+
+    public fun skipSegment() {
+        val segment = ui.value.segmentPrompt ?: return
+        if (released) return
+        skipper.skip(segment)
+        ui.update { it.copy(segmentPrompt = null) }
+    }
+
+    public fun playUpNext() {
+        val next = nextVideo ?: return
+        countdownJob?.cancel()
+        navigation.tryEmit(PlayerRoute(next.id.value))
+    }
+
+    public fun cancelUpNext() {
+        countdownJob?.cancel()
+        ui.update { it.copy(upNext = null) }
+    }
+
+    public fun retry() {
+        if (released) return
+        when (val error = ui.value.error) {
+            PlayerScreenError.EngineUnavailable -> Unit
+            is PlayerScreenError.Playback -> {
+                val position = controller.progress.value.position
+                val current = item
+                if (error.error is PlayerError.SourceExpired || current == null) {
+                    refresh(position, controller.state.value.playWhenReady)
+                } else {
+                    ui.update { it.copy(error = null) }
+                    controller.load(current, currentPreferences(current), position, playWhenReady = true)
+                }
+            }
+            is PlayerScreenError.Resolve, null -> resolve()
+        }
+    }
+
+    override fun onCleared() {
+        released = true
+        skipper.close()
+        autoFrameRate.close()
+        afrJob.complete()
+        // §3.7.3 step 9: release on the main thread, after AutoFrameRate restored the display mode. Unconfined runs
+        // the release right here (onCleared is called on the main thread) or, if the restore is still running, where
+        // the AFR job completes: on its main dispatcher. Dispatchers.Main itself is not touched, so clearing also
+        // works after a test has reset Main.
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            afrJob.join()
+            controller.release()
+        }
+    }
+
+    private fun command(block: () -> Unit) {
+        if (!released) block()
+    }
+
+    private fun resolve() {
+        resolveJob?.cancel()
+        refreshJob?.cancel()
+        ui.update { it.copy(isResolving = true, error = null) }
+        resolveJob = viewModelScope.launch {
+            val detailsCall = async { source.videoDetails(args.videoId) }
+            val streamsCall = async { source.streams(args.videoId) }
+            val detailsResult = detailsCall.await()
+            val streamsResult = streamsCall.await()
+            val failure = detailsResult as? AppResult.Failure ?: streamsResult as? AppResult.Failure
+            if (failure != null) {
+                Log.w(Tag) { "Resolve failed: ${failure.error::class.simpleName}" }
+                ui.update { it.copy(isResolving = false, error = PlayerScreenError.Resolve(failure.error)) }
+                return@launch
+            }
+            val d = (detailsResult as AppResult.Success).value
+            val streams = (streamsResult as AppResult.Success).value
+            details = d
+            ui.update { it.copy(title = d.video.title, channel = d.video.channel) }
+            val newItem = buildItem(streams, d) ?: return@launch
+            val preferences = readPreferences().also { basePreferences = it }
+            item = newItem
+            ui.update { it.copy(isResolving = false) }
+            command { controller.load(newItem, preferences, args.startPosition.coerceAtLeast(Duration.ZERO), true) }
+            loadNext()
+        }
+    }
+
+    /** Re-resolves with refresh = true and reloads at [position] (§3.7.3 steps 4 and 5). */
+    private fun refresh(position: Duration, playWhenReady: Boolean) {
+        refreshJob?.cancel()
+        ui.update { it.copy(isResolving = true, error = null) }
+        refreshJob = viewModelScope.launch {
+            val result = source.streams(args.videoId, refresh = true)
+            val d = details
+            if (result is AppResult.Failure || d == null) {
+                (result as? AppResult.Failure)?.let { Log.w(Tag) { "Refresh failed: ${it.error::class.simpleName}" } }
+                ui.update { it.copy(isResolving = false, error = PlayerScreenError.Playback(expiredError())) }
+                return@launch
+            }
+            val newItem = buildItem((result as AppResult.Success).value, d) ?: return@launch
+            val preferences = currentPreferences(newItem)
+            item = newItem
+            lastRefreshAt = clock.now()
+            ui.update { it.copy(isResolving = false) }
+            command { controller.load(newItem, preferences, position, playWhenReady) }
+        }
+    }
+
+    private fun currentPreferences(fallbackItem: PlaybackItem): PlaybackPreferences =
+        controller.state.value.preferences?.takeIf { controller.state.value.videoId == fallbackItem.videoId }
+            ?: basePreferences
+            ?: PlaybackPreferences(allowSoftwareDecoding = engine.defaults.allowSoftwareDecoding)
+
+    private fun buildItem(streams: StreamInfo, d: VideoDetails): PlaybackItem? {
+        val artwork = d.video.thumbnails.bestFor(ArtworkWidth)?.url
+        return try {
+            PlaybackItem(
+                videoId = args.videoId,
+                streams = streams,
+                isLive = streams.isLive,
+                metadata = MediaMetadata(d.video.title, d.video.channel.name, artwork),
+            )
+        } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+            // The message may name a field but never a URL; still, only the type is logged (§5 row 3.8).
+            Log.w(Tag) { "Invalid stream info: ${e::class.simpleName}" }
+            val error = PlayerError.UnsupportedFormat("Invalid stream info")
+            ui.update { it.copy(isResolving = false, error = PlayerScreenError.Playback(error)) }
+            null
+        }
+    }
+
+    private suspend fun readPreferences(): PlaybackPreferences {
+        val maxHeight = settings.get(AppSettings.PreferredMaxHeight)
+        val codecName = settings.get(AppSettings.PreferredCodec)
+        val codec = VideoCodec.entries.firstOrNull { it.name == codecName }
+            ?.let { CodecPreference.Prefer(it) } ?: CodecPreference.Auto
+        val audioLanguage = settings.get(AppSettings.PreferredAudioLanguage).trim()
+        val subtitleLanguage = settings.get(AppSettings.SubtitleLanguage).trim()
+        val speed = settings.get(AppSettings.PlaybackSpeed).takeIf { it in MinSpeed..MaxSpeed } ?: 1f
+        return PlaybackPreferences(
+            quality = VideoQualityPreference.Auto(maxHeight.takeIf { it > 0 }),
+            codec = codec,
+            allowSoftwareDecoding = engine.defaults.allowSoftwareDecoding,
+            preferHdr = engine.defaults.preferHdr,
+            audio = if (audioLanguage.isNotEmpty()) {
+                AudioPreference.Language(
+                    audioLanguage
+                )
+            } else {
+                AudioPreference.Default
+            },
+            subtitles = if (subtitleLanguage.isNotEmpty()) {
+                SubtitlePreference.Language(subtitleLanguage)
+            } else {
+                SubtitlePreference.Off
+            },
+            speed = speed,
+        )
+    }
+
+    private suspend fun loadNext() {
+        val related = source.related(args.videoId)
+        if (related is AppResult.Success) {
+            nextVideo = related.value.firstNotNullOfOrNull { (it as? ContentItem.VideoItem)?.video }
+            ui.update { it.copy(hasNext = nextVideo != null) }
+        }
+    }
+
+    private fun onPlayerError(error: PlayerError?) {
+        when (error) {
+            null -> ui.update { if (it.error is PlayerScreenError.Playback) it.copy(error = null) else it }
+            is PlayerError.SourceExpired -> onSourceExpired()
+            else -> {
+                Log.w(Tag) { "Playback error: ${error::class.simpleName}" }
+                ui.update { it.copy(error = PlayerScreenError.Playback(error)) }
+            }
+        }
+    }
+
+    /** One automatic refresh per [ExpiryLoopWindow]; a repeat inside it becomes a visible error (§7 decision 17). */
+    private fun onSourceExpired() {
+        val last = lastRefreshAt
+        if (last != null && clock.now() - last < ExpiryLoopWindow) {
+            Log.w(Tag) { "Source expired again after a refresh" }
+            ui.update { it.copy(error = PlayerScreenError.Playback(expiredError())) }
+            return
+        }
+        refresh(controller.progress.value.position, controller.state.value.playWhenReady)
+    }
+
+    private fun onProgress(progress: PlaybackProgress) {
+        ui.update { s ->
+            val prompt = s.segmentPrompt?.takeIf { progress.position >= it.start && progress.position < it.end }
+            s.copy(progress = progress, segmentPrompt = prompt)
+        }
+    }
+
+    private fun onSegmentEvent(event: SegmentEvent) {
+        when (event) {
+            is SegmentEvent.Prompt -> ui.update { it.copy(segmentPrompt = event.segment) }
+            is SegmentEvent.Skipped -> {
+                ui.update { it.copy(skipped = event.segment) }
+                skippedJob?.cancel()
+                skippedJob = viewModelScope.launch {
+                    delay(SkippedMessageDuration)
+                    ui.update { it.copy(skipped = null) }
+                }
+            }
+        }
+    }
+
+    private suspend fun onEnded() {
+        val next = nextVideo ?: return
+        if (!settings.get(AppSettings.AutoplayNext)) return
+        ui.update { it.copy(upNext = UpNext(next, UpNextCountdown), overlayVisible = true) }
+        countdownJob?.cancel()
+        countdownJob = viewModelScope.launch {
+            var remaining = UpNextCountdown
+            while (remaining > Duration.ZERO) {
+                val step = minOf(CountdownTick, remaining)
+                delay(step)
+                remaining -= step
+                ui.update { s -> s.copy(upNext = s.upNext?.copy(countdown = remaining)) }
+            }
+            navigation.emit(PlayerRoute(next.id.value))
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun scheduleOverlayHide() {
+        overlayJob?.cancel()
+        overlayJob = viewModelScope.launch {
+            ui.map { it.player.isPlaying && it.menu == null }.distinctUntilChanged().collectLatest { canHide ->
+                if (canHide) {
+                    delay(OverlayTimeout)
+                    ui.update { it.copy(overlayVisible = false) }
+                }
+            }
+        }
+    }
+
+    private fun expiredError(): PlayerError = PlayerError.SourceExpired("Stream URLs expired")
+
+    public companion object {
+        public val OverlayTimeout: Duration = 5.seconds
+        public val SeekStep: Duration = 10.seconds
+        public val UpNextCountdown: Duration = 5.seconds
+
+        /** player-api §7 decision 9. */
+        public val Speeds: List<Float> = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
+
+        private const val Tag = "Player"
+        private const val MinSpeed = 0.25f
+        private const val MaxSpeed = 4f
+        private const val ArtworkWidth = 1280
+        private val ExpiryLoopWindow = 30.seconds
+        private val ProactiveRefreshWindow = 60.seconds
+        private val CountdownTick = 1.seconds
+        private val SkippedMessageDuration = 3.seconds
+    }
+}

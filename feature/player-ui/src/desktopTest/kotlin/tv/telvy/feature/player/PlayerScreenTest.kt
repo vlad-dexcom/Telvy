@@ -1,0 +1,320 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+
+package tv.telvy.feature.player
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.resetMain
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.model.VideoId
+import tv.telvy.player.api.SubtitleCue
+import tv.telvy.player.testing.FakePlayerController
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@Suppress("TooManyFunctions") // one test per AC-32/33/34/38/41/49 case
+class PlayerScreenTest {
+    private val previousLocale = Locale.getDefault()
+    private val events = mutableListOf<String>()
+
+    @BeforeTest
+    fun english() = Locale.setDefault(Locale.ENGLISH)
+
+    @AfterTest
+    fun tearDown() {
+        Locale.setDefault(previousLocale)
+        Dispatchers.resetMain()
+    }
+
+    private fun ComposeUiTest.player(
+        deviceType: DeviceType,
+        engine: PlayerEngine = FakeEngine(),
+        details: Boolean = deviceType == DeviceType.Tv,
+    ): PlayerHarness {
+        // The screen runs on the test's Main dispatcher (the Compose UI test clock drives the coroutines).
+        val h = runOnIdle { PlayerHarness(engine = engine) }
+        val (width, height) = when (deviceType) {
+            DeviceType.Tv -> 1920 to 1080
+            DeviceType.Phone -> 360 to 640
+            DeviceType.Desktop -> 1280 to 800
+        }
+        setContent {
+            Box(Modifier.requiredSize(width.dp, height.dp)) {
+                TelvyRoot(deviceType = deviceType) {
+                    PlayerScreen(
+                        viewModel = h.viewModel,
+                        surfaceRenderer = engine.surfaceRenderer,
+                        onNavigate = { events += "navigate(${it.videoId})" },
+                        onOpenChannel = { events += "channel" },
+                        onBack = { events += "back" },
+                        onOpenDetails = if (details) { id: VideoId -> events += "details(${id.value})" } else null,
+                        pictureInPicture = engine.pictureInPicture,
+                        fullscreen = engine.fullscreen,
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        return h
+    }
+
+    private fun ComposeUiTest.press(key: Key) {
+        onRoot().performKeyInput { pressKey(key) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.onAllNodes(tag: String): Boolean =
+        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun ComposeUiTest.playing(h: PlayerHarness) {
+        runOnIdle { h.controller.becomeReady() }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.hideOverlay(h: PlayerHarness) {
+        runOnIdle { h.viewModel.hideOverlay() }
+        waitForIdle()
+    }
+
+    private fun seekCommands(h: PlayerHarness) = h.controller.commands.filter { it.startsWith("seekBy") }
+
+    /** AC-32: overlay hidden — Left/Right seek ±10 s, Center shows the overlay with focus on play/pause. */
+    @Test
+    fun ac32HiddenOverlayKeys() = runComposeUiTest {
+        val h = player(DeviceType.Tv)
+        playing(h)
+        hideOverlay(h)
+        press(Key.DirectionRight)
+        press(Key.DirectionLeft)
+        assertEquals(listOf("seekBy(10s)", "seekBy(-10s)"), seekCommands(h))
+        assertTrue(!onAllNodes(PlayerTags.OVERLAY))
+        press(Key.DirectionCenter)
+        assertTrue(onAllNodes(PlayerTags.OVERLAY))
+        onNodeWithTag(PlayerTags.PLAY_PAUSE).assertIsFocused()
+    }
+
+    /** AC-32: media and letter keys act in every overlay state (TV and Desktop keyboards). */
+    @Test
+    fun ac32MediaAndLetterKeys() = runComposeUiTest {
+        val h = player(DeviceType.Desktop)
+        playing(h)
+        press(Key.MediaPlayPause)
+        press(Key.Spacebar)
+        press(Key.K)
+        press(Key.MediaPause)
+        press(Key.MediaPlay)
+        press(Key.L)
+        press(Key.J)
+        press(Key.MediaFastForward)
+        press(Key.MediaRewind)
+        val relevant = h.controller.commands.drop(1)
+        assertEquals(
+            listOf("pause", "play", "pause", "play", "seekBy(10s)", "seekBy(-10s)", "seekBy(10s)", "seekBy(-10s)"),
+            relevant,
+        )
+        press(Key.MediaNext)
+        assertEquals(listOf("navigate(bbbbbbbbbbb)"), events)
+    }
+
+    /** AC-32: with the overlay visible arrows move focus and do not seek; Back: menu → overlay → onBack. */
+    @Test
+    fun ac32VisibleOverlayAndBackOrder() = runComposeUiTest {
+        val h = player(DeviceType.Tv)
+        playing(h)
+        onNodeWithTag(PlayerTags.PLAY_PAUSE).assertIsFocused()
+        press(Key.DirectionRight)
+        onNodeWithTag(PlayerTags.REPLAY).assertIsFocused()
+        assertTrue(seekCommands(h).isEmpty())
+
+        onNodeWithTag(PlayerTags.SETTINGS).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        onNodeWithTag(PlayerTags.MENU_PANEL).assertExists()
+        onNodeWithTag(PlayerTags.menuEntry(0)).assertIsFocused()
+        // The menu traps focus.
+        repeat(8) { press(Key.DirectionDown) }
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        onNodeWithTag(PlayerTags.MENU_PANEL).assertExists()
+        assertTrue(seekCommands(h).isEmpty())
+        // Submenu → Main → closed → hide overlay → onBack.
+        h.viewModel.openMenu(PlayerMenu.Speed)
+        waitForIdle()
+        press(Key.Back)
+        assertEquals(PlayerMenu.Main, h.viewModel.state.value.menu)
+        press(Key.Back)
+        assertEquals(null, h.viewModel.state.value.menu)
+        assertTrue(onAllNodes(PlayerTags.OVERLAY))
+        press(Key.Back)
+        assertTrue(!onAllNodes(PlayerTags.OVERLAY))
+        assertTrue(events.isEmpty())
+        press(Key.Escape)
+        assertEquals(listOf("back"), events)
+    }
+
+    /** AC-32: Details is shown with onOpenDetails (TV) and pauses before opening; absent on Phone/Desktop. */
+    @Test
+    fun ac32DetailsButtonPausesThenOpens() = runComposeUiTest {
+        val h = player(DeviceType.Tv)
+        playing(h)
+        onNodeWithTag(PlayerTags.DETAILS).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertEquals("pause", h.controller.commands.last())
+        assertEquals(listOf("details(${PlayerTestData.videoId.value})"), events)
+    }
+
+    /** AC-32: no Details button on Desktop (no onOpenDetails). */
+    @Test
+    fun ac32NoDetailsOnDesktop() = runComposeUiTest {
+        player(DeviceType.Desktop)
+        onNodeWithTag(PlayerTags.CONTROLS).assertExists()
+        onNodeWithTag(PlayerTags.DETAILS).assertDoesNotExist()
+    }
+
+    /** AC-33 / AC-49: phone — tap toggles the overlay, double-tap thirds seek, menus are a bottom sheet. */
+    @Test
+    fun ac33PhoneTouch() = runComposeUiTest {
+        val h = player(DeviceType.Phone)
+        playing(h)
+        hideOverlay(h)
+        val root = onNodeWithTag(PlayerTags.ROOT)
+        root.performTouchInput { click(center) }
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+        assertTrue(onAllNodes(PlayerTags.OVERLAY))
+        hideOverlay(h)
+        root.performTouchInput { doubleClick(centerLeft.copy(x = width / 6f)) }
+        waitForIdle()
+        root.performTouchInput { doubleClick(centerRight.copy(x = width * 5f / 6f)) }
+        waitForIdle()
+        assertEquals(listOf("seekBy(-10s)", "seekBy(10s)"), seekCommands(h))
+        runOnIdle { h.viewModel.openMenu(PlayerMenu.Main) }
+        waitForIdle()
+        onNodeWithTag(PlayerTags.MENU_SHEET).assertExists()
+        onNodeWithTag(PlayerTags.MENU_PANEL).assertDoesNotExist()
+    }
+
+    /** AC-49: TV and Desktop menus are a side panel. */
+    @Test
+    fun ac49SidePanelMenuOnTv() = runComposeUiTest {
+        val h = player(DeviceType.Tv)
+        runOnIdle { h.viewModel.openMenu(PlayerMenu.Speed) }
+        waitForIdle()
+        onNodeWithTag(PlayerTags.MENU_PANEL).assertExists()
+        onNodeWithText("1.25×").assertExists()
+    }
+
+    /** AC-34: cues render literally, max 3 lines, polite live region, lifted while the overlay is visible. */
+    @Test
+    fun ac34Cues() = runComposeUiTest {
+        val cues = MutableStateFlow(listOf(SubtitleCue("<b>x</b>")))
+        val fake = FakePlayerController()
+        val engine = FakeEngine(controller = CueController(fake, cues))
+        val h = player(DeviceType.Tv, engine)
+        val node = onNodeWithTag(PlayerTags.CUES)
+        node.assert(hasText("<b>x</b>"))
+        val config = node.fetchSemanticsNode().config
+        assertEquals(LiveRegionMode.Polite, config[SemanticsProperties.LiveRegion])
+        val lifted = node.getBoundsInRoot().bottom
+        hideOverlay(h)
+        val lowered = onNodeWithTag(PlayerTags.CUES).getBoundsInRoot().bottom
+        assertTrue(lowered > lifted, "cue lifted above the controls while the overlay is visible")
+        runOnIdle { cues.value = listOf(SubtitleCue("1\n2\n3\n4\n5")) }
+        waitForIdle()
+        val text = onNodeWithTag(PlayerTags.CUES).fetchSemanticsNode().config[SemanticsProperties.Text]
+        assertTrue(text.isNotEmpty())
+    }
+
+    /** AC-38: the unavailable engine shows the localized "player unavailable" error with Back and no Retry. */
+    @Test
+    fun ac38UnavailableEngineMessage() = runComposeUiTest {
+        player(DeviceType.Desktop, engine = UnavailablePlayerEngine)
+        onNodeWithText("The video player is not available on this device.").assertExists()
+        onNodeWithTag(PlayerTags.RETRY).assertDoesNotExist()
+        onNodeWithTag(PlayerTags.BACK).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertEquals(listOf("back"), events)
+    }
+
+    /** AC-41: PiP/fullscreen buttons only with their hooks; enter()/setFullscreen(!current); F toggles. */
+    @Test
+    fun ac41PipAndFullscreen() = runComposeUiTest {
+        val pip = FakePip(supported = true)
+        val fullscreen = FakeFullscreen()
+        val h = player(DeviceType.Desktop, FakeEngine(pictureInPicture = pip, fullscreen = fullscreen))
+        playing(h)
+        onNodeWithTag(PlayerTags.PIP).performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithTag(PlayerTags.FULLSCREEN).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertEquals(1, pip.enters)
+        assertEquals(listOf(true), fullscreen.calls)
+        press(Key.F)
+        assertEquals(listOf(true, false), fullscreen.calls)
+    }
+
+    /** AC-41: no buttons without hooks or when PiP is unsupported. */
+    @Test
+    fun ac41NoButtonsWithoutHooks() = runComposeUiTest {
+        player(DeviceType.Desktop, FakeEngine(pictureInPicture = FakePip(supported = false)))
+        onNodeWithTag(PlayerTags.CONTROLS).assertExists()
+        onNodeWithTag(PlayerTags.PIP).assertDoesNotExist()
+        onNodeWithTag(PlayerTags.FULLSCREEN).assertDoesNotExist()
+    }
+
+    private class FakePip(supported: Boolean) : PictureInPictureControl {
+        override val isSupported: Boolean = supported
+        var enters = 0
+
+        override fun enter(): Boolean {
+            enters++
+            return true
+        }
+    }
+
+    private class FakeFullscreen : FullscreenControl {
+        private val state = MutableStateFlow(false)
+        val calls = mutableListOf<Boolean>()
+        override val isFullscreen: StateFlow<Boolean> = state
+
+        override fun setFullscreen(value: Boolean) {
+            calls += value
+            state.value = value
+        }
+    }
+
+    private class CueController(
+        private val fake: FakePlayerController,
+        override val cues: StateFlow<List<SubtitleCue>>,
+    ) : tv.telvy.player.api.PlayerController by fake
+}

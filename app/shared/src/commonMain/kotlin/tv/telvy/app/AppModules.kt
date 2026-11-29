@@ -78,12 +78,23 @@ public val coreModule: Module = module {
 /** Platform bindings: SecureStorage → PlatformSecureStorage, DatabaseDriverFactory, SettingsPath. */
 public expect fun platformModule(): Module
 
+/** The platform `PlayerEngine` (features-public §3.10): Media3 on Android, mpv on Desktop, else Unavailable. */
+internal expect fun playerEngineModule(): Module
+
 /**
  * Everything the app needs, in override-safe order. [extra] lets an app module add flavor/test modules last; it must
  * bind `UpdateService` (the updater implementation or `UpdateService.Disabled`).
  */
 public fun appModules(vararg extra: Module): List<Module> =
-    listOf(platformModule(), coreModule, authModule, updateUiModule, youtubeModule, featuresModule) + extra
+    listOf(
+        platformModule(),
+        coreModule,
+        authModule,
+        updateUiModule,
+        youtubeModule,
+        playerEngineModule(),
+        featuresModule,
+    ) + extra
 
 /**
  * Applies process-wide settings before Koin starts: Log.minLevel = Debug if [isDebug] else Warn (core-modules §3.1).

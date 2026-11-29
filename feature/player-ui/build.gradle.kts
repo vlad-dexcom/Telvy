@@ -1,0 +1,33 @@
+plugins {
+    alias(libs.plugins.telvy.kmp.library)
+    alias(libs.plugins.telvy.compose)
+}
+
+// features-public §3.7: the player screen. Engines are reached only through :player:api and the PlayerEngine hook
+// that :app:* binds (AC-1).
+kotlin {
+    sourceSets {
+        commonMain.dependencies {
+            api(projects.player.api)
+            api(projects.data.youtubeApi)
+            api(projects.core.navigation)
+            api(projects.core.settings)
+            implementation(projects.core.ui)
+            implementation(projects.core.common)
+            implementation(projects.core.model)
+            implementation(projects.core.designsystem)
+            implementation(projects.core.resources)
+            implementation(libs.kotlinx.coroutines.core)
+            api(libs.lifecycle.viewmodel.compose)
+        }
+        commonTest.dependencies {
+            implementation(projects.core.testing)
+            implementation(projects.data.youtubeTesting)
+            implementation(projects.player.testing)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
+        }
+    }
+}

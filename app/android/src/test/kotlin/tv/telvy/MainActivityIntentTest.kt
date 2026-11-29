@@ -18,6 +18,7 @@ import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.data.updater.UpdateService
@@ -47,6 +48,7 @@ class MainActivityIntentTest {
                 module {
                     viewModel { UpdateViewModel(UpdateService.Disabled) }
                     viewModel { HomeViewModel(FakeYouTubeSource()) }
+                    single { PlayerActivityHolder() }
                 },
             )
         }

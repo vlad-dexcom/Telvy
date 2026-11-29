@@ -39,6 +39,8 @@ dependencies {
     testImplementation(projects.feature.update)
     testImplementation(projects.feature.home)
     testImplementation(projects.data.youtubeTesting)
+    testImplementation(projects.feature.playerUi)
+    testImplementation(projects.core.model)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)

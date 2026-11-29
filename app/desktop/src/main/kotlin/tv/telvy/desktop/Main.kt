@@ -2,9 +2,14 @@ package tv.telvy.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.flow.first
@@ -17,6 +22,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.binds
 import org.koin.dsl.module
 import tv.telvy.app.AppInfo
+import tv.telvy.app.DesktopFullscreenControl
 import tv.telvy.app.Distribution
 import tv.telvy.app.TelvyApp
 import tv.telvy.app.appModules
@@ -93,9 +99,11 @@ public fun main() {
                 awaitInstallerHandOff(updates)
                 exitApplication()
             }
+            val windowState = rememberWindowState(width = 1280.dp, height = 800.dp)
+            PlayerFullscreen(windowState)
             Window(
                 onCloseRequest = ::exitApplication,
-                state = rememberWindowState(width = 1280.dp, height = 800.dp),
+                state = windowState,
                 title = windowTitle(),
             ) {
                 window.minimumSize = Dimension(MinWidth, MinHeight)
@@ -104,6 +112,19 @@ public fun main() {
         }
     } finally {
         stopKoin()
+    }
+}
+
+/** The player's fullscreen button and `F` (features-public §7 decision 12) drive the window placement and back. */
+@Composable
+private fun PlayerFullscreen(windowState: WindowState) {
+    val control = remember { GlobalContext.get().get<DesktopFullscreenControl>() }
+    val fullscreen by control.isFullscreen.collectAsState()
+    LaunchedEffect(fullscreen) {
+        windowState.placement = if (fullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
+    }
+    LaunchedEffect(windowState) {
+        snapshotFlow { windowState.placement }.collect { control.setFullscreen(it == WindowPlacement.Fullscreen) }
     }
 }
 

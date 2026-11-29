@@ -13,6 +13,9 @@ import tv.telvy.app.coreModule
 import tv.telvy.app.featuresModule
 import tv.telvy.app.platformModule
 import tv.telvy.app.youtubeModule
+import tv.telvy.core.model.VideoId
+import tv.telvy.feature.player.PlayerArgs
+import tv.telvy.feature.player.PlayerEngine
 import kotlin.test.Test
 
 class KoinGraphTest {
@@ -37,6 +40,10 @@ class KoinGraphTest {
                 SqlDriver::class,
                 // HomeViewModel's categories parameter has a default value.
                 List::class,
+                // Route arguments passed as Koin parameters; the engine is verified by PlayerEngineWiringTest.
+                VideoId::class,
+                PlayerArgs::class,
+                PlayerEngine::class,
             ) + flavorVerifyExtraTypes,
         )
     }

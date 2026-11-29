@@ -1,0 +1,212 @@
+package tv.telvy.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import org.koin.dsl.module
+import tv.telvy.core.common.AppResult
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.model.VideoId
+import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.core.navigation.VideoRoute
+import tv.telvy.core.testing.Fixtures
+import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.Page
+import tv.telvy.data.youtube.api.VideoDetails
+import tv.telvy.data.youtube.api.YouTubeSource
+import tv.telvy.data.youtube.testing.FakeYouTubeSource
+import tv.telvy.feature.player.PlaybackDefaults
+import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.player.PlayerViewModel
+import tv.telvy.player.api.FrameRateController
+import tv.telvy.player.api.NoOpFrameRateController
+import tv.telvy.player.api.PlayerController
+import tv.telvy.player.api.ui.ScaleMode
+import tv.telvy.player.api.ui.VideoSurfaceRenderer
+import tv.telvy.player.testing.FakePlayerController
+import tv.telvy.player.testing.PlayerFixtures
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+
+/** features-public AC-51 (per-device video flow) and AC-42 (VideoRoute/PlayerRoute registered) in TelvyApp. */
+@OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // one test per device type, plus helpers
+class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
+    private val previousLocale = Locale.getDefault()
+    private val source = FakeYouTubeSource()
+    private val controllers = mutableListOf<FakePlayerController>()
+    private val video =
+        Fixtures.video.copy(id = PlayerFixtures.videoId, title = "Trending clip", thumbnails = emptyList())
+    private val related =
+        Fixtures.video.copy(id = VideoId("bbbbbbbbbbb"), title = "Related video", thumbnails = emptyList())
+    private val engine = object : PlayerEngine {
+        override fun createController(): PlayerController = FakePlayerController().also { controllers += it }
+
+        override val surfaceRenderer: VideoSurfaceRenderer = object : VideoSurfaceRenderer {
+            @androidx.compose.runtime.Composable
+            override fun VideoSurface(controller: PlayerController, modifier: Modifier, scaleMode: ScaleMode) {
+                Box(modifier)
+            }
+        }
+        override val frameRateController: FrameRateController = NoOpFrameRateController
+        override val defaults: PlaybackDefaults = PlaybackDefaults(allowSoftwareDecoding = true, preferHdr = false)
+    }
+
+    @BeforeTest
+    fun setUp() {
+        Locale.setDefault(Locale.ENGLISH)
+        source.videoDetailsResult = AppResult.Success(
+            VideoDetails(
+                video = video,
+                description = "",
+                likeCount = null,
+                channel = null,
+                tags = emptyList(),
+                category = null,
+                chapters = emptyList(),
+                isUpcoming = false,
+            ),
+        )
+        source.streamsResult = AppResult.Success(PlayerFixtures.streamInfo())
+        source.relatedResult = AppResult.Success(listOf(ContentItem.VideoItem(related)))
+        source.trendingResult = AppResult.Success(Page(listOf(video), next = null))
+    }
+
+    @AfterTest
+    fun restoreLocale() = Locale.setDefault(previousLocale)
+
+    private fun ComposeUiTest.videoApp(deviceType: DeviceType, width: Dp, height: Dp) {
+        start(
+            module {
+                single<YouTubeSource> { source }
+                single<PlayerEngine> { engine }
+            },
+        )
+        setContent {
+            nav = rememberNavController()
+            Box(Modifier.requiredSize(width, height)) {
+                TelvyAppContent(Modifier, deviceType, nav) { appDestinations(nav) }
+            }
+        }
+        waitUntil { onAllNodes(homeCard).fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+    }
+
+    private val homeCard = hasContentDescription("Trending clip", substring = true)
+
+    private fun ComposeUiTest.clickHomeCard() {
+        onAllNodes(homeCard).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.click(tag: String) {
+        onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.stack(): List<String> = runOnIdle {
+        nav.currentBackStack.value.mapNotNull { entry ->
+            val d = entry.destination
+            when {
+                d.hasRoute<PlayerRoute>() -> "player:" + entry.toRoute<PlayerRoute>().videoId
+                d.hasRoute<VideoRoute>() -> "video:" + entry.toRoute<VideoRoute>().videoId
+                d.hasRoute<HomeRoute>() -> "home"
+                else -> null
+            }
+        }
+    }
+
+    private fun loads(): Int = controllers.sumOf { c -> c.commands.count { it.startsWith("load") } }
+
+    private fun ComposeUiTest.playerViewModel(): PlayerViewModel = runOnIdle {
+        val entry = nav.currentBackStack.value.last { it.destination.hasRoute<PlayerRoute>() }
+        entry.viewModelStore.keys().map { entry.viewModelStore[it] }.filterIsInstance<PlayerViewModel>().single()
+    }
+
+    /** AC-51 (TV): card → player; Details pauses and opens VideoRoute; Back and Play return to the same player. */
+    @Test
+    fun ac51TvDirectToPlayerWithDetails() = runComposeUiTest {
+        videoApp(DeviceType.Tv, 1920.dp, 1080.dp)
+        clickHomeCard()
+        val id = PlayerFixtures.videoId.value
+        assertEquals(listOf("home", "player:$id"), stack())
+        val vm = playerViewModel()
+        assertEquals(1, loads())
+        runOnIdle { controllers.single().becomeReady() }
+
+        click("player_details")
+        assertEquals("pause", controllers.single().commands.last())
+        assertEquals(listOf("home", "player:$id", "video:$id"), stack())
+
+        press(Key.Back)
+        assertEquals(listOf("home", "player:$id"), stack())
+        assertSame(vm, playerViewModel())
+        assertEquals(1, loads())
+        assertEquals(false, controllers.single().state.value.playWhenReady)
+        onNodeWithTag("player_overlay").assertExists()
+
+        click("player_details")
+        click("video_play")
+        assertEquals(listOf("home", "player:$id"), stack())
+        assertSame(vm, playerViewModel())
+        assertEquals(1, loads())
+
+        click("player_details")
+        click("video_related_v_${related.id.value}")
+        assertEquals(listOf("home", "player:${related.id.value}"), stack())
+    }
+
+    /** AC-51 (Desktop), AC-42: card → VideoRoute → Play → PlayerRoute; Back returns to details; no Details. */
+    @Test
+    fun ac51DesktopDetailsFirst() = runComposeUiTest {
+        videoApp(DeviceType.Desktop, 1280.dp, 800.dp)
+        clickHomeCard()
+        val id = PlayerFixtures.videoId.value
+        assertEquals(listOf("home", "video:$id"), stack())
+        onNodeWithTag("video_play").assertIsFocused()
+        click("video_play")
+        assertEquals(listOf("home", "video:$id", "player:$id"), stack())
+        onNodeWithTag("player_controls").assertExists()
+        onNodeWithTag("player_details").assertDoesNotExist()
+        press(Key.Escape)
+        press(Key.Escape)
+        assertEquals(listOf("home", "video:$id"), stack())
+        assertEquals("release", controllers.single().commands.last())
+    }
+
+    /** AC-51 (Phone): card → VideoRoute; a related card opens its details (not the player). */
+    @Test
+    fun ac51PhoneRelatedOpensDetails() = runComposeUiTest {
+        videoApp(DeviceType.Phone, 360.dp, 640.dp)
+        clickHomeCard()
+        val id = PlayerFixtures.videoId.value
+        assertEquals(listOf("home", "video:$id"), stack())
+        click("video_play")
+        onNodeWithTag("player_details").assertDoesNotExist()
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        onNodeWithTag("video_related_v_${related.id.value}").performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertEquals(listOf("home", "video:$id", "video:${related.id.value}"), stack())
+    }
+}
