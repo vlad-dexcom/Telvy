@@ -3,7 +3,7 @@
 Task `library` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `features-public`
 ([spec](features-public.md)) and `innertube` ([spec](innertube.md)), and through them on `auth` ([spec](auth.md)),
 `core-modules` ([spec](core-modules.md)), `designsystem` ([spec](designsystem.md)) and `app-shells`
-([spec](app-shells.md)). Status: **proposed**. The open questions are in §7, each with a proposed answer.
+([spec](app-shells.md)). Status: **accepted**. The user accepted all proposals; they are recorded in §7 as resolved decisions.
 
 The task ships as **two implementation PRs** (§4.0). Every implementation PR must reference its `AC-n` IDs in test
 names or KDoc and in its description.
@@ -48,15 +48,15 @@ Cross-cutting requirements are the same as features-public §1, and they are nor
 ## 2. Out of scope
 
 - **Account actions on other screens**: like/dislike, subscribe/unsubscribe, "Save to…" and "Add to Watch later" on
-  the video, channel and player screens. Neither features-public (§2) nor this task covers them; §7 Q1 proposes a
+  the video, channel and player screens. Neither features-public (§2) nor this task covers them; §7 decision 1 proposes a
   separate follow-up task.
 - **Changing library lists**: removing items from Watch later or Liked videos, unsubscribing from the library, and
   removing single account-history items, clearing account history or pausing it (innertube §7 decisions 5–6).
   Library lists are read-only, except **Clear history** for the guest's local history.
 - **User playlists** (`myPlaylists`). The public `PlaylistRoute` screen reads through `YouTubeSource` and cannot open
-  private playlists, `WL` or `LL`, so account playlists need their own screen (§7 Q2).
+  private playlists, `WL` or `LL`, so account playlists need their own screen (§7 decision 2).
 - **Playlist context for `WL`/`LL`**: there is no "Play all". Playing an item opens it without `playlistId`, because
-  the features-public `PlaylistCursor` pages public playlists only (§7 Q3).
+  the features-public `PlaylistCursor` pages public playlists only (§7 decision 3).
 - **Recommendations on Home when signed in** (`recommendations`). Home stays on `trending`.
 - **The settings UI for `RecordWatchHistory`** (`settings-feature`). This task adds the key and honours it.
 - **Account switching UI and the account menu** (`settings-feature`/`auth`). Library only reacts to
@@ -130,7 +130,7 @@ recorded `PlaybackEvent`s (`Started(subject)`, `Progress`, `Seek`, `Finish`), us
 | `RecordWatchHistory` (`"record_watch_history"`) | Boolean, `true` | `DefaultPlaybackHistory`: when false, `startRecording` returns a no-op recording. Nothing is written locally, and no `WatchSession` is started. Resume still reads the existing rows. |
 
 innertube §7 decision 7 assigned this key to `settings-feature`. This task adds the key, because it is the first
-consumer (§7 Q4). `settings-feature` adds only the toggle. `core-modules.md` §3.5 is updated in the same PR.
+consumer (§7 decision 4). `settings-feature` adds only the toggle. `core-modules.md` §3.5 is updated in the same PR.
 
 ### 3.3 Local watch history (`:core:database` migration + `:feature:library`)
 
@@ -579,45 +579,48 @@ feature:player-ui (PR-L2) → + PlaybackHistory from data:youtube-api (no new mo
 app:shared → feature:library, data:youtube-innertube (InnerTubeFactory), data:auth
 ```
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+The user accepted every proposal below as written. Decisions 1 and 2 became the follow-up tasks
+`account-actions` and `library-playlists` in plan §7.
 
 1. **Who adds account actions (like/dislike, subscribe, "Save to…", Watch later) to the video, channel and player
-   screens?** features-public §2 excludes them, and innertube §6 lists them as consumers. *Proposal:* a separate
-   follow-up §7 task, `account-actions`, after PR-C/PR-D. It is out of scope here, so that `library` stays a set of
+   screens?** features-public §2 excludes them, and innertube §6 lists them as consumers. *Decision:* a separate
+   follow-up task, `account-actions` (plan §7), after PR-C/PR-D. It is out of scope here, so that `library` stays a set of
    read-only lists and one PR-sized screen. Removing items from Watch later or Liked can join that task, because it
    uses the same mutation UI.
 2. **Show the user's own playlists in Library?** `myPlaylists` exists, but the public playlist screen cannot open
-   private playlists or `WL`/`LL`. *Proposal:* not in this task. A follow-up adds a "Playlists" section with an
-   account-aware playlist screen (`playlistEntries`). That also enables "Play all" for Watch later and Liked (Q3).
-3. **Playlist context when playing from Watch later or Liked.** *Proposal:* no context in MVP. A video opens on its
+   private playlists or `WL`/`LL`. *Decision:* not in this task. The follow-up task `library-playlists` (plan §7) adds a "Playlists" section with an
+   account-aware playlist screen (`playlistEntries`). That also enables "Play all" for Watch later and Liked (decision 3).
+3. **Playlist context when playing from Watch later or Liked.** *Decision:* no context in MVP. A video opens on its
    own, and autoplay uses related videos. Adding context needs `PlaylistCursor` to page through
-   `AuthenticatedYouTube.playlistEntries` for `WL`/`LL`/private playlists, which is part of Q2's follow-up.
-4. **Who adds `record_watch_history`?** innertube §7 decision 7 assigned it to `settings-feature`. *Proposal:* this
+   `AuthenticatedYouTube.playlistEntries` for `WL`/`LL`/private playlists, which is part of the decision 2 follow-up.
+4. **Who adds `record_watch_history`?** innertube §7 decision 7 assigned it to `settings-feature`. *Decision:* this
    task adds the key (default on, as decided there), because it is the first reader. `settings-feature` adds only
    the toggle. The key gates both local and account writes. A separate "local only" switch is not worth a second
    setting.
-5. **Local history for signed-in users and privacy on shared TVs.** *Proposal:* local rows are written for every
+5. **Local history for signed-in users and privacy on shared TVs.** *Decision:* local rows are written for every
    identity, because they give exact resume seconds. They are keyed by a hashed owner, so the guest never sees or
    resumes account viewing, and they are deleted on sign-out. The table is migrated by dropping it, because it has
    never held data. The alternative is local rows for guests only, with resume for accounts based only on
    `fraction × duration`: it is simpler, but resume is coarse (TV responses report percent only).
-6. **Which history is shown when signed in: account, local, or merged?** *Proposal:* account only. It is the same
+6. **Which history is shown when signed in: account, local, or merged?** *Decision:* account only. It is the same
    on all devices and matches YouTube. Merging would need de-duplication across sources with different timestamps
    and progress, and would show items that never reached the account (e.g. with recording off on the server).
-7. **Resume thresholds.** *Proposal:* resume only between 10 s and (duration − 20 s), and treat ≥ 95 % as completed
+7. **Resume thresholds.** *Decision:* resume only between 10 s and (duration − 20 s), and treat ≥ 95 % as completed
    (start at 0). A **Start over** button in the overlay covers the remaining cases. The constants live in
    `DefaultPlaybackHistory.Companion` and can become settings later.
 8. **Where does the playback-history contract live?** `:feature:player-ui` cannot depend on `:feature:library`.
-   *Proposal:* `:data:youtube-api` (§3.1). It sits next to `WatchSession`, both features already depend on that
+   *Decision:* `:data:youtube-api` (§3.1). It sits next to `WatchSession`, both features already depend on that
    module, and it adds no dependency. Alternatives: a hook interface in player-ui with an adapter in `:app:shared`
    (duplicated types, like `SegmentSkipSource` but with logic split across two places), or a new
    `:data:history-api` module (one more module for three small types).
-9. **Section selection on TV: on focus or on Enter?** *Proposal:* on Enter/click. Moving across chips then never
+9. **Section selection on TV: on focus or on Enter?** *Decision:* on Enter/click. Moving across chips then never
    starts network requests, and focus restore stays predictable. YouTube TV selects on focus; this can be revisited
    after device testing.
-10. **Refreshing stale account data.** *Proposal:* account sections reload on account change and through the
+10. **Refreshing stale account data.** *Decision:* account sections reload on account change and through the
     **Refresh** action (`action_refresh`, at the end of the chip row). There is no automatic timed refresh in MVP.
     Local guest history is a live `Flow`, so it is always current.
-11. **Should the account purge also remove rows of `ReauthRequired` accounts?** *Proposal:* no. They are still
+11. **Should the account purge also remove rows of `ReauthRequired` accounts?** *Decision:* no. They are still
     listed by `AuthRepository`, and their history comes back after a re-sign-in. Rows are deleted only when the
     account is signed out (removed from `accounts`).
