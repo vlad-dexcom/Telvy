@@ -88,7 +88,8 @@ class ThirdPartyWiringTest {
     @Test
     fun ac7ThirdPartyClientsHaveNoAuthOrCookiePluginsAndAreSeparateInstances() {
         val koin = startKoin { modules(appModules(testModule(dir))) }.koin
-        val thirdParty = listOf(SponsorBlockHttpClient, DeArrowHttpClient, RydHttpClient).map { koin.get<HttpClient>(it) }
+        val thirdParty = listOf(SponsorBlockHttpClient, DeArrowHttpClient, RydHttpClient)
+            .map { koin.get<HttpClient>(it) }
         val others = listOf(GoogleApiHttpClient, OAuthHttpClient, YouTubeHttpClient, ImageHttpClient)
             .map { koin.get<HttpClient>(it) } + koin.get<HttpClient>()
         thirdParty.forEach { client ->
@@ -125,6 +126,7 @@ class ThirdPartyWiringTest {
     }
 
     /** Headers of the request as handed to the engine; the request itself is aborted before the network. */
+    @Suppress("RedundantSuspendModifier") // client.get suspends inside the inline runCatching
     private suspend fun capture(client: HttpClient, url: String): Headers {
         var captured: Headers? = null
         client.plugin(HttpSend).intercept { request ->

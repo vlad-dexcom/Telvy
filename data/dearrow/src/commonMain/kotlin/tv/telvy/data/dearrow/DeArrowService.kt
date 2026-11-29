@@ -44,7 +44,7 @@ public class DeArrowService(
     private val cache = MemoryCache<String, Map<String, VideoBrandingData>?>(CACHE_TTL, CACHE_ENTRIES, clock)
     private val rateLimit = RateLimit(clock)
 
-    /** Spec §3.2 rule 7: at most this many lookups in the engine; callers sharing an in-flight lookup hold no permit. */
+    /** Spec §3.2 rule 7: at most 4 lookups in the engine; callers sharing an in-flight lookup take no permit. */
     private val requests = Semaphore(MAX_CONCURRENT_REQUESTS)
 
     private val thumbnailsOn: StateFlow<Boolean> = combine(
@@ -77,6 +77,7 @@ public class DeArrowService(
         }.buildString()
     }
 
+    @Suppress("TooGenericExceptionCaught") // never throws (spec §3.1)
     private suspend fun fetch(prefix: String): MemoryCache.Loaded<Map<String, VideoBrandingData>?> = try {
         requests.withPermit {
             withContext(dispatchers.io) {
@@ -89,7 +90,7 @@ public class DeArrowService(
                     }
                 }
                 when (reply.status) {
-                    in HTTP_OK -> MemoryCache.Loaded(parseBrandingBucket(checkNotNull(reply.body)), cache = true)
+                    in HTTP_OK -> MemoryCache.Loaded(BrandingParser.parseBucket(checkNotNull(reply.body)), cache = true)
                     HTTP_NOT_FOUND -> MemoryCache.Loaded(emptyMap(), cache = true)
                     HTTP_TOO_MANY_REQUESTS -> {
                         rateLimit.onTooManyRequests(reply.retryAfter)
@@ -124,10 +125,10 @@ public class DeArrowService(
 
 /** Seconds with `.` and up to 3 decimals, independent of the default locale: 12500 → "12.5", 3000 → "3". */
 internal fun formatSeconds(millis: Long): String {
-    val whole = millis / MILLIS_PER_SECOND
-    val fraction = (millis % MILLIS_PER_SECOND).toString().padStart(FRACTION_DIGITS, '0').trimEnd('0')
+    val whole = millis / MillisPerSecond
+    val fraction = (millis % MillisPerSecond).toString().padStart(FractionDigits, '0').trimEnd('0')
     return if (fraction.isEmpty()) whole.toString() else "$whole.$fraction"
 }
 
-private const val MILLIS_PER_SECOND = 1000
-private const val FRACTION_DIGITS = 3
+private const val MillisPerSecond = 1000
+private const val FractionDigits = 3

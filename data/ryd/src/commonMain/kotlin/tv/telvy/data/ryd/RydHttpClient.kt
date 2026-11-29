@@ -1,3 +1,6 @@
+// The host constant names are fixed by the third-party spec §3.2.
+@file:Suppress("TopLevelPropertyNaming")
+
 package tv.telvy.data.ryd
 
 import io.ktor.client.HttpClient
@@ -18,5 +21,9 @@ internal const val RYD_HOST = "returnyoutubedislikeapi.com"
 public fun createRydHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient {
     val serviceConfig = config.copy(requestTimeout = 10.seconds, logLevel = HttpLogLevel.None)
     val block: HttpClientConfig<*>.() -> Unit = { install(ThirdPartyHostPin) { host = RYD_HOST } }
-    return if (engine == null) createHttpClient(serviceConfig, block) else createHttpClient(engine, serviceConfig, block)
+    return if (engine == null) {
+        createHttpClient(serviceConfig, block)
+    } else {
+        createHttpClient(engine, serviceConfig, block)
+    }
 }

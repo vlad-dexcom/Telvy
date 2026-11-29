@@ -30,7 +30,9 @@ class KoinGraphTest {
     @OptIn(KoinExperimentalAPI::class)
     @Test
     fun ac10AndroidGraphVerifies() {
-        module { includes(platformModule(), coreModule, youtubeModule, featuresModule, thirdPartyModule, flavorModule) }.verify(
+        module {
+            includes(platformModule(), coreModule, youtubeModule, featuresModule, thirdPartyModule, flavorModule)
+        }.verify(
             extraTypes = listOf(
                 Context::class,
                 // Constructor arguments that definitions build themselves rather than inject.

@@ -36,6 +36,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 class DeArrowServiceTest {
     private val video = ThirdPartyFixtures.videoId
     private val neighbour = VideoId("dQw4w9WgXcQ")
@@ -113,12 +114,12 @@ class DeArrowServiceTest {
 
     @Test
     fun ac20CleanTitleRemovesControlAndBidiCharactersAndKeepsSurrogatePairsWhole() {
-        assertEquals("a b", cleanTitle("a\u0000\u001b\u202a\u2068 \t\r\nb\u0085"))
-        assertEquals("> keep", cleanTitle(" > keep"))
-        assertEquals("a>b", cleanTitle("a>b"))
-        assertNull(cleanTitle("\u202e"))
+        assertEquals("a b", BrandingParser.cleanTitle("a\u0000\u001b\u202a\u2068 \t\r\nb\u0085"))
+        assertEquals("> keep", BrandingParser.cleanTitle(" > keep"))
+        assertEquals("a>b", BrandingParser.cleanTitle("a>b"))
+        assertNull(BrandingParser.cleanTitle("\u202e"))
         val emoji = "\uD83D\uDE00"
-        assertEquals("x".repeat(199), cleanTitle("x".repeat(199) + emoji + "tail"))
+        assertEquals("x".repeat(199), BrandingParser.cleanTitle("x".repeat(199) + emoji + "tail"))
     }
 
     @Test
@@ -155,8 +156,8 @@ class DeArrowServiceTest {
             assertEquals(video.value, url.parameters["videoID"])
             assertEquals("12.5", url.parameters["time"])
             assertEquals("https://i.ytimg.com/vi/${video.value}/hqdefault.jpg", url.parameters["redirectUrl"])
-            assertEquals("54.76", Url(service.thumbnailUrl(video, BrandingThumbnail.Frame(54.760145.seconds))!!)
-                .parameters["time"])
+            val precise = Url(checkNotNull(service.thumbnailUrl(video, BrandingThumbnail.Frame(54.760145.seconds))))
+            assertEquals("54.76", precise.parameters["time"])
             assertEquals("3", Url(service.thumbnailUrl(video, BrandingThumbnail.Frame(3.seconds))!!).parameters["time"])
         } finally {
             Locale.setDefault(previous)

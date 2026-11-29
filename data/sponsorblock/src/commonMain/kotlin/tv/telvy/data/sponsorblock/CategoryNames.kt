@@ -16,9 +16,11 @@ internal val SegmentCategory.apiName: String
         SegmentCategory.Filler -> "filler"
     }
 
-internal fun categoryOfApiName(name: String): SegmentCategory? = SegmentCategory.entries.firstOrNull { it.apiName == name }
+internal fun categoryOfApiName(name: String): SegmentCategory? =
+    SegmentCategory.entries.firstOrNull { it.apiName == name }
 
 /** `skip|ask|show|off` (spec §3.3.2). */
 internal val SegmentAction.storedName: String get() = name.lowercase()
 
-internal fun actionOfStoredName(name: String): SegmentAction? = SegmentAction.entries.firstOrNull { it.storedName == name }
+internal fun actionOfStoredName(name: String): SegmentAction? =
+    SegmentAction.entries.firstOrNull { it.storedName == name }

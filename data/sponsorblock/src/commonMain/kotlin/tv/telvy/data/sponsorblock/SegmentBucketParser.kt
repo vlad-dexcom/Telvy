@@ -22,15 +22,18 @@ internal class SegmentsFormatException : IllegalStateException("Malformed Sponso
 internal fun parseSegmentBucket(body: String): Map<String, List<FetchedSegment>> {
     val root = Json.parseToJsonElement(body) as? JsonArray ?: throw SegmentsFormatException()
     val result = LinkedHashMap<String, List<FetchedSegment>>()
-    for (video in root) {
-        val obj = video as? JsonObject ?: continue
-        val id = obj.string("videoID") ?: continue
-        val segments = (obj["segments"] as? JsonArray).orEmpty().mapNotNull { parseSegment(it as? JsonObject) }
-        result[id] = result[id].orEmpty() + segments
+    root.forEach { video ->
+        val obj = video as? JsonObject
+        val id = obj?.string("videoID")
+        if (obj != null && id != null) {
+            val segments = (obj["segments"] as? JsonArray).orEmpty().mapNotNull { parseSegment(it as? JsonObject) }
+            result[id] = result[id].orEmpty() + segments
+        }
     }
     return result
 }
 
+@Suppress("ReturnCount")
 private fun parseSegment(obj: JsonObject?): FetchedSegment? {
     if (obj == null || obj.string("actionType") != "skip") return null
     val category = obj.string("category")?.let(::categoryOfApiName) ?: return null
@@ -39,7 +42,8 @@ private fun parseSegment(obj: JsonObject?): FetchedSegment? {
     if (bounds.size != 2) return null
     val start = (bounds[0] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull ?: return null
     val end = (bounds[1] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull ?: return null
-    if (!start.isFinite() || !end.isFinite() || start < 0 || start >= end) return null
+    val valid = start.isFinite() && end.isFinite() && start in 0.0..<end
+    if (!valid) return null
     return FetchedSegment(uuid, Segment(start.seconds, end.seconds, category))
 }
 

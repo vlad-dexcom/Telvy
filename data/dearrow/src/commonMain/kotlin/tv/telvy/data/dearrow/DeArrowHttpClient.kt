@@ -1,3 +1,6 @@
+// The host constant names are fixed by the third-party spec §3.2.
+@file:Suppress("TopLevelPropertyNaming")
+
 package tv.telvy.data.dearrow
 
 import io.ktor.client.HttpClient
@@ -8,7 +11,9 @@ import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import kotlin.time.Duration.Companion.seconds
 
-internal const val DEARROW_HOST = "sponsor.ajay.app" // same server as SponsorBlock, separate client (spec §7 decision 6)
+// Same server as SponsorBlock, separate client (spec §7 decision 6).
+internal const val DEARROW_HOST = "sponsor.ajay.app"
+
 internal const val DEARROW_THUMB_HOST = "dearrow-thumb.ajay.app"
 
 /**
@@ -19,5 +24,9 @@ internal const val DEARROW_THUMB_HOST = "dearrow-thumb.ajay.app"
 public fun createDeArrowHttpClient(config: NetworkConfig, engine: HttpClientEngine? = null): HttpClient {
     val serviceConfig = config.copy(requestTimeout = 10.seconds, logLevel = HttpLogLevel.None)
     val block: HttpClientConfig<*>.() -> Unit = { install(ThirdPartyHostPin) { host = DEARROW_HOST } }
-    return if (engine == null) createHttpClient(serviceConfig, block) else createHttpClient(engine, serviceConfig, block)
+    return if (engine == null) {
+        createHttpClient(serviceConfig, block)
+    } else {
+        createHttpClient(engine, serviceConfig, block)
+    }
 }

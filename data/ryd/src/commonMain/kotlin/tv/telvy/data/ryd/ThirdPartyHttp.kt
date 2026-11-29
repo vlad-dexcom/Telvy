@@ -75,7 +75,7 @@ private suspend fun HttpResponse.readLimited(maxBytes: Long): String {
     if (declared != null && declared > maxBytes) throw ResponseTooLargeException()
     val channel = bodyAsChannel()
     val out = Buffer()
-    val chunk = ByteArray(CHUNK_BYTES)
+    val chunk = ByteArray(ChunkBytes)
     while (true) {
         val read = channel.readAvailable(chunk, 0, chunk.size)
         if (read == -1) break
@@ -85,7 +85,7 @@ private suspend fun HttpResponse.readLimited(maxBytes: Long): String {
     return out.readByteArray().decodeToString()
 }
 
-private const val CHUNK_BYTES = 16 * 1024
+private const val ChunkBytes = 16 * 1024
 
 /** Spec §3.2 rule 4: HTTP 429 suspends the service for 60 s, or `Retry-After` seconds capped at 10 min. */
 internal class RateLimit(private val clock: Clock) {
@@ -136,6 +136,7 @@ internal class MemoryCache<K : Any, V>(
         }
     }
 
+    @Suppress("ReturnCount")
     suspend fun get(key: K, load: suspend () -> Loaded<V>): V {
         while (true) {
             var loader = false
@@ -171,9 +172,13 @@ internal class MemoryCache<K : Any, V>(
     ): V {
         val result = try {
             load()
-        } catch (e: Throwable) {
-            withContext(NonCancellable) { mutex.withLock { if (inFlight[key] === pending) inFlight.remove(key) } }
-            pending.completeExceptionally(if (e is CancellationException) LoaderCancelled() else e)
+        } catch (e: CancellationException) {
+            abandon(key, pending, LoaderCancelled())
+            throw e
+        } catch (
+            @Suppress("TooGenericExceptionCaught") e: Throwable, // handed to every waiter, then rethrown unchanged
+        ) {
+            abandon(key, pending, e)
             throw e
         }
         withContext(NonCancellable) {
@@ -188,5 +193,10 @@ internal class MemoryCache<K : Any, V>(
         }
         pending.complete(result.value)
         return result.value
+    }
+
+    private suspend fun abandon(key: K, pending: CompletableDeferred<V>, cause: Throwable) {
+        withContext(NonCancellable) { mutex.withLock { if (inFlight[key] === pending) inFlight.remove(key) } }
+        pending.completeExceptionally(cause)
     }
 }

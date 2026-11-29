@@ -30,6 +30,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 class SponsorBlockServiceTest {
     private val video = ThirdPartyFixtures.videoId
 

@@ -77,6 +77,7 @@ private fun MockRequestHandleScope.respondJson(body: String, status: HttpStatusC
 private fun synthetic(name: String): String =
     checkNotNull(ThirdPartyFixtures::class.java.getResource("/thirdparty/$name")).readText()
 
+@Suppress("TooManyFunctions")
 class RydServiceTest {
     private val video = ThirdPartyFixtures.videoId
     private val synthetic = VideoId("Synthetic_1")

@@ -59,6 +59,7 @@ public class SponsorBlockService(
         }
     }
 
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
     override suspend fun segments(videoId: VideoId): List<Segment> {
         if (!settings.get(AppSettings.SponsorBlockEnabled)) return emptyList()
         val actions = categories.actions.value
@@ -85,13 +86,14 @@ public class SponsorBlockService(
         return fetched.map { it.segment }
     }
 
+    @Suppress("TooGenericExceptionCaught") // never throws (spec §3.1)
     override fun reportSkipped(videoId: VideoId, segment: Segment) {
         scope.launch(dispatchers.io) {
             try {
-                if (!settings.get(AppSettings.SponsorBlockEnabled) || !settings.get(AppSettings.SponsorBlockSendViews)) {
-                    return@launch
+                val enabled = settings.get(AppSettings.SponsorBlockEnabled)
+                if (enabled && settings.get(AppSettings.SponsorBlockSendViews)) {
+                    claimUuids(videoId, segment).forEach { ping(it) }
                 }
-                claimUuids(videoId, segment).forEach { ping(it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -117,6 +119,7 @@ public class SponsorBlockService(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught") // a failed ping is only logged (spec §3.3.3)
     private suspend fun ping(uuid: String) {
         if (rateLimit.isLimited()) return
         try {

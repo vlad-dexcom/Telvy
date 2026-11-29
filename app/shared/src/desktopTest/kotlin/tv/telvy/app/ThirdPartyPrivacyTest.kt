@@ -66,9 +66,12 @@ class ThirdPartyPrivacyTest {
         /** Every lookup bucket contains the requested video with one segment, so that the ping has a UUID. */
         val sponsorBlock = RecordingEngine({ request ->
             if (request.url.encodedPath.startsWith("/api/skipSegments/")) {
+                val bucket = current?.let {
+                    """[{"videoID":"$it","segments":[{"category":"sponsor","actionType":"skip",""" +
+                        """"segment":[1.0,2.0],"UUID":"${"0".repeat(64)}"}]}]"""
+                }
                 respond(
-                    current?.let { """[{"videoID":"$it","segments":[{"category":"sponsor","actionType":"skip",""" +
-                        """"segment":[1.0,2.0],"UUID":"${"0".repeat(64)}"}]}]""" } ?: "[]",
+                    bucket ?: "[]",
                     HttpStatusCode.OK,
                     headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
                 )
@@ -86,16 +89,35 @@ class ThirdPartyPrivacyTest {
         private val clock = FakeClock()
 
         val segments = SponsorBlockService(
-            { clients += "sponsorblock"; createSponsorBlockHttpClient(config, sponsorBlock.engine) },
-            settings, FakeSponsorBlockCategories(), dispatchers, clock, scope.backgroundScope,
+            httpClient = {
+                clients += "sponsorblock"
+                createSponsorBlockHttpClient(config, sponsorBlock.engine)
+            },
+            settings = settings,
+            categories = FakeSponsorBlockCategories(),
+            dispatchers = dispatchers,
+            clock = clock,
+            scope = scope.backgroundScope,
         )
         val branding = DeArrowService(
-            { clients += "dearrow"; createDeArrowHttpClient(config, deArrow.engine) },
-            settings, dispatchers, clock, scope.backgroundScope,
+            httpClient = {
+                clients += "dearrow"
+                createDeArrowHttpClient(config, deArrow.engine)
+            },
+            settings = settings,
+            dispatchers = dispatchers,
+            clock = clock,
+            scope = scope.backgroundScope,
         )
         val votes = RydService(
-            { clients += "ryd"; createRydHttpClient(config, ryd.engine) },
-            settings, dispatchers, clock, scope.backgroundScope,
+            httpClient = {
+                clients += "ryd"
+                createRydHttpClient(config, ryd.engine)
+            },
+            settings = settings,
+            dispatchers = dispatchers,
+            clock = clock,
+            scope = scope.backgroundScope,
         )
     }
 
@@ -170,7 +192,7 @@ class ThirdPartyPrivacyTest {
             is OutgoingContent.ByteArrayContent -> content.bytes().decodeToString()
             else -> ""
         }
-        val headers = request.headers.entries().flatMap { it.value } + request.body.headers.entries().flatMap { it.value }
+        val headers = (request.headers.entries() + request.body.headers.entries()).flatMap { it.value }
         return listOf(url, url.decodeURLQueryComponent(), body, headers.joinToString("\n")).joinToString("\n")
     }
 

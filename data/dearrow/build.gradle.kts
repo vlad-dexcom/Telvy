@@ -36,7 +36,8 @@ val desktopTestCompilation = kotlin.targets.getByName("desktop").compilations.ge
 val desktopTestClasses = desktopTestCompilation.output.classesDirs
 val desktopTestClasspath =
     files(desktopTestCompilation.output.allOutputs, desktopTestCompilation.runtimeDependencyFiles)
-val fixtureDir = rootProject.layout.projectDirectory.dir("data/thirdparty-testing/src/jvmCommonMain/resources/thirdparty")
+val fixtureDir =
+    rootProject.layout.projectDirectory.dir("data/thirdparty-testing/src/jvmCommonMain/resources/thirdparty")
 
 tasks.register<Test>("recordFixtures") {
     group = "fixtures"

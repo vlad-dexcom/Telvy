@@ -6,7 +6,10 @@ import tv.telvy.core.model.VideoId
 public data class VideoVotes(val videoId: VideoId, val likes: Long?, val dislikes: Long)
 
 public interface DislikeSource {
-    /** null when RYD is disabled, the video is unknown to RYD, or the request fails. Never throws (except cancellation). */
+    /**
+     * null when RYD is disabled, the video is unknown to RYD, or the request fails. Never throws (except
+     * cancellation).
+     */
     public suspend fun votes(videoId: VideoId): VideoVotes?
 
     public companion object {

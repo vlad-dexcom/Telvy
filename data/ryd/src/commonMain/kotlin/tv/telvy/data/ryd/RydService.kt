@@ -52,6 +52,7 @@ public class RydService(
         return cache.get(videoId) { fetch(videoId) }
     }
 
+    @Suppress("TooGenericExceptionCaught") // never throws (spec §3.1)
     private suspend fun fetch(videoId: VideoId): MemoryCache.Loaded<VideoVotes?> = try {
         withContext(dispatchers.io) {
             val reply = client.exchange(MAX_BODY_BYTES) {
@@ -85,6 +86,7 @@ public class RydService(
     }
 
     /** A `deleted` video is a valid answer (cached); an ID mismatch or invalid counts are failures (not cached). */
+    @Suppress("ReturnCount")
     private fun parseVotes(videoId: VideoId, body: String): MemoryCache.Loaded<VideoVotes?> {
         val obj = Json.parseToJsonElement(body) as? JsonObject ?: return invalid()
         val id = (obj["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content

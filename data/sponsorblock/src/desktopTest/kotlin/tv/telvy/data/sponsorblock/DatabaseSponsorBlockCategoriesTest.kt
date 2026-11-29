@@ -66,9 +66,10 @@ class DatabaseSponsorBlockCategoriesTest {
             backgroundScope,
         )
         testScheduler.runCurrent()
-        assertEquals(SponsorBlockCategories.Defaults + (SegmentCategory.Filler to SegmentAction.Show), categories.actions.value)
+        val expected = SponsorBlockCategories.Defaults + (SegmentCategory.Filler to SegmentAction.Show)
+        assertEquals(expected, categories.actions.value)
         categories.resetToDefaults()
         assertEquals(emptyList(), rows())
-        assertEquals(SponsorBlockCategories.Defaults, categories.actions.first { it == SponsorBlockCategories.Defaults })
+        categories.actions.first { it == SponsorBlockCategories.Defaults }
     }
 }
