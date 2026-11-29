@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
@@ -38,6 +39,9 @@ import tv.telvy.core.settings.AppSettings
 import tv.telvy.core.settings.Settings
 import tv.telvy.core.ui.bestFor
 import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.PlaybackHistory
+import tv.telvy.data.youtube.api.PlaybackRecording
+import tv.telvy.data.youtube.api.PlaybackSubject
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
 import tv.telvy.player.api.AfrSettings
@@ -106,6 +110,8 @@ public data class PlayerUiState(
     val hasNext: Boolean = false,
     /** Transient "Skipped: <category>" message after SegmentEvent.Skipped. */
     val skipped: Segment? = null,
+    /** Where playback resumed from history (library §3.7); non-null shows "Start over" until [PlayerViewModel.startOver]. */
+    val resumedFrom: Duration? = null,
 )
 
 /**
@@ -120,6 +126,7 @@ public class PlayerViewModel(
     private val settings: Settings,
     private val segments: SegmentSkipSource,
     private val clock: Clock,
+    private val history: PlaybackHistory = PlaybackHistory.None,
 ) : ViewModel() {
     /** For VideoSurface. */
     public val controller: PlayerController = engine.createController()
@@ -173,9 +180,17 @@ public class PlayerViewModel(
     private var overlayJob: Job? = null
     private var countdownJob: Job? = null
     private var skippedJob: Job? = null
+    private var recording: PlaybackRecording? = null
+    private var lastForwarded: Duration? = null
+    private var lastForwardedPlaying = false
 
     init {
-        viewModelScope.launch { controller.state.collect { s -> ui.update { it.copy(player = s) } } }
+        viewModelScope.launch {
+            controller.state.collect { s ->
+                ui.update { it.copy(player = s) }
+                forwardProgress(controller.progress.value.position, s.isPlaying)
+            }
+        }
         viewModelScope.launch { controller.state.map { it.error }.distinctUntilChanged().collect(::onPlayerError) }
         viewModelScope.launch { controller.progress.collect(::onProgress) }
         viewModelScope.launch { controller.cues.collect { c -> ui.update { it.copy(cues = c) } } }
@@ -233,11 +248,26 @@ public class PlayerViewModel(
     }
 
     public fun seekBy(offset: Duration) {
-        command { controller.seekBy(offset) }
+        if (released) return
+        val from = controller.progress.value.position
+        recordSeek(from, from + offset)
+        controller.seekBy(offset)
     }
 
     public fun seekTo(position: Duration) {
-        command { controller.seekTo(position) }
+        if (released) return
+        val from = controller.progress.value.position
+        recordSeek(from, position)
+        controller.seekTo(position)
+    }
+
+    /** "Start over" (library §3.7 step 3): seeks to 0 and drops the resume state. */
+    public fun startOver() {
+        if (released) return
+        val from = controller.progress.value.position
+        recordSeek(from, Duration.ZERO)
+        controller.seekTo(Duration.ZERO)
+        ui.update { it.copy(resumedFrom = null) }
     }
 
     public fun openMenu(menu: PlayerMenu) {
@@ -277,6 +307,8 @@ public class PlayerViewModel(
     public fun skipSegment() {
         val segment = ui.value.segmentPrompt ?: return
         if (released) return
+        val from = controller.progress.value.position
+        recordSeek(from, segment.end)
         skipper.skip(segment)
         segments.onSkipped(ui.value.videoId, segment)
         ui.update { it.copy(segmentPrompt = null) }
@@ -313,6 +345,8 @@ public class PlayerViewModel(
 
     override fun onCleared() {
         released = true
+        // No-op when the item already ended (finish is idempotent); autoplay replacement also lands here.
+        recording?.finish(controller.progress.value.position)
         skipper.close()
         autoFrameRate.close()
         afrJob.complete()
@@ -351,11 +385,59 @@ public class PlayerViewModel(
             ui.update { it.copy(title = d.video.title, channel = d.video.channel) }
             val newItem = buildItem(streams, d) ?: return@launch
             val preferences = readPreferences().also { basePreferences = it }
+            val isLive = newItem.isLive || d.video.isLive
+            val resume = resumePosition(d, isLive)
             item = newItem
-            ui.update { it.copy(isResolving = false) }
-            command { controller.load(newItem, preferences, args.startPosition.coerceAtLeast(Duration.ZERO), true) }
+            ui.update { it.copy(isResolving = false, resumedFrom = resume) }
+            command { controller.load(newItem, preferences, resume ?: args.startPosition.coerceAtLeast(Duration.ZERO), true) }
+            startRecording(d, isLive)
             loadNext()
         }
+    }
+
+    /**
+     * library §3.7 step 1: only for a start at 0 of a non-live item. Bounded here too, so a lookup that never answers
+     * cannot block playback (AC-29).
+     */
+    private suspend fun resumePosition(d: VideoDetails, isLive: Boolean): Duration? {
+        if (args.startPosition > Duration.ZERO || isLive) return null
+        return withTimeoutOrNull(PlaybackHistory.ResumeLookupTimeout) {
+            history.resumePosition(args.videoId, d.video.duration)
+        }?.takeIf { it > Duration.ZERO }
+    }
+
+    /** library §3.7 step 2: once per ViewModel, right after the first load; a reload keeps the recording. */
+    private fun startRecording(d: VideoDetails, isLive: Boolean) {
+        if (recording != null || released) return
+        val subject = PlaybackSubject(args.videoId, d.video.title, d.video.channel, d.video.duration, isLive)
+        recording = history.startRecording(subject)
+    }
+
+    /**
+     * Forwards progress from the first playing report on, at most once per second of position; a pause is forwarded
+     * at once, so the history can write it (library §3.4).
+     */
+    private fun forwardProgress(position: Duration, isPlaying: Boolean) {
+        val target = recording ?: return
+        val last = lastForwarded
+        val forward = if (last == null) {
+            isPlaying
+        } else {
+            (position - last).absoluteValue >= ProgressStep || (lastForwardedPlaying && !isPlaying)
+        }
+        if (!forward) return
+        lastForwarded = position
+        lastForwardedPlaying = isPlaying
+        target.onProgress(position, isPlaying)
+    }
+
+    /** Recorded before the command, so the progress the seek emits is not forwarded as playback first. */
+    private fun recordSeek(from: Duration, to: Duration) {
+        val target = recording ?: return
+        val duration = controller.progress.value.duration
+        val clamped = to.coerceAtLeast(Duration.ZERO).let { if (duration != null) it.coerceAtMost(duration) else it }
+        target.onSeek(from, clamped)
+        lastForwarded = clamped
     }
 
     /** Re-resolves with refresh = true and reloads at [position] (§3.7.3 steps 4 and 5). */
@@ -475,6 +557,7 @@ public class PlayerViewModel(
     }
 
     private fun onProgress(progress: PlaybackProgress) {
+        forwardProgress(progress.position, controller.state.value.isPlaying)
         ui.update { s ->
             val prompt = s.segmentPrompt?.takeIf { progress.position >= it.start && progress.position < it.end }
             s.copy(progress = progress, segmentPrompt = prompt)
@@ -497,6 +580,10 @@ public class PlayerViewModel(
     }
 
     private suspend fun onEnded() {
+        recording?.let { r ->
+            val progress = controller.progress.value
+            r.finish(progress.duration ?: details?.video?.duration ?: progress.position)
+        }
         val next = nextVideo ?: return
         if (!settings.get(AppSettings.AutoplayNext)) return
         ui.update { it.copy(upNext = UpNext(next, UpNextCountdown), overlayVisible = true) }
@@ -544,5 +631,6 @@ public class PlayerViewModel(
         private val ProactiveRefreshWindow = 60.seconds
         private val CountdownTick = 1.seconds
         private val SkippedMessageDuration = 3.seconds
+        private val ProgressStep = 1.seconds
     }
 }

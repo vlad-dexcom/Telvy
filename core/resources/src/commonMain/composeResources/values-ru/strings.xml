@@ -220,6 +220,8 @@
     <string name="player_play_now">Смотреть сейчас</string>
     <string name="player_skip_segment">Пропустить: %1$s</string>
     <string name="player_skipped">Пропущено: %1$s</string>
+    <string name="player_start_over">Смотреть сначала</string>
+    <string name="player_resumed_at">Продолжено с %1$s</string>
     <string name="segment_sponsor">спонсор</string>
     <string name="segment_self_promo">самореклама</string>
     <string name="segment_interaction">призыв к действию</string>

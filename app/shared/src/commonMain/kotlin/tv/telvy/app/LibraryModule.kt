@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.data.auth.DefaultAuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
@@ -36,6 +37,7 @@ public val libraryModule: Module = module {
             scope = get<CoroutineScope>(AppScope),
         )
     }
+    single { PlaybackHistoryLoader(get<DispatcherProvider>().io) { getKoin().get<PlaybackHistory>() } }
     viewModel { LibraryViewModel(get(), get(), get()) }
 }
 

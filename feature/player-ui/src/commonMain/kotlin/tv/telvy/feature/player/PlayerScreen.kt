@@ -13,8 +13,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -44,7 +46,10 @@ import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.player.api.PlaybackStatus
 import tv.telvy.player.api.ui.ScaleMode
 import tv.telvy.player.api.ui.VideoSurfaceRenderer
+import kotlinx.coroutines.delay
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Full-window player (features-public §3.7). [onOpenDetails] is non-null on TV only (§3.1): the overlay's Details
@@ -77,6 +82,7 @@ public fun PlayerScreen(
     }
     actions.onBack = onBack
     val keys = remember(actions) { PlayerKeyHandler(stateHolder, actions) }
+    val resumedMessage = rememberResumedMessage(state.resumedFrom)
 
     // Keys reach the root while the overlay is hidden; when it opens, play/pause takes focus (TV remote first).
     LaunchedEffect(state.overlayVisible, state.menu, state.error) {
@@ -116,9 +122,31 @@ public fun PlayerScreen(
                 pictureInPicture = pictureInPicture?.takeIf { it.isSupported },
                 fullscreen = fullscreen,
                 isFullscreen = isFullscreen?.value == true,
+                resumedMessage = resumedMessage,
             )
         }
     }
+}
+
+/**
+ * The "Resumed at" message: shown once per screen (saved across recomposition and back-stack returns) when playback
+ * starts from a resume position, for [ResumedMessageDuration]; hidden at once by "Start over".
+ */
+@Composable
+private fun rememberResumedMessage(resumedFrom: Duration?): Duration? {
+    var message by remember { mutableStateOf<Duration?>(null) }
+    var shown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(resumedFrom) {
+        if (resumedFrom == null) {
+            message = null
+        } else if (!shown) {
+            shown = true
+            message = resumedFrom
+            delay(ResumedMessageDuration)
+            message = null
+        }
+    }
+    return message
 }
 
 /** Everything above the video while there is no error: loading, cues, overlay, prompts and menus. */
@@ -135,6 +163,7 @@ private fun BoxScope.PlayingLayers(
     pictureInPicture: PictureInPictureControl?,
     fullscreen: FullscreenControl?,
     isFullscreen: Boolean,
+    resumedMessage: Duration?,
 ) {
     val status = state.player.status
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
@@ -153,6 +182,7 @@ private fun BoxScope.PlayingLayers(
             isFullscreen = isFullscreen,
         )
     }
+    resumedMessage?.let { ResumedMessage(it) }
     SidePrompts(state, actions)
     state.menu?.let { menu ->
         PlayerMenuPanel(state, menu, actions, asBottomSheet = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone)
@@ -338,6 +368,8 @@ internal object PlayerTags {
     const val CUES = "player_cues"
     const val SKIP = "player_skip"
     const val SKIPPED = "player_skipped"
+    const val START_OVER = "player_start_over"
+    const val RESUMED = "player_resumed"
     const val UP_NEXT = "player_up_next"
     const val UP_NEXT_PLAY = "player_up_next_play"
     const val ERROR = "player_error"
@@ -360,3 +392,4 @@ internal val MenuWidth = 360.dp
 internal val UpNextWidth = 320.dp
 internal val LiveRed = Color(0xFFCC0000)
 internal val SeekFlashDuration = 1500.milliseconds
+internal val ResumedMessageDuration = 3.seconds

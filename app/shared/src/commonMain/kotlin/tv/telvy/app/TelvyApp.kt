@@ -46,12 +46,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
-import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -80,7 +78,6 @@ import tv.telvy.core.navigation.videoIdOrNull
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.ValidArgument
 import tv.telvy.core.ui.VideoBrandingProvider
-import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
@@ -231,10 +228,8 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
         val directToPlayer = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
         // library §3.8: PlaybackHistory (and with it the account purge) is resolved on the first Library
         // composition, off the main thread, never at app start.
-        LaunchedEffect(Unit) {
-            val koin = KoinPlatform.getKoin()
-            withContext(koin.get<DispatcherProvider>().io) { koin.get<PlaybackHistory>() }
-        }
+        val historyLoader = koinInject<PlaybackHistoryLoader>()
+        LaunchedEffect(historyLoader) { historyLoader.start() }
         LibraryScreen(
             viewModel = koinViewModel<LibraryViewModel>(),
             onOpenVideo = { navController.openVideoCard(it, directToPlayer) },

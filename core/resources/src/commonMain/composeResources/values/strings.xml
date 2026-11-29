@@ -203,6 +203,8 @@
     <string name="player_play_now">Play now</string>
     <string name="player_skip_segment">Skip %1$s</string>
     <string name="player_skipped">Skipped: %1$s</string>
+    <string name="player_start_over">Start over</string>
+    <string name="player_resumed_at">Resumed at %1$s</string>
     <string name="segment_sponsor">sponsor</string>
     <string name="segment_self_promo">self-promotion</string>
     <string name="segment_interaction">interaction reminder</string>

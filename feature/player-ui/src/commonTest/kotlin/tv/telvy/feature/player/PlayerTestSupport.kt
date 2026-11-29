@@ -27,6 +27,7 @@ import tv.telvy.core.testing.Fixtures
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
+import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.data.youtube.api.PlaylistPage
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
@@ -139,12 +140,13 @@ class PlayerHarness(
     startPosition: Duration = Duration.ZERO,
     playlistId: PlaylistId? = null,
     youtube: YouTubeSource = source,
+    val history: PlaybackHistory = PlaybackHistory.None,
 ) {
     private val store = ViewModelStore()
     val args: PlayerArgs = PlayerArgs(PlayerTestData.videoId, playlistId, startPosition)
     val viewModel: PlayerViewModel = ViewModelProvider.create(
         store,
-        viewModelFactory { initializer { PlayerViewModel(args, youtube, engine, settings, segments, clock) } },
+        viewModelFactory { initializer { PlayerViewModel(args, youtube, engine, settings, segments, clock, history) } },
     )[PlayerViewModel::class]
 
     val controller: FakePlayerController get() = (engine as FakeEngine).controller as FakePlayerController
