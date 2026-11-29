@@ -125,9 +125,11 @@ internal fun TelvyAppContent(
 ) {
     // Movable: a layout switch (e.g. phone rotation across 600dp moves between AdaptiveScaffold's Column and Row)
     // must move the NavHost, not recreate it, or every rememberSaveable in its destinations would be lost.
+    // Updated synchronously by focus events (no snapshot): the side menu's start focus reads it in the same frame.
+    val contentFocus = remember { ContentFocus() }
     val navHost = remember(navController) {
         movableContentOf { padding: PaddingValues ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(padding).onFocusChanged { contentFocus.hasFocus = it.hasFocus }) {
                 AppUpdateBanner(navController)
                 NavHost(
                     navController = navController,
@@ -158,7 +160,12 @@ internal fun TelvyAppContent(
                             layout = layout,
                             selected = selected,
                             onSelect = navController::navigateToTopLevel,
-                            focusSelectedOnStart = focusNavigationOnStart,
+                            // A destination that already focused its own initial element (Home's first card) keeps it.
+                            focusSelectedOnStart = if (focusNavigationOnStart) {
+                                { !contentFocus.hasFocus }
+                            } else {
+                                null
+                            },
                         )
                     },
                     // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
@@ -203,6 +210,11 @@ private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, 
 }
 
 private const val FallbackFocusFrames = 2
+
+/** Whether the NavHost content holds focus; plain field, read by [TopLevelNavigation]'s start focus. */
+private class ContentFocus {
+    var hasFocus = false
+}
 
 private val DesktopBackKeys = setOf(Key.Escape, Key.Back)
 private val RemoteBackKeys = setOf(Key.Back)

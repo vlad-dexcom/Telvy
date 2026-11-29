@@ -8,6 +8,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -17,10 +18,14 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
@@ -50,6 +55,10 @@ import tv.telvy.feature.library.DefaultPlaybackHistory
 import tv.telvy.feature.library.HistoryOwner
 import tv.telvy.feature.library.LocalWatchEntry
 import tv.telvy.feature.library.LocalWatchHistory
+import tv.telvy.feature.player.PlayerArgs
+import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.player.PlayerViewModel
+import tv.telvy.feature.player.UnavailablePlayerEngine
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -60,6 +69,7 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -95,6 +105,36 @@ class LibraryWiringTest {
         val warnings = sink.entries.filter { it.tag == "PlaybackHistoryLoader" }
         assertEquals(2, warnings.size)
         assertTrue(warnings.all { it.level == LogLevel.Warn && "secret" !in it.message && it.throwable == null })
+    }
+
+    /**
+     * library §3.8 (PR-L2): once the loader has fallen back to PlaybackHistory.None, the PlayerViewModel binding uses
+     * that result; it neither retries the failing creation (on the main thread) nor throws.
+     */
+    @Test
+    fun playerViewModelBindingUsesTheLoaderFallbackWithoutRecreatingHistory() {
+        Log.sink = RecordingLogSink()
+        var attempts = 0
+        val failingHistory = module {
+            single<PlayerEngine> { UnavailablePlayerEngine }
+            single<PlaybackHistory> {
+                attempts++
+                error("cannot open telvy.db")
+            }
+            single { PlaybackHistoryLoader(null) { getKoin().get<PlaybackHistory>() } }
+        }
+        val koin = startKoin { modules(appModules(testModule(dir), failingHistory)) }.koin
+        assertSame(PlaybackHistory.None, koin.get<PlaybackHistoryLoader>().start().value)
+        assertEquals(1, attempts)
+
+        Dispatchers.setMain(StandardTestDispatcher())
+        try {
+            val args = PlayerArgs(VideoId("dQw4w9WgXcQ"), null, Duration.ZERO)
+            assertIs<PlayerViewModel>(koin.get<PlayerViewModel> { parametersOf(args) })
+            assertEquals(1, attempts)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     /** AC-27: AuthenticatedYouTube is the InnerTube instance (one per app) and no HttpClient binding is added. */

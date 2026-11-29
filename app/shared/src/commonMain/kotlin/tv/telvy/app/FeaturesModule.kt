@@ -41,8 +41,12 @@ public val featuresModule: Module = module {
     viewModel { SearchViewModel(get(), get(), get()) }
     single<SegmentSkipSource> { SponsorBlockSegmentSkipSource(get(), get(), get(), get(AppScope)) }
     viewModel { (id: VideoId) -> VideoViewModel(id, get(), get()) }
-    // library §3.8 (PR-L2): resolved off the main thread by PlayerDestination before the ViewModel is created.
-    viewModel { (args: PlayerArgs) -> PlayerViewModel(args, get(), get(), get(), get(), get(), get<PlaybackHistory>()) }
+    // library §3.8 (PR-L2): PlayerDestination waits for the loader, so this reads its result and never creates the
+    // history on the main thread; a failed creation stays PlaybackHistory.None instead of being retried here.
+    viewModel { (args: PlayerArgs) ->
+        val history = get<PlaybackHistoryLoader>().start().value ?: PlaybackHistory.None
+        PlayerViewModel(args, get(), get(), get(), get(), get(), history)
+    }
     viewModel { (id: ChannelId) -> ChannelViewModel(id, get()) }
     viewModel { (id: PlaylistId) -> PlaylistViewModel(id, get()) }
     // Synchronous by default; the Desktop app overrides it to create the engine (libmpv) in the background.

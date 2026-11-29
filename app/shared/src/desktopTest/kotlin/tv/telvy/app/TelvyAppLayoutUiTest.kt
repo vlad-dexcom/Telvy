@@ -1,6 +1,14 @@
 package tv.telvy.app
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -9,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -19,8 +28,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.NavigationLayout
+import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -113,5 +126,28 @@ class TelvyAppLayoutUiTest : TelvyAppUiTest() {
         item(TopLevelDestination.Search).assertIsSelected()
         // features-public AC-21: the real Search screen then puts focus into its query field.
         onNode(hasContentDescription("Search query")).assertIsFocused()
+    }
+
+    /**
+     * AC-7 with features-public AC-15: the selected item's start focus never takes focus from a destination that has
+     * already focused its own initial element (the side menu's effect used to run after it and win).
+     */
+    @Test
+    fun ac7StartFocusDoesNotStealDestinationInitialFocus() = runComposeUiTest {
+        start()
+        setContent {
+            nav = rememberNavController()
+            Box(Modifier.requiredSize(960.dp, 540.dp)) {
+                TelvyAppContent(Modifier, DeviceType.Tv, nav) {
+                    composable<HomeRoute> {
+                        val requester = remember { FocusRequester() }
+                        Box(Modifier.size(10.dp).testTag("content").initialFocus(requester).focusable())
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("content").assertIsFocused()
+        item(TopLevelDestination.Home).assertIsNotFocused()
     }
 }
