@@ -4,6 +4,7 @@ import tv.telvy.core.testing.FakeClock
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createDirectories
 import kotlin.io.path.fileSize
@@ -20,6 +21,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+@Suppress("TooManyFunctions")
 class LocalCrashLogWriterTest {
     private val root: Path = Files.createTempDirectory("telvy-crash")
     private val dir: Path = root.resolve("logs").resolve("crashes")
@@ -83,6 +85,22 @@ class LocalCrashLogWriterTest {
         assertTrue(crashFiles().filter { CrashLogDirectory.FileName.matches(it.name) }.sumOf { it.fileSize() } <= 6_000)
         assertTrue(crashFiles().isNotEmpty())
         others.forEach { assertTrue(Files.exists(it), it.name) }
+    }
+
+    /** AC-12/AC-13 (review): stale `.crash-*.tmp` leftovers are removed on rotation; fresh ones and others stay. */
+    @Test
+    fun ac13StaleTempFilesAreCleanedUp() {
+        dir.createDirectories()
+        val stale = dir.resolve(".crash-123.tmp").apply { writeText("partial") }
+        Files.setLastModifiedTime(stale, FileTime.from(java.time.Instant.now().minusSeconds(3_600)))
+        val fresh = dir.resolve(".crash-456.tmp").apply { writeText("in progress") }
+        val other = dir.resolve(".crash-notes.tmp").apply { writeText("x") }
+        Files.setLastModifiedTime(other, FileTime.from(java.time.Instant.now().minusSeconds(3_600)))
+
+        writer().write(Thread.currentThread(), RuntimeException("x"), fatal = true)
+
+        assertFalse(Files.exists(stale))
+        assertTrue(Files.exists(fresh) && Files.exists(other))
     }
 
     /** AC-12: an oversized trace is cut to maxFileBytes and ends with …[truncated]. */

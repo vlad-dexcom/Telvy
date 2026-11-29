@@ -287,8 +287,8 @@ logged. Nothing in `:core:crash` or `:app:desktop` sends crash data over the net
 
 **`foss` guard (extends app-shells §3.5 `checkFossDependencies` / `FossDependencyRules`)**
 - `checkFossDependencies` resolves **every** `foss` configuration, not only `fossReleaseRuntimeClasspath`:
-  `foss{Debug,Release}{Runtime,Compile}Classpath`, `foss{Debug,Release}UnitTestRuntimeClasspath`,
-  `fossDebugAndroidTestRuntimeClasspath` (if present). `FossDependencyRules.ForbiddenGroups` is unchanged.
+  `foss{Debug,Release}{Runtime,Compile}Classpath`, `fossDebugUnitTestRuntimeClasspath`,
+  `fossDebugAndroidTestRuntimeClasspath` (if present). Any other missing configuration fails the check (§8 note 14). `FossDependencyRules.ForbiddenGroups` is unchanged.
 - New `check{FossDebug,FossRelease}NoGoogleServices` (pure function `FossArtifactRules`, unit-tested) fails if:
   - the merged manifest has a component or `meta-data` whose name starts with `com.google.firebase.`,
     `com.google.android.gms.` or `com.google.android.datatransport.`;
@@ -543,7 +543,7 @@ Shape changes allowed by §3, with the reason:
    `DesktopCrashReporting.install()`, so the chain is: log writer → redacting handler → previous handler/stderr
    (review note "test the order of the handler chain": tested in `:core:crash`, `:app:desktop` and `:app:android`).
    Desktop `setKey` validates and discards the value (the log format has no key section); `recordNonFatal` writes on
-   `Dispatchers.IO`.
+   `Dispatchers.IO` (injected only through an internal constructor, note 16).
 7. `checkFullDependencies` allows two interface-only artifacts that `firebase-crashlytics` itself depends on:
    `firebase-config-interop` and `firebase-measurement-connector`. They match the `firebase-config*` /
    `firebase-measurement*` patterns, but contain no fetching or collection code, and excluding them breaks Crashlytics.
@@ -563,4 +563,14 @@ Shape changes allowed by §3, with the reason:
 12. Flavor-aware permissions use the `ManifestSecurityRules.ApplicationIdPermissions` map introduced by the parallel
     `updater` implementation (#21): `ACCESS_NETWORK_STATE` is one entry under `tv.telvy`; no second mechanism.
 13. `.gitignore` also lists `GoogleService-Info.plist`, which `checkNoFirebaseConfigCommitted` rejects too.
-
+14. Review round: `checkFossDependencies` fails closed when a listed configuration is missing (only
+    `fossDebugAndroidTestRuntimeClasspath` is optional). `fossReleaseUnitTestRuntimeClasspath` was dropped from the list:
+    AGP creates host-test configurations only for the tested build type (debug), so it never existed.
+    `checkNoFirebaseConfigCommitted` fails closed when `git ls-files` exits non-zero or lists nothing
+    (`FirebaseConfigRules.gitProblem`).
+15. Review round: `setEnabled(false)` applies the opt-out to Crashlytics (disable, then delete) before persisting it,
+    so a crash in between cannot leave cached reports for the next start; `setEnabled(true)` persists first.
+16. Review round: `DesktopCrashReporting` keeps the spec's public 3-parameter constructor; the I/O dispatcher is only in
+    an `internal` constructor (tests). Rotation and `clear()` also delete the writer's own leftover temp files
+    (`.crash-<digits>.tmp`, older than 1 minute, so a write in progress in another instance is not disturbed). This
+    widens AC-12's "only `crash-*.log` files are ever deleted" by exactly those temp files.

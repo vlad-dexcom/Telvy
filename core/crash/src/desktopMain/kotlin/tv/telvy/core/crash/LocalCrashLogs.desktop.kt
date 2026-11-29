@@ -72,6 +72,7 @@ internal class FileCrashLogs(
     override suspend fun clear() {
         withContext(ioDispatcher) {
             CrashLogDirectory.list(directory).forEach { CrashLogDirectory.deleteQuietly(it.path) }
+            CrashLogDirectory.deleteStaleTempFiles(directory)
         }
     }
 }

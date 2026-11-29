@@ -109,6 +109,27 @@ class CrashlyticsCrashReportingTest {
         assertEquals(listOf("setCustomKey(screen=Search)"), facade.calls)
     }
 
+    /** AC-7 (review): opt-out reaches Crashlytics before `false` is persisted. */
+    @Test
+    fun ac7OptOutIsAppliedBeforeItIsPersisted() = runTest {
+        val settings = FakeSettings(mapOf(AppSettings.CrashReportingEnabled.name to true))
+        val persistedAtCall = mutableListOf<Any?>()
+        val recording = object : CrashlyticsFacade by facade {
+            override fun setCollectionEnabled(enabled: Boolean) {
+                persistedAtCall += settings.values.value[AppSettings.CrashReportingEnabled.name]
+                facade.setCollectionEnabled(enabled)
+            }
+        }
+        val crash = reporting(settings, recording)
+        runCurrent()
+        persistedAtCall.clear()
+
+        crash.setEnabled(false)
+        runCurrent()
+        assertEquals(listOf<Any?>(true), persistedAtCall)
+        assertEquals(false, settings.values.value[AppSettings.CrashReportingEnabled.name])
+    }
+
     /** AC-7: opt-out disables then deletes, drops later non-fatals; a persisted false is re-applied on start. */
     @Test
     fun ac7OptOutAndReapplyOnStart() = runTest {

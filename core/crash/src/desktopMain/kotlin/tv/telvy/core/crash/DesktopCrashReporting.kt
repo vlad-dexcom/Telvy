@@ -15,12 +15,17 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Desktop implementation of CrashReporting + CrashReporter (capability LocalLogs). */
-public class DesktopCrashReporting(
+public class DesktopCrashReporting internal constructor(
     private val settings: Settings,
     private val writer: LocalCrashLogWriter,
     private val scope: CoroutineScope,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcher: CoroutineDispatcher,
 ) : CrashReporting, CrashReporter {
+    /** Non-fatal writes and [localLogs] file access run on `Dispatchers.IO`. */
+    @Suppress("InjectDispatcher") // The public constructor is fixed by the spec; tests use the internal one.
+    public constructor(settings: Settings, writer: LocalCrashLogWriter, scope: CoroutineScope) :
+        this(settings, writer, scope, Dispatchers.IO)
+
     /** Last consent observed from [settings]; null until the first value is known. */
     @Volatile
     private var consent: Boolean? = null

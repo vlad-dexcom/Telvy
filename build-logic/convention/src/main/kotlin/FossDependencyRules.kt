@@ -18,16 +18,25 @@ object FossDependencyRules {
     /** Returns the paths of [projects] (Gradle project paths) that are in [ForbiddenProjects]. */
     fun projectViolations(projects: Collection<String>): List<String> = projects.filter { it in ForbiddenProjects }.sorted()
 
-    /** Every `foss` configuration `checkFossDependencies` resolves (crash-reporting §3.5); absent ones are skipped. */
+    /**
+     * Every `foss` configuration `checkFossDependencies` resolves (crash-reporting §3.5). AGP creates host-test
+     * configurations only for the tested build type (debug), so there is no `fossReleaseUnitTestRuntimeClasspath`.
+     */
     val Configurations: List<String> = listOf(
         "fossDebugRuntimeClasspath",
         "fossDebugCompileClasspath",
         "fossReleaseRuntimeClasspath",
         "fossReleaseCompileClasspath",
         "fossDebugUnitTestRuntimeClasspath",
-        "fossReleaseUnitTestRuntimeClasspath",
         "fossDebugAndroidTestRuntimeClasspath",
     )
+
+    /** Only these may be absent (no instrumented tests yet); any other missing configuration fails the check. */
+    val OptionalConfigurations: Set<String> = setOf("fossDebugAndroidTestRuntimeClasspath")
+
+    /** [Configurations] that are required but not in [available] (fail closed instead of skipping them). */
+    fun missingConfigurations(available: Collection<String>): List<String> =
+        Configurations.filter { it !in available && it !in OptionalConfigurations }
 
     /** Returns the `group:name:version` coordinates of [modules] (as `group:name[:version]`) in forbidden groups. */
     fun violations(modules: Collection<String>): List<String> = modules.filter { coordinates ->

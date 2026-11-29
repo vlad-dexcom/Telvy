@@ -45,10 +45,17 @@ class CrashReportingBuildRulesTest {
             setOf(
                 "fossDebugRuntimeClasspath", "fossDebugCompileClasspath",
                 "fossReleaseRuntimeClasspath", "fossReleaseCompileClasspath",
-                "fossDebugUnitTestRuntimeClasspath", "fossReleaseUnitTestRuntimeClasspath",
-                "fossDebugAndroidTestRuntimeClasspath",
+                "fossDebugUnitTestRuntimeClasspath", "fossDebugAndroidTestRuntimeClasspath",
             ),
             FossDependencyRules.Configurations.toSet(),
+        )
+        // Fail closed: every listed configuration except androidTest must exist.
+        val all = FossDependencyRules.Configurations
+        assertEquals(emptyList(), FossDependencyRules.missingConfigurations(all))
+        assertEquals(emptyList(), FossDependencyRules.missingConfigurations(all - "fossDebugAndroidTestRuntimeClasspath"))
+        assertEquals(
+            listOf("fossDebugCompileClasspath"),
+            FossDependencyRules.missingConfigurations(all - "fossDebugCompileClasspath"),
         )
         val clean = listOf("androidx.core:core:1.17.0", "project :core:crash")
         val graphs = FossDependencyRules.Configurations.associateWith { clean }
@@ -139,6 +146,10 @@ class CrashReportingBuildRulesTest {
                 tracked + "app/android/google-services.json" + "ios/GoogleService-Info.plist",
             ),
         )
+        // Fail closed when git cannot list the tracked files.
+        assertEquals(null, FirebaseConfigRules.gitProblem(0, tracked))
+        assertTrue(FirebaseConfigRules.gitProblem(128, emptyList())!!.contains("exit 128"))
+        assertTrue(FirebaseConfigRules.gitProblem(0, emptyList())!!.contains("no files"))
         val gitignore = File("../../.gitignore").readLines()
         assertTrue("google-services.json" in gitignore && "GoogleService-Info.plist" in gitignore)
     }

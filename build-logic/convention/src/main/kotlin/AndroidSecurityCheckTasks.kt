@@ -100,8 +100,17 @@ abstract class DependencyGraphCheckTask : DefaultTask() {
  * project.
  */
 abstract class FossDependenciesCheckTask : DependencyGraphCheckTask() {
+    /** [FossDependencyRules.Configurations] that exist in the project. */
+    @get:Input
+    abstract val availableConfigurations: ListProperty<String>
+
     @TaskAction
     fun check() {
+        val missing = FossDependencyRules.missingConfigurations(availableConfigurations.get())
+        if (missing.isNotEmpty()) {
+            throw GradleException("checkFossDependencies cannot check missing foss configurations: " + missing.joinToString())
+        }
+        logger.info("checkFossDependencies resolved: " + rootComponents.get().keys.sorted().joinToString())
         val violations = FossDependencyRules.violations(componentsByConfiguration())
         if (violations.isNotEmpty()) {
             throw GradleException("foss must not contain proprietary Google/Firebase artifacts or full-only modules:\n" + violations.joinToString("\n"))
@@ -167,14 +176,21 @@ abstract class FossNoGoogleServicesCheckTask : DefaultTask() {
     }
 }
 
-/** crash-reporting AC-22: fails if git tracks a google-services.json or GoogleService-Info.plist. */
+/**
+ * crash-reporting AC-22: fails if git tracks a google-services.json or GoogleService-Info.plist, and fails closed if
+ * `git ls-files` itself fails or lists nothing.
+ */
 abstract class FirebaseConfigCommittedCheckTask : DefaultTask() {
     /** `git ls-files` output, one path per entry. */
     @get:Input
     abstract val trackedFiles: ListProperty<String>
 
+    @get:Input
+    abstract val gitExitCode: Property<Int>
+
     @TaskAction
     fun check() {
+        FirebaseConfigRules.gitProblem(gitExitCode.get(), trackedFiles.get())?.let { throw GradleException(it) }
         val committed = FirebaseConfigRules.committedConfigs(trackedFiles.get())
         if (committed.isNotEmpty()) {
             throw GradleException("Firebase configs must not be committed (git-ignore them):\n" + committed.joinToString("\n"))

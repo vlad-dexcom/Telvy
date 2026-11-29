@@ -295,8 +295,9 @@ object ManifestSecurityRules {
 - `telvy.android.application` registers `check<Variant>ManifestSecurity` for every variant
   (`androidComponents.onVariants`, input `SingleArtifact.MERGED_MANIFEST`), failing on any violation.
 - It also registers `checkFossDependencies`: fails if any `foss` configuration (crash-reporting §3.5:
-  `foss{Debug,Release}{Runtime,Compile}Classpath`, `foss{Debug,Release}UnitTestRuntimeClasspath`,
-  `fossDebugAndroidTestRuntimeClasspath` if present; originally only `fossReleaseRuntimeClasspath`) resolves any module in the
+  `foss{Debug,Release}{Runtime,Compile}Classpath`, `fossDebugUnitTestRuntimeClasspath`,
+  `fossDebugAndroidTestRuntimeClasspath` if present, any other missing one fails; originally only
+  `fossReleaseRuntimeClasspath`) resolves any module in the
   groups `com.google.firebase`, `com.google.android.gms`, `com.google.android.play`, `com.google.mlkit` — and, added
   by the implementation, `com.google.android.datatransport` (Firebase's transport), `com.crashlytics.sdk.android`,
   `io.fabric.sdk.android` (legacy Crashlytics) — or any of their subgroups (pure function `FossDependencyRules`).

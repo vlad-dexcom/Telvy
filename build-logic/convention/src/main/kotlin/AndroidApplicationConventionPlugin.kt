@@ -147,9 +147,9 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         tasks.register<FossDependenciesCheckTask>("checkFossDependencies") {
             group = "verification"
             description = "Fails if any foss configuration contains Google/Firebase proprietary artifacts."
-            FossDependencyRules.Configurations.forEach { name ->
-                configurations.findByName(name)?.let { rootComponents.put(name, it.incoming.resolutionResult.rootComponent) }
-            }
+            val available = FossDependencyRules.Configurations.mapNotNull { configurations.findByName(it) }
+            available.forEach { rootComponents.put(it.name, it.incoming.resolutionResult.rootComponent) }
+            availableConfigurations.set(available.map { it.name })
         }
         tasks.register<FullDependenciesCheckTask>("checkFullDependencies") {
             group = "verification"
@@ -162,12 +162,14 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         tasks.register<FirebaseConfigCommittedCheckTask>("checkNoFirebaseConfigCommitted") {
             group = "verification"
             description = "Fails if git tracks a google-services.json or GoogleService-Info.plist."
-            val output = providers.exec {
+            val git = providers.exec {
                 commandLine("git", "ls-files", "-z")
                 workingDir = rootDir
+                // Checked by the task (fail closed), so a git failure is reported instead of aborting configuration.
                 isIgnoreExitValue = true
-            }.standardOutput.asText
-            trackedFiles.set(output.map { text -> text.split('\u0000').filter { it.isNotEmpty() } })
+            }
+            gitExitCode.set(git.result.map { it.exitValue })
+            trackedFiles.set(git.standardOutput.asText.map { text -> text.split('\u0000').filter { it.isNotEmpty() } })
         }
         tasks.register<NetworkSecurityConfigCheckTask>("checkNetworkSecurityConfig") {
             group = "verification"

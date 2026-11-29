@@ -91,6 +91,7 @@ public class LocalCrashLogWriter(
 
     /** Keeps the newest files while at most [maxFiles] and [maxTotalBytes]; deletes only crash log files. */
     private fun rotate() {
+        CrashLogDirectory.deleteStaleTempFiles(directory)
         var count = 0
         var total = 0L
         for (file in CrashLogDirectory.list(directory)) {

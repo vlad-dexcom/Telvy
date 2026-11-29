@@ -6,6 +6,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.time.DateTimeException
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -19,6 +20,12 @@ import kotlin.time.Instant
 internal object CrashLogDirectory {
     /** `crash-<yyyyMMdd'T'HHmmss'Z'>-<4 hex>.log`; nothing else in the directory is ever listed or deleted. */
     val FileName: Regex = Regex("""crash-(\d{8}T\d{6}Z)-[0-9a-f]{4}\.log""")
+
+    /** Temp files [createTempFile] makes; a crash mid-write can leave one behind. */
+    val TempFileName: Regex = Regex("""\.crash-[0-9]+\.tmp""")
+
+    /** Temp files younger than this may belong to a write in progress (another app instance) and are kept. */
+    val StaleTempAge: Duration = Duration.ofMinutes(1)
 
     val TimestampFormat: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
@@ -55,6 +62,17 @@ internal object CrashLogDirectory {
                 .thenByDescending { it.second }
                 .thenByDescending { it.first.path.name },
         ).map { it.first }
+    }
+
+    /** Deletes this writer's own leftover temp files older than [StaleTempAge]; nothing else. */
+    fun deleteStaleTempFiles(directory: Path, now: java.time.Instant = java.time.Instant.now()) {
+        if (!Files.isDirectory(directory)) return
+        val stale = Files.newDirectoryStream(directory).use { stream ->
+            stream.filter { it.isRegularFile() && TempFileName.matches(it.name) }.filter { path ->
+                runCatching { path.getLastModifiedTime().toInstant().isBefore(now - StaleTempAge) }.getOrDefault(false)
+            }
+        }
+        stale.forEach(::deleteQuietly)
     }
 
     fun deleteQuietly(path: Path) {

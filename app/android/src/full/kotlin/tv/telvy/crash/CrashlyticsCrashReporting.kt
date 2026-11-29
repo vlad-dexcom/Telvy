@@ -55,10 +55,19 @@ internal class CrashlyticsCrashReporting(
         }
     }
 
+    /**
+     * Opt-out is applied to Crashlytics before it is persisted (Crashlytics keeps its own flag, so a crash in between
+     * must not leave cached reports to be sent); opt-in is persisted first, then applied.
+     */
     override suspend fun setEnabled(enabled: Boolean) {
         if (facade == null) return
-        settings.set(AppSettings.CrashReportingEnabled, enabled)
-        withContext(reconcileDispatcher) { reconcile(enabled) }
+        if (enabled) {
+            settings.set(AppSettings.CrashReportingEnabled, true)
+            withContext(reconcileDispatcher) { reconcile(true) }
+        } else {
+            withContext(reconcileDispatcher) { reconcile(false) }
+            settings.set(AppSettings.CrashReportingEnabled, false)
+        }
     }
 
     override fun recordNonFatal(throwable: Throwable) {
