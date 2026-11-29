@@ -66,7 +66,9 @@ class ErrorsTest {
     fun ac12AuthRequiredIsNeverRetryableAndPromptsSignIn() = runComposeUiTest {
         AuthRequiredReason.entries.forEach { assertFalse(AppError.AuthRequired(it, "").isRetryable, it.name) }
         setContent {
-            TelvyTheme { ErrorState(error = AppError.AuthRequired(AuthRequiredReason.ReauthRequired, "x"), onRetry = {}) }
+            TelvyTheme {
+                ErrorState(error = AppError.AuthRequired(AuthRequiredReason.ReauthRequired, "x"), onRetry = {})
+            }
         }
         onNodeWithText("Your sign-in has expired. Sign in again.").assertExists()
         onNodeWithText("Retry").assertDoesNotExist()
