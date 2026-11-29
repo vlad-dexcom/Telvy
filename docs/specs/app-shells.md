@@ -114,7 +114,7 @@ moves it instead of recreating it and keeps `rememberSaveable` state (AC-3). An 
 destinations)` lets tests use stateful destinations. The vertical layouts have a fixed width (side menu 240dp, rail 96dp). The scaffold applies `safeDrawingPadding()` because
 `MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
-`features-public`.
+`features-public` (since features-public PR-B Home and Search are the real screens; Library and Settings still use it).
 Since features-public PR-A the chrome (`TopLevelNavigation`) is shown only while the current destination is
 top-level (or before the first back-stack entry); other destinations get the whole window with `safeDrawingPadding()`
 and `LocalAdaptiveInfo.contentPadding`, except full-window destinations (`isFullWindow()`, the player), which get
@@ -366,7 +366,9 @@ Each AC maps to at least one test named/annotated with its ID. AC-22 is the only
   `platformModule()` + `coreModule` + each flavor module (with `Context` as an extra type).
 - AC-11 Starting Koin with `appModules()` and composing `TelvyApp` does not create `SecureStorage`,
   `HttpClient` or `TelvyDatabase` (recording test overrides), so startup does no keyring access, file I/O for the
-  database, or network I/O.
+  database, or network I/O. (Since features-public PR-B, Home's eager trending load creates the YouTube client and
+  NewPipe source on its first request, on the io dispatcher, never during Koin start or composition; features-public
+  §6.2.)
 - AC-12 `stopKoin()` closes the `HttpClient`, the SQL driver and cancels the app `CoroutineScope`.
 - AC-13 `configureLogging(false)` sets `Log.minLevel = Warn`; `configureLogging(true)` sets `Debug`.
 - AC-14 Each flavor module binds `AppInfo.distribution` `Full` / `Foss` respectively (Android host unit test per

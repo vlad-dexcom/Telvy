@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -102,12 +103,15 @@ class TelvyAppLayoutUiTest : TelvyAppUiTest() {
         item(TopLevelDestination.Home).assertIsFocused()
         press(Key.DirectionDown)
         item(TopLevelDestination.Search).assertIsFocused()
+        press(Key.DirectionUp)
+        item(TopLevelDestination.Home).assertIsFocused()
+        press(Key.DirectionUp)
+        item(TopLevelDestination.Home).assertIsFocused()
+        press(Key.DirectionDown)
         press(Key.Enter)
         assertEquals(TopLevelDestination.Search, currentDestination())
         item(TopLevelDestination.Search).assertIsSelected()
-        press(Key.DirectionUp)
-        item(TopLevelDestination.Home).assertIsFocused()
-        press(Key.DirectionUp)
-        item(TopLevelDestination.Home).assertIsFocused()
+        // features-public AC-21: the real Search screen then puts focus into its query field.
+        onNode(hasContentDescription("Search query")).assertIsFocused()
     }
 }

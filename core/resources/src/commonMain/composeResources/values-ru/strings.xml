@@ -149,4 +149,28 @@
         <item quantity="many">%1$d лет назад</item>
         <item quantity="other">%1$d года назад</item>
     </plurals>
+
+    <!-- features-public: home -->
+    <string name="home_category_live">Прямые трансляции</string>
+    <string name="home_category_music">Музыка</string>
+    <string name="home_category_gaming">Игры</string>
+    <string name="home_category_movies_and_trailers">Фильмы и трейлеры</string>
+    <string name="home_category_podcasts">Подкасты</string>
+    <string name="home_empty">Сейчас здесь пусто.</string>
+    <string name="action_refresh">Обновить</string>
+
+    <!-- features-public: search -->
+    <string name="search_field_hint">Поиск видео, каналов и плейлистов</string>
+    <string name="search_field_description">Поисковый запрос</string>
+    <string name="search_filter_all">Все</string>
+    <string name="search_filter_videos">Видео</string>
+    <string name="search_filter_channels">Каналы</string>
+    <string name="search_filter_playlists">Плейлисты</string>
+    <string name="search_suggestions_title">Подсказки</string>
+    <string name="search_history_title">Недавние запросы</string>
+    <string name="search_history_remove">Удалить «%1$s» из истории</string>
+    <string name="search_history_clear">Очистить историю</string>
+    <string name="search_did_you_mean">Возможно, вы имели в виду: %1$s?</string>
+    <string name="search_showing_results_for">Показаны результаты по запросу: %1$s</string>
+    <string name="search_no_results">Ничего не найдено</string>
 </resources>

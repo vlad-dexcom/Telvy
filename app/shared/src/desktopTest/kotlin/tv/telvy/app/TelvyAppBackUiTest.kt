@@ -40,9 +40,11 @@ class TelvyAppBackUiTest : TelvyAppUiTest() {
         start()
         app(DeviceType.Desktop, 1024.dp, 768.dp)
         item(TopLevelDestination.Home).assertIsFocused()
+        // Library, not Search: the Search query field takes focus there and keeps Esc (the last test below).
+        press(Key.DirectionDown)
         press(Key.DirectionDown)
         press(Key.Enter)
-        assertEquals(TopLevelDestination.Search, currentDestination())
+        assertEquals(TopLevelDestination.Library, currentDestination())
         press(Key.Escape)
         assertEquals(TopLevelDestination.Home, currentDestination())
     }
@@ -52,9 +54,9 @@ class TelvyAppBackUiTest : TelvyAppUiTest() {
     fun ac8EscapeGoesBackOnDesktop() = runComposeUiTest {
         start()
         app(DeviceType.Desktop, 1024.dp, 768.dp)
-        item(TopLevelDestination.Search).performClick()
+        item(TopLevelDestination.Library).performClick()
         waitForIdle()
-        assertEquals(TopLevelDestination.Search, currentDestination())
+        assertEquals(TopLevelDestination.Library, currentDestination())
         press(Key.Escape)
         assertEquals(TopLevelDestination.Home, currentDestination())
         assertNull(runOnIdle { nav.previousBackStackEntry })

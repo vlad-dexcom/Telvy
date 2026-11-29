@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
 
     testImplementation(projects.core.testing)
+    testImplementation(projects.data.youtubeTesting)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.koin.test)
     testImplementation(libs.kotlin.test.junit)

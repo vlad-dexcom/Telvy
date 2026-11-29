@@ -95,8 +95,7 @@ public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modif
     val description = stringResource(Res.string.playlist_card_description, playlist.title, count).trimEnd(' ', ',')
     TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
-            // core:model Playlist has no thumbnails yet (youtube-newpipe adds them); the placeholder box is shown.
-            TelvyImage(emptyList(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            TelvyImage(playlist.thumbnails, contentDescription = null, modifier = Modifier.fillMaxSize())
             if (count.isNotEmpty()) Badge(count, Modifier.align(Alignment.BottomEnd))
         }
         CardText(title = playlist.title, lines = listOf(playlist.owner?.name.orEmpty()))

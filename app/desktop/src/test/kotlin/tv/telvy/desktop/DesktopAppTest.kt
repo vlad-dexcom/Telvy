@@ -35,6 +35,8 @@ import tv.telvy.data.updater.OsSignatureStatus
 import tv.telvy.data.updater.ReleaseInfo
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.updater.UpdateState
+import tv.telvy.data.youtube.api.YouTubeSource
+import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.desktop.crash.createDesktopCrash
 import java.io.File
 import kotlin.test.AfterTest
@@ -73,6 +75,8 @@ class DesktopAppTest {
                 // DesktopCrashReporting is created before Koin (crash-reporting §3.4).
                 LocalCrashLogWriter::class,
                 CoroutineScope::class,
+                // HomeViewModel's categories parameter has a default value.
+                List::class,
             ),
         )
     }
@@ -107,6 +111,7 @@ class DesktopAppTest {
                     desktopAppModule,
                     module {
                         single<SecureStorage> { InMemorySecureStorage() }
+                        single<YouTubeSource> { FakeYouTubeSource() }
                         single<HttpClient> {
                             created = true
                             error("HttpClient must not be created at startup")
@@ -140,9 +145,17 @@ class DesktopAppTest {
     /** AC-20: the window content renders Home on start; the window title is the localized app_name. */
     @Test
     fun ac20WindowRendersHomeWithLocalizedTitle() = runComposeUiTest {
-        // Test doubles for the keyring; nothing else is created at startup (AC-11).
+        // Test doubles for the keyring and YouTube; nothing else is created at startup (AC-11).
         startKoin {
-            modules(appModules(desktopAppModule, module { single<SecureStorage> { InMemorySecureStorage() } }))
+            modules(
+                appModules(
+                    desktopAppModule,
+                    module {
+                        single<SecureStorage> { InMemorySecureStorage() }
+                        single<YouTubeSource> { FakeYouTubeSource() }
+                    },
+                ),
+            )
         }
         var title = ""
         setContent {
@@ -151,8 +164,10 @@ class DesktopAppTest {
         }
         waitForIdle()
         assertEquals("Telvy", title)
-        // The selected menu item and the Home placeholder screen.
-        onAllNodesWithText("Home").assertCountEquals(2)
+        // The selected menu item and the real Home screen (features-public AC-23; the fake source has no trending
+        // videos, so Home shows its empty state).
+        onAllNodesWithText("Home").assertCountEquals(1)
         onNode(isSelected()).assertTextEquals("Home")
+        onAllNodesWithText("Nothing to show right now.").assertCountEquals(1)
     }
 }
