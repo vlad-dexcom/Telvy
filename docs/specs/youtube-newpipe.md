@@ -1,7 +1,7 @@
 # Spec: youtube-newpipe
 
 Task `youtube-newpipe` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `core-modules`
-([spec](core-modules.md)). Status: **proposed** (open questions in §7). The implementation PR must reference the
+([spec](core-modules.md)). Status: **accepted** (decisions in §7). The implementation PR must reference the
 acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in its description.
 
 Cross-spec contracts adopted verbatim (coordinator decision): the PoToken types from `potoken` spec §3.1 (PR #8) and
@@ -75,9 +75,16 @@ public enum class UnavailableReason {
 // :core:model
 public enum class AudioTrackType { Original, Dubbed, Descriptive, Secondary }
 // AudioStream += val trackType: AudioTrackType? = null
-// StreamInfo  += val isLive: Boolean = false, val duration: Duration? = null
+// StreamInfo  += val isLive: Boolean = false, val duration: Duration? = null,
+//                 val requestHeaders: Map<String, String> = emptyMap()   // see constraints below
 // Playlist    += val thumbnails: List<Thumbnail> = emptyList()
 ```
+
+`StreamInfo.requestHeaders` constraints (§7 decision 13): keys are limited to `User-Agent`, `Referer` and `Origin`
+(case-insensitive); `Authorization`, `Cookie` and any other header are never allowed (the mapper rejects them, and the
+`StreamInfo` constructor throws `IllegalArgumentException`). Player engines apply these headers only to requests to
+the host of the stream URL they belong to; the matching engine requirement is added to the player-api spec by the
+player-api implementation PR.
 
 ### 3.2 `:data:youtube-api` — `YouTubeSource`
 
@@ -197,7 +204,7 @@ When NewPipe uses the provider, it puts `visitorData` and `playerRequestPoToken`
 itself and appends `pot=<streamingDataPoToken>` to the streaming URLs it returns. `invalidate()` is called from
 `streams(id, refresh = true)` (§3.2), because the 403 on a stream URL is seen by the player, not by this module.
 
-> **Compatibility note (§7 Q11):** in NewPipeExtractor **v0.27.1** `YoutubeStreamExtractor.setPoTokenProvider` is a
+> **Compatibility note (§7 decision 11):** in NewPipeExtractor **v0.27.1** `YoutubeStreamExtractor.setPoTokenProvider` is a
 > documented no-op ("the extractor doesn't use any client supporting poTokens until SABR support is added"). Streams
 > come from the visionOS InnerTube client, which needs no PoToken, and metadata from WEB without a token. The
 > contract can be implemented and the bridge installed, but with v0.27.1 NewPipe **never calls** it: no `pot` is
@@ -245,7 +252,7 @@ Internal components (names informative, behaviour normative):
 
 - **`KtorDownloader : org.schabi.newpipe.extractor.downloader.Downloader`** — executes NewPipe `Request`s on the
   supplied Ktor `HttpClient` (`runBlocking` on the extractor's IO thread), forwarding method, headers and body and
-  returning code, headers, body and final URL. Before sending it enforces the host allow-list (§7 Q3):
+  returning code, headers, body and final URL. Before sending it enforces the host allow-list (§7 decision 3):
   `youtube.com`, `*.youtube.com`, `youtube-nocookie.com`, `*.youtube-nocookie.com`, `*.googleapis.com`,
   `*.googlevideo.com`, `*.google.com`; other hosts fail with `IOException` (host logged, URL not). Bodies larger
   than `maxResponseBytes` are aborted. HTTP 429 → `ReCaptchaException` (NewPipe convention). No cookie storage
@@ -262,8 +269,8 @@ Internal components (names informative, behaviour normative):
   needs no API change.
 - **Playback headers** — URLs from the visionOS client (`YoutubeParsingHelper.isVisionOsStreamingUrl`) must be
   fetched with the visionOS `User-Agent` (`YoutubeParsingHelper.getVisionOsUserAgent(localization)`); WEB URLs
-  (`isWebStreamingUrl`) with `Origin`/`Referer: https://www.youtube.com`. These are exposed as the proposed
-  `StreamInfo.requestHeaders` (§7 Q13), answering player-api §6.2 (b).
+  (`isWebStreamingUrl`) with `Origin`/`Referer: https://www.youtube.com`. These are exposed as
+  `StreamInfo.requestHeaders` (§3.1, §7 decision 13), answering player-api §6.2 (b).
 - **`TelvyRhinoContextFactory : org.mozilla.javascript.ContextFactory`** — installed with
   `ContextFactory.initGlobal` (before any NewPipe call). `onContextCreated` sets a `ClassShutter` that returns
   `false` for every class name, interpreted mode, an instruction observer that aborts the script once
@@ -282,7 +289,7 @@ Internal components (names informative, behaviour normative):
   - `video` contains only progressive (`DeliveryMethod.PROGRESSIVE_HTTP`) video-only streams; muxed streams and
     OTF/post-live streams that need a generated manifest are excluded. `audio` contains progressive audio streams.
   - Stream fields M1/M2 as in the §3.1 table; `mimeType` from NewPipe `MediaFormat` (streams without a known format
-    are dropped, since M2 makes it non-null); `initRange`/`indexRange` only when both bounds are ≥ 0.
+    are dropped with a `Log.d` naming the itag only, never the URL, since M2 makes it non-null); `initRange`/`indexRange` only when both bounds are ≥ 0.
   - Audio: `trackId`, `displayName` (M1), `language` (BCP-47 from `audioLocale`), `trackType` from NewPipe
     `AudioTrackType`. `isDefault` is true for the original track (`ORIGINAL`, or the only track when there is no
     track info); all streams of one track share the flag.
@@ -389,7 +396,10 @@ that fails on unexpected requests.
 - AC-10 (M4) Subtitles are mapped with language and `isAutoGenerated`; every URL is an https timed-text URL with
   `fmt=vtt`, and the fixture response for it is WebVTT (`WEBVTT` header).
 - AC-11 Every `StreamInfo` whose URLs are visionOS streaming URLs has `requestHeaders["User-Agent"]` equal to
-  NewPipe's visionOS user agent; WEB URLs get `Origin`/`Referer` `https://www.youtube.com` (if Q13 is accepted).
+  NewPipe's visionOS user agent; WEB URLs get `Origin`/`Referer` `https://www.youtube.com`; `requestHeaders` never
+  contains a key other than `User-Agent`/`Referer`/`Origin`, and constructing a `StreamInfo` with `Authorization`,
+  `Cookie` or any other key throws `IllegalArgumentException`. A stream with an unknown `MediaFormat` is dropped with a
+  debug log that contains no URL.
 - AC-12 A live fixture sets `isLive` and `hlsUrl`/`dashUrl`; OTF/post-live streams are excluded; a video with no
   playable stream and no manifest URL yields `Failure(Unavailable(Unsupported))`.
 - AC-13 (M3) `expiresAt` equals the smallest `expire` parameter of returned stream URLs, or the
@@ -434,7 +444,7 @@ that fails on unexpected requests.
   `Success` reaches NewPipe as `PoTokenResult(visitorData, playerRequestPoToken.value, streamingDataPoToken.value)`;
   `Failure`, a throwing provider and one exceeding `poTokenTimeout` produce `null`; an invalid video ID returns
   `null` without calling the provider; the default provider is `UnavailablePoTokenProvider`.
-- AC-31 (conditional, §7 Q11) With a fake provider returning tokens **and a NewPipe version that invokes the
+- AC-31 (conditional, §7 decision 11) With a fake provider returning tokens **and a NewPipe version that invokes the
   provider**, the recorded WEB player request carries the provider's
   `visitorData` in its context and the player-request token, and
   returned stream URLs carry `pot=<streamingDataPoToken>`. With v0.27.1 this AC is replaced by a canary test: a
@@ -519,59 +529,61 @@ Consumers:
   binds `YouTubeSource` in Koin; enables desugaring.
 - `features-public`: depends on `:data:youtube-api` only and tests with `FakeYouTubeSource`.
 - `player-*`: consume `StreamInfo` (separate video/audio, codec, HDR, audio tracks M1, DASH ranges M2, `expiresAt`
-  M3, WebVTT M4, `requestHeaders` if Q13 accepted); on `PlayerError.SourceExpired` the caller re-resolves with
+  M3, WebVTT M4, `requestHeaders`, applied only to the stream's own host); on `PlayerError.SourceExpired` the caller re-resolves with
   `streams(id, refresh = true)`.
 - A future InnerTube-based source can implement `YouTubeSource` and reuse `YouTubeSourceContract`.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the coordinator on behalf of the user during review of this spec.
 
 1. **Where does `PoTokenProvider` live?** *Decided by coordinator:* in `:data:youtube-api`, contract verbatim from
    `potoken` §3.1 (§3.3). The implementation PR updates the plan §2 module descriptions accordingly.
-2. **`core:model`/`core:common` additions (§3.1).** M1–M6 are adopted from `player-api` §6.2. *Proposal* for the
-   rest: accept `AppError.Unavailable`/`Parsing`, `AudioTrackType`, `StreamInfo.isLive`/`duration` and
-   `Playlist.thumbnails` as additive, defaulted changes, made by whichever of `player-api`/`player-media3`/this
+2. **`core:model`/`core:common` additions (§3.1).** M1–M6 are adopted from `player-api` §6.2. *Decision* for the
+   rest: accept `AppError.Unavailable`/`Parsing`, `AudioTrackType`, `StreamInfo.isLive`/`duration`/
+   `requestHeaders` (decision 13) and `Playlist.thumbnails` as additive, defaulted changes, made by whichever of `player-api`/`player-media3`/this
    task lands first, together with the `core-modules.md` update.
 3. **Downloader host allow-list.** Fail-closed on unknown hosts could break when NewPipe starts using a new Google
-   host. *Proposal:* keep the allow-list (§3.4); a rejection logs the host at `warn` so the nightly/manual smoke test
+   host. *Decision:* keep the allow-list (§3.4); a rejection logs the host at `warn` so the nightly/manual smoke test
    reveals it, and the list is updated by release.
-4. **OTF / post-live streams and muxed streams.** *Proposal:* MVP exposes only progressive video-only + audio streams
+4. **OTF / post-live streams and muxed streams.** *Decision:* MVP exposes only progressive video-only + audio streams
    and YouTube's HLS/DASH URLs; OTF/DVR (need NewPipe's `YoutubeOtfDashManifestCreator`/`YoutubePostLiveStreamDvr…`)
    are deferred to `player-media3`, which can request an additive `StreamInfo` field later. Muxed (itag 18) is not
    exposed.
 5. **JitPack as a repository.** NewPipeExtractor releases are published only on JitPack (Maven Central has snapshots
-   only). *Proposal:* use JitPack restricted with `exclusiveContent` to TeamNewPipe groups + dependency verification
+   only). *Decision:* use JitPack restricted with `exclusiveContent` to TeamNewPipe groups + dependency verification
    checksums; building NewPipe from source (git submodule/included build) is the fallback if JitPack becomes
    unreliable.
 6. **`rhino-engine` (javax.script provider).** NewPipe declares it but extraction only uses Rhino core.
-   *Proposal:* exclude `org.mozilla:rhino-engine` if AC-8/AC-32 still pass, to remove an extra script entry point.
-7. **PoToken timeout.** *Proposal:* bridge hard cap `poTokenTimeout = 35 s`, above `potoken`'s `mintTimeout`
+   *Decision:* exclude `org.mozilla:rhino-engine` if AC-8/AC-32 still pass, to remove an extra script entry point.
+7. **PoToken timeout.** *Decision:* bridge hard cap `poTokenTimeout = 35 s`, above `potoken`'s `mintTimeout`
    (30 s), so the provider's own timeout normally fires first. Rejection feedback is `invalidate()` via
    `streams(refresh = true)`.
 8. **Trending categories.** YouTube removed the general Trending page; NewPipe's deprecated `Trending` kiosk is not
-   exposed. *Proposal:* `TrendingCategory` covers the five remaining kiosks; `features-public` home uses `Live` and
+   exposed. *Decision:* `TrendingCategory` covers the five remaining kiosks; `features-public` home uses `Live` and
    `Music` by default.
-9. **Redaction of googlevideo `ip`/`n` parameters.** *Proposal:* not needed in `Redactor` because this module never
+9. **Redaction of googlevideo `ip`/`n` parameters.** *Decision:* not needed in `Redactor` because this module never
    logs stream URLs (AC-35) and models omit URLs from `toString` (AC-4); add `ip` to `Redactor` if another module
    starts logging such URLs.
-10. **Fixture size.** Player JS is ~2–3 MB. *Proposal:* gzip fixtures, share one player-JS fixture across scenarios,
+10. **Fixture size.** Player JS is ~2–3 MB. *Decision:* gzip fixtures, share one player-JS fixture across scenarios,
     budget ≤ 15 MB in the repo; re-record with `recordFixtures` when YouTube changes break the live smoke test.
-11. **PoToken contract vs. NewPipeExtractor v0.27.1 (cannot work as specified today).** NewPipe's
+11. **PoToken contract vs. NewPipeExtractor v0.27.1 (the contract cannot work end-to-end with this NewPipe version).** NewPipe's
     `YoutubeStreamExtractor.setPoTokenProvider` is a no-op in v0.27.1: NewPipe dropped PoToken-using clients until it
     supports SABR, and fetches streams through the visionOS client. Consequences: (a) `potoken` tokens and its
     `visitorData` are never used by `youtube-newpipe`; (b) no `pot=` in stream URLs, so `invalidate()` is never
     triggered from here; (c) `PoTokenClient.WebEmbedded` is never requested (NewPipe's interface only has a WEB
-    method). *Proposal:* keep the contract and install the bridge (forward-compatible, zero cost); make AC-31
-    conditional with a canary test (§4); tell `potoken` that MVP playback does not depend on it, so `potoken` can be
-    re-prioritised (e.g. after `features-public`) unless `innertube` needs it. Alternative (rejected): have
+    method). *Decision:* keep the contract and install the bridge (forward-compatible, zero cost); make AC-31
+    conditional with a canary test (§4); MVP playback must not depend on `potoken`. Alternative (rejected): have
     `youtube-newpipe` call InnerTube WEB with PoTokens itself — that duplicates NewPipe's player parsing and SABR work.
 12. **`PoTokenResult.visitorData` is a plain `String` in a data class.** Its generated `toString()` prints
     `visitorData`, which `core-modules` treats as sensitive (`X-Goog-Visitor-Id` is redacted). Adopted verbatim as
-    instructed; *proposal* for the `potoken` spec: override `PoTokenResult.toString()` to `"PoTokenResult([REDACTED])"`.
+    instructed; *Decision:* the `potoken` implementation PR overrides `PoTokenResult.toString()` and updates its spec.
     `youtube-newpipe` never logs the object either way (AC-35).
 13. **Playback request headers (answers player-api §6.2 (b)).** visionOS streaming URLs need the visionOS
-    `User-Agent`, which only the data layer knows (it depends on NewPipe's client version constants). *Proposal:* one
+    `User-Agent`, which only the data layer knows (it depends on NewPipe's client version constants). *Decision:* one
     more additive `core:model` field, `StreamInfo.requestHeaders: Map<String, String> = emptyMap()`, populated as in
-    §3.4 and copied by the player into `PlaybackItem.headers`; covered by AC-11. Never contains cookies or
-    `Authorization`.
-14. **M2 `mimeType: String` is non-null.** NewPipe's `MediaFormat` can be `null` for unknown itags. *Proposal:* drop
-    such streams (they cannot be described in a DASH manifest anyway) rather than make `mimeType` nullable.
+    §3.4 and copied by the player into `PlaybackItem.headers`. Only `User-Agent`, `Referer`, `Origin` are allowed;
+    `Authorization`/`Cookie` never; engines apply them only to the stream's own host (§3.1); covered by AC-11.
+14. **M2 `mimeType: String` is non-null.** NewPipe's `MediaFormat` can be `null` for unknown itags. *Decision:* drop
+    such streams (they cannot be described in a DASH manifest anyway) rather than make `mimeType` nullable; the drop
+    is logged at debug level without URLs (AC-11).
