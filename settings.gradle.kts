@@ -32,5 +32,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "telvy"
 
 include(":core:common")
+include(":core:designsystem")
+include(":core:resources")
 include(":app:android")
 include(":app:desktop")

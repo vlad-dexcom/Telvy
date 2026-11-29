@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Telvy</string>
+
+    <string name="action_ok">ОК</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_retry">Повторить</string>
+    <string name="action_back">Назад</string>
+
+    <string name="state_loading">Загрузка…</string>
+    <string name="state_empty">Здесь пока ничего нет</string>
+    <string name="error_generic">Что-то пошло не так</string>
+    <string name="error_network">Нет соединения. Проверьте сеть и повторите попытку.</string>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_search">Поиск</string>
+    <string name="nav_library">Библиотека</string>
+    <string name="nav_settings">Настройки</string>
+
+    <plurals name="subscriber_count">
+        <item quantity="one">%1$d подписчик</item>
+        <item quantity="few">%1$d подписчика</item>
+        <item quantity="many">%1$d подписчиков</item>
+        <item quantity="other">%1$d подписчика</item>
+    </plurals>
+</resources>

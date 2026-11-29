@@ -40,10 +40,11 @@ Signatures are the contract; parameter defaults may be tuned in the implementati
 ### 3.1 Device type and adaptive layout (`.adaptive`)
 
 ```kotlin
+/** UI form factor (layout target), not the runtime platform — see the note below the table. */
 public enum class DeviceType { Tv, Phone, Desktop }
 
-/** Android: Tv when UiModeManager reports UI_MODE_TYPE_TELEVISION or FEATURE_LEANBACK is present, else Phone.
- *  Desktop: always Desktop. (expect/actual) */
+/** Android: Tv when UiModeManager reports UI_MODE_TYPE_TELEVISION or FEATURE_LEANBACK is present, else Phone
+ *  (tablets, foldables and ChromeOS devices included). Desktop: always Desktop. (expect/actual) */
 @Composable public expect fun rememberDeviceType(): DeviceType
 
 public enum class WindowWidthSizeClass { Compact, Medium, Expanded }   // < 600dp, < 840dp, >= 840dp
@@ -76,6 +77,8 @@ public data class AdaptiveInfo(
     }
 }
 
+/** Provided by TelvyRoot. Default outside TelvyRoot (previews, isolated tests):
+ *  AdaptiveInfo.of(DeviceType.Phone, 360.dp, 640.dp) — a compact phone. */
 public val LocalAdaptiveInfo: ProvidableCompositionLocal<AdaptiveInfo>
 
 /** Places [navigation] as a bottom bar, rail or side menu per LocalAdaptiveInfo and [content] beside it. */
@@ -94,6 +97,16 @@ Navigation rules of `AdaptiveInfo.of`:
 | Tv | SideMenu | SideMenu | SideMenu |
 | Phone (incl. tablets) | BottomBar | NavigationRail | NavigationRail |
 | Desktop | NavigationRail | NavigationRail | SideMenu |
+
+`DeviceType` vs `core:common` `Platform`: `Platform` (Android / Desktop) is the runtime platform; `DeviceType` is the
+UI form factor — one Android APK runs as `Tv` or `Phone`, so `Platform` cannot express it. `:core:designsystem` does
+not depend on `core:common` (§6) and maps nothing from `Platform`; no other device enum is introduced. Code that needs
+the form factor uses `DeviceType`, code that needs the platform uses `Platform`.
+
+ChromeOS (Chromebooks running the Android APK) reports neither TV mode nor Leanback, so it is `DeviceType.Phone`:
+it gets phone/tablet layouts by window size (NavigationRail at Medium/Expanded width) and `InputMode.Touch` as the
+initial mode; mouse or keyboard use then switches `LocalInputMode` to Mouse/Remote at runtime (§3.2). A dedicated
+ChromeOS mapping (e.g. to `Desktop`) is out of scope until a real need appears.
 
 ### 3.2 Input mode (`.input`)
 
@@ -117,6 +130,7 @@ public class InputModeState(initial: InputMode) {
 public fun Key.isNavigationKey(): Boolean
 
 @Composable public fun rememberInputModeState(deviceType: DeviceType): InputModeState
+/** Provided by TelvyRoot; default outside it: InputMode.defaultFor(Phone) = Touch (matches LocalAdaptiveInfo). */
 public val LocalInputMode: ProvidableCompositionLocal<InputMode>
 
 /** Observes (never consumes) pointer events and key events of the subtree and updates [state]. */
@@ -213,7 +227,9 @@ public fun TelvyRoot(
 ### 3.5 Base components (`.component`)
 
 All interactive components are focusable, clickable with Enter / DirectionCenter / touch / mouse, and use
-`focusHighlight`.
+`focusHighlight`. Accessibility semantics: `TelvyButton` and `TelvyCard` expose `Role.Button` (and `disabled` when
+not enabled); `TelvyChip` exposes `Role.Button` plus its `selected` state; `TelvyLoading` exposes an indeterminate
+progress bar.
 
 ```kotlin
 @Composable public fun TelvySurface(
@@ -299,6 +315,12 @@ Each AC is covered by at least one test whose name or KDoc references the AC num
 20. **AC-20** `./gradlew prePr` passes; `:core:designsystem` depends only on `:core:resources` and Compose
     libraries (no `data/*`, `player/*`, `feature/*`) — verified by build and review.
 
+21. **AC-21** (UI) Accessibility semantics: `TelvyButton` and `TelvyCard` have `Role.Button`; `TelvyChip` has
+    `Role.Button` and reports `selected` = true / false.
+22. **AC-22** (UI) Outside `TelvyRoot`, `LocalAdaptiveInfo` is `AdaptiveInfo.of(Phone, 360.dp, 640.dp)` and
+    `LocalInputMode` is `Touch`; under `TelvyRoot`, `LocalAdaptiveInfo` reflects the given device type and the measured
+    window, and `AdaptiveScaffold` uses its navigation layout.
+
 ## 5. §3 security checklist
 
 | §3 item | Applies? | How |
@@ -343,3 +365,17 @@ All proposals were accepted by the user.
 5. **Tablets are `DeviceType.Phone`** with Medium/Expanded layouts; no separate device type.
 6. **UI tests run on the desktop JVM only** (no Robolectric/emulator in `prePr`); Android relies on the same common
    code plus the manual device matrix (§5). Robolectric host tests may be added later.
+
+## 8. Changes made in the implementation PR
+
+Spec review nits (non-blocking) addressed together with the implementation, no new public API:
+
+1. **Default of `LocalAdaptiveInfo` / `LocalInputMode` outside `TelvyRoot`** defined (compact phone, Touch) — previews
+   and isolated tests get deterministic values; covered by AC-22.
+2. **`DeviceType` vs `core:common` `Platform`** documented in §3.1 (different concepts, no third enum, no dependency).
+3. **Accessibility semantics** of components defined in §3.5; covered by AC-21.
+4. **ChromeOS → `Phone`** behavior documented in §3.1.
+5. **Supply chain (§5 item 10) clarification**: besides the two new JetBrains artifacts, `verification-metadata.xml`
+   gains SHA-256 entries for their transitive dependencies (AndroidX lifecycle/core/activity, JetBrains lifecycle,
+   `kotlinx-coroutines-test`, …) from the existing Google/Maven Central repositories. `:core:resources` desktop tests
+   use `compose.desktop.currentOs` (already verified for `app/desktop`) because desktop `getString` needs Skiko.
