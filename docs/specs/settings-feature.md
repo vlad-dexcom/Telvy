@@ -21,7 +21,7 @@ Sections, in this order:
 | **Accounts** | Account list with the active marker; switch account; use as guest; sign out (with confirmation); "Add account" and "Sign in again" (both open `SignInRoute`); messages for "secure storage unavailable" and "account limit reached" | auth §2, §6; app-shells §3 (`SignInRoute` entry point) |
 | **Playback** | Quality cap, preferred codec, default speed, preferred audio language, subtitle language, software decoding (not on TV), AFR on/off and pause (only where AFR is supported), autoplay next | player-api §2; features-public §2, §3.3, §7 decision 7 |
 | **Search** | Search suggestions on/off, record search history on/off, "Clear search history" (with confirmation) | features-public §3.3 |
-| **Privacy** | SponsorBlock (with its sub-options "send views" and the 8 per-category actions), Return YouTube Dislike, DeArrow (with its sub-option "thumbnails"), all exactly as fixed by third-party §3.7; BotGuard/PoToken on/off; record YouTube watch history on/off; crash reporting consent (Android `full`) or local crash logs with "Open folder" and "Clear" (Desktop) | plan §3.9; third-party §3.7; potoken §2, §6; innertube §7 decision 7; crash-reporting §2, §6, §7 decisions 2, 3, 6 |
+| **Privacy** | SponsorBlock (with its sub-options "send views" and the 8 per-category actions), Return YouTube Dislike, DeArrow (with its sub-option "thumbnails"), all exactly as fixed by third-party §3.7; BotGuard/PoToken on/off; record watch history on/off (local and account); crash reporting consent (Android `full`) or local crash logs with "Open folder" and "Clear" (Desktop) | plan §3.9; third-party §3.7; potoken §2, §6; library §2, §3.2 (innertube §7 decision 7); crash-reporting §2, §6, §7 decisions 2, 3, 6 |
 | **Language** | App language: System, English, Русский | this spec, §7 Q1 |
 | **Backup** | Encrypted export, encrypted import, reset all settings to defaults | plan §3.4; core-modules §2; auth §2 |
 | **About** | App name, version and distribution; GPL-3.0 notice and source URL; "Check for updates" (opens `UpdateRoute`) and the update auto-check toggle (not in `foss`); open-source licenses | updater §2, §6, §7 decision 14 |
@@ -44,8 +44,11 @@ FocusSystem; every screen reads `LocalAdaptiveInfo`; `:feature:settings` main co
   actions through `SponsorBlockCategories`, and the §3.7 description and attribution strings (which `third-party`
   adds to `:core:resources`).
 - The BotGuard runner itself (`potoken`). This task only adds the shared key (§3.1) and its toggle.
-- Wiring `RecordWatchHistory` into playback (`player-ui` checks it before `startWatchSession`, innertube §7
-  decision 7) and wiring `SoftwareDecoding` into `PlaybackPreferences` — see §6 for who does it.
+- Honouring `RecordWatchHistory`: `library`'s `DefaultPlaybackHistory` owns it and gates both the local
+  `watch_history` rows and the account `WatchSession` (library §3.2, §3.4); player-ui only calls `PlaybackHistory`.
+  This task only renders the toggle. Wiring `SoftwareDecoding` into `PlaybackPreferences` — see §6.
+- Clearing local watch history from Settings (Library already offers it for the guest, library AC-19); a possible
+  follow-up.
 - Account history management on YouTube (remove item, clear, pause) — innertube §7 decision 6.
 - Brand accounts, per-account settings. All settings are app-wide.
 - A first-run crash-consent prompt (crash-reporting §7 decision 3).
@@ -70,7 +73,10 @@ allowed if this spec is updated in the same PR (an "Implementation notes" sectio
 public object AppSettings {
     // … existing keys unchanged …
 
-    /** innertube §7 decision 7: player-ui calls startWatchSession only when true. Default on (YouTube behaviour). */
+    /**
+     * library §3.2 (merged spec): honoured only by DefaultPlaybackHistory; false = no local watch_history row and no
+     * account WatchSession. Default on (YouTube behaviour). Added by whichever of library PR-L1 and this PR merges first.
+     */
     public val RecordWatchHistory: SettingKey.BooleanKey = SettingKey.BooleanKey("record_watch_history", true)
 
     /** potoken §3.2/§7 decision 10. Same name and default as potoken's PoTokenSettings.BotGuardEnabled. */
@@ -105,6 +111,9 @@ public interface Settings {
     public suspend fun edit(block: SettingsEditor.() -> Unit)
 }
 ```
+
+`RecordWatchHistory` is owned by library §3.2 (same name, type and default as above); whichever of library PR-L1
+and this implementation PR merges first adds it, the other reuses it.
 
 The third-party keys are owned by third-party §3.7 and are normative here: `SponsorBlockEnabled` (`true`),
 `SponsorBlockSendViews` (`sponsorblock_send_views`, new, `false`), `ReturnDislikeEnabled` (default changed to
@@ -465,7 +474,9 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
   and a value stored under `update_auto_check` before this change is read unchanged.
 - AC-2 A JVM test reflects over `AppSettings` and fails if a declared key is missing from `AppSettings.all`, and over
   `AppSettings.all` and fails if a key is neither in `SettingsRegistry` nor in an explicit "not editable here" list in
-  the test (the list is empty in this task).
+  the test. That list is empty in this task: every `AppSettings` key is in the registry, and the updater's internal
+  keys are declared in `:data:updater` `UpdateSettings`, not in `AppSettings`, so they are outside this check (AC-3
+  covers them).
 - AC-3 `SettingsRegistry` contains exactly the §3.6 table; the updater's internal keys are not in it; every
   validator accepts the key's default and rejects at least one out-of-range value.
 - AC-4 `Settings.edit` on `DataStoreSettings` commits all changes in one DataStore `edit`: every `Preferences`
@@ -512,7 +523,9 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
   third-party §3.7 description string (`thirdparty_sponsorblock_desc`, `thirdparty_sponsorblock_views_desc`,
   `thirdparty_ryd_desc`, `thirdparty_dearrow_desc`, `thirdparty_dearrow_thumbs_desc`), and the section shows
   `thirdparty_attribution_sponsorblock` and `thirdparty_attribution_ryd`. BotGuard's description says that turning it
-  off can break playback. With empty storage the toggles show the §3.7 defaults: SponsorBlock on, every other
+  off can break playback. The "Record watch history" description (`settings_record_watch_history_desc`) says that
+  turning it off stops both the local history on this device and the YouTube account history (library §3.2). With
+  empty storage the toggles show the §3.7 defaults: SponsorBlock on, every other
   third-party toggle off.
 - AC-52 Parent toggles: while `SponsorBlockEnabled` is false, "Send views" and every category row are shown disabled
   (not focusable on TV, `disabled()` semantics) with their stored values unchanged, and `setSegmentAction` writes
@@ -641,7 +654,7 @@ public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntr
 | 3.6 Updates | Yes | Only the entry point and the auto-check toggle; the updater's rollback state (`update_highest_seen_version`) can never be imported (AC-29). Hidden in `foss` (AC-41). |
 | 3.7 Remote JS | No | License texts and descriptions are plain text; no WebView. The BotGuard toggle only gates the potoken runner. |
 | 3.8 Logs | Yes | No passwords, keys, plaintext, paths, URIs or account identifiers in logs (AC-15, AC-38). Errors are mapped to `SettingsMessage` without exception messages. |
-| 3.9 Privacy | **Core** | Each third-party service (SponsorBlock, RYD, DeArrow) and its sub-options (SponsorBlock views and categories, DeArrow thumbnails) are shown with the third-party §3.7 defaults (only SponsorBlock on; everything that sends the full video ID off) and descriptions of what is sent (AC-17, AC-52, AC-53); BotGuard, YouTube watch-history recording, search suggestions and search history can be switched off; crash reporting stays opt-in with the Installation ID disclosed (AC-17…AC-19). Consent is never imported. |
+| 3.9 Privacy | **Core** | Each third-party service (SponsorBlock, RYD, DeArrow) and its sub-options (SponsorBlock views and categories, DeArrow thumbnails) are shown with the third-party §3.7 defaults (only SponsorBlock on; everything that sends the full video ID off) and descriptions of what is sent (AC-17, AC-52, AC-53); BotGuard, watch-history recording (local and account, via library's gate), search suggestions and search history can be switched off; crash reporting stays opt-in with the Installation ID disclosed (AC-17…AC-19). Consent is never imported. |
 | 3.10 Supply chain | Yes | One new build-time plugin (AboutLibraries) with dependency-verification entries; no new runtime library (BouncyCastle, kotlinx.serialization, activity-compose are already used). |
 | 3.11 R8 / debuggable | Yes | kotlinx.serialization models of the backup format keep their serializers (existing rules); release build is part of `prePr`. |
 | 3.12 DIAL / cast | No | — |
@@ -652,22 +665,25 @@ Tasks:
 
 - **Depends on `features-public`** (PR-A and PR-B merged): `:core:ui`, `HardcodedUiText`, `verifyFeatureDependencies`,
   the §3.3 keys, `displayLanguageName`, `SearchHistoryRepository`.
-- **Depends on merged** `auth` (`AuthRepository`, `SignInRoute`), `innertube` (decision 7), `updater`
+- **Depends on merged** `auth` (`AuthRepository`, `SignInRoute`), `innertube`, `updater`
   (`UpdateRoute`, `UpdateSettings.AutoCheck`, `UpdateService.Disabled` in `foss`), `crash-reporting`
-  (`CrashReporting`, `LocalCrashLogs`), `core-modules` (`Settings`, `Crypto`, BouncyCastle), `designsystem`,
+  (`CrashReporting`, `LocalCrashLogs`), `library` (`RecordWatchHistory` semantics), `core-modules` (`Settings`, `Crypto`, BouncyCastle), `designsystem`,
   `app-shells`.
 - **`potoken`** (spec merged, implementation not yet): uses `AppSettings.BotGuardEnabled` (§3.1). Whichever merges
   second makes `PoTokenSettings.BotGuardEnabled` point to it.
 - **`player-ui`** (features-public PR-C): maps `SoftwareDecoding` (`auto` → `engine.defaults.allowSoftwareDecoding`,
-  `on` → true, `off` → false) and checks `RecordWatchHistory` before `startWatchSession`. If PR-C is merged before this
-  implementation PR, this PR adds that mapping and its test to `PlayerViewModel`; otherwise PR-C does.
+  `on` → true, `off` → false). If PR-C is merged before this implementation PR, this PR adds that mapping and its
+  test to `PlayerViewModel`; otherwise PR-C does. `PlayerViewModel` never reads `RecordWatchHistory` (see `library`).
 - **`third-party`** (spec #29): provides `:data:thirdparty-api` (`SponsorBlockCategories`) with
   `FakeSponsorBlockCategories` in `:data:thirdparty-testing`, the §3.7 keys and defaults, and the §3.7 strings.
   The settings implementation PR needs `:data:thirdparty-api` on main. If third-party has not landed yet, the
   settings PR lands without the categories rows (and without AC-53), and a follow-up adds them; the five keys are
   added by whichever PR merges first (§3.1). New keys a later task adds must be registered in `SettingsRegistry`
   (AC-2 forces a decision on exportability).
-- **`library`**: none; it observes `RecordWatchHistory` only if it writes history.
+- **`library`** (spec #28 merged): owns and honours `RecordWatchHistory` in `DefaultPlaybackHistory` (local rows and
+  account `WatchSession`, library §3.2, §3.4, AC-10); player-ui reaches history only through `PlaybackHistory`
+  (library PR-L2). The key is added by whichever of library PR-L1 and this PR merges first; this task only renders
+  the toggle and its description.
 
 Modules:
 
