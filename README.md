@@ -43,6 +43,18 @@ build resolve the native artifacts of every desktop OS so they are all recorded:
   prePr
 ```
 
+## YouTube fixtures and live smoke test
+
+`:data:youtube-newpipe` tests replay recorded HTTP fixtures offline. Two developer-only tasks talk to real YouTube and
+are not part of `check`/`prePr`:
+
+```bash
+./gradlew :data:youtube-newpipe:recordFixtures    # re-record (optionally -PfixtureTests='*SearchFixtureTest*')
+./gradlew :data:youtube-newpipe:liveSmokeTest     # YouTubeSourceContract against real YouTube
+```
+
+Review the fixture diff after recording: `FixtureScanTest` fails on cookies, `visitorData` or `ip`/`pot` values.
+
 ## Project layout
 
 - `build-logic/` — convention plugins: `telvy.kmp.library`, `telvy.compose`, `telvy.android.application`,

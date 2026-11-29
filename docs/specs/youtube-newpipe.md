@@ -16,7 +16,7 @@ NewPipeExtractor with the §3 security requirements enforced and covered by test
 |---|---|
 | `:data:youtube-api` | `YouTubeSource` interface, its request/response models, `PageToken`, and the `PoTokenProvider` hook. `commonMain` only, no JVM/NewPipe types. |
 | `:data:youtube-newpipe` | `NewPipeYouTubeSource` on NewPipeExtractor in the shared `jvmCommon` source set (Android + Desktop): search, suggestions, video details, streams (separate video/audio, AV1/VP9/H.264, audio tracks, subtitles), related, channel and tabs, playlist, trending. Ktor-backed NewPipe `Downloader`, PoToken bridge, Rhino `ClassShutter` (§3.7). |
-| `:data:youtube-testing` | `FakeYouTubeSource` for feature tests and the reusable `YouTubeSourceContract` test suite; `FixtureDownloader` for recorded HTTP fixtures. Used only from test source sets. |
+| `:data:youtube-testing` | `FakeYouTubeSource` for feature tests and the reusable `YouTubeSourceContract` test suite. NewPipe-free; used only from test source sets. The NewPipe-specific `FixtureDownloader` lives in `:data:youtube-newpipe`'s test sources (§8.11). |
 
 Feature modules depend on `:data:youtube-api` only (plan §2 rule); `NewPipeYouTubeSource` is wired in `app/*` via DI.
 
@@ -110,7 +110,9 @@ public interface YouTubeSource {
 }
 
 /** Opaque continuation. Valid only for the source instance/app version that produced it; never persist it. */
-@JvmInline public value class PageToken(public val value: String)
+@JvmInline public value class PageToken(public val value: String) {
+    override fun toString(): String = "PageToken([REDACTED])"   // §8.1: continuations embed visitorData
+}
 public data class Page<out T>(val items: List<T>, val next: PageToken?)
 
 public enum class SearchFilter { All, Videos, Channels, Playlists }
@@ -186,7 +188,10 @@ public data class PoTokenResult(
     /** Session-bound token appended as `pot=` to streaming URLs. */
     val streamingDataPoToken: PoToken,
     val expiresAt: Instant,
-)
+) {
+    /** Redacts visitorData and both tokens (potoken spec Q13). */
+    override fun toString(): String
+}
 
 /** Base64url token; toString() is "[REDACTED]" so it cannot leak through logs or string templates. */
 @JvmInline public value class PoToken(public val value: String) {
@@ -252,9 +257,11 @@ Internal components (names informative, behaviour normative):
 
 - **`KtorDownloader : org.schabi.newpipe.extractor.downloader.Downloader`** — executes NewPipe `Request`s on the
   supplied Ktor `HttpClient` (`runBlocking` on the extractor's IO thread), forwarding method, headers and body and
-  returning code, headers, body and final URL. Before sending it enforces the host allow-list (§7 decision 3):
-  `youtube.com`, `*.youtube.com`, `youtube-nocookie.com`, `*.youtube-nocookie.com`, `*.googleapis.com`,
-  `*.googlevideo.com`, `*.google.com`; other hosts fail with `IOException` (host logged, URL not). Bodies larger
+  returning code, headers, body and final URL. Before sending, and again for every redirect hop, it enforces the
+  host allow-list (§7 decision 3): `youtube.com`, `*.youtube.com`, `youtube-nocookie.com`, `*.youtube-nocookie.com`,
+  `*.googleapis.com`, `*.googlevideo.com`; other hosts fail with a `SecurityException` subclass (not an
+  `IOException`, so the client's retry policy never repeats it; host logged, URL not). `*.google.com`
+  is not allowed (§8.2). A `User-Agent` set by NewPipe replaces the client's default agent (visionOS needs its own). Bodies larger
   than `maxResponseBytes` are aborted. HTTP 429 → `ReCaptchaException` (NewPipe convention). No cookie storage
   (`HttpCookies` is not installed): only `Cookie` headers NewPipe sets on a request are sent.
 - **`PoTokenBridge : org.schabi.newpipe.extractor.services.youtube.PoTokenProvider`** — installed with
@@ -284,8 +291,8 @@ Internal components (names informative, behaviour normative):
   - IDs extracted through NewPipe link handlers and validated with `core:model` parsers; items with missing or
     invalid IDs are dropped (debug log with item type only), never a failure of the whole call.
   - Video codec from the codec string: `av01*` → `AV1`, `vp9`/`vp09*` → `VP9`, `avc1*` → `H264`; any other codec
-    is dropped. `isHdr` = VP9 profile 2 (`vp09.02.*`) or AV1 with 10-bit depth and HDR itag (YouTube HDR itags
-    330–337, 694–702).
+    is dropped. `isHdr` = VP9 profile 2 (`vp09.02.*`, or NewPipe's bare `vp9` codec string on the VP9.2 HDR itags
+    330–337) or AV1 with 10-bit depth and HDR itag (YouTube HDR itags 330–337, 694–702).
   - `video` contains only progressive (`DeliveryMethod.PROGRESSIVE_HTTP`) video-only streams; muxed streams and
     OTF/post-live streams that need a generated manifest are excluded. `audio` contains progressive audio streams.
   - Stream fields M1/M2 as in the §3.1 table; `mimeType` from NewPipe `MediaFormat` (streams without a known format
@@ -330,6 +337,14 @@ Internal components (names informative, behaviour normative):
   | anything else | `Unknown` |
 
   `AppError.message` never contains URLs with query strings or token values (it passes through `Redactor`).
+  `Network`/`Parsing`/`Security`/`Unknown` keep the original throwable as `cause` (logged only through `Log`, which
+  redacts throwable messages).
+- **Channel handle** — NewPipe v0.27.1 parses but does not expose the `@handle`; it is read from the channel browse
+  response NewPipe fetched (`metadata.channelMetadataRenderer.vanityChannelUrl`, else the page header) through a
+  response tap in the installed downloader; `null` if absent.
+- **Upcoming premieres/streams** — NewPipe fails their extraction (`LIVE_STREAM_OFFLINE`). `videoDetails` then
+  maps the `videoDetails` object of the player response NewPipe fetched (`isUpcoming = true`, `publishedAt` =
+  scheduled start, no channel avatar/subscriber count); `streams`/`related` return `Unavailable(Unsupported)`.
 
 Module also ships `consumer-rules.pro` (R8 keep/dontwarn rules for NewPipeExtractor, Rhino, jsoup, protobuf-lite)
 so `app/android` release builds work without app-level rules.
@@ -350,17 +365,40 @@ public class FakeYouTubeSource : YouTubeSource {
 public abstract class YouTubeSourceContract {
     protected abstract fun createSource(): YouTubeSource
     protected abstract val scenario: ContractScenario   // IDs/queries known to the fixtures (or to the fake)
+    protected open fun onContractTest(name: String) {}   // called before createSource(), e.g. to pick a recording
+    protected open val timeout: Duration = 1.minutes     // per contract test; the live run raises it
     // tests: IDs valid, URLs https, pages chain until next == null, errors are Failure not exceptions, …
 }
+public data class ContractScenario(
+    val searchQuery: String, val videoId: VideoId, val missingVideoId: VideoId, val channelId: ChannelId,
+    val playlistId: PlaylistId, val trendingCategory: TrendingCategory = TrendingCategory.Live, val maxPages: Int = 5,
+)
 
-/** Replays recorded HTTP exchanges (in order) for NewPipe; fails the test on any unexpected request. */
-public class FixtureDownloader(resourceDir: String) : Downloader      // jvm only
+```
+
+Internal to `:data:youtube-newpipe`'s `jvmCommonTest` (not public API, §8.11):
+
+```kotlin
+/**
+ * Replays recorded HTTP exchanges (in order) for NewPipe; fails the test on any unexpected request. A request is
+ * matched to the first unused exchange with the same method, scrubbed URL and scrubbed-body hash; once those are used
+ * the last one is replayed again (tests sharing a scenario record each distinct exchange once).
+ */
+internal class FixtureDownloader(resourceDir: String) : Downloader
+/** Recorder used by `recordFixtures`; answers already-recorded requests from the recording. */
+internal class FixtureRecorder(delegate: Downloader, scenarioDir: File) : Downloader
+/** The scrubber applied when recording (and to request bodies before hashing on replay). */
+internal object FixtureScrubber
 ```
 
 Fixtures live in `data/youtube-newpipe/src/jvmCommonTest/resources/fixtures/<scenario>/` as one gzipped JSON file
-per exchange (`method`, `url`, request body hash, `status`, response headers, body). They are produced by a
+per exchange (`method`, `url`, request body hash, `status`, response headers, body); bodies above 256 KiB (player JS,
+large InnerTube responses) are stored once, content-addressed, in `fixtures/_shared/`. Before each scenario the tests
+reset NewPipe's static caches and seed its random generator, so recording and replay send identical requests. They are produced by a
 developer-only `./gradlew :data:youtube-newpipe:recordFixtures` task, which passes everything through a scrubber
-(removes `Set-Cookie`/`Cookie`, `visitorData`, `VISITOR_INFO1_LIVE`, `ip=`/`pot=` values, `Authorization`).
+(removes `Set-Cookie`/`Cookie`, `Authorization`, `VISITOR_INFO1_LIVE`, `ip=`/`pot=` values, and visitor IDs in every
+form: keyed `visitorData`/`VISITOR_DATA`, `serviceTrackingParams` `{"key":"visitor_data","value":…}` pairs, and any
+standalone `Cgt…` base64 token, plain, JSON-escaped or URL-encoded).
 `./gradlew :data:youtube-newpipe:liveSmokeTest` runs the contract against real YouTube; neither task is part of
 `check`/`prePr` (plan §5 nightly smoke run is triggered manually/locally, as there is no CI).
 
@@ -371,8 +409,9 @@ Each AC maps to at least one test named/annotated with its ID. Unless noted, tes
 that fails on unexpected requests.
 
 **API module**
-- AC-1 `:data:youtube-api` and every `:feature:*` module resolve no `com.github.TeamNewPipe*` or `org.mozilla:rhino*`
-  artifact; a build check (`verifyYouTubeApiIsolation`, wired into `check`) fails otherwise.
+- AC-1 `:data:youtube-api`, `:data:youtube-testing` and every `:feature:*` module resolve no `com.github.TeamNewPipe*`
+  or `org.mozilla:rhino*` artifact on their main **or test** compile/runtime classpaths; a build check
+  (`verifyYouTubeApiIsolation`, wired into `check`) fails otherwise.
 - AC-2 `PageToken` round-trips NewPipe `Page` (url, id, ids, body, cookies); malformed, truncated and wrong-version
   tokens yield `Failure(AppError.Parsing)` with no request sent to the engine.
 - AC-3 `PoToken.toString()`, `PoTokenResult.toString()` and string templates containing them reveal neither token
@@ -411,7 +450,8 @@ that fails on unexpected requests.
 - AC-16 `playlist` returns details, thumbnails and the first page; `playlistItems` follows `next` until `null`; a mix
   (`RD…`) playlist fixture works.
 - AC-17 `trending` for each `TrendingCategory` requests the matching NewPipe kiosk (`live`, `trending_music`,
-  `trending_gaming`, `trending_movies_and_shows`, `trending_podcasts_episodes`) and returns videos.
+  `trending_gaming`, `trending_movies_and_shows`, `trending_podcasts_episodes`) and returns videos (see §8.4 for the
+  kiosks NewPipe v0.27.1 currently cannot parse).
 - AC-18 Items with missing/invalid IDs are dropped without failing the call; `-1` counts/durations become `null`;
   `//` thumbnails become `https:`, `http:` thumbnails are dropped.
 - AC-19 `NewPipeYouTubeSource` passes `YouTubeSourceContract`, and so does a configured `FakeYouTubeSource`.
@@ -420,7 +460,9 @@ that fails on unexpected requests.
 - AC-20 Each row of the §3.4 error-mapping table is covered (exception thrown via `FixtureDownloader`/fake extractor
   → expected `AppError`); no public method throws anything but `CancellationException`.
 - AC-21 Cancelling a call whose request is blocked in `MockEngine` cancels the engine request within 1 s and
-  propagates `CancellationException` (not a `Failure`).
+  propagates `CancellationException` (not a `Failure`); after cancellation no further request of that extraction
+  reaches the engine, even if NewPipe catches the failure and continues (the downloader keeps the thread interrupted
+  and fails every later request with `InterruptedIOException`).
 - AC-22 All extractor work runs on `DispatcherProvider.io` (verified with `TestDispatcherProvider`).
 - AC-23 `videoDetails` + `streams` + `related` for one ID within `cacheTtl` cause one player extraction; after the
   TTL (advanced `FakeClock`) or `updateLocale` a new extraction happens; the cache never exceeds `cacheSize`;
@@ -466,8 +508,10 @@ that fails on unexpected requests.
 - AC-35 With `Log.minLevel = Verbose` and a `RecordingLogSink` across the whole fixture suite (incl. AC-30/31
   tokens), no log entry contains a `googlevideo.com` URL, `pot=`, `sig=`, any PoToken or visitorData value, or a
   response body.
-- AC-36 A test scans all fixture files and fails if they contain `Set-Cookie`/`Cookie`/`Authorization` headers,
-  `VISITOR_INFO1_LIVE`, a non-placeholder `visitorData`, or `ip=`/`pot=` values other than the scrubber placeholder.
+- AC-36 A test scans all fixture files — raw, with each exchange body decoded (JSON-unescaped) and URL-decoded — and
+  fails if they contain `Set-Cookie`/`Cookie`/`Authorization` headers, `VISITOR_INFO1_LIVE`, a non-placeholder
+  `visitorData`/`visitor_data` value, any standalone `Cgt…` visitor-ID token, or `ip=`/`pot=` values other than the
+  scrubber placeholder.
 
 **Build (§3.10, §3.11)**
 - AC-37 JitPack is declared once in `settings.gradle.kts` inside `exclusiveContent` restricted to the
@@ -576,9 +620,10 @@ All proposals below were accepted by the coordinator on behalf of the user durin
     conditional with a canary test (§4); MVP playback must not depend on `potoken`. Alternative (rejected): have
     `youtube-newpipe` call InnerTube WEB with PoTokens itself — that duplicates NewPipe's player parsing and SABR work.
 12. **`PoTokenResult.visitorData` is a plain `String` in a data class.** Its generated `toString()` prints
-    `visitorData`, which `core-modules` treats as sensitive (`X-Goog-Visitor-Id` is redacted). Adopted verbatim as
-    instructed; *Decision:* the `potoken` implementation PR overrides `PoTokenResult.toString()` and updates its spec.
-    `youtube-newpipe` never logs the object either way (AC-35).
+    `visitorData`, which `core-modules` treats as sensitive (`X-Goog-Visitor-Id` is redacted). *Decision (updated in
+    review of the implementation PR):* this task, which owns the type in `:data:youtube-api`, overrides
+    `PoTokenResult.toString()` to redact `visitorData` and both tokens (AC-3; potoken spec Q13). `youtube-newpipe`
+    never logs the object either way (AC-35).
 13. **Playback request headers (answers player-api §6.2 (b)).** visionOS streaming URLs need the visionOS
     `User-Agent`, which only the data layer knows (it depends on NewPipe's client version constants). *Decision:* one
     more additive `core:model` field, `StreamInfo.requestHeaders: Map<String, String> = emptyMap()`, populated as in
@@ -587,3 +632,45 @@ All proposals below were accepted by the coordinator on behalf of the user durin
 14. **M2 `mimeType: String` is non-null.** NewPipe's `MediaFormat` can be `null` for unknown itags. *Decision:* drop
     such streams (they cannot be described in a DASH manifest anyway) rather than make `mimeType` nullable; the drop
     is logged at debug level without URLs (AC-11).
+
+## 8. Implementation notes (implementation PR)
+
+Deviations found while implementing against NewPipeExtractor v0.27.1 and live YouTube (2026-11-29), with the tests
+that pin them:
+
+1. **`PageToken.toString()` is redacted.** NewPipe continuations carry `visitorData` (kiosk `Page.id`, request
+   bodies); printing a token would leak it into logs (plan §3.8). No API change.
+2. **`*.google.com` removed from the allow-list** (review finding). No request of NewPipe v0.27.1 goes to a
+   `google.com` host: the full fixture recording and the live smoke test ran through `KtorDownloader` with the
+   narrowed list. If NewPipe starts needing one, add that exact host (fail-closed; AC-27 asserts `www.google.com`,
+   `accounts.google.com` and `consent.google.com` are rejected).
+3. **Interface language (AC-25).** `YoutubeService.getSupportedLocalizations()` in v0.27.1 contains only `en-GB`, so
+   NewPipe always sends `hl=en-GB`; `create`/`updateLocale` still set NewPipe's preferred `Localization` (asserted)
+   and `gl` follows `country` (asserted in the recorded request).
+4. **Trending (AC-17).** With the current YouTube responses NewPipe v0.27.1 returns no items for
+   `trending_music`/`trending_movies_and_shows` and fails to parse `trending_podcasts_episodes` (`Parsing`). The
+   kiosk mapping is asserted for all five categories with a fake gateway; the fixture test requires videos from
+   `Live` and `Gaming` and a `Success` or `Parsing` result (never an exception) for the other three.
+5. **Deobfuscation (AC-8).** v0.27.1 returns only visionOS streaming URLs, which need no signature/`n`
+   deobfuscation, and NewPipe's own n/sig function extraction does not match the current player JS (it fails the
+   same way in NewPipe's default Rhino). AC-8 therefore asserts that (a) recorded player JS gives the same result in
+   the sandbox as in NewPipe's unmodified Rhino (run in a child JVM without any global `ContextFactory`), and (b) deobfuscation-style JS (closures, splice/reverse,
+   try/catch) returns the same value through `JavaScript.run` in the sandbox as in an unsandboxed context.
+6. **HDR (AC-8).** The visionOS client returns no HDR formats for the HDR fixture video (asserted: no `isHdr`);
+   HDR itag/codec-string mapping (VP9.2, bare `vp9` on 330–337, AV1 10-bit on 694–702) is tested on NewPipe stream
+   objects.
+7. **AC-30 "NewPipe's static provider".** `YoutubeStreamExtractor.setPoTokenProvider` is a no-op without a getter in
+   v0.27.1; the test asserts the bridge installed by the factory (and the AC-31 canary covers NewPipe's use).
+8. **AC-38.** `app/android` is wired to this module by `app-shells`; this PR enables core library desugaring in the
+   Android application convention plugin and verified an R8 release build and lint of `app/android` with the module
+   added temporarily.
+9. **Fixture recording.** The upcoming-premiere scenario (`video-upcoming`) cannot be re-recorded at will;
+   `recordFixtures` keeps it.
+10. **`NewPipeConfig` validates its values** (non-blank `languageTag`, 2-letter `country`, positive timeouts, sizes)
+    and throws `IllegalArgumentException` otherwise, so a misconfiguration fails at startup, not on first use.
+11. **Fixture replay moved out of `:data:youtube-testing`** (review finding). `FixtureDownloader` extends NewPipe's
+    `Downloader`, so keeping it in `:data:youtube-testing` would put NewPipe and Rhino on every feature test classpath
+    (AC-1 gap). It now lives, `internal`, in `:data:youtube-newpipe`'s test sources together with `FixtureRecorder` and
+    `FixtureScrubber`; `:data:youtube-testing` has no NewPipe dependency and is itself checked by AC-1.
+12. **`streams(refresh = true)`** wraps `PoTokenProvider.invalidate()` like every other call: a provider that throws
+    yields a `Failure` (cancellation is rethrown).

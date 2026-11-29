@@ -4,6 +4,7 @@ import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.register
 import org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension
 
@@ -29,6 +30,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 minSdk = libs.intVersion("android-minSdk")
                 targetSdk = libs.intVersion("android-targetSdk")
             }
+            // NewPipeExtractor (via :data:youtube-newpipe) uses java.nio.file APIs that need desugaring below API 26/33.
+            compileOptions { isCoreLibraryDesugaringEnabled = true }
             flavorDimensions += "distribution"
             productFlavors {
                 create("full") { dimension = "distribution" }
@@ -60,6 +63,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 disable += "ObsoleteLintCustomCheck"
             }
         }
+        dependencies { add("coreLibraryDesugaring", libs.library("desugar-jdk-libs-nio")) }
         extensions.configure<KotlinAndroidProjectExtension> {
             jvmToolchain(libs.intVersion("jvmToolchain"))
         }

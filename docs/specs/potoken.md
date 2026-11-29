@@ -76,7 +76,10 @@ public data class PoTokenResult(
     /** Session-bound token appended as `pot=` to streaming URLs. */
     val streamingDataPoToken: PoToken,
     val expiresAt: Instant,
-)
+) {
+    /** Redacts visitorData and both tokens: "PoTokenResult(visitorData=[REDACTED], …, expiresAt=…)" (Q13). */
+    override fun toString(): String
+}
 
 /** Base64url token; toString() is "[REDACTED]" so it cannot leak through logs or string templates. */
 @JvmInline public value class PoToken(public val value: String) {
@@ -319,7 +322,8 @@ device/OS, not part of `prePr` (Q6), with results stated in the implementation P
   nonce, unknown fields, wrong types, extra terminal messages and payloads > 64 KiB.
 - AC-18 During a full fake run with `Log.minLevel = Verbose` and network logging at `Headers`, the
   `RecordingLogSink` contains no token, `visitorData`, integrity token or BotGuard response value
-  (`PoToken.toString()` is `[REDACTED]`).
+  (`PoToken.toString()` is `[REDACTED]`; `PoTokenResult.toString()` redacts `visitorData` and both tokens, Q13 —
+  covered in `:data:youtube-api` by youtube-newpipe AC-3).
 
 **URL allow-list (commonTest — the single policy used by both runners)**
 - AC-19 `isAllowedNavigation` is true only for the initial load of exactly `WRAPPER_URL`; it is false for any later
@@ -389,7 +393,7 @@ device/OS, not part of `prePr` (Q6), with results stated in the implementation P
 | § | Applies | How it is satisfied |
 |---|---|---|
 | 3.1 Network | Yes | Kotlin HTTP uses `core:network` (HTTPS-only, TLS 1.2+, system trust) plus `HostAllowList` (AC-15); WebView mixed content never allowed, SSL errors never overridden, JCEF `onCertificateError` cancels (AC-21, AC-30). |
-| 3.2 Tokens | Yes | PoTokens live only in memory (no disk); `PoToken` redacts `toString()`; OAuth tokens/SecureStorage are never passed to the isolated process (§3.4). |
+| 3.2 Tokens | Yes | PoTokens live only in memory (no disk); `PoToken` and `PoTokenResult` redact `toString()` (Q13); OAuth tokens/SecureStorage are never passed to the isolated process (§3.4). |
 | 3.3 Auth header isolation | Yes | The BotGuard client is a separate `HttpClient` without the auth plugin and without cookies (AC-15). |
 | 3.4 Backups | Yes | Nothing persisted; Android WebView profile is wiped after each run (AC-25) and lives in app-private storage excluded by `allowBackup=false`; JCEF cache in a temp dir deleted on exit (AC-33). |
 | 3.5 Android components | Yes | Only `PoTokenService`, `exported=false`, own process, no intent-filter, same-UID check (AC-27, AC-28). |
@@ -479,3 +483,9 @@ point to item n.
 12. **JCEF without Chromium sandbox** on some OSes. *Decision*: accept as residual risk (mitigated by no network, no
     bridges, child process, short lifetime, wiped profile); never add `--no-sandbox` ourselves where the sandbox is
     available; revisit when JCEF supports it on all OSes.
+13. **`PoTokenResult.toString()` redacts `visitorData`** (review finding on the `youtube-newpipe` implementation PR,
+    which owns the contract types in `:data:youtube-api`). The data-class `toString()` would print `visitorData`,
+    which `core-modules` treats as sensitive (`X-Goog-Visitor-Id`). *Decision*: the `youtube-newpipe` implementation
+    PR overrides `toString()` to `PoTokenResult(visitorData=[REDACTED], playerRequestPoToken=[REDACTED],
+    streamingDataPoToken=[REDACTED], expiresAt=<instant>)`, tested by youtube-newpipe AC-3; `equals`/`hashCode`/`copy`
+    stay data-class generated. This supersedes youtube-newpipe §7 decision 12 ("the `potoken` PR overrides it").

@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class StreamModelsTest {
     private val signed = "https://rr1---sn-abc.googlevideo.com/videoplayback?sig=SIGVALUE&pot=POTVALUE&ip=1.2.3.4"
@@ -54,5 +55,28 @@ class StreamModelsTest {
         assertEquals(1, created.video.size)
         assertEquals(created, created.copy())
         assertEquals(created.hashCode(), created.copy().hashCode())
+    }
+
+    @Test
+    fun ac39IsLiveAndDurationTakePartInValueSemantics() {
+        val vod = info().copy(duration = 213.seconds)
+        val live = vod.copy(isLive = true, duration = null)
+        assertFalse(info().isLive)
+        assertEquals(null, info().duration)
+        assertEquals(213.seconds, vod.duration)
+        assertTrue(live.isLive)
+        assertFalse(vod == live)
+        assertFalse(vod == info())
+        assertEquals(vod, vod.copy())
+        assertEquals(vod.hashCode(), vod.copy().hashCode())
+        assertTrue("isLive=true" in live.toString() && "duration=3m 33s" in vod.toString(), vod.toString())
+    }
+
+    @Test
+    fun ac39AudioTrackTypeAndPlaylistThumbnailsDefaultToEmpty() {
+        val audio = info().audio.single()
+        assertEquals(null, audio.trackType)
+        assertTrue("trackType=Dubbed" in audio.copy(trackType = AudioTrackType.Dubbed).toString())
+        assertEquals(emptyList(), Playlist(PlaylistId("PLabc"), "t", null, null).thumbnails)
     }
 }
