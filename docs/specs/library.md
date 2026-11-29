@@ -399,6 +399,11 @@ flow changes as follows. `features-public.md` is updated in the same PR.
 2. **Recording**: right after the first `load`, the VM calls `history.startRecording(PlaybackSubject(id,
    details.video.title, details.video.channel, duration, isLive))`, once per `PlayerViewModel`.
    - The VM forwards `onProgress(position, isPlaying)` at most once per second of `PlaybackProgress`.
+     *PR-L2 detail:* "per second" is measured in position, starting with the first playing report; a
+     playing → paused change is forwarded at once, so `DefaultPlaybackHistory` can write it (§3.4). The VM also bounds
+     `resumePosition` with `withTimeoutOrNull(ResumeLookupTimeout)`, so an implementation that ignores its contract
+     still cannot block playback (AC-29).
+   - Each `onSeek` is forwarded before the seek command, with the target clamped to `[0, duration]`.
    - `seekTo`, `seekBy`, `skipSegment` and `startOver` each forward `onSeek(from, to)`.
    - On `ItemEnded` it calls `finish(duration)`. In `onCleared` it calls `finish(lastPosition)`; that is a no-op if
      the item already ended. Autoplay replacement clears the VM, so it also calls `finish`.
@@ -420,6 +425,10 @@ A new `libraryModule`, included by `appModules()` after `authModule`, binds:
   Library destination resolves it in a `LaunchedEffect` on `dispatchers.io` (first Library composition).
 - `viewModel { LibraryViewModel(get(), get(), get()) }`
 - PR-L2: the `PlayerViewModel` binding passes `get<PlaybackHistory>()`.
+- *PR-L2 helper:* an internal `PlaybackHistoryLoader` (`single`, in `libraryModule`) resolves `PlaybackHistory` once
+  on `dispatchers.io`. The Library destination starts it; the `PlayerRoute` destination shows its loading state until
+  both the engine and the history are resolved, so the `PlayerViewModel` binding never creates the history (and opens
+  the database) on the main thread. Later compositions get the resolved value at once.
 
 `TelvyApp` registers `composable<LibraryRoute> { LibraryScreen(…) }` in place of the placeholder:
 
@@ -633,7 +642,7 @@ On a TV device and on macOS:
 | PR-L1 | `:data:auth-api` (`AuthRepository`), `:data:auth` (`DefaultAuthRepository`, app wiring), `:feature:auth` + `SignInRoute` | merged (#13) |
 | PR-L1 | `:core:ui` (`ContentGrid`, `ContentRow`, `Pager`, `PagedList`, `VideoCard`, `ChannelCard`, `PlaylistCard`, `ErrorState`), `openVideoCard`/`openChannel`/`openPlaylist` in `:app:shared` | merged (#23, #27) |
 | PR-L1 | `:core:database`, `:core:settings`, `:core:security` (`Crypto.sha256`), `:core:designsystem`, `:core:resources` | merged |
-| PR-L2 | features-public PR-C: `:feature:player-ui` (`PlayerViewModel`, `PlayerUiState`, overlay, `PlayerScreen`), `VideoRoute`/`PlayerRoute` destinations. This spec references the interfaces in features-public §3.7. | **in progress** |
+| PR-L2 | features-public PR-C: `:feature:player-ui` (`PlayerViewModel`, `PlayerUiState`, overlay, `PlayerScreen`), `VideoRoute`/`PlayerRoute` destinations. This spec references the interfaces in features-public §3.7. | merged (#31, #35) |
 
 Until PR-C registers `VideoRoute`/`PlayerRoute`, video cards in Library are no-ops, as on Home (features-public
 AC-23). PR-L1 does not wait for PR-C.

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import org.koin.dsl.module
 import tv.telvy.core.common.AppResult
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.database.TelvyDatabase
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.model.Account
@@ -156,6 +157,7 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
                     created += "PlaybackHistory(main=${SwingUtilities.isEventDispatchThread()})"
                     PlaybackHistory.None
                 }
+                single { PlaybackHistoryLoader(get<DispatcherProvider>().io) { getKoin().get<PlaybackHistory>() } }
                 single<TelvyDatabase> {
                     created += "TelvyDatabase"
                     get<DatabaseHandle>().database

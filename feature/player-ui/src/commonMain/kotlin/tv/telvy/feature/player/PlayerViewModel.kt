@@ -110,7 +110,7 @@ public data class PlayerUiState(
     val hasNext: Boolean = false,
     /** Transient "Skipped: <category>" message after SegmentEvent.Skipped. */
     val skipped: Segment? = null,
-    /** Where playback resumed from history (library §3.7); non-null shows "Start over" until [PlayerViewModel.startOver]. */
+    /** Resume position from history (library §3.7); non-null shows "Start over" until [PlayerViewModel.startOver]. */
     val resumedFrom: Duration? = null,
 )
 
@@ -389,7 +389,8 @@ public class PlayerViewModel(
             val resume = resumePosition(d, isLive)
             item = newItem
             ui.update { it.copy(isResolving = false, resumedFrom = resume) }
-            command { controller.load(newItem, preferences, resume ?: args.startPosition.coerceAtLeast(Duration.ZERO), true) }
+            val start = resume ?: args.startPosition.coerceAtLeast(Duration.ZERO)
+            command { controller.load(newItem, preferences, start, true) }
             startRecording(d, isLive)
             loadNext()
         }

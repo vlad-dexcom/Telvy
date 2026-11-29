@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -36,17 +38,26 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyLoading
+import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.core.resources.Res
+import tv.telvy.core.resources.player_resumed_at
+import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.player.api.PlaybackStatus
 import tv.telvy.player.api.ui.ScaleMode
 import tv.telvy.player.api.ui.VideoSurfaceRenderer
-import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -187,6 +198,20 @@ private fun BoxScope.PlayingLayers(
     state.menu?.let { menu ->
         PlayerMenuPanel(state, menu, actions, asBottomSheet = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone)
     }
+}
+
+/** The transient "Resumed at m:ss" message (library §3.7 step 3). */
+@Composable
+private fun BoxScope.ResumedMessage(position: Duration) {
+    val spacing = TelvyTheme.spacing
+    TelvyText(
+        stringResource(Res.string.player_resumed_at, TelvyFormat.duration(position)),
+        color = Color.White,
+        modifier = Modifier.align(Alignment.TopCenter).padding(LocalAdaptiveInfo.current.contentPadding)
+            .padding(spacing.m).background(Color.Black.copy(alpha = ScrimAlpha)).padding(spacing.s)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag(PlayerTags.RESUMED),
+    )
 }
 
 /** User-facing actions; every one counts as user activity (§3.7.4). */

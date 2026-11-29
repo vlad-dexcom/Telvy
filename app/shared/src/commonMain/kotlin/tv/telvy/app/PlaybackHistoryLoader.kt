@@ -13,9 +13,10 @@ import kotlin.coroutines.CoroutineContext
  * Resolves the [PlaybackHistory] singleton on [background] (library §3.8): its creation opens the database and starts
  * the account purge, so it never runs on the main thread or at app start. The first Library or player composition
  * starts it; later compositions get the resolved value at once, so returning to the player shows no loading frame.
+ * Without a [background] context (UI tests) it resolves synchronously on the first [start].
  */
 internal class PlaybackHistoryLoader(
-    private val background: CoroutineContext,
+    private val background: CoroutineContext?,
     private val resolve: () -> PlaybackHistory,
 ) {
     private val state = MutableStateFlow<PlaybackHistory?>(null)
@@ -27,7 +28,11 @@ internal class PlaybackHistoryLoader(
     fun start(): StateFlow<PlaybackHistory?> {
         if (!started) {
             started = true
-            CoroutineScope(SupervisorJob() + background).launch { state.value = resolve() }
+            if (background == null) {
+                state.value = resolve()
+            } else {
+                CoroutineScope(SupervisorJob() + background).launch { state.value = resolve() }
+            }
         }
         return state.asStateFlow()
     }

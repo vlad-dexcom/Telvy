@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlin.time.Duration
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -65,7 +64,6 @@ import tv.telvy.core.resources.player_pip
 import tv.telvy.core.resources.player_play
 import tv.telvy.core.resources.player_play_now
 import tv.telvy.core.resources.player_replay
-import tv.telvy.core.resources.player_resumed_at
 import tv.telvy.core.resources.player_seek_bar
 import tv.telvy.core.resources.player_settings
 import tv.telvy.core.resources.player_skip_segment
@@ -284,20 +282,6 @@ internal fun BoxScope.Cues(state: PlayerUiState) {
             .background(Color.Black.copy(alpha = CueScrimAlpha)).padding(horizontal = 8.dp, vertical = 4.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(PlayerTags.CUES),
-    )
-}
-
-/** The transient "Resumed at m:ss" message (library §3.7 step 3). */
-@Composable
-internal fun BoxScope.ResumedMessage(position: Duration) {
-    val spacing = TelvyTheme.spacing
-    TelvyText(
-        stringResource(Res.string.player_resumed_at, TelvyFormat.duration(position)),
-        color = Color.White,
-        modifier = Modifier.align(Alignment.TopCenter).padding(LocalAdaptiveInfo.current.contentPadding)
-            .padding(spacing.m).background(Color.Black.copy(alpha = ScrimAlpha)).padding(spacing.s)
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag(PlayerTags.RESUMED),
     )
 }
 
