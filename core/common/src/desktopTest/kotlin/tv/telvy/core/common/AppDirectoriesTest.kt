@@ -42,6 +42,10 @@ class AppDirectoriesTest {
             Paths.get(home, "AppData", "Local", "Telvy", "Cache"),
             resolveCacheDir("Windows 11", home) { null },
         )
+        assertEquals(
+            Paths.get(home, "AppData", "Local", "Telvy", "Cache"),
+            resolveCacheDir("Windows 11", home) { "relative" },
+        )
         assertEquals(Paths.get("/xdg-cache", "telvy"), resolveCacheDir("Linux", home) { "/xdg-cache" })
         assertEquals(Paths.get(home, ".cache", "telvy"), resolveCacheDir("Linux", home) { null })
         assertEquals(Paths.get(home, ".cache", "telvy"), resolveCacheDir("Linux", home) { "relative" })

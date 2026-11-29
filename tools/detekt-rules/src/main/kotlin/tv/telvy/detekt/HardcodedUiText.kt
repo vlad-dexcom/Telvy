@@ -20,9 +20,11 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 
 /**
  * features-public AC-2: user-visible text comes from `:core:resources`. Reports a string literal (other than `""`)
- * passed as `text` to `TelvyText`/`TelvyMessage` (named or first positional argument), or as a `label`,
- * `actionLabel`, `message`, `title` or `contentDescription` argument of any call, and assigned to a
- * `contentDescription` semantics property. Purely interpolated templates (`"$name"`) are allowed.
+ * passed as `text` to `TelvyText`/`TelvyMessage`, or as a `label`, `actionLabel`, `message`, `title`, `subtitle` or
+ * `contentDescription` argument, and assigned to a `contentDescription` semantics property. Named arguments are
+ * matched by name for any call; positional arguments by the [POSITIONAL] table of the designsystem/core:ui
+ * components and Compose `Image` (no type resolution needed, so the plain `detekt` task reports them too).
+ * Purely interpolated templates (`"$name"`) are allowed.
  */
 class HardcodedUiText(config: Config = Config.empty) : Rule(config) {
     override val issue: Issue = Issue(
@@ -35,13 +37,16 @@ class HardcodedUiText(config: Config = Config.empty) : Rule(config) {
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         val callee = (expression.calleeExpression as? KtNameReferenceExpression)?.getReferencedName()
+        val positional = POSITIONAL[callee].orEmpty()
+        var allPositionalSoFar = true
         expression.valueArguments.forEachIndexed { index, argument ->
             val name = argument.getArgumentName()?.asName?.asString()
-            val isText = callee in TEXT_COMPOSABLES &&
-                (name == "text" || (name == null && index == 0 && !argument.isSpread))
-            if (isText || name in TEXT_PARAMETERS) {
-                argument.getArgumentExpression()?.let(::check)
+            if (name != null || argument.isSpread) allPositionalSoFar = false
+            val isText = when {
+                name != null -> name in TEXT_PARAMETERS || (name == "text" && callee in TEXT_COMPOSABLES)
+                else -> allPositionalSoFar && index in positional
             }
+            if (isText) argument.getArgumentExpression()?.let(::check)
         }
     }
 
@@ -77,6 +82,19 @@ class HardcodedUiText(config: Config = Config.empty) : Rule(config) {
 
     private companion object {
         val TEXT_COMPOSABLES = setOf("TelvyText", "TelvyMessage")
-        val TEXT_PARAMETERS = setOf("label", "actionLabel", "message", "title", "contentDescription")
+        val TEXT_PARAMETERS = setOf("label", "actionLabel", "message", "title", "subtitle", "contentDescription")
+
+        /** Positional indices of UI-text parameters (signatures in designsystem §3.5 and features-public §3.2). */
+        val POSITIONAL: Map<String, Set<Int>> = mapOf(
+            "TelvyText" to setOf(0),
+            "TelvyMessage" to setOf(0, 2),
+            "TelvyChip" to setOf(0),
+            "TelvyError" to setOf(2),
+            "ContentRow" to setOf(0),
+            "ChannelCard" to setOf(3),
+            "TelvyIcon" to setOf(1),
+            "TelvyImage" to setOf(1),
+            "Image" to setOf(1),
+        )
     }
 }

@@ -113,7 +113,7 @@ public object AppDirectories {
     /** Not created by this call. macOS ~/Library/Application Support/Telvy, Windows %APPDATA%\Telvy,
      *  Linux/other ${XDG_CONFIG_HOME:-~/.config}/telvy (a relative XDG_CONFIG_HOME is ignored, per the XDG spec). */
     public val dataDir: java.nio.file.Path
-    /** Not created by this call. macOS ~/Library/Caches/Telvy, Windows %LOCALAPPDATA%\Telvy\Cache,
+    /** Not created by this call. macOS ~/Library/Caches/Telvy, Windows %LOCALAPPDATA%\Telvy\Cache (relative ignored),
      *  Linux/other ${XDG_CACHE_HOME:-~/.cache}/telvy (a relative XDG_CACHE_HOME is ignored). Added by
      *  features-public PR-A for the image disk cache: disposable data must not live next to settings/database. */
     public val cacheDir: java.nio.file.Path

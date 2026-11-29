@@ -99,6 +99,7 @@ class TelvyAppNavigationUiTest : TelvyAppUiTest() {
     /** AC-6: valid IDs round-trip through the NavHost; invalid ones show "not found" without loading anything. */
     @Test
     fun ac6RoutesRoundTripAndInvalidIdsShowNotFound() = runComposeUiTest {
+        start()
         detailApp(DeviceType.Desktop, 1280.dp, 800.dp)
         go { navigate(VideoRoute(videoId)) }
         onNodeWithText("video:$videoId").assertExists()
@@ -124,6 +125,7 @@ class TelvyAppNavigationUiTest : TelvyAppUiTest() {
     /** AC-7: chrome on the top-level destinations only; Back from a detail route returns to the previous one. */
     @Test
     fun ac7ChromeOnlyOnTopLevelDestinations() = runComposeUiTest {
+        start()
         detailApp(DeviceType.Desktop, 1280.dp, 800.dp)
         TopLevelDestination.entries.forEach { destination ->
             go { navigateToTopLevel(destination) }
@@ -142,6 +144,7 @@ class TelvyAppNavigationUiTest : TelvyAppUiTest() {
     /** AC-7: replacePlayer keeps the back-stack size; the player is full-window (no TV overscan padding). */
     @Test
     fun ac7PlayerIsFullWindowAndReplacePlayerKeepsTheStack() = runComposeUiTest {
+        start()
         detailApp(DeviceType.Tv, 1920.dp, 1080.dp)
         go { navigate(VideoRoute(videoId)) }
         // The 1920×1080 app is centered in the smaller test window, so sizes are compared, not offsets.

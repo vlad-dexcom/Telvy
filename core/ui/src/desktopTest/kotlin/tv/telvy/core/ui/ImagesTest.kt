@@ -36,7 +36,12 @@ class ImagesTest {
     private val client = createHttpClient(
         MockEngine { request ->
             requests += request
-            respond(png, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+            val redirect = request.url.parameters["redirect"]
+            if (redirect != null) {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, redirect))
+            } else {
+                respond(png, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
+            }
         },
         NetworkConfig(userAgent = "Telvy/test"),
     )
@@ -104,6 +109,24 @@ class ImagesTest {
             assertIs<ImageUrlRejectedException>(result.throwable)
         }
         assertEquals(emptyList(), requests)
+    }
+
+    /** AC-4: the allow-list applies to every redirect hop; a disallowed target is never requested. */
+    @Test
+    fun ac4RedirectToADisallowedHostFailsWithoutRequestingIt() {
+        val result = execute("https://i.ytimg.com/vi/a/x.jpg?redirect=https://evil.com/x.png")
+        assertIs<ErrorResult>(result)
+        assertEquals(listOf("i.ytimg.com"), requests.map { it.url.host })
+        val entries = dir.walkTopDown().filter { it.isFile && !it.name.startsWith("journal") }.toList()
+        assertEquals(emptyList(), entries, "nothing is cached")
+    }
+
+    /** AC-4: a redirect between allowed hosts still loads. */
+    @Test
+    fun ac4RedirectToAnAllowedHostLoads() {
+        val result = execute("https://i.ytimg.com/vi/a/x.jpg?redirect=https://yt3.ggpht.com/y.png")
+        assertIs<SuccessResult>(result, (result as? ErrorResult)?.throwable?.toString())
+        assertEquals(listOf("i.ytimg.com", "yt3.ggpht.com"), requests.map { it.url.host })
     }
 
     /** AC-5: an allowed image loads through the supplied client without credentials, into the bounded disk cache. */

@@ -10,6 +10,8 @@ import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.serviceLoaderEnabled
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
 import tv.telvy.core.model.Thumbnail
 
 /** Decides whether an image URL may be fetched. Fail-closed. */
@@ -53,27 +55,43 @@ private const val MemoryCachePercent = 0.2
 /**
  * Coil ImageLoader for the whole app (installed by :app:shared via setSingletonImageLoaderFactory).
  * [httpClient] must be a plain core:network client (HTTPS-only, no auth plugin, no cookies).
- * Requests rejected by [policy] fail before any network I/O. Memory cache 20 % of the app heap;
- * disk cache [diskCacheDir] (Android: cacheDir/images, Desktop: AppDirectories.cacheDir/images) capped at 128 MiB,
- * or none if null. Bitmap decoders only (no SVG/GIF/video-frame decoders).
+ * Requests rejected by [policy] fail before any network I/O, and so does every redirect hop to a URL the policy
+ * rejects (the policy is checked on each request the client sends, not only on the first URL). Memory cache 20 %
+ * of the app heap; disk cache [diskCacheDir] (Android: cacheDir/images, Desktop: AppDirectories.cacheDir/images)
+ * capped at 128 MiB, or none if null. Bitmap decoders only (no SVG/GIF/video-frame decoders).
  */
 public fun createTelvyImageLoader(
     context: PlatformContext,
     httpClient: HttpClient,
     diskCacheDir: okio.Path?,
     policy: ImageUrlPolicy = YouTubeImagePolicy,
-): ImageLoader = ImageLoader.Builder(context)
-    // No ServiceLoader discovery: only the components added here (and Coil's built-in bitmap decoder) are used.
-    .serviceLoaderEnabled(false)
-    .components {
-        add(UrlPolicyInterceptor(policy))
-        add(KtorNetworkFetcherFactory(httpClient = { httpClient }))
+): ImageLoader {
+    val client = httpClient.withPolicyOnEveryHop(policy)
+    return ImageLoader.Builder(context)
+        // No ServiceLoader discovery: only the components added here (and Coil's built-in bitmap decoder) are used.
+        .serviceLoaderEnabled(false)
+        .components {
+            add(UrlPolicyInterceptor(policy))
+            add(KtorNetworkFetcherFactory(httpClient = { client }))
+        }
+        .memoryCache { MemoryCache.Builder().maxSizePercent(context, MemoryCachePercent).build() }
+        .diskCache {
+            diskCacheDir?.let { DiskCache.Builder().directory(it).maxSizeBytes(DiskCacheBytes).build() }
+        }
+        .build()
+}
+
+/**
+ * A client sharing [this] client's engine and configuration whose `HttpSend` interceptor rejects every outgoing
+ * request (initial and each redirect hop, since HttpRedirect re-sends through the interceptors registered after it)
+ * whose URL [policy] rejects. The exception is not an IOException, so it is never retried.
+ */
+internal fun HttpClient.withPolicyOnEveryHop(policy: ImageUrlPolicy): HttpClient = config { }.also { client ->
+    client.plugin(HttpSend).intercept { request ->
+        if (!policy.isAllowed(request.url.buildString())) throw ImageUrlRejectedException()
+        execute(request)
     }
-    .memoryCache { MemoryCache.Builder().maxSizePercent(context, MemoryCachePercent).build() }
-    .diskCache {
-        diskCacheDir?.let { DiskCache.Builder().directory(it).maxSizeBytes(DiskCacheBytes).build() }
-    }
-    .build()
+}
 
 /** Image request rejected by an [ImageUrlPolicy]; the URL is not part of the message (it may be logged). */
 public class ImageUrlRejectedException internal constructor() : IllegalArgumentException("Image URL not allowed")

@@ -37,6 +37,28 @@ class HardcodedUiTextTest {
     }
 
     @Test
+    fun ac2ReportsPositionalLabelsTitlesAndContentDescriptions() {
+        assertFindings(1, """fun f() { TelvyChip("All", true, {}) }""")
+        assertFindings(1, """fun f() { ContentRow("Music", state, { it }, {}, {}) { } }""")
+        assertFindings(1, """fun f() { TelvyIcon(TelvyIcon.Play, "Play") }""")
+        assertFindings(1, """fun f() { TelvyImage(thumbs, "Thumb") }""")
+        assertFindings(1, """fun f() { Image(painter, "Logo") }""")
+        assertFindings(1, """fun f() { TelvyMessage(text, Modifier, "Retry", {}) }""")
+        assertFindings(1, """fun f() { TelvyError({}, Modifier, "Oops") }""")
+        assertFindings(1, """fun f() { ChannelCard(channel, {}, Modifier, "Music channel") }""")
+        assertFindings(1, """fun f() { TelvyText(("Hi"), Modifier.testTag("t")) }""")
+    }
+
+    @Test
+    fun ac2PositionalNonTextArgumentsAndAfterNamedArgumentsAreAllowed() {
+        assertFindings(0, """fun f() { TelvyIcon(TelvyIcon.Play, null) }""")
+        assertFindings(0, """fun f() { TelvyImage(thumbs, desc, Modifier.testTag("image")) }""")
+        assertFindings(0, """fun f() { TelvyMessage(text, Modifier.testTag("m")) }""")
+        assertFindings(0, """fun f() { ContentRow(title, state, { "key" }, {}, {}) { } }""")
+        assertFindings(0, """fun f() { Other("Not UI", "x") }""")
+    }
+
+    @Test
     fun ac2AllowsResourcesEmptyStringsAndOtherParameters() {
         assertFindings(0, """fun f() { TelvyText(stringResource(Res.string.app_name)) }""")
         assertFindings(0, """fun f() { TelvyText(text = "") }""")

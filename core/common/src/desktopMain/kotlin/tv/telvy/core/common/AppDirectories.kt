@@ -19,7 +19,7 @@ public object AppDirectories {
 
     /**
      * Cache directory for disposable data (image cache); not created by this call:
-     * macOS `~/Library/Caches/Telvy`, Windows `%LOCALAPPDATA%\Telvy\Cache`,
+     * macOS `~/Library/Caches/Telvy`, Windows `%LOCALAPPDATA%\Telvy\Cache` (a relative value is ignored),
      * Linux and others `${XDG_CACHE_HOME:-~/.cache}/telvy`.
      */
     public val cacheDir: Path
@@ -47,12 +47,15 @@ internal fun resolveDataDir(osName: String, userHome: String, env: (String) -> S
     }
 }
 
+/** `C:\…`, `C:/…` or a UNC path `\\server\…`: checked textually so it is host-OS independent. */
+private val WindowsAbsolutePath = Regex("""^([A-Za-z]:[\\/]|\\\\)""")
+
 internal fun resolveCacheDir(osName: String, userHome: String, env: (String) -> String?): Path {
     val os = osName.lowercase()
     return when {
         os.startsWith("mac") || os.startsWith("darwin") -> Paths.get(userHome, "Library", "Caches", "Telvy")
         os.startsWith("windows") -> {
-            val localAppData = env("LOCALAPPDATA")?.takeIf { it.isNotBlank() }
+            val localAppData = env("LOCALAPPDATA")?.takeIf { WindowsAbsolutePath.containsMatchIn(it) }
             if (localAppData != null) {
                 Paths.get(localAppData, "Telvy", "Cache")
             } else {

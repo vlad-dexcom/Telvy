@@ -160,6 +160,8 @@ public object YouTubeImagePolicy : ImageUrlPolicy
  * core:common by PR-A, core-modules §3.1) capped at 128 MiB,
  * or none if null. Bitmap decoders only (no SVG/GIF/video-frame decoders).
  */
+// The policy is enforced on every request the client sends, including each redirect hop (PR-A review): a redirect
+// from an allowed host to a rejected one fails without requesting it (AC-4).
 public fun createTelvyImageLoader(
     context: PlatformContext,
     httpClient: HttpClient,
@@ -274,7 +276,8 @@ public class CountFormatter internal constructor(/* resource values */) {
     public fun compact(n: Long): String
 }
 /** "1.2M views" / "1,2 млн просмотров" (plural chosen by the exact n), "12K subscribers", "3 days ago" (minutes,
- *  hours, days, weeks, months, years; future/unknown instant → ""), "Streamed live"/"LIVE". */
+ *  hours, days, weeks, months, years; under one minute → "Just now" (`time_just_now`); future/unknown instant →
+ *  ""), "Streamed live"/"LIVE". */
 @Composable public fun viewCountText(n: Long?): String
 @Composable public fun subscriberCountText(n: Long?): String
 @Composable public fun relativeTimeText(instant: Instant?, now: Instant): String
@@ -721,8 +724,9 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   for every current feature module, including `:feature:auth`.
 - AC-2 A detekt rule `HardcodedUiText` (in `tools/detekt-rules`, active for `:feature:*` and `:core:ui` main code)
   reports a string literal (other than `""`) passed to `TelvyText(text=…)`, `TelvyMessage(text=…)`, `label`,
-  `actionLabel`, `message`, `title` or `contentDescription` parameters. It is unit-tested with positive and negative
-  snippets.
+  `actionLabel`, `message`, `title` or `contentDescription` parameters, named or positional (positional arguments are
+  matched through a table of the designsystem/`:core:ui` component signatures and Compose `Image`; PR-A review). It
+  is unit-tested with positive and negative snippets.
 - AC-3 Every new string/plural key exists in `values` and `values-ru` (the existing designsystem AC-17 parity test
   passes). Russian plurals `view_count`/`video_count`/`time_ago_*` render correctly for 1, 3, 5, 21.
 - AC-4 `YouTubeImagePolicy` allows `https://i.ytimg.com/…`, `https://yt3.ggpht.com/…`,
