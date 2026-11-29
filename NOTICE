@@ -10,3 +10,11 @@ Material Symbols (Google)
   Copyright Google LLC. Licensed under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
   Source: https://github.com/google/material-design-icons
+
+SponsorBlock and DeArrow (third-party services, optional)
+  Segment and branding data from SponsorBlock / DeArrow, sponsor.ajay.app, licensed under CC BY-NC-SA 4.0:
+  https://creativecommons.org/licenses/by-nc-sa/4.0/
+  Small excerpts are kept as test fixtures in data/thirdparty-testing/src/jvmCommonMain/resources/thirdparty.
+
+Return YouTube Dislike (third-party service, optional)
+  Dislike estimates from returnyoutubedislike.com.

@@ -3,7 +3,13 @@
  * `:data:*-api` and `:player:api`; test configurations may add only the test-fixture modules.
  */
 object FeatureDependencyRules {
-    val TestProjects: Set<String> = setOf(":core:testing", ":data:youtube-testing", ":player:testing")
+    val TestProjects: Set<String> = setOf(
+        ":core:testing",
+        ":data:youtube-testing",
+        ":player:testing",
+        // third-party AC-32.
+        ":data:thirdparty-testing",
+    )
 
     private val declarableSuffixes = listOf("Implementation", "Api", "CompileOnly", "RuntimeOnly")
     private val testConfiguration = Regex("""(^test|Test)(Implementation|Api|CompileOnly|RuntimeOnly)$""")

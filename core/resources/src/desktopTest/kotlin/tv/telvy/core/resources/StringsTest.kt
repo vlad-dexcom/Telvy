@@ -93,4 +93,23 @@ class StringsTest {
         assertEquals("1 view", withLocale(Locale.ENGLISH) { getPluralString(Res.plurals.view_count, 1, 1) })
         assertEquals("5 views", withLocale(Locale.ENGLISH) { getPluralString(Res.plurals.view_count, 5, 5) })
     }
+
+    /** third-party AC-31: the §3.7 strings exist in values and values-ru; NOTICE carries both attributions. */
+    @Test
+    fun thirdPartyAc31StringsAndAttributions() {
+        val categories = listOf("sponsor", "selfpromo", "interaction", "intro", "outro", "preview", "music_offtopic")
+        val expected = listOf(
+            "thirdparty_sponsorblock_desc", "thirdparty_sponsorblock_views_desc", "thirdparty_ryd_desc",
+            "thirdparty_dearrow_desc", "thirdparty_dearrow_thumbs_desc", "thirdparty_attribution_sponsorblock",
+            "thirdparty_attribution_ryd", "video_dislikes_estimate",
+        ) + (categories + "filler").map { "sponsorblock_category_$it" } +
+            listOf("skip", "ask", "show", "off").map { "sponsorblock_action_$it" }
+        listOf("values", "values-ru").forEach { dir ->
+            val keys = keys(File(resourcesDir, "$dir/strings.xml"))
+            expected.forEach { assertTrue("string/$it" in keys, "$dir is missing $it") }
+        }
+        val notice = File("../../NOTICE").readText()
+        assertTrue("sponsor.ajay.app" in notice && "CC BY-NC-SA 4.0" in notice, "SponsorBlock/DeArrow attribution")
+        assertTrue("returnyoutubedislike.com" in notice, "RYD attribution")
+    }
 }

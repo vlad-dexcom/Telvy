@@ -356,9 +356,12 @@ public class DataStoreSettings(dataStore: DataStore<Preferences>) : Settings
 public fun createSettingsDataStore(path: okio.Path, scope: CoroutineScope): DataStore<Preferences>
 
 public object AppSettings {       // initial known keys; features add more
-    public val SponsorBlockEnabled: SettingKey.BooleanKey
-    public val ReturnDislikeEnabled: SettingKey.BooleanKey
-    public val DeArrowEnabled: SettingKey.BooleanKey
+    // third-party §3.7 (defaults decided in third-party §7 decision 1):
+    public val SponsorBlockEnabled: SettingKey.BooleanKey       // "sponsorblock_enabled", true
+    public val SponsorBlockSendViews: SettingKey.BooleanKey     // "sponsorblock_send_views", false
+    public val ReturnDislikeEnabled: SettingKey.BooleanKey      // "return_dislike_enabled", false
+    public val DeArrowEnabled: SettingKey.BooleanKey            // "dearrow_enabled", false
+    public val DeArrowThumbnailsEnabled: SettingKey.BooleanKey  // "dearrow_thumbnails_enabled", false
     public val PlaybackSpeed: SettingKey.FloatKey
     public val PreferredCodec: SettingKey.StringKey
     // features-public §3.3:

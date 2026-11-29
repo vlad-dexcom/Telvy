@@ -23,4 +23,21 @@ class AppSettingsTest {
             assertEquals(false, looksSecret(key.name), key.name)
         }
     }
+
+    /** third-party AC-30: §3.7 keys have their names and defaults and pass the secret-name guard. */
+    @Test
+    fun ac30ThirdPartyKeysHaveSpecNamesAndDefaults() {
+        val expected = listOf(
+            AppSettings.SponsorBlockEnabled to ("sponsorblock_enabled" to true),
+            AppSettings.SponsorBlockSendViews to ("sponsorblock_send_views" to false),
+            AppSettings.ReturnDislikeEnabled to ("return_dislike_enabled" to false),
+            AppSettings.DeArrowEnabled to ("dearrow_enabled" to false),
+            AppSettings.DeArrowThumbnailsEnabled to ("dearrow_thumbnails_enabled" to false),
+        )
+        expected.forEach { (key, nameAndDefault) ->
+            assertEquals(nameAndDefault.first, key.name)
+            assertEquals(nameAndDefault.second, key.default)
+            assertEquals(false, looksSecret(key.name), key.name)
+        }
+    }
 }
