@@ -16,12 +16,14 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.koinApplication
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
+import tv.telvy.core.common.LogLevel
 import tv.telvy.core.database.DatabaseDriverFactory
 import tv.telvy.core.database.createDatabase
 import tv.telvy.core.model.ChannelId
@@ -55,7 +57,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
+import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -70,6 +74,27 @@ class LibraryWiringTest {
         stopKoin()
         Log.sink = previousSink
         dir.deleteRecursively()
+    }
+
+    /**
+     * library §3.8 (PR-L2): a PlaybackHistory that fails to be created (e.g. the database cannot be opened) falls
+     * back to PlaybackHistory.None, so the player does not wait forever; only the error type is logged.
+     */
+    @Test
+    fun playbackHistoryLoaderFallsBackToNoneWhenCreationFails() = runTest {
+        val sink = RecordingLogSink()
+        Log.sink = sink
+        val background = PlaybackHistoryLoader(StandardTestDispatcher(testScheduler)) {
+            throw IllegalStateException("cannot open /secret/path/telvy.db")
+        }
+        val state = background.start()
+        assertNull(state.value)
+        advanceUntilIdle()
+        assertSame(PlaybackHistory.None, state.value)
+        assertSame(PlaybackHistory.None, PlaybackHistoryLoader(null) { error("db") }.start().value)
+        val warnings = sink.entries.filter { it.tag == "PlaybackHistoryLoader" }
+        assertEquals(2, warnings.size)
+        assertTrue(warnings.all { it.level == LogLevel.Warn && "secret" !in it.message && it.throwable == null })
     }
 
     /** AC-27: AuthenticatedYouTube is the InnerTube instance (one per app) and no HttpClient binding is added. */

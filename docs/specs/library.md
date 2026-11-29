@@ -428,7 +428,9 @@ A new `libraryModule`, included by `appModules()` after `authModule`, binds:
 - *PR-L2 helper:* an internal `PlaybackHistoryLoader` (`single`, in `libraryModule`) resolves `PlaybackHistory` once
   on `dispatchers.io`. The Library destination starts it; the `PlayerRoute` destination shows its loading state until
   both the engine and the history are resolved, so the `PlayerViewModel` binding never creates the history (and opens
-  the database) on the main thread. Later compositions get the resolved value at once.
+  the database) on the main thread. Later compositions get the resolved value at once. If creation fails (e.g. the
+  database cannot be opened), the loader logs the error type and falls back to `PlaybackHistory.None`, so the player
+  plays without resume or recording instead of loading forever.
 
 `TelvyApp` registers `composable<LibraryRoute> { LibraryScreen(…) }` in place of the placeholder:
 
