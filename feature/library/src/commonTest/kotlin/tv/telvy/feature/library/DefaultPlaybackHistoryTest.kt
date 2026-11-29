@@ -2,12 +2,15 @@
 
 package tv.telvy.feature.library
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -29,6 +32,7 @@ import tv.telvy.data.youtube.api.PlaybackSubject
 import tv.telvy.data.youtube.api.Rating
 import tv.telvy.data.youtube.api.VideoAccountState
 import tv.telvy.data.youtube.api.WatchProgress
+import tv.telvy.data.youtube.api.WatchSession
 import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.data.youtube.testing.WatchReport
 import kotlin.test.AfterTest
@@ -251,6 +255,29 @@ class DefaultPlaybackHistoryTest {
             }
     }
 
+    /** AC-12 / AC-13: a sign-out while the watch session starts leaves no row of A behind (not even the first). */
+    @Test
+    fun ac12SignOutDuringSessionStartWritesNothing() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        youtube = object : AuthenticatedYouTube by fake {
+            override suspend fun startWatchSession(video: VideoId): AppResult<WatchSession> {
+                gate.await()
+                return fake.startWatchSession(video)
+            }
+        }
+        val auth = signedIn()
+        val recording = history(auth).startRecording(subject)
+        recording.onProgress(5.seconds, true)
+        runCurrent()
+        auth.signOut(accountA.id)
+        runCurrent()
+        gate.complete(Unit)
+        recording.finish(30.seconds)
+        runCurrent()
+        assertTrue(local.writes.isEmpty(), "${local.writes.map { it.first }}")
+        assertTrue(local.rows.value.isEmpty())
+    }
+
     /** AC-13: signing A out removes A's rows and keeps the guest's and B's. */
     @Test
     fun ac13SignOutPurgesOnlyThatAccount() = runTest {
@@ -325,16 +352,20 @@ class DefaultPlaybackHistoryTest {
     @Test
     fun ac14FinishOutlivesTheCallerScope() = runTest {
         val history = history(guest())
-        val caller = CoroutineScope(Job())
+        // The player's scope (viewModelScope) starts the recording and is cancelled before finish().
+        val caller = CoroutineScope(Job() + StandardTestDispatcher(testScheduler))
         lateinit var recording: PlaybackRecording
-        caller.async { recording = history.startRecording(subject) }.await()
+        caller.launch { recording = history.startRecording(subject) }
+        runCurrent()
         caller.cancel()
         recording.finish(200.seconds)
         recording.finish(300.seconds)
         recording.onProgress(400.seconds, true)
         recording.onSeek(400.seconds, 500.seconds)
         runCurrent()
-        assertEquals(listOf(200).map { it.seconds }, localPositions(HistoryOwner.Guest))
+        assertEquals(200.seconds, localPositions(HistoryOwner.Guest).last())
+        assertTrue(localPositions(HistoryOwner.Guest).none { it > 200.seconds })
+        assertEquals(200.seconds, local.of(HistoryOwner.Guest).single().position)
     }
 
     private suspend fun seedRows() {

@@ -5,6 +5,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
@@ -40,13 +42,19 @@ public class DefaultPlaybackHistory(
     private val clock: Clock,
     private val scope: CoroutineScope,
 ) : PlaybackHistory {
+    /**
+     * Serializes local writes with the purge: a write re-checks its identity under the lock, so a row of an account
+     * that was just signed out is never written after that account's purge.
+     */
+    private val writeLock = Mutex()
+
     init {
         // Step 2: purge signed-out accounts' rows, only once the account state is really loaded.
         scope.launch {
             combine(auth.loadState, auth.accounts, ::Pair).collect { (state, accounts) ->
                 if (state != AuthLoadState.Loaded) return@collect
                 val owners = accounts.map { HistoryOwner.account(it.account.id) }.toSet()
-                quietly("purge") { local.retainAccounts(owners) }
+                quietly("purge") { writeLock.withLock { local.retainAccounts(owners) } }
             }
         }
     }
@@ -170,12 +178,16 @@ public class DefaultPlaybackHistory(
                 null -> null
             }
 
+        /** Never attribute progress to an identity that did not start the playback. */
+        private fun identityChanged(): Boolean {
+            val id = account?.id
+            val signedOut = id != null && auth.accounts.value.none { it.account.id == id }
+            if (signedOut || auth.activeAccount.value?.id != id) stopped = true
+            return stopped
+        }
+
         private suspend fun handle(op: Op) {
-            if (stopped || auth.activeAccount.value?.id != account?.id) {
-                // Never attribute progress to an identity that did not start the playback.
-                stopped = true
-                return
-            }
+            if (identityChanged()) return
             when (op) {
                 is Op.Progress -> {
                     if (playing) playedSinceWrite += (op.position - position).coerceAtLeast(Duration.ZERO)
@@ -202,7 +214,9 @@ public class DefaultPlaybackHistory(
             playedSinceWrite = Duration.ZERO
             val stored = if (total != null && isCompleted(position, total)) total else position
             val entry = LocalWatchEntry(subject.video, subject.title, subject.channel, stored, total, clock.now())
-            quietly("local write") { local.put(owner(account), entry) }
+            quietly("local write") {
+                writeLock.withLock { if (!identityChanged()) local.put(owner(account), entry) }
+            }
         }
 
         private suspend fun WatchSession.report(what: String, call: suspend WatchSession.() -> AppResult<Unit>) {
