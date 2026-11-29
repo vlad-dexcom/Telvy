@@ -21,5 +21,12 @@ tasks.register("prePr") {
         ":app:android:assembleFullRelease",
         ":app:android:assembleFossRelease",
         ":app:desktop:createDistributable",
+        ":app:android:checkFullDebugManifestSecurity",
+        ":app:android:checkFossDebugManifestSecurity",
+        ":app:android:checkFullReleaseManifestSecurity",
+        ":app:android:checkFossReleaseManifestSecurity",
+        ":app:android:checkFossDependencies",
+        ":app:android:checkNetworkSecurityConfig",
     )
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
 }

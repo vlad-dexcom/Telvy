@@ -10,7 +10,15 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.common)
+    implementation(projects.app.shared)
+    implementation(platform(libs.koin.bom))
+    implementation(libs.koin.android)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.compose.foundation)
+
+    testImplementation(libs.koin.test)
+    testImplementation(libs.kotlin.test.junit)
+    // Types that Koin verify() cannot see as definitions (constructor arguments built inside a definition).
+    testImplementation(libs.okio)
+    testImplementation(libs.ktor.client.core)
+    testImplementation(libs.sqldelight.coroutines.extensions)
 }

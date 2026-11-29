@@ -1,0 +1,33 @@
+plugins {
+    alias(libs.plugins.telvy.kmp.library)
+    alias(libs.plugins.telvy.compose)
+}
+
+kotlin {
+    sourceSets {
+        commonMain.dependencies {
+            api(projects.core.navigation)
+            api(projects.core.designsystem)
+            implementation(projects.core.resources)
+            implementation(projects.core.common)
+            implementation(projects.core.model)
+            implementation(projects.core.network)
+            implementation(projects.core.security)
+            implementation(projects.core.settings)
+            implementation(projects.core.database)
+            implementation(project.dependencies.platform(libs.koin.bom))
+            api(libs.koin.core)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
+        }
+        androidMain.dependencies {
+            implementation(libs.koin.android)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(projects.core.testing)
+            implementation(libs.koin.test)
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
+        }
+    }
+}

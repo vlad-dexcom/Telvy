@@ -1,0 +1,120 @@
+package tv.telvy.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.navigation.NavController
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.adaptive.rememberDeviceType
+import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.navigation.LibraryRoute
+import tv.telvy.core.navigation.SearchRoute
+import tv.telvy.core.navigation.SettingsRoute
+import tv.telvy.core.navigation.TopLevelDestination
+import tv.telvy.core.navigation.currentTopLevelDestinationAsState
+import tv.telvy.core.navigation.navigateToTopLevel
+
+/**
+ * Root composable of both apps: TelvyRoot(deviceType) { AdaptiveScaffold(navigation = top-level navigation) {
+ * NavHost(startDestination = HomeRoute) } }. Resolves dependencies with koinInject()/koinViewModel(), so a
+ * Koin application must be started before composition.
+ */
+@Composable
+public fun TelvyApp(
+    modifier: Modifier = Modifier,
+    deviceType: DeviceType = rememberDeviceType(),
+    navController: NavHostController = rememberNavController(),
+) {
+    TelvyRoot(deviceType = deviceType) {
+        val selected by navController.currentTopLevelDestinationAsState()
+        val scaffold: @Composable () -> Unit = {
+            AdaptiveScaffold(
+                navigation = { layout ->
+                    TopLevelNavigation(
+                        layout = layout,
+                        selected = selected,
+                        onSelect = navController::navigateToTopLevel,
+                        focusSelectedOnStart = deviceType != DeviceType.Phone,
+                    )
+                },
+                modifier = modifier.fillMaxSize(),
+            ) { padding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = TopLevelDestination.Start.route,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                ) {
+                    composable<HomeRoute> { PlaceholderScreen(TopLevelDestination.Home) }
+                    composable<SearchRoute> { PlaceholderScreen(TopLevelDestination.Search) }
+                    composable<LibraryRoute> { PlaceholderScreen(TopLevelDestination.Library) }
+                    composable<SettingsRoute> { PlaceholderScreen(TopLevelDestination.Settings) }
+                }
+            }
+        }
+        if (deviceType == DeviceType.Desktop) EscapeToBack(navController, scaffold) else scaffold()
+    }
+}
+
+/**
+ * Desktop back: an `Esc` that no focused child consumed pops the back stack unless only the start destination is
+ * left. While a text field in [content] has an active text input session it keeps `Esc` (Compose text fields do not
+ * consume it themselves). `Backspace` is deliberately not a back key.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun EscapeToBack(navController: NavController, content: @Composable () -> Unit) {
+    val textInput = remember { TextInputTracker() }
+    Box(
+        Modifier.onKeyEvent { event ->
+            if (event.key != Key.Escape || textInput.isActive || navController.previousBackStackEntry == null) {
+                return@onKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) navController.popBackStack()
+            true
+        },
+    ) {
+        InterceptPlatformTextInput(textInput, content)
+    }
+}
+
+/** Counts text input sessions started by text fields below it (one is active while a text field is focused). */
+@OptIn(ExperimentalComposeUiApi::class)
+private class TextInputTracker : PlatformTextInputInterceptor {
+    private var sessions by mutableIntStateOf(0)
+
+    val isActive: Boolean get() = sessions > 0
+
+    override suspend fun interceptStartInputMethod(
+        request: PlatformTextInputMethodRequest,
+        nextHandler: PlatformTextInputSession,
+    ): Nothing {
+        sessions++
+        try {
+            nextHandler.startInputMethod(request)
+        } finally {
+            sessions--
+        }
+    }
+}

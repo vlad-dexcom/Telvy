@@ -26,7 +26,9 @@ There is no CI. Before publishing or updating a pull request, run:
 ```
 
 It runs detekt/ktlint, Android lint, unit tests, Kover reports, dependency verification (on every resolved
-dependency), all four Android variants (`full`/`foss` × debug/release) and the desktop app image for the current OS.
+dependency), all four Android variants (`full`/`foss` × debug/release) and the desktop app image for the current OS,
+plus the Android security checks: `check<Variant>ManifestSecurity` (merged manifest rules), `checkFossDependencies`
+(no Google/Firebase proprietary artifacts in `foss`) and `checkNetworkSecurityConfig`, and the `build-logic` tests.
 A PR may only be published when `prePr` passes, and its description must say so, including the OS it was run on.
 OS-specific changes must additionally be checked by hand on the other desktop OSes.
 
@@ -46,7 +48,8 @@ build resolve the native artifacts of every desktop OS so they are all recorded:
 - `build-logic/` — convention plugins: `telvy.kmp.library`, `telvy.compose`, `telvy.android.application`,
   `telvy.desktop.application`, `telvy.detekt`, `telvy.kover`.
 - `gradle/libs.versions.toml` — version catalog.
-- `core/`, `app/android`, `app/desktop` — modules (see the plan for the full structure).
+- `core/`, `app/shared` (common app UI + Koin graph), `app/android`, `app/desktop` — modules (see the plan for the
+  full structure).
 - `tools/detekt-rules` — custom detekt rule set `telvy-security` (forbids custom TrustManager/HostnameVerifier,
   SSL-error overrides and WebView JS bridges); applied to every module, and `check` runs every per-source-set
   detekt task.

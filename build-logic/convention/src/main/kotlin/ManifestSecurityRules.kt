@@ -1,0 +1,189 @@
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import org.w3c.dom.Node
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * Security rules for a merged Android manifest (plan §3.4, §3.5, §3.11; app-shells spec §3.5).
+ * Pure function over the XML text, so it is unit-tested with fixture manifests.
+ */
+object ManifestSecurityRules {
+    data class Violation(val rule: String, val message: String)
+
+    const val LAUNCHER_ACTIVITY = "tv.telvy.MainActivity"
+
+    /**
+     * Every permission the app may request, with the reason. Adding a permission is a security review item: extend
+     * this map (one entry, with its justification) in the PR that needs it. `{applicationId}` is replaced per variant.
+     */
+    val AllowedPermissions: Map<String, String> = mapOf(
+        "android.permission.INTERNET" to "YouTube and third-party APIs over HTTPS",
+        "{applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to
+            "signature permission added by AndroidX core for non-exported dynamic receivers",
+    )
+
+    /**
+     * Library components that must be removed with `tools:node="remove"` even if a library update stops exporting
+     * them, so their absence from every merged manifest is asserted explicitly.
+     */
+    val RemovedComponents: Map<String, String> = mapOf(
+        "androidx.profileinstaller.ProfileInstallReceiver" to
+            "exported by default (DUMP permission); app-shells §7 decision 3",
+    )
+
+    private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+    private const val ACTION_MAIN = "android.intent.action.MAIN"
+    private const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
+    private const val CATEGORY_LEANBACK = "android.intent.category.LEANBACK_LAUNCHER"
+    private val COMPONENTS = listOf("activity", "activity-alias", "service", "receiver", "provider")
+
+    fun check(mergedManifestXml: String, applicationId: String, isRelease: Boolean): List<Violation> {
+        val manifest = parse(mergedManifestXml).documentElement
+        val application = manifest.children("application").singleOrNull()
+            ?: return listOf(Violation("application", "expected exactly one <application>"))
+        return buildList {
+            checkApplicationId(manifest, applicationId)
+            checkBackup(application)
+            checkCleartext(application)
+            checkLauncher(application)
+            checkExported(application)
+            checkProviders(application)
+            checkRemoved(application)
+            checkPermissions(manifest, applicationId)
+            checkFeatures(manifest)
+            if (isRelease) checkRelease(application)
+        }
+    }
+
+    private fun MutableList<Violation>.checkApplicationId(manifest: Element, applicationId: String) {
+        val pkg = manifest.getAttribute("package")
+        if (pkg != applicationId) add(Violation("applicationId", "package is '$pkg', expected '$applicationId'"))
+    }
+
+    private fun MutableList<Violation>.checkBackup(application: Element) {
+        if (application.android("allowBackup") != "false") add(Violation("backup", "allowBackup must be false"))
+        if (application.android("fullBackupContent") != "false") {
+            add(Violation("backup", "fullBackupContent must be false"))
+        }
+        if (application.android("dataExtractionRules").isNullOrEmpty()) {
+            add(Violation("backup", "dataExtractionRules must be set"))
+        }
+    }
+
+    private fun MutableList<Violation>.checkCleartext(application: Element) {
+        if (application.android("usesCleartextTraffic") != "false") {
+            add(Violation("cleartext", "usesCleartextTraffic must be false"))
+        }
+        if (application.android("networkSecurityConfig").isNullOrEmpty()) {
+            add(Violation("cleartext", "networkSecurityConfig must be set"))
+        }
+    }
+
+    private fun MutableList<Violation>.checkLauncher(application: Element) {
+        val candidates = application.children("activity", "activity-alias").filter { component ->
+            component.children("intent-filter").any { filter ->
+                ACTION_MAIN in filter.names("action") &&
+                    filter.names("category").any { it == CATEGORY_LAUNCHER || it == CATEGORY_LEANBACK }
+            }
+        }
+        val complete = candidates.filter { component ->
+            component.children("intent-filter").any { filter ->
+                ACTION_MAIN in filter.names("action") &&
+                    filter.names("category").containsAll(listOf(CATEGORY_LAUNCHER, CATEGORY_LEANBACK))
+            }
+        }
+        val launcher = complete.singleOrNull()
+        when {
+            candidates.size != 1 || launcher == null -> add(
+                Violation(
+                    "launcher",
+                    "expected exactly one activity with MAIN + LAUNCHER + LEANBACK_LAUNCHER, found " +
+                        candidates.joinToString { it.android("name").orEmpty() }.ifEmpty { "none" },
+                ),
+            )
+            launcher.tagName != "activity" || launcher.android("name") != LAUNCHER_ACTIVITY ->
+                add(Violation("launcher", "launcher must be $LAUNCHER_ACTIVITY, was ${launcher.android("name")}"))
+        }
+    }
+
+    /** The launcher activity is the only allowed exception (checked by `launcher`); providers: `provider` rule. */
+    private fun MutableList<Violation>.checkExported(application: Element) {
+        application.children(*COMPONENTS.toTypedArray())
+            .filter { it.tagName != "provider" && !it.isLauncherActivity() && it.isExported() }
+            .forEach { add(Violation("exported", "${it.tagName} ${it.android("name")} is exported")) }
+    }
+
+    private fun MutableList<Violation>.checkProviders(application: Element) {
+        for (provider in application.children("provider")) {
+            val name = provider.android("name")
+            if (provider.isExported()) add(Violation("provider", "provider $name is exported"))
+            if (provider.android("grantUriPermissions") == "true" && provider.android("exported") != "false") {
+                add(Violation("provider", "provider $name grants URI permissions without exported=\"false\""))
+            }
+        }
+    }
+
+    private fun MutableList<Violation>.checkRemoved(application: Element) {
+        application.children(*COMPONENTS.toTypedArray())
+            .mapNotNull { it.android("name") }
+            .filter { it in RemovedComponents }
+            .forEach { add(Violation("removed", "$it must be removed: ${RemovedComponents.getValue(it)}")) }
+    }
+
+    private fun MutableList<Violation>.checkPermissions(manifest: Element, applicationId: String) {
+        val allowed = AllowedPermissions.keys.map { it.replace("{applicationId}", applicationId) }.toSet()
+        manifest.children("uses-permission", "uses-permission-sdk-23")
+            .mapNotNull { it.android("name") }
+            .filter { it !in allowed }
+            .forEach { add(Violation("permissions", "permission $it is not in the allow-list")) }
+    }
+
+    private fun MutableList<Violation>.checkFeatures(manifest: Element) {
+        val features = manifest.children("uses-feature").associateBy { it.android("name") }
+        for (feature in listOf("android.software.leanback", "android.hardware.touchscreen")) {
+            if (features[feature]?.android("required") != "false") {
+                add(Violation("features", "uses-feature $feature with required=\"false\" is missing"))
+            }
+        }
+    }
+
+    private fun MutableList<Violation>.checkRelease(application: Element) {
+        if (application.android("debuggable") == "true") add(Violation("release", "release is debuggable"))
+        if (application.android("testOnly") == "true") add(Violation("release", "release is testOnly"))
+    }
+
+    private fun Element.isLauncherActivity(): Boolean = tagName == "activity" && android("name") == LAUNCHER_ACTIVITY
+
+    /** Explicit `exported="true"`, or no `exported` attribute and an intent filter (implicitly exported). */
+    private fun Element.isExported(): Boolean = when (android("exported")) {
+        "true" -> true
+        "false" -> false
+        else -> children("intent-filter").isNotEmpty()
+    }
+
+    private fun Element.android(name: String): String? =
+        if (hasAttributeNS(ANDROID_NS, name)) getAttributeNS(ANDROID_NS, name) else null
+
+    private fun Element.names(tag: String): List<String> = children(tag).mapNotNull { it.android("name") }
+
+    private fun Element.children(vararg tags: String): List<Element> {
+        val nodes = childNodes
+        return (0 until nodes.length).map(nodes::item)
+            .filter { it.nodeType == Node.ELEMENT_NODE }
+            .map { it as Element }
+            .filter { it.tagName in tags }
+    }
+}
+
+/** Namespace-aware DOM parser with external entities and DTDs disabled. */
+internal fun parse(xml: String): Document {
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    return factory.newDocumentBuilder().parse(xml.byteInputStream())
+}
