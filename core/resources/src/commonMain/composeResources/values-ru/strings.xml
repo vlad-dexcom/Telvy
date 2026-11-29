@@ -287,4 +287,6 @@
     <string name="library_clear_confirm">Очистить</string>
     <string name="library_clear_question">Очистить историю просмотра на этом устройстве?</string>
     <string name="library_watched_percent">Просмотрено %1$s%</string>
+    <string name="video_likes">Лайков: %1$s</string>
+    <string name="video_dislikes">Дизлайков: %1$s</string>
 </resources>

@@ -1,5 +1,6 @@
 package tv.telvy.feature.player
 
+import tv.telvy.core.model.Segment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -89,6 +90,13 @@ class FakeSegmentSource(
     actions: Map<SegmentCategory, SegmentAction>,
 ) : SegmentSkipSource {
     override val actions: StateFlow<Map<SegmentCategory, SegmentAction>> = MutableStateFlow(actions)
+
+    /** third-party AC-24: every onSkipped call, in order. */
+    val skipped = mutableListOf<Pair<VideoId, Segment>>()
+
+    override fun onSkipped(videoId: VideoId, segment: Segment) {
+        skipped += videoId to segment
+    }
 }
 
 object PlayerTestData {

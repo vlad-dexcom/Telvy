@@ -327,6 +327,7 @@ internal object PlayerTags {
     const val DETAILS = "player_details"
     const val SETTINGS = "player_settings"
     const val SUBTITLES = "player_subtitles"
+    const val TITLE = "player_title"
     const val PIP = "player_pip"
     const val FULLSCREEN = "player_fullscreen"
     const val CHANNEL = "player_channel"
