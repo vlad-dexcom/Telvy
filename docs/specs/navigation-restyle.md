@@ -4,8 +4,8 @@ Redesign task `navigation-restyle` (P1) from the "Ember Sunset" design-concept r
 the review is the user's design input, it is not checked in). It restyles the top-level navigation chrome of
 `:app:shared` (`TopLevelNavigation`, app-shells [spec](app-shells.md) §3.2) on top of the v2 tokens and focus states
 from `designsystem-v2` and the navigation icons from `cards-and-rows-restyle` (both specified in parallel, §6).
-Status: **proposed**. The implementation PR must reference the `AC-n` IDs below in test names or KDoc and in its
-description.
+Status: **accepted** (the user accepted all proposals; decisions in §7). The implementation PR must reference the
+`AC-n` IDs below in test names or KDoc and in its description.
 
 ## 1. Goal
 
@@ -38,7 +38,7 @@ state. The user cannot tell "where focus is" from "which screen is open". This t
 - A top horizontal TV rail (the concept's alternative to the drawer), a search field or avatar/"Create"/bell in the
   chrome, a key-hints bar.
 - Backdrop blur, glow shadows and translucency over video (design review §2.9): not used anywhere in the chrome.
-- Collapsing the Desktop side menu (72/240 toggle from the concept) — §7 question 3.
+- Collapsing the Desktop side menu (72/240 toggle from the concept) — §7 decision 3.
 - Navigation on non-top-level destinations (detail routes, player): the chrome is still hidden there
   (features-public §3.1); this task does not change when the chrome is shown.
 - Back behaviour, `FallbackFocus`, `EscapeToBack`, voice/search key handling (app-shells, voice-search): unchanged.
@@ -54,7 +54,7 @@ normative for semantics; minor shape changes are allowed if this spec is updated
 
 Taken from the `designsystem-v2` spec PR [#55](https://github.com/vlad-dexcom/Telvy/pull/55) (revision `63b067f`,
 not merged yet) and, for icons, from `cards-and-rows-restyle` (spec not open yet). This task defines no tokens; if
-the merged names differ, the implementation PR updates this table (§7 question 1).
+the merged names differ, the implementation PR updates this table (§7 decision 1).
 
 | Need | API | Owner |
 |---|---|---|
@@ -126,7 +126,7 @@ States (all layouts):
 | hovered (Mouse) | as above | as above | as above | v2 hover overlay | — |
 | pressed | as above | as above | as above | v2 pressed overlay | — |
 
-- The selected state never uses a `primary` fill (the concept's "gold fill on focus" is not used, §7 question 7).
+- The selected state never uses a `primary` fill (the concept's "gold fill on focus" is not used, §7 decision 7).
 - Focus treatment is visible only for `InputMode.Remote` (designsystem rule); with Touch/Mouse a focused item looks
   like its unfocused state.
 - Navigation items do **not** scale on focus (`focusedScale = 1f`): scaled items would overlap their neighbours and
@@ -165,7 +165,7 @@ New:
   `wrapContentWidth(Alignment.Start)` + `requiredWidth`, with `zIndex(1f)` on the navigation node (it is a direct
   `Row` child of `AdaptiveScaffold`) so the expanded panel is drawn **above** the content. The panel is opaque
   `surfaceLow` with a hairline `outline` end edge, no shadow (TV elevation is tonal only) and no scrim over the
-  content (§7 question 8).
+  content (§7 decision 8).
 - **Expanded ⇔ the navigation group has focus** (`onFocusChanged { hasFocus }`), regardless of input mode. It
   expands when focus enters (start focus, Left from content, `requestFocus`) and collapses when focus leaves.
   Pointer hover does not expand it (TV has no pointer; Desktop does not use the drawer).
@@ -295,7 +295,7 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
   which is fine as an interim state; PR-D2 brings the double ring this spec relies on).
 - **`cards-and-rows-restyle`** (spec being written in parallel, no PR yet): `TelvyIcon.Home`, `TelvyIcon.Library`
   (new), `TelvyIcon.Search`, `TelvyIcon.Settings` (existing) and filled variants for the selected state
-  (§7 question 2).
+  (§7 decision 2).
 - **app-shells** ([spec](app-shells.md)) §3.2 and AC-5…AC-7: this spec updates the internal `TopLevelNavigation`
   description there ("text labels, no icons", "side menu 240dp, rail 96dp", selected item behaviour) in the
   implementation PR.
@@ -305,38 +305,40 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 - Modules touched by the implementation: `:app:shared` (`TopLevelNavigation.kt`, `TelvyApp.kt`, tests). No change to
   `:core:navigation`, `:core:designsystem` (`AdaptiveScaffold` unchanged) or `:core:resources`.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the user.
 
 1. **Final names of the v2 APIs** (§3.1) — taken from the open, unmerged `designsystem-v2` spec PR #55 (revision
-   `63b067f`); icon names are assumed because `cards-and-rows-restyle` had no PR yet. *Proposal:* the implementation
+   `63b067f`); icon names are assumed because `cards-and-rows-restyle` had no PR yet. *Decision:* the implementation
    uses the merged names and updates §3.1 in the same PR (allowed minor shape change). The behaviour and ACs do not
    depend on the names.
 2. **Who adds the Home/Library icons and filled variants, and in what shape?** designsystem-v2 §2 lists them under
    "`navigation-restyle` / `cards-and-rows-restyle`"; the coordinator assigned icons to `cards-and-rows-restyle`.
-   *Proposal:* `cards-and-rows-restyle` owns `TelvyIcon` additions (Home, Library, filled variants of all four, as
+   *Decision:* `cards-and-rows-restyle` owns `TelvyIcon` additions (Home, Library, filled variants of all four, as
    Material Symbols path data, Apache-2.0); if it merges without them, this task's implementation PR adds exactly
    those entries to `TelvyIcon` in `:core:ui`. Without filled variants the selected icon is outlined + `primary`
    tint; AC-7 checks only the colour, so it holds either way.
-3. **Collapsible Desktop side menu** (the concept's 72/240 toggle). *Proposal:* no. Desktop keeps the persistent
+3. **Collapsible Desktop side menu** (the concept's 72/240 toggle). *Decision:* no. Desktop keeps the persistent
    240 dp side menu at expanded width and the 96 dp rail at medium width; a hover-expanding menu is distracting with
    a mouse and adds a toggle control nobody asked for.
-4. **Rail width 96 dp (current) vs 72 dp (concept).** *Proposal:* keep 96 dp. Russian labels ("Библиотека",
+4. **Rail width 96 dp (current) vs 72 dp (concept).** *Decision:* keep 96 dp. Russian labels ("Библиотека",
    "Настройки") in `labelMedium` do not fit in 72 dp minus padding without ellipsis.
-5. **Is the TV drawer always on, or a user setting?** *Proposal:* always on for `DeviceType.Tv`, no setting; the
+5. **Is the TV drawer always on, or a user setting?** *Decision:* always on for `DeviceType.Tv`, no setting; the
    `collapsible` parameter exists only so the layout is testable both ways. It frees ~168 dp of horizontal space for
    rows on a 960 dp-wide TV window.
 6. **Behaviour change: entering the navigation focuses the selected item, not the last focused one** (today
-   `dpadFocusGroup` restores the last focused item). *Proposal:* yes, as the design review requires ("Left from
+   `dpadFocusGroup` restores the last focused item). *Decision:* yes, as the design review requires ("Left from
    content lands on the selected item"); the old behaviour could land on a non-selected item after Down + Right.
    Explicit `requestFocus()` and clicks are not redirected (AC-20).
-7. **Concept's TV focus style ("gold container fill with dark icon").** *Proposal:* not used. Gold is the
+7. **Concept's TV focus style ("gold container fill with dark icon").** *Decision:* not used. Gold is the
    selected accent; a gold focus fill would make focused and selected look the same again, and the vermilion ring on
    gold has 1.9:1 contrast (design review §2.1). Focus = `surfaceActive` fill + v2 ring.
-8. **Scrim over the content while the drawer is expanded.** *Proposal:* none. The panel is opaque, so labels are
+8. **Scrim over the content while the drawer is expanded.** *Decision:* none. The panel is opaque, so labels are
    readable; a full-height translucent scrim adds overdraw on weak TV SoCs (design review §2.9). Can be revisited
    after device testing.
-9. **TV icon size.** *Proposal:* 32 dp in the drawer (24 dp × the TV scale 1.25, rounded to the 4 dp grid), 24 dp
+9. **TV icon size.** *Decision:* 32 dp in the drawer (24 dp × the TV scale 1.25, rounded to the 4 dp grid), 24 dp
    elsewhere; final value may come from a v2 icon-size token if `designsystem-v2` defines one.
-10. **Expanded drawer width on TV with the TV type scale** (labels are 25% larger). *Proposal:* 240 dp; the longest
+10. **Expanded drawer width on TV with the TV type scale** (labels are 25% larger). *Decision:* 240 dp; the longest
     label ("Библиотека") at TV `labelLarge` fits with icon and padding. If it does not, ellipsis (AC-3-style check
     for the drawer in the impl PR) rather than a wider panel.
