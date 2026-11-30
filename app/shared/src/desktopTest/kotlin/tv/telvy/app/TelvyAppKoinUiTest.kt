@@ -27,6 +27,14 @@ import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import tv.telvy.core.security.SecureStorage
+import tv.telvy.core.common.AppResult
+import tv.telvy.core.model.Account
+import tv.telvy.core.testing.InMemorySecureStorage
+import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.HomeFeed
+import tv.telvy.data.youtube.api.HomeTopic
+import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import java.util.Collections
 import javax.swing.SwingUtilities
@@ -68,28 +76,65 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
     }
 
     /**
-     * AC-11: starting Koin and composing TelvyApp creates no SecureStorage, HttpClient or TelvyDatabase; neither does
-     * visiting the destinations, except that Search opens the database for its local history (features-public §3.5)
-     * and Library reads the account state and the local watch history (library §3.8, TelvyAppLibraryUiTest),
-     * and Settings reads the accounts and the SponsorBlock categories (settings-feature, TelvyAppSettingsUiTest).
+     * AC-11: starting Koin and composing TelvyApp creates no SecureStorage, HttpClient or TelvyDatabase on the main
+     * thread; neither does visiting the destinations, except that Search opens the database for its local history
+     * (features-public §3.5) and Library reads the account state and the local watch history (library §3.8,
+     * TelvyAppLibraryUiTest), and Settings reads the accounts and the SponsorBlock categories (settings-feature,
+     * TelvyAppSettingsUiTest). home-personalized AC-28: Home's first coroutine creates the auth repository (and with
+     * it the SecureStorage) off the main thread.
      */
     @Test
     fun ac11StartupCreatesNoIoResources() = runComposeUiTest {
-        val created = mutableListOf<String>()
+        val created = Collections.synchronizedList(mutableListOf<String>())
         start(
             module {
-                single<SecureStorage> { created.record("SecureStorage") }
+                single<SecureStorage> {
+                    created += "SecureStorage(main=${SwingUtilities.isEventDispatchThread()})"
+                    InMemorySecureStorage()
+                }
                 single<HttpClient> { created.record("HttpClient") }
                 single<TelvyDatabase> { created.record("TelvyDatabase") }
             },
         )
         app(DeviceType.Desktop, 1024.dp, 768.dp)
+        waitUntil(timeoutMillis = 5_000) { created.isNotEmpty() }
         val readsData = setOf(TopLevelDestination.Search, TopLevelDestination.Library, TopLevelDestination.Settings)
         TopLevelDestination.entries.filter { it !in readsData }.forEach {
             item(it).performClick()
             waitForIdle()
         }
-        assertEquals(emptyList(), created)
+        assertEquals(listOf("SecureStorage(main=false)"), created.toList())
+    }
+
+    /**
+     * home-personalized AC-28: for a signed-in user, Home resolves the AuthRepository and the AuthenticatedYouTube
+     * once each, off the main thread, and shows the account's feed.
+     */
+    @Test
+    fun ac28HomeCreatesAuthAndInnerTubeOffTheMainThread() = runComposeUiTest {
+        val created = Collections.synchronizedList(mutableListOf<String>())
+        val account = Account("0123456789abcdef0123456789abcdef", "Jane Doe", null, emptyList())
+        val youtube = FakeAuthenticatedYouTube().apply {
+            homeFeedResults = mapOf(HomeTopic.ForYou to AppResult.Success(HomeFeed(emptyList(), emptyList(), null)))
+        }
+        start(
+            module {
+                single<AuthRepository> {
+                    created += "AuthRepository(main=${SwingUtilities.isEventDispatchThread()})"
+                    LoadedAuth(account)
+                }
+                single<AuthenticatedYouTube> {
+                    created += "AuthenticatedYouTube(main=${SwingUtilities.isEventDispatchThread()})"
+                    youtube
+                }
+            },
+        )
+        assertEquals(emptyList(), created.toList())
+        app(DeviceType.Desktop, 1024.dp, 768.dp)
+        waitUntil(timeoutMillis = 5_000) { youtube.calls.isNotEmpty() }
+        waitForIdle()
+        assertEquals(listOf("AuthRepository(main=false)", "AuthenticatedYouTube(main=false)"), created.toList())
+        assertEquals(listOf("homeFeed(ForYou)"), youtube.calls)
     }
 
     /**
@@ -121,12 +166,16 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
         assertEquals(listOf("client(main=false)", "source(main=false)"), created.toList())
     }
 
-    /** features-public AC-23: Search reads its history from the database but creates no SecureStorage/HttpClient. */
+    /**
+     * features-public AC-23: Search reads its history from the database but creates no SecureStorage/HttpClient
+     * (Home, the start destination, resolves the auth repository off the main thread: home-personalized AC-28).
+     */
     @Test
     fun searchCreatesOnlyTheDatabase() = runComposeUiTest {
-        val created = mutableListOf<String>()
+        val created = Collections.synchronizedList(mutableListOf<String>())
         start(
             module {
+                single<AuthRepository> { LoadedAuth(null) }
                 single<SecureStorage> { created.record("SecureStorage") }
                 single<HttpClient> { created.record("HttpClient") }
             },
@@ -134,7 +183,7 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
         app(DeviceType.Desktop, 1024.dp, 768.dp)
         item(TopLevelDestination.Search).performClick()
         waitForIdle()
-        assertEquals(emptyList(), created)
+        assertEquals(emptyList(), created.toList())
         assertEquals(TopLevelDestination.Search, currentDestination())
     }
 }

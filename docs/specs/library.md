@@ -57,7 +57,8 @@ Cross-cutting requirements are the same as features-public §1, and they are nor
   private playlists, `WL` or `LL`, so account playlists need their own screen (§7 decision 2).
 - **Playlist context for `WL`/`LL`**: there is no "Play all". Playing an item opens it without `playlistId`, because
   the features-public `PlaylistCursor` pages public playlists only (§7 decision 3).
-- **Recommendations on Home when signed in** (`recommendations`). Home stays on `trending`.
+- **Recommendations on Home when signed in** (`recommendations`). Home stays on `trending`; the personal Home is
+  task `home-personalized` ([spec](home-personalized.md)).
 - **The settings UI for `RecordWatchHistory`** (`settings-feature`). This task adds the key and honours it.
 - **Account switching UI and the account menu** (`settings-feature`/`auth`). Library only reacts to
   `AuthRepository.activeAccount`.

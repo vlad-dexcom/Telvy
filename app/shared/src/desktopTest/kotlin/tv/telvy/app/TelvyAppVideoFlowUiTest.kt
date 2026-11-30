@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -30,16 +31,24 @@ import org.koin.dsl.module
 import org.koin.mp.KoinPlatform
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.model.Account
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.VideoRoute
 import tv.telvy.core.navigation.replacePlayer
 import tv.telvy.core.testing.Fixtures
+import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.FeedEntry
+import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HomeFeed
+import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
+import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.feature.player.PlayerEngine
@@ -114,6 +123,7 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
         width: Dp,
         height: Dp,
         extra: Module = module {},
+        card: SemanticsMatcher = homeCard,
     ) {
         start(
             module {
@@ -128,14 +138,14 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
                 TelvyAppContent(Modifier, deviceType, nav) { appDestinations(nav) }
             }
         }
-        waitUntil { onAllNodes(homeCard).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(card).fetchSemanticsNodes().isNotEmpty() }
         waitForIdle()
     }
 
     private val homeCard = hasContentDescription("Trending clip", substring = true)
 
-    private fun ComposeUiTest.clickHomeCard() {
-        onAllNodes(homeCard).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+    private fun ComposeUiTest.clickHomeCard(card: SemanticsMatcher = homeCard) {
+        onAllNodes(card).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
     }
 
@@ -228,6 +238,42 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
         onNodeWithTag("video_related_v_${related.id.value}").performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
         assertEquals(listOf("home", "video:$id", "video:${related.id.value}"), stack())
+    }
+
+    /** A signed-in account whose Home feed has one "Personal clip" card (home-personalized AC-23). */
+    private val personalHome = module {
+        val account = Account("0123456789abcdef0123456789abcdef", "Jane Doe", null, emptyList())
+        val entry = FeedEntry(ContentItem.VideoItem(video.copy(title = "Personal clip")))
+        val feed = HomeFeed(emptyList(), listOf(FeedSection("Recommended", listOf(entry), null)), null)
+        single<AuthRepository> { LoadedAuth(account) }
+        single<AuthenticatedYouTube> {
+            FakeAuthenticatedYouTube().apply { homeFeedResults = mapOf(HomeTopic.ForYou to AppResult.Success(feed)) }
+        }
+    }
+    private val personalCard = hasContentDescription("Personal clip", substring = true)
+
+    /** home-personalized AC-23 (TV): a personal Home video card opens PlayerRoute directly (AC-51 rule). */
+    @Test
+    fun homePersonalizedAc23TvPersonalCardOpensThePlayer() = runComposeUiTest {
+        videoApp(DeviceType.Tv, 1920.dp, 1080.dp, personalHome, card = personalCard)
+        clickHomeCard(personalCard)
+        assertEquals(listOf("home", "player:${PlayerFixtures.videoId.value}"), stack())
+    }
+
+    /** home-personalized AC-23 (Desktop): a personal Home video card opens VideoRoute. */
+    @Test
+    fun homePersonalizedAc23DesktopPersonalCardOpensDetails() = runComposeUiTest {
+        videoApp(DeviceType.Desktop, 1280.dp, 800.dp, personalHome, card = personalCard)
+        clickHomeCard(personalCard)
+        assertEquals(listOf("home", "video:${PlayerFixtures.videoId.value}"), stack())
+    }
+
+    /** home-personalized AC-23 (Phone): a personal Home video card opens VideoRoute. */
+    @Test
+    fun homePersonalizedAc23PhonePersonalCardOpensDetails() = runComposeUiTest {
+        videoApp(DeviceType.Phone, 360.dp, 640.dp, personalHome, card = personalCard)
+        clickHomeCard(personalCard)
+        assertEquals(listOf("home", "video:${PlayerFixtures.videoId.value}"), stack())
     }
 
     /** AC-51 (TV), AC-32: a held remote Back (auto-repeated KeyDowns) pops one screen, on KeyUp. */

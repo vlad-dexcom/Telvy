@@ -15,6 +15,7 @@ import tv.telvy.core.common.LogSink
 import tv.telvy.core.common.UnavailableReason
 import tv.telvy.core.testing.RecordingLogSink
 import tv.telvy.data.youtube.api.TrendingCategory
+import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.data.youtube.api.TrendingCategory.Gaming
 import tv.telvy.data.youtube.api.TrendingCategory.Live
 import tv.telvy.data.youtube.api.TrendingCategory.MoviesAndTrailers
@@ -42,15 +43,20 @@ class HomeViewModelTest {
         Log.sink = logs
     }
 
+    // AC-14: the public tests run as a guest; the personal API is never called.
+    private val guest = TestAuthRepository()
+    private val youtube = FakeAuthenticatedYouTube()
+
     @AfterTest
     fun tearDown() {
         Log.sink = previousSink
         Dispatchers.resetMain()
+        assertEquals(emptyList(), youtube.calls, "AC-14: a guest never calls AuthenticatedYouTube")
     }
 
     private fun TestScope.viewModel(): HomeViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return HomeViewModel(source, fallbackQuery = queries::get)
+        return HomeViewModel(source, auth = { guest }, youtube = { youtube }, fallbackQuery = queries::get)
     }
 
     private fun HomeViewModel.section(category: TrendingCategory) =

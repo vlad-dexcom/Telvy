@@ -103,6 +103,8 @@ class DesktopAppTest {
                 // PlayerEngineLoader: the background dispatcher and the factory lambda.
                 CoroutineContext::class,
                 Function0::class,
+                // home-personalized §3.6: HomeViewModel's auth/youtube resolvers (suspend lambdas, resolved on IO).
+                Function1::class,
                 // settings-feature: the environment is built from AppInfo; SettingsBackup's crypto has a default.
                 SettingsEnvironment::class,
                 BackupCrypto::class,

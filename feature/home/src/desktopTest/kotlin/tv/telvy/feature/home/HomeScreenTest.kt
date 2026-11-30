@@ -55,10 +55,19 @@ class HomeScreenTest {
     fun restore() = Locale.setDefault(previous)
 
     private fun ComposeUiTest.home(deviceType: DeviceType, width: Int, height: Int, awaitCards: Boolean = true) {
-        val viewModel = HomeViewModel(source)
+        // AC-14: the public Home as a guest; the personal API is never called.
+        val viewModel = HomeViewModel(source, auth = { TestAuthRepository() }, youtube = { error("guest") })
         setContent {
             Box(Modifier.requiredSize(width.dp, height.dp)) {
-                TelvyRoot(deviceType = deviceType) { HomeScreen(viewModel, onOpenVideo = { opened += it }) }
+                TelvyRoot(deviceType = deviceType) {
+                    HomeScreen(
+                        viewModel,
+                        onOpenVideo = { opened += it },
+                        onOpenChannel = { error("no channels") },
+                        onOpenPlaylist = { error("no playlists") },
+                        onSignIn = { error("no sign-in") },
+                    )
+                }
             }
         }
         if (awaitCards) waitUntil { exists(HomeTags.card(video(1, "l").id)) }

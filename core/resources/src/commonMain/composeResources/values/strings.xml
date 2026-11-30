@@ -157,7 +157,7 @@
     <string name="home_topic_sports">Sports</string>
     <string name="home_personal_recommended">Recommended</string>
     <string name="home_notice_sign_in_again">Sign in again to see your recommendations. Showing popular videos.</string>
-    <string name="home_notice_unavailable">Your recommendations couldn\'t be loaded. Showing popular videos.</string>
+    <string name="home_notice_unavailable">Your recommendations couldn't be loaded. Showing popular videos.</string>
     <string name="home_notice_empty">YouTube has no recommendations for this account yet. Showing popular videos.</string>
     <string name="action_refresh">Refresh</string>
 

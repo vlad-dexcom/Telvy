@@ -93,7 +93,9 @@ class VoiceInputTest {
             modules(
                 module {
                     viewModel { UpdateViewModel(UpdateService.Disabled) }
-                    viewModel { HomeViewModel(FakeYouTubeSource()) }
+                    viewModel {
+                        HomeViewModel(FakeYouTubeSource(), auth = { error("guest") }, youtube = { error("guest") })
+                    }
                     single { PlayerActivityHolder() }
                     single { VideoBrandingProvider.None }
                     single { holder }
