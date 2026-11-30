@@ -3,7 +3,8 @@
 Redesign task `navigation-restyle` (P1) from the "Ember Sunset" design-concept review (§4, "P1 — navigation-restyle";
 the review is the user's design input, it is not checked in). It restyles the top-level navigation chrome of
 `:app:shared` (`TopLevelNavigation`, app-shells [spec](app-shells.md) §3.2) on top of the v2 tokens and focus states
-from `designsystem-v2` and the navigation icons from `cards-and-rows-restyle` (both specified in parallel, §6).
+from [`designsystem-v2`](designsystem-v2.md), next to [`cards-and-rows-restyle`](cards-and-rows-restyle.md) (§6). This
+task adds the navigation icons it needs to `TelvyIcon` (§3.6).
 Status: **accepted** (the user accepted all proposals; decisions in §7). The implementation PR must reference the
 `AC-n` IDs below in test names or KDoc and in its description.
 
@@ -32,7 +33,8 @@ state. The user cannot tell "where focus is" from "which screen is open". This t
 
 - Tokens (colors, typography, shapes, motion, focus ring geometry, reduced-motion flag) — `designsystem-v2`. This
   spec only consumes them (§3.1); it defines no colors, sizes of rings or durations of its own.
-- New icons, filled icon variants and `TelvyIconButton` — `cards-and-rows-restyle`. This spec only consumes them.
+- `TelvyIconButton` and the icons added by `cards-and-rows-restyle` (its §3.6). This task adds only the six
+  navigation icons of §3.6.
 - New destinations or a different destination order (Shorts, Live, Subscriptions etc. from the concept);
   `TopLevelDestination` (app-shells AC-1) is unchanged.
 - A top horizontal TV rail (the concept's alternative to the drawer), a search field or avatar/"Create"/bell in the
@@ -52,9 +54,8 @@ normative for semantics; minor shape changes are allowed if this spec is updated
 
 ### 3.1 Consumed APIs
 
-Taken from the `designsystem-v2` spec PR [#55](https://github.com/vlad-dexcom/Telvy/pull/55) (revision `63b067f`,
-not merged yet) and, for icons, from `cards-and-rows-restyle` (spec not open yet). This task defines no tokens; if
-the merged names differ, the implementation PR updates this table (§7 decision 1).
+Exact names from the merged [designsystem-v2](designsystem-v2.md) spec. This task defines no tokens. Icons are
+added by this task (§3.6) to the existing `TelvyIcon` in `:core:ui` (already a dependency of `:app:shared`).
 
 | Need | API | Owner |
 |---|---|---|
@@ -69,7 +70,7 @@ the merged names differ, the implementation PR updates this table (§7 decision 
 | Hover (Mouse) and pressed (touch, mouse, D-pad Center/Enter held) overlays | `TelvyIndication` reading `states.hoveredAlpha` / `states.pressedAlpha` | designsystem-v2 §3.6, §3.7 |
 | Drawer reveal timing; snap when reduced | `motion.mediumMillis`, `motion.decelerate` (expand) / `motion.accelerate` (collapse), `motion.reduced`; rules M2–M4 | designsystem-v2 §3.6 |
 | Label styles | `typography.labelLarge` (side menu, drawer), `typography.labelMedium` (bottom bar, rail) | designsystem-v2 §3.4 |
-| Icons | `TelvyIcon.Home`, `TelvyIcon.Library` (new), `TelvyIcon.Search`, `TelvyIcon.Settings` (existing) and filled variants for the selected state | cards-and-rows-restyle (`:core:ui`, already a dependency of `:app:shared`) |
+| Icons | `TelvyIcon.Search`, `TelvyIcon.Settings` (existing) plus the six entries of §3.6 | this task (§3.6) |
 
 The designsystem-v2 state rule "selection is never shown with the ring and focus is never shown with the `primary`
 fill" (§3.7) applies here: navigation selection is the indicator + gold content, focus is the ring + fill.
@@ -96,7 +97,8 @@ internal fun navigationTestTag(layout: NavigationLayout): String          // unc
 internal fun navigationItemTestTag(destination: TopLevelDestination): String // unchanged: "nav-item-<destination>"
 internal fun navigationIndicatorTestTag(destination: TopLevelDestination): String // new: "nav-indicator-<destination>"
 internal const val NavigationDrawerPanelTestTag: String                  // new: "top-level-navigation-drawer-panel"
-internal val TopLevelDestination.icon: TelvyIcon                         // new: Home, Search, Library, Settings
+internal val TopLevelDestination.icon: TelvyIcon         // new: Home, Search, Library, Settings (outlined)
+internal val TopLevelDestination.selectedIcon: TelvyIcon // new: HomeFilled, SearchFilled, LibraryFilled, SettingsFilled
 ```
 
 `collapsible` is only honoured for `NavigationLayout.SideMenu`; other layouts ignore it.
@@ -191,6 +193,29 @@ NavHost `Column` (which also gets `dpadFocusGroup()`; its existing `onFocusChang
 
 Strings: none added (labels stay `nav_home`, `nav_search`, `nav_library`, `nav_settings`).
 
+### 3.6 New `TelvyIcon` entries (`:core:ui`, public, appended)
+
+```kotlin
+public enum class TelvyIcon {
+    /* existing … */
+    Home, Library, HomeFilled, SearchFilled, LibraryFilled, SettingsFilled,
+}
+```
+
+| Entry | Material Symbols source (24 px, Apache-2.0, path data like the existing entries) |
+|---|---|
+| `Home` | `home`, FILL 0 |
+| `Library` | `video_library`, FILL 0 |
+| `HomeFilled` | `home`, FILL 1 |
+| `SearchFilled` | `search`, FILL 1 (same glyph shape as `Search`; kept for a uniform `selectedIcon` mapping) |
+| `LibraryFilled` | `video_library`, FILL 1 |
+| `SettingsFilled` | `settings`, FILL 1 |
+
+Mapping: `icon` = Home→`Home`, Search→`Search`, Library→`Library`, Settings→`Settings`; `selectedIcon` = the
+`*Filled` entry of the same destination. Selected items (selected and focused + selected) draw `selectedIcon`; all
+other states draw `icon` (§3.3). The `TelvyIcon` KDoc gains "navigation: navigation-restyle §3.6".
+`NOTICE` already attributes Material Symbols; no new attribution.
+
 ## 4. Acceptance criteria
 
 UI tests use `runComposeUiTest` in `:app:shared` `desktopTest` (designsystem decision 6). Pixel checks use
@@ -205,7 +230,7 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 
 **Icons and anatomy**
 - AC-2 Each item in every layout (BottomBar, NavigationRail, SideMenu, collapsed and expanded drawer) contains the
-  icon mapped by `TopLevelDestination.icon` (Home→Home, Search→Search, Library→Library, Settings→Settings); the icon
+  icon mapped by `TopLevelDestination.icon`, or `selectedIcon` for the selected item (§3.6); the icon
   node has no `contentDescription`, so each item exposes exactly its localized label to accessibility (English and
   Russian locale).
 - AC-3 (Phone 360×640) The bottom bar node is 56 dp ± 0.5 dp high and spans the window width; each item is at
@@ -266,8 +291,18 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 - AC-21 (Phone bottom bar, Remote via keyboard) Left/Right stay inside the bar at its ends; Up from the bar moves into
   the content (unchanged geometric behaviour).
 
+- AC-22 (TV) Back keeps the destination's own focus restore: with the drawer collapsed, focus on a Home row card
+  (not the first), Enter opens the video, Back returns to Home with focus on the same card (features-public
+  `FocusMemory`), the drawer stays collapsed, and the NavHost container's `dpadFocusGroup` (§3.5) does not restore
+  into a destination that was left.
+
+**Icons**
+- AC-23 Every `TelvyIcon` entry added in §3.6 builds an `ImageVector` with non-empty path data (same parameterised
+  test as cards-and-rows-restyle AC-23); `TopLevelDestination.icon` and `selectedIcon` map each destination as in §3.6,
+  and a selected item draws `selectedIcon` while an unselected one draws `icon`.
+
 **Build**
-- AC-22 `./gradlew prePr` passes; no new dependencies; detekt clean.
+- AC-24 `./gradlew prePr` passes; no new dependencies; detekt clean.
 
 ## 5. §3 security checklist
 
@@ -282,43 +317,45 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 | 3.7 Remote JS | No | — |
 | 3.8 Logs | No | No logging added. |
 | 3.9 Privacy | No | No analytics; no new data shown. |
-| 3.10 Supply chain | No | No new Gradle dependencies. Icons are Material Symbols path data (Apache-2.0), already attributed in `NOTICE`; any new ones are added by `cards-and-rows-restyle`. |
+| 3.10 Supply chain | No | No new Gradle dependencies. Icons are Material Symbols path data (Apache-2.0), already attributed in `NOTICE`; the six new entries (§3.6) use the same source and licence. |
 | 3.11 R8 / debuggable | No | No reflection or keep rules. |
 | 3.12 DIAL / cast | No | — |
 
 ## 6. Dependencies
 
-- **`designsystem-v2`** (spec PR [#55](https://github.com/vlad-dexcom/Telvy/pull/55), open): colours `primary`,
+- **`designsystem-v2`** ([spec](designsystem-v2.md), merged): colours `primary`,
   `onSurface`, `onSurfaceVariant`, `surfaceLow`, `surfaceActive`, `outline`; `strokes.hairline`/`indicator`;
   `focusHighlight` v2; `TelvyIndication` with `states`; `TelvyMotion` (M2–M4, `reduced`); label styles. The
   implementation PR starts after its PR-D1 **and** PR-D2 merge (PR-D1 alone would turn today's selected fill gold,
   which is fine as an interim state; PR-D2 brings the double ring this spec relies on).
-- **`cards-and-rows-restyle`** (spec being written in parallel, no PR yet): `TelvyIcon.Home`, `TelvyIcon.Library`
-  (new), `TelvyIcon.Search`, `TelvyIcon.Settings` (existing) and filled variants for the selected state
-  (§7 decision 2).
-- **app-shells** ([spec](app-shells.md)) §3.2 and AC-5…AC-7: this spec updates the internal `TopLevelNavigation`
-  description there ("text labels, no icons", "side menu 240dp, rail 96dp", selected item behaviour) in the
-  implementation PR.
+- **`cards-and-rows-restyle`** ([spec](cards-and-rows-restyle.md), merged): no API consumed. Both tasks append to
+  `TelvyIcon` (its §3.6 adds `ChevronRight`, `PlaylistPlay`, `Info`, `Error`, `WifiOff`, `Login`; this task adds §3.6
+  here); whichever implementation merges second rebases onto the other's entries.
+- **app-shells** ([spec](app-shells.md)) §3.2 and AC-5…AC-7: the implementation PR updates the internal
+  `TopLevelNavigation` description in §3.2 ("text labels, no icons", "side menu 240dp, rail 96dp", selected item
+  behaviour). **No app-shells AC changes.** Decision 6 (directional entry focuses the selected item instead of the
+  last focused one) does not contradict any of them: AC-5/AC-6 are about layout, labels, click/Enter and `selected`
+  semantics; AC-7 checks start focus on the selected Home item, Down/Up inside the menu and the Up trap, all of
+  which hold as written. No app-shells AC (nor features-public or settings-feature AC) specifies restoring the last
+  focused navigation item.
 - **features-public** §3.1 (chrome only on top-level destinations) and its focus ACs: unchanged.
 - **settings-feature** TV two-pane layout: Left from the section list now lands on the selected Settings item
   (AC-18), which is the item it would reach anyway.
-- Modules touched by the implementation: `:app:shared` (`TopLevelNavigation.kt`, `TelvyApp.kt`, tests). No change to
-  `:core:navigation`, `:core:designsystem` (`AdaptiveScaffold` unchanged) or `:core:resources`.
+- Modules touched by the implementation: `:app:shared` (`TopLevelNavigation.kt`, `TelvyApp.kt`, tests) and `:core:ui`
+  (`TelvyIcons.kt`, §3.6). No change to `:core:navigation`, `:core:designsystem` (`AdaptiveScaffold` unchanged) or
+  `:core:resources`.
 
 ## 7. Resolved decisions
 
 All proposals below were accepted by the user.
 
-1. **Final names of the v2 APIs** (§3.1) — taken from the open, unmerged `designsystem-v2` spec PR #55 (revision
-   `63b067f`); icon names are assumed because `cards-and-rows-restyle` had no PR yet. *Decision:* the implementation
-   uses the merged names and updates §3.1 in the same PR (allowed minor shape change). The behaviour and ACs do not
-   depend on the names.
+1. **Names of the v2 APIs** (§3.1). *Decision:* the exact names of the merged `designsystem-v2` spec; checked
+   against it, all match.
 2. **Who adds the Home/Library icons and filled variants, and in what shape?** designsystem-v2 §2 lists them under
-   "`navigation-restyle` / `cards-and-rows-restyle`"; the coordinator assigned icons to `cards-and-rows-restyle`.
-   *Decision:* `cards-and-rows-restyle` owns `TelvyIcon` additions (Home, Library, filled variants of all four, as
-   Material Symbols path data, Apache-2.0); if it merges without them, this task's implementation PR adds exactly
-   those entries to `TelvyIcon` in `:core:ui`. Without filled variants the selected icon is outlined + `primary`
-   tint; AC-7 checks only the colour, so it holds either way.
+   "`navigation-restyle` / `cards-and-rows-restyle`"; the merged `cards-and-rows-restyle` did not add them.
+   *Decision:* this task owns them: the six `TelvyIcon` entries of §3.6 (Material Symbols path data, Apache-2.0),
+   as separate enum entries rather than a `filled` parameter, matching the existing one-entry-per-glyph pattern
+   (AC-23).
 3. **Collapsible Desktop side menu** (the concept's 72/240 toggle). *Decision:* no. Desktop keeps the persistent
    240 dp side menu at expanded width and the 96 dp rail at medium width; a hover-expanding menu is distracting with
    a mouse and adds a toggle control nobody asked for.
