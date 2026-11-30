@@ -39,6 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** remote-control AC-43, AC-44 (coordinator part) and AC-45: [RemoteControlCoordinator]. */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // one test per hold scenario, plus helpers
 class RemoteControlCoordinatorTest {
     private val a = VideoId("aaaaaaaaaaa")
     private val b = VideoId("bbbbbbbbbbb")
