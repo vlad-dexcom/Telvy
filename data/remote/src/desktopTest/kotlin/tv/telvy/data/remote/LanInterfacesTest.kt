@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LanInterfacesTest {
+    @Suppress("LongParameterList")
     private fun nif(
         name: String,
         vararg addresses: Pair<String, Int>,
@@ -17,8 +18,13 @@ class LanInterfacesTest {
         p2p: Boolean = false,
         multicast: Boolean = true,
     ) = InterfaceInfo(
-        name, up, loopback, virtual, p2p, multicast,
-        addresses.map { (a, p) -> InetAddress.getByName(a) to p },
+        name = name,
+        isUp = up,
+        isLoopback = loopback,
+        isVirtual = virtual,
+        isPointToPoint = p2p,
+        supportsMulticast = multicast,
+        addresses = addresses.map { (a, p) -> InetAddress.getByName(a) to p },
     )
 
     private fun selected(vararg interfaces: InterfaceInfo) =
@@ -50,7 +56,9 @@ class LanInterfacesTest {
         // Prefix 8..30 only.
         assertEquals(emptyList(), selected(nif("en5", "10.0.0.1" to 31, "192.168.0.1" to 32, "10.0.0.2" to 7)))
         // At most 4 addresses.
-        assertEquals(4, selected(nif("en6", *Array(6) { "192.168.$it.1" to 24 })).size)
+        val addresses = List(6) { InetAddress.getByName("192.168.$it.1") to 24 }
+        val many = InterfaceInfo("en6", true, false, false, false, true, addresses)
+        assertEquals(4, LanInterfaces.forTests(listOf(many)).select().size)
     }
 
     @Test

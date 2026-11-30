@@ -74,7 +74,8 @@ class CommandValidationTest {
             base + ("currentTime" to "1e3"),
             base + ("videoId" to "not-valid"),
         ).forEach { args -> assertIs<Inbound.Rejected>(map("setPlaylist", args), "$args") }
-        assertEquals(200, (command("setPlaylist", base + ("videoIds" to List(200) { ids[0] }.joinToString(","))) as RemoteCommand.PlayQueue).queue.videoIds.size)
+        val full = command("setPlaylist", base + ("videoIds" to List(200) { ids[0] }.joinToString(",")))
+        assertEquals(200, assertIs<RemoteCommand.PlayQueue>(full).queue.videoIds.size)
         assertIs<RemoteCommand.PlayQueue>(command("setPlaylist", base + ("currentTime" to "86400")))
         val invalidList = assertIs<RemoteCommand.PlayQueue>(command("setPlaylist", base + ("listId" to "bad list!")))
         assertNull(invalidList.queue.playlistId)
@@ -83,10 +84,13 @@ class CommandValidationTest {
     @Test
     fun ac20SeekToAndSetVolumeAreValidated() {
         assertEquals(RemoteCommand.SeekTo(42.25.seconds), command("seekTo", mapOf("newTime" to "42.25")))
-        listOf("-1", "x", "86401", "", "1e2").forEach { assertIs<Inbound.Rejected>(map("seekTo", mapOf("newTime" to it)), it) }
+        listOf("-1", "x", "86401", "", "1e2").forEach {
+            assertIs<Inbound.Rejected>(map("seekTo", mapOf("newTime" to it)), it)
+        }
         assertIs<Inbound.Rejected>(map("seekTo"))
         assertEquals(RemoteCommand.SetVolume(0, true), command("setVolume", mapOf("volume" to "0", "muted" to "true")))
-        assertEquals(RemoteCommand.SetVolume(100, false), command("setVolume", mapOf("volume" to "100", "muted" to "false")))
+        val loud = command("setVolume", mapOf("volume" to "100", "muted" to "false"))
+        assertEquals(RemoteCommand.SetVolume(100, false), loud)
         assertEquals(RemoteCommand.SetVolume(40, null), command("setVolume", mapOf("volume" to "40")))
         listOf(
             mapOf("volume" to "101"),
@@ -111,14 +115,24 @@ class CommandValidationTest {
         assertEquals(VideoId(ids[2]), queue.current)
         // The current video is not in the new list: the queue is replaced, playback continues.
         val replaced = map("updatePlaylist", mapOf("videoIds" to ids[0]), current)
-        assertEquals(VideoId(ids[0]), (((replaced as Inbound.Command).command) as RemoteCommand.UpdateQueue).queue.current)
+        val replacedQueue = assertIs<RemoteCommand.UpdateQueue>(assertIs<Inbound.Command>(replaced).command).queue
+        assertEquals(VideoId(ids[0]), replacedQueue.current)
     }
 
     @Test
     fun ac22NonAllowListedCommandsAreIgnoredCountedAndLoggedByNameOnly() = runTest {
         withRemote {
             approveOne()
-            listOf("dpadCommand", "voiceCommand", "setSubtitlesTrack", "setAudioTrack", "setAutoplayMode", "switchAccount", "signOut", "openUrl")
+            listOf(
+                "dpadCommand",
+                "voiceCommand",
+                "setSubtitlesTrack",
+                "setAudioTrack",
+                "setAutoplayMode",
+                "switchAccount",
+                "signOut",
+                "openUrl",
+            )
                 .forEach { server.sendCommand(it, mapOf("key" to "SECRETARG", "url" to "https://evil.example")) }
             server.sendCommand("weird name\nwith=token", emptyMap())
             settle()

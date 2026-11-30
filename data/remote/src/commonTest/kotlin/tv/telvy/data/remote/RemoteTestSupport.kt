@@ -57,6 +57,7 @@ class TestVisibility(foreground: Boolean) : AppVisibility {
 }
 
 /** A [DefaultRemoteControl] on a [FakeLoungeServer], all in the virtual time of [scope]. */
+@Suppress("LongParameterList")
 class RemoteEnv(
     val scope: TestScope,
     enabled: Boolean = true,

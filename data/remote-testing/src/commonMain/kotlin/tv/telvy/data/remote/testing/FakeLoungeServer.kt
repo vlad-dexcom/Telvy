@@ -60,6 +60,7 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     private val lockFlag = AtomicInt(0)
     private val recorded = mutableListOf<RecordedLoungeRequest>()
     private val sent = mutableListOf<OutgoingMessage>()
+
     // Lounge members per screen ID: a new screen identity (Deny / Reset pairing) starts with an empty lounge.
     private val lounges = HashMap<String, LinkedHashMap<String, Map<String, String>>>()
     private val tokenScreens = HashMap<String, String>()
@@ -224,6 +225,7 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
         }
     }
 
+    @Suppress("ReturnCount")
     private fun MockRequestHandleScope.openPoll(
         record: RecordedLoungeRequest,
         request: HttpRequestData,

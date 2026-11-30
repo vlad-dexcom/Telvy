@@ -39,7 +39,9 @@ internal class LanSockets(private val observer: LanSocketObserver?) {
     fun ssdpReceiver(interfaces: List<NetworkInterface?>): LanDatagramSocket {
         val socket = MulticastSocket(InetSocketAddress(SSDP_GROUP, SSDP_PORT))
         try {
-            socket.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, false)
+            // setOption(IP_MULTICAST_LOOP) needs Android API 33; the legacy setter works everywhere (true = disabled).
+            @Suppress("DEPRECATION")
+            socket.loopbackMode = true
             val group = InetSocketAddress(SSDP_GROUP, 0)
             interfaces.filterNotNull().distinct().forEach { socket.joinGroup(group, it) }
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {

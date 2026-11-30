@@ -2,12 +2,12 @@
 
 package tv.telvy.data.remote
 
+import io.ktor.client.request.get
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import io.ktor.client.request.get
 import kotlinx.coroutines.test.runTest
 import tv.telvy.core.model.VideoId
 import tv.telvy.data.remote.api.LinkCodeState
@@ -38,7 +38,8 @@ class LoungeChannelTest {
         assertEquals(listOf("play", "seekTo"), ok?.map { it.name })
         assertEquals(listOf(3L, 4L), ok?.map { it.arrayId })
         // Multi-byte characters: the length counts bytes.
-        assertEquals("é", (read(frame("[[1,[\"x\",\"é\"]]]"))?.single()?.payload?.single() as? kotlinx.serialization.json.JsonPrimitive)?.content)
+        val accented = read(frame("[[1,[\"x\",\"é\"]]]"))?.single()?.payload?.single()
+        assertEquals("é", (accented as? kotlinx.serialization.json.JsonPrimitive)?.content)
         val bad = listOf(
             "123456789\n[]",
             "70000\n[]",
@@ -110,7 +111,8 @@ class LoungeChannelTest {
             val first = server.requests.first { it.path == "bc/bind" }
             server.expireSession()
             advance(3.seconds)
-            val opens = server.requests.filter { it.path == "bc/bind" && it.method == "POST" && it.query["SID"] == null }
+            val opens = server.requests.filter { it.path == "bc/bind" && it.method == "POST" }
+                .filter { it.query["SID"] == null }
             assertEquals(2, opens.size)
             assertEquals(first.query["id"], opens.last().query["id"])
             assertEquals(first.query["loungeIdToken"], opens.last().query["loungeIdToken"])
@@ -143,7 +145,8 @@ class LoungeChannelTest {
             advance(1.seconds)
             target.update { it.copy(state = RemotePlayState.Paused) }
             advance(1.seconds)
-            val rids = server.requests.filter { it.method == "POST" && it.path == "bc/bind" }.map { it.query["RID"]!!.toLong() }
+            val rids = server.requests.filter { it.method == "POST" && it.path == "bc/bind" }
+                .map { it.query["RID"]!!.toLong() }
             assertTrue(rids.size >= 3)
             assertEquals(rids.sorted(), rids)
             assertEquals(rids.size, rids.toSet().size)
@@ -323,4 +326,3 @@ internal class FakeTarget(
         calls += "stop"
     }
 }
-

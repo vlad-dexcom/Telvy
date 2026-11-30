@@ -1,3 +1,4 @@
+@file:Suppress("InjectDispatcher")
 @file:OptIn(LoopbackForTestsOnly::class)
 
 package tv.telvy.data.remote
@@ -20,6 +21,9 @@ object RealDispatchers : DispatcherProvider {
     override val io = Dispatchers.IO
     override val default = Dispatchers.Default
 }
+
+// Real-socket tests run only in desktopTest: a second test JVM (androidHostTest) joining 239.255.255.250:1900 at the
+// same time would answer the other JVM's searches.
 
 /** Starts [harness] on real sockets and stops it (closing every socket) after [block]. */
 fun <T> withHarness(harness: LanTestHarness = LanTestHarness(RealDispatchers), block: (LanTestHarness) -> T): T {
@@ -81,6 +85,13 @@ fun post(address: InetSocketAddress, body: String, extra: String = "", host: Str
         "Content-Length: ${body.toByteArray().size}\r\n$extra\r\n$body",
 )
 
+/** A synthetic 10.0.0.1/24 LAN address: a loopback peer is outside its subnet. */
+internal fun tenNetwork(): List<LanAddress> {
+    val address = InetAddress.getByName("10.0.0.1") to 24
+    val info = InterfaceInfo("en0", true, false, false, false, true, listOf(address))
+    return LanInterfaces.forTests(listOf(info)).select()
+}
+
 fun hostOf(address: InetSocketAddress) = "${address.address.hostAddress}:${address.port}"
 
 val SSDP_GROUP: InetAddress = InetAddress.getByName("239.255.255.250")
@@ -89,7 +100,13 @@ fun mSearch(st: String = SsdpResponder.DIAL_ST, mx: Int = 0) =
     "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: $mx\r\nST: $st\r\n\r\n"
 
 /** Sends [payload] and collects replies for [waitMs]. */
-fun ssdpExchange(payload: ByteArray, target: InetAddress = SSDP_GROUP, times: Int = 1, waitMs: Int = 1_500): List<String> {
+@Suppress("LoopWithTooManyJumpStatements")
+fun ssdpExchange(
+    payload: ByteArray,
+    target: InetAddress = SSDP_GROUP,
+    times: Int = 1,
+    waitMs: Int = 1_500,
+): List<String> {
     val sender = openLoopbackTestSender()
     try {
         repeat(times) { sender.send(DatagramPacket(payload, payload.size, target, LanSockets.SSDP_PORT)) }

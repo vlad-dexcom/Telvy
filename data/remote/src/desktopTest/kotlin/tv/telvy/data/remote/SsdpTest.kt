@@ -1,3 +1,4 @@
+@file:Suppress("InjectDispatcher")
 @file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class, LoopbackForTestsOnly::class)
 
 package tv.telvy.data.remote
@@ -75,14 +76,13 @@ class SsdpTest {
     @Test
     fun ac68RepliesNeverGoOutsideTheSubnet() {
         // The reply socket's LAN address is 10.0.0.1/24; the search comes from 127.0.0.1, outside that subnet.
-        val lan = LanInterfaces.forTests(
-            listOf(InterfaceInfo("en0", true, false, false, false, true, listOf(InetAddress.getByName("10.0.0.1") to 24))),
-        ).select().single()
+        val lan = tenNetwork().single()
         val sockets = LanSockets(null)
         val receiver = sockets.ssdpReceiver(listOf(NetworkInterface.getByInetAddress(loopback)))
         val reply = sockets.replySocket(loopback)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val responder = SsdpResponder(LanTestHarness.UDN, listOf(SsdpReplier(lan, reply, 1234)), Dispatchers.IO, Clock.System, Random)
+        val repliers = listOf(SsdpReplier(lan, reply, 1234))
+        val responder = SsdpResponder(LanTestHarness.UDN, repliers, Dispatchers.IO, Clock.System, Random)
         scope.launch { responder.serve(this, receiver) }
         try {
             assertEquals(emptyList(), ssdpExchange(mSearch().toByteArray()))

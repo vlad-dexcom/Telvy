@@ -3,6 +3,8 @@
 package tv.telvy.data.remote
 
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -16,8 +18,6 @@ import tv.telvy.data.remote.api.RemoteCommand
 import tv.telvy.data.remote.api.RemoteControl
 import tv.telvy.data.remote.api.RemoteDeviceKind
 import tv.telvy.data.remote.api.RemoteResult
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,7 +50,10 @@ class PairingPolicyTest {
 
     private fun RemoteEnv.request(id: String): PairingRequest = requests.single { it.device.id.value == id }
 
-    private suspend fun RemoteEnv.dialLaunch(discovery: FakeDiscovery, code: String = "abcd-1234-efgh"): DialLaunchResult {
+    private suspend fun RemoteEnv.dialLaunch(
+        discovery: FakeDiscovery,
+        code: String = "abcd-1234-efgh",
+    ): DialLaunchResult {
         val result = checkNotNull(discovery.launch)(code)
         settle()
         return result

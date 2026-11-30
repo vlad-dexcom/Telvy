@@ -1,3 +1,4 @@
+@file:Suppress("InjectDispatcher")
 @file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 
 package tv.telvy.data.remote
@@ -58,9 +59,7 @@ class DialHttpServerTest {
     @Test
     fun ac36PeersOutsideTheSubnetAreClosedWithoutAResponse() {
         // The server only accepts 10.0.0.0/24 peers while it listens on loopback: our 127.0.0.1 client is outside.
-        val lan = LanInterfaces.forTests(
-            listOf(InterfaceInfo("en0", true, false, false, false, true, listOf(InetAddress.getByName("10.0.0.1") to 24))),
-        ).select()
+        val lan = tenNetwork()
         val listener = LanSockets(null).httpListener(loopback)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val server = DialHttpServer(DialDevice("Telvy", LanTestHarness.UDN), lan, Dispatchers.IO, Clock.System) {
@@ -127,7 +126,8 @@ class DialHttpServerTest {
             // DNS rebinding, CSRF and preflight.
             assertEquals(403, io { post(address, "pairingCode=$code", host = "evil.example:80") }.status)
             assertEquals(403, io { get(address, "/dd.xml", host = "localhost:${address.port}") }.status)
-            assertEquals(403, io { post(address, "pairingCode=$code", extra = "Origin: https://evil.example\r\n") }.status)
+            val evil = io { post(address, "pairingCode=$code", extra = "Origin: https://evil.example\r\n") }
+            assertEquals(403, evil.status)
             val options = io { rawHttp(address, "OPTIONS /apps/YouTube HTTP/1.1\r\nHost: ${hostOf(address)}\r\n\r\n") }
             assertEquals(403, options.status)
             listOf(created, options).forEach(::noCors)
@@ -157,11 +157,13 @@ class DialHttpServerTest {
         val longLine = rawHttp(address, "GET /" + "a".repeat(1100) + " HTTP/1.1\r\n$host\r\n")
         assertTrue((longLine.status ?: 400) >= 400)
         assertEquals(431, rawHttp(address, "GET /dd.xml HTTP/1.1\r\n$host" + "X-A: ${"b".repeat(8300)}\r\n\r\n").status)
-        assertEquals(431, rawHttp(address, "GET /dd.xml HTTP/1.1\r\n$host" + (1..33).joinToString("") { "X-$it: v\r\n" } + "\r\n").status)
+        val manyHeaders = (1..33).joinToString("") { "X-$it: v\r\n" }
+        assertEquals(431, rawHttp(address, "GET /dd.xml HTTP/1.1\r\n$host$manyHeaders\r\n").status)
         assertEquals(413, rawHttp(address, "POST /apps/YouTube HTTP/1.1\r\n${host}Content-Length: 5000\r\n\r\n").status)
         assertEquals(411, rawHttp(address, "POST /apps/YouTube HTTP/1.1\r\n$host\r\npairingCode=abcdefgh").status)
-        assertEquals(400, rawHttp(address, "POST /apps/YouTube HTTP/1.1\r\n${host}Transfer-Encoding: chunked\r\n\r\n").status)
-        assertEquals(417, rawHttp(address, "POST /apps/YouTube HTTP/1.1\r\n${host}Content-Length: 4\r\nExpect: 100-continue\r\n\r\n").status)
+        val post = "POST /apps/YouTube HTTP/1.1\r\n$host"
+        assertEquals(400, rawHttp(address, "${post}Transfer-Encoding: chunked\r\n\r\n").status)
+        assertEquals(417, rawHttp(address, "${post}Content-Length: 4\r\nExpect: 100-continue\r\n\r\n").status)
         assertEquals(200, get(address, "/dd.xml").status)
     }
 
