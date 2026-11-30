@@ -167,6 +167,15 @@
     <string name="home_fallback_query_gaming">игры</string>
     <string name="home_fallback_query_movies">официальные трейлеры фильмов</string>
     <string name="home_fallback_query_podcasts">подкаст полный выпуск</string>
+    <string name="home_chip_for_you">Для вас</string>
+    <string name="home_topic_music">Музыка</string>
+    <string name="home_topic_gaming">Игры</string>
+    <string name="home_topic_news">Новости</string>
+    <string name="home_topic_sports">Спорт</string>
+    <string name="home_personal_recommended">Рекомендации</string>
+    <string name="home_notice_sign_in_again">Войдите снова, чтобы видеть свои рекомендации. Показаны популярные видео.</string>
+    <string name="home_notice_unavailable">Не удалось загрузить ваши рекомендации. Показаны популярные видео.</string>
+    <string name="home_notice_empty">У YouTube пока нет рекомендаций для этого аккаунта. Показаны популярные видео.</string>
     <string name="action_refresh">Обновить</string>
 
     <!-- features-public: search -->

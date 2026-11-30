@@ -1,17 +1,21 @@
 package tv.telvy.app
 
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.withContext
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
+import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.channel.ChannelViewModel
 import tv.telvy.feature.home.HomeViewModel
@@ -38,7 +42,17 @@ public val ImageHttpClient: Qualifier = named("images")
 public val featuresModule: Module = module {
     single<HttpClient>(ImageHttpClient) { createHttpClient(get<NetworkConfig>()) } onClose { it?.close() }
     single<SearchHistoryRepository> { DatabaseSearchHistoryRepository(get(), get(), get()) }
-    viewModel { HomeViewModel(get()) }
+    // home-personalized §3.6: Koin start and the first composition create no auth repository or InnerTube client;
+    // Home's first coroutine resolves them on the IO dispatcher (the AuthenticatedYouTube only for a signed-in user).
+    viewModel {
+        val koin = getKoin()
+        val io = get<DispatcherProvider>().io
+        HomeViewModel(
+            source = get(),
+            auth = { withContext(io) { koin.get<AuthRepository>() } },
+            youtube = { withContext(io) { koin.get<AuthenticatedYouTube>() } },
+        )
+    }
     // voice-search §3.8: the app-scoped request hand-off; VoiceInput comes from platformModule.
     single { SearchRequests() }
     viewModel { SearchViewModel(get(), get(), get(), get(), get()) }

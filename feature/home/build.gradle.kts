@@ -3,11 +3,13 @@ plugins {
     alias(libs.plugins.telvy.compose)
 }
 
-// features-public §3.4: depends on the YouTube contracts (:data:youtube-api) only, never on an implementation.
+// features-public §3.4, home-personalized AC-11: depends on the contracts (:data:youtube-api, :data:auth-api) only,
+// never on an implementation.
 kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.data.youtubeApi)
+            api(projects.data.authApi)
             api(projects.core.ui)
             implementation(projects.core.designsystem)
             implementation(projects.core.resources)
