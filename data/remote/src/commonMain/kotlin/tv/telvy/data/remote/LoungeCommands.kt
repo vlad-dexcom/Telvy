@@ -210,8 +210,8 @@ internal object LoungeCommands {
     }
 
     /**
-     * A remote claiming this screen's own `device_id` (visible to lounge members in `loungeStatus`): it is tracked under
-     * a fixed key, without a usable ID, so it can never be approved and blocks commands while present (P1, P6).
+     * A remote claiming this screen's own `device_id` (visible to lounge members in `loungeStatus`): it is tracked
+     * under a fixed key, without a usable ID, so it can never be approved and blocks commands while present (P1, P6).
      */
     private fun impostor(args: DeviceArgs): LoungeDevice =
         LoungeDevice(null, IMPOSTOR_KEY, sanitizeDeviceName(args.name.orEmpty()), RemoteDeviceKind.Unknown)
