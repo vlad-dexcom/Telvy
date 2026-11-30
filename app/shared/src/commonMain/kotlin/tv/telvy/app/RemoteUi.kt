@@ -11,7 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavController
 import kotlinx.coroutines.withContext
-import org.koin.compose.getKoin
+import org.koin.mp.KoinPlatform
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.data.auth.AuthRepository
@@ -26,7 +26,7 @@ import kotlin.time.Clock
  */
 @Composable
 internal fun rememberRemoteControl(): RemoteControl? {
-    val koin = getKoin()
+    val koin = KoinPlatform.getKoin()
     val remote by produceState<RemoteControl?>(null, koin) {
         if (koin.getOrNull<RemoteReceiver>() == null) return@produceState
         value = withContext(koin.get<DispatcherProvider>().io) { koin.get<RemoteControl>() }
@@ -41,7 +41,7 @@ internal fun rememberRemoteControl(): RemoteControl? {
 @Composable
 internal fun RemoteOverlays(navController: NavController) {
     val remote = rememberRemoteControl() ?: return
-    val koin = getKoin()
+    val koin = KoinPlatform.getKoin()
     LaunchedEffect(remote, navController) {
         val dispatchers = koin.get<DispatcherProvider>()
         val coordinator = RemoteControlCoordinator(

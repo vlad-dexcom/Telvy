@@ -10,7 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import org.koin.compose.getKoin
+import org.koin.mp.KoinPlatform
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import tv.telvy.core.navigation.LicensesRoute
@@ -72,7 +72,7 @@ private fun remoteControlSection(
     settings: SettingsViewModel,
     navController: NavController,
 ): (@Composable () -> Unit)? {
-    val koin = getKoin()
+    val koin = KoinPlatform.getKoin()
     val receiver = remember(koin) { koin.getOrNull<RemoteReceiver>() } ?: return null
     val backupFlow = remember(koin) { koin.getOrNull<SettingsBackupFlow>() }
     if (backupFlow != null) {
