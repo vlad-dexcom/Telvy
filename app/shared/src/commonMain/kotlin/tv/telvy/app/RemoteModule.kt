@@ -35,7 +35,8 @@ internal class RemoteReceiver(val discoverySupported: Boolean)
 
 /**
  * The [RemotePlaybackHub] the app hands to players and the coordinator: it forwards everything to [delegate] (whose
- * registered target the Lounge status reporter reads) and remembers the registered player for [RemoteControlCoordinator].
+ * registered target the Lounge status reporter reads) and remembers the registered player for the
+ * [RemoteControlCoordinator].
  */
 internal class AppRemotePlaybackHub(private val delegate: RemotePlaybackHub) : RemotePlaybackHub {
     private val current = MutableStateFlow<RemotePlaybackTarget?>(null)

@@ -103,6 +103,7 @@ internal class RemoteControlCoordinator(
         if (fresh && activeAccount() == pending.account) navigate(nav, pending.command)
     }
 
+    @Suppress("ReturnCount")
     private fun navigate(nav: NavController, command: RemoteCommand) {
         val queue = hub.queue.value
         val (route, moveTo) = when (command) {

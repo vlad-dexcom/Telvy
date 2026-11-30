@@ -29,9 +29,9 @@ import tv.telvy.app.Distribution
 import tv.telvy.app.PlayerEngineLoader
 import tv.telvy.app.TelvyApp
 import tv.telvy.app.appModules
-import tv.telvy.app.remoteModule
 import tv.telvy.app.configureLogging
 import tv.telvy.app.desktopPlayerEngineLoaderModule
+import tv.telvy.app.remoteModule
 import tv.telvy.core.common.AppDirectories
 import tv.telvy.core.crash.CrashReporter
 import tv.telvy.core.crash.CrashReporting

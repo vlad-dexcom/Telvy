@@ -53,7 +53,10 @@ class RemoteWiringTest {
         val remote = koin.get<RemoteControl>()
         assertSame(koin.get<DefaultRemoteControl>(), remote)
         assertSame(koin.get<AppRemotePlaybackHub>(), koin.get<RemotePlaybackHub>())
-        assertEquals(RemotePlatform.desktopScreenName(System.getProperty("os.name")), koin.get<RemotePlatform>().screenName)
+        assertEquals(
+            RemotePlatform.desktopScreenName(System.getProperty("os.name")),
+            koin.get<RemotePlatform>().screenName
+        )
         assertSame(AlwaysForeground, koin.get<AppVisibility>())
         assertTrue(koin.get<AppVisibility>().isForeground.value)
         assertNotNull(koin.get<RemotePairingResetter>())

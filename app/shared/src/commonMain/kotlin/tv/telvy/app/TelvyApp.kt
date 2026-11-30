@@ -186,14 +186,9 @@ internal fun TelvyAppContent(
                     navHost(LocalAdaptiveInfo.current.contentPadding)
                 }
             }
+            overlay() // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
         }
-        // The overlay is inside FallbackFocus, so a focused prompt counts as focus in the app (no fallback steal).
-        val content: @Composable () -> Unit = {
-            FallbackFocus(destination, deviceType) {
-                scaffold()
-                overlay()
-            }
-        }
+        val content: @Composable () -> Unit = { FallbackFocus(destination, deviceType, scaffold) }
         // Back keys no focused child consumed pop the back stack. Without this, Compose on Android uses an unconsumed
         // remote Back to move focus out of nested focus groups first, so leaving a detail screen took several presses.
         val backKeys = if (deviceType == DeviceType.Desktop) DesktopBackKeys else RemoteBackKeys
