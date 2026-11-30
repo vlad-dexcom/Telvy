@@ -1,5 +1,6 @@
 package tv.telvy.data.youtube.testing
 
+import kotlinx.coroutines.CompletableDeferred
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.AuthRequiredReason
@@ -20,7 +21,6 @@ import tv.telvy.data.youtube.api.PlaylistMembership
 import tv.telvy.data.youtube.api.Rating
 import tv.telvy.data.youtube.api.VideoAccountState
 import tv.telvy.data.youtube.api.WatchSession
-import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.update

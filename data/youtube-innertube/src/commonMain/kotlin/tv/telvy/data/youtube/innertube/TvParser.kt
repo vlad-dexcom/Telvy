@@ -69,7 +69,8 @@ internal object TvParser {
     private val flatHomeKeys = listOf("horizontalListContinuation", "gridContinuation")
     private const val SHORTS_SHELF = "TVHTML5_SHELF_RENDERER_TYPE_SHORTS"
     private const val SHORTS_TILE = "TILE_CONTENT_TYPE_SHORTS"
-    private val explicitAdKeys = setOf("adSlotRenderer", "promoShelfRenderer", "adsControlFlowOpportunityReceivedCommand")
+    private val explicitAdKeys =
+        setOf("adSlotRenderer", "promoShelfRenderer", "adsControlFlowOpportunityReceivedCommand")
     private val AdKey = Regex("^ad[A-Z]")
 
     /** Ad subtrees are never searched for tiles (§3.2 rule 4). */
@@ -115,22 +116,23 @@ internal object TvParser {
      * list becomes one untitled section. An initial page without a section list throws [MalformedResponseException].
      */
     fun home(body: JsonElement, isContinuation: Boolean): RawHome {
-        if (isContinuation) {
-            body.obj("sectionListContinuation")?.let { return homeList(it) }
-            flatHomeKeys.firstNotNullOfOrNull { body.obj(it) }?.let { flat ->
-                val items = shelfEntries(flat) ?: emptyList()
-                val section = RawSection(null, items, containerContinuation(flat))
-                val sections = listOf(section).filter { it.items.isNotEmpty() || it.continuation != null }
-                return RawHome(emptyList(), sections, null)
-            }
-            val list = findShallow(body, sectionLists).firstOrNull()?.second ?: return RawHome(emptyList(), emptyList(), null)
-            return homeList(list)
-        }
+        if (isContinuation) return homeContinuation(body)
         val list = body.obj("content")?.obj("tvSurfaceContentRenderer")?.obj("content")?.obj("sectionListRenderer")
             ?: firstTab(body)?.let { findShallow(it, setOf("sectionListRenderer")).firstOrNull()?.second }
             ?: findShallow(body, setOf("sectionListRenderer")).firstOrNull()?.second
             ?: throw MalformedResponseException()
         return homeList(list)
+    }
+
+    private fun homeContinuation(body: JsonElement): RawHome {
+        val flat = flatHomeKeys.firstNotNullOfOrNull { body.obj(it) }
+        if (body.obj("sectionListContinuation") == null && flat != null) {
+            val section = RawSection(null, shelfEntries(flat).orEmpty(), containerContinuation(flat))
+            val sections = listOf(section).filter { it.items.isNotEmpty() || it.continuation != null }
+            return RawHome(emptyList(), sections, null)
+        }
+        val list = body.obj("sectionListContinuation") ?: findShallow(body, sectionLists).firstOrNull()?.second
+        return list?.let(::homeList) ?: RawHome(emptyList(), emptyList(), null)
     }
 
     /** First `tabRenderer` of `tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs[]`. */
