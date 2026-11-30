@@ -9,10 +9,16 @@ states and components of the P0–P1 tasks:
   Inter typography with `tabularNumbers()`, `shapes.pill`, `TelvyStrokes`, `telvyElevation`, `TelvyMotion` (with
   `reduced`), `TelvyStates`, focus states v2 (double ring, scale cap, `focusBleed`, state matrix), the detekt rules
   `HardcodedColor` and `InfiniteAnimation`;
-- `cards-and-rows-restyle` ([spec](cards-and-rows-restyle.md), spec PR not open yet): cards, badges, skeletons, empty
-  and error states, `TelvyIconButton`;
-- `navigation-restyle` ([spec](navigation-restyle.md), spec PR not open yet): top-level navigation, selected vs
-  focused destination (selected = `strokes.indicator` bar + gold text).
+- `cards-and-rows-restyle` ([spec](cards-and-rows-restyle.md), PR #57, in review): `VideoCard`/`PlaylistCard`/
+  `ChannelCard`, `CardKind`, `SectionHeader`, `ContentRow`/`ContentGrid` with `skeleton`, `SkeletonCard`/
+  `SkeletonRow`, `EmptyState(text, icon, actionLabel, onAction)`, `ErrorState` + `AppError.stateIcon`,
+  `TelvyIconButton`, icons `ChevronRight`, `PlaylistPlay`, `Info`, `Error`, `WifiOff`, `Login`;
+- `navigation-restyle` ([spec](navigation-restyle.md), PR #56, in review): icons in the navigation, selected = 3 dp
+  `strokes.indicator` bar + gold label/icon, focused = ring + fill, the TV side menu as a 72 dp collapsed drawer that
+  expands over the content while focused;
+- `player-overlay-restyle` (PR #58, in review) is a sibling, not a dependency: it builds internal side panel / bottom
+  sheet / toast in `:feature:player-ui` and proposes promoting them in this task (its Open question 4; here §3.1 and
+  Open question 6).
 
 No new mockups are drawn and no new tokens are defined here. Where this spec names a token, it uses the
 `designsystem-v2` name; where it names a component, it uses the P1 name (§6, Open questions 1–3). Existing screen ACs
@@ -31,7 +37,7 @@ changing what they do:
 | Area | Module | Change |
 |---|---|---|
 | Shared dialog, sheet, notice | `:core:ui` | New `TelvyDialog`, `TelvySheet`, `TelvyNotice` (§3.1). Replace the ad-hoc modal layers (settings overlay and confirmation pane, library in-place clear confirmation, remote pairing prompt card) with one look and one focus contract; `TelvySheet` follows the player menu panel's placement rules so `player-overlay-restyle` can adopt it. |
-| Settings building blocks | `:core:ui` | `TelvySwitch`, `TelvyRadio`, `TelvyToggleRow`, `TelvyRadioRow`, `TelvyChoiceRow`, `TelvyActionRow`, `TelvySectionHeader`, `TelvyDisclosureRow` (§3.2). Moved out of `:feature:settings` because `:feature:remote` renders settings rows too (remote-control §3.11). |
+| Settings building blocks | `:core:ui` | `TelvySwitch`, `TelvyRadio`, `TelvyToggleRow`, `TelvyRadioRow`, `TelvyChoiceRow`, `TelvyActionRow`, `TelvyRowNote`, `TelvyDisclosureRow` (§3.2; section titles reuse P1 `SectionHeader`). Moved out of `:feature:settings` because `:feature:remote` renders settings rows too (remote-control §3.11). |
 | Tabs | `:core:ui` | `TelvyTabs` (§3.3): one selected-vs-focused tab look for Channel and Library. |
 | Settings | `:feature:settings` | Uses §3.1–§3.2; sections, radio choice lists, destructive confirmations, segment categories behind a disclosure (§3.5). |
 | Search | `:feature:search` | Restyled full-screen search page: large field, mic as `TelvyIconButton`, suggestion/history rows with icons, listening panel (§3.6). |
@@ -52,8 +58,8 @@ touches several PRs is implemented in the first one and must stay green afterwar
 | **S2** — Search, Channel, Playlist | §3.6, §3.7 | AC-25…AC-40, AC-60…AC-64 (for S2 modules) |
 | **S3** — Library, Sign-in, Remote prompt, Update banner | §3.8–§3.11 | AC-41…AC-59, AC-60…AC-64 (for S3 modules) |
 
-S2 and S3 depend on S1 and can be developed in parallel after it. S1 depends on `designsystem-v2` only; S2 and S3
-also on `cards-and-rows-restyle` (and S2 on `navigation-restyle` for the TV Search layout); S3 also on remote-control
+S2 and S3 depend on S1 and can be developed in parallel after it. S1 depends on `designsystem-v2` and
+`cards-and-rows-restyle` (for `SectionHeader` and icons); S2 and S3 also use more of `cards-and-rows-restyle` (and S2 on `navigation-restyle` for the TV Search layout); S3 also on remote-control
 PR-R2 (#54) (§6).
 
 ## 2. Out of scope
@@ -63,7 +69,8 @@ PR-R2 (#54) (§6).
 - Cards, badges, skeletons, `EmptyState`/`ErrorState` visuals, `TelvyIconButton`, `ContentRow`/`ContentGrid`
   (cards-and-rows-restyle); top-level navigation, the TV side menu, the phone bottom bar (navigation-restyle); Home and
   the TV hero (`tv-home-hero`); the player overlay, player menus, SponsorBlock toast, Up next
-  (`player-overlay-restyle`). The player menu may adopt `TelvySheet` in `player-overlay-restyle` (Open question 6).
+  (`player-overlay-restyle`). Switching the player menu to the shared `TelvySheet` is an optional follow-up (Open
+  question 6).
 - Video details screen, `UpdateScreen` layout, `LicensesScreen` layout, `RemoteLinkCodeScreen` layout: they inherit
   token and component changes automatically and get no layout change here.
 - Behaviour changes: no new settings, no new search features, no on-screen keyboard (TV keeps the system IME,
@@ -156,10 +163,12 @@ public enum class TelvySheetPlacement { SidePanel, BottomSheet }
 public fun AdaptiveInfo.sheetPlacement(): TelvySheetPlacement
 
 /**
- * Non-full-screen modal panel inside a [BoxScope]: a side panel at the end edge (width 360 dp, TV 400 dp, inside the
- * overscan `contentPadding`) or a bottom sheet (full width, top corners `shapes.large`, max 80 % of the height). Same
- * focus, Back and pointer rules as [TelvyDialog]; [defaultFocus] is required for the same reason. Scrolls vertically
- * when the content is taller than the panel; the focused child is brought into view.
+ * Non-full-screen modal panel inside a [BoxScope], geometry aligned with the player menu of player-overlay-restyle
+ * §3.7: a side panel at the end edge (width 360 dp, full height inside the overscan `contentPadding`, `shapes.large`)
+ * or a bottom sheet (full width, top corners `shapes.large`, max 60 % of the height, a non-interactive 32×4 dp handle
+ * in `outlineStrong`); both `telvyElevation(Level3)`. [scrim] draws `colors.scrim` over the rest of the parent (off
+ * for panels over video). Same focus, Back and pointer rules as [TelvyDialog]; [defaultFocus] is required for the same
+ * reason. Scrolls vertically (`focusBleed(vertical = true)`); the focused child is brought into view.
  */
 @Composable
 public fun BoxScope.TelvySheet(
@@ -168,6 +177,7 @@ public fun BoxScope.TelvySheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     placement: TelvySheetPlacement = LocalAdaptiveInfo.current.sheetPlacement(),
+    scrim: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 )
 
@@ -237,9 +247,6 @@ stays in `:feature:settings` (only its decoration is restyled). Semantics are un
     trailing: (@Composable () -> Unit)? = null,
 )
 
-/** Non-focusable section title inside a pane, `heading()` semantics. */
-@Composable public fun TelvySectionHeader(title: String, modifier: Modifier = Modifier)
-
 /** Non-focusable description/attribution text inside a pane (designsystem-v2 muted text role). */
 @Composable public fun TelvyRowNote(text: String, modifier: Modifier = Modifier)
 
@@ -284,9 +291,10 @@ public fun <T> TelvyTabs(
 
 ### 3.4 Icons (`:core:ui` `TelvyIcon`, additive)
 
-`ChevronRight`, `Check`, `Warning`, `Info`, `Error`, `History`, `Close`, `ContentCopy`, `SystemUpdate`, `Refresh`,
-`PlayArrow`, `Phone` (remote device) — Material Symbols Outlined path data (Apache-2.0, already attributed in
-`NOTICE`). Any of them already added by cards-and-rows-restyle or navigation-restyle is reused, not duplicated.
+New: `Check`, `Warning`, `History`, `Close`, `ContentCopy`, `SystemUpdate`, `Refresh`, `PlayArrow` — Material
+Symbols Outlined path data (Apache-2.0, already attributed in `NOTICE`). Reused from cards-and-rows-restyle:
+`ChevronRight`, `Info`, `Error`, `Login`, `WifiOff`. If `player-overlay-restyle` lands first with `PlayArrow`/`Check`,
+they are reused, not duplicated.
 
 ### 3.5 Settings (`:feature:settings`, S1)
 
@@ -296,7 +304,8 @@ Layout (settings-feature §3.5 table) is unchanged: two panes on TV/Desktop/Phon
   selected section shows a `strokes.indicator` bar in `primary` at its start edge and `primary` text (it follows focus on TV, as today), distinct from the
   focus ring of the pane's focused row once focus moves right.
 - **Rows:** every row is a §3.2 row; tags (`SettingsTags.*`, `paneRow` IDs) are kept.
-- **Sections and groups:** sub-headings become `TelvySectionHeader`; the Privacy sub-options keep their indent and the
+- **Sections and groups:** sub-headings become the P1 `SectionHeader(title)` (no `onShowAll`; a heading, not
+  focusable); the Privacy sub-options keep their indent and the
   AC-52 disabled behaviour.
 - **Choice lists:** `ChoiceList` becomes a list of `TelvyRadioRow`s inside `TelvySheet` (SidePanel inside the right
   pane on TV/Desktop/Phone expanded, BottomSheet on Phone compact). Initial focus stays on the selected option (or the
@@ -336,10 +345,11 @@ keeps that and the §3.9 adaptive structure of features-public:
   (suggestion) icon; a history entry's remove action is a `TelvyIconButton(Close)` in `trailing`, a separate focus
   target to the right (same tag `SearchTags.remove`). "Clear history" is a `TelvyActionRow(tone = Error)`.
 - **Filters:** `TelvyChip` (restyled by designsystem-v2, pill, selected = gold fill per the concept).
-- **Results:** P1 cards; loading = skeleton grid; "no results" = `EmptyState`; error = `ErrorState` (cards-and-rows).
+- **Results:** P1 cards in `ContentGrid` (loading = its skeleton cells, `skeleton = CardKind.Video`); "no results" =
+  `EmptyState(icon = TelvyIcon.Search)`; error = `ErrorState` (cards-and-rows).
 - **Correction:** a `TelvyNotice(Info)` with the correction as its action (same tag, same behaviour).
-- **TV:** the entries column keeps `EntriesWidth = 320.dp`; the side menu remains as specified by navigation-restyle
-  (Open question 7).
+- **TV:** the entries column keeps `EntriesWidth = 320.dp`. With navigation-restyle's 72 dp collapsed drawer the
+  search page gets the full content width minus 72 dp; no chrome is hidden (Open question 7).
 
 ### 3.7 Channel and Playlist (`:feature:channel`, `:feature:playlist`, S2)
 
@@ -352,9 +362,12 @@ keeps that and the §3.9 adaptive structure of features-public:
 - **Playlist header:** thumbnail `shapes.medium`, title, owner row (focusable, `Role.Button`, same tag), item count in
   `onSurfaceMuted`, **Play all** as `TelvyButton(Primary)` (pill) with a leading `PlayArrow` icon (keeps
   `initialFocus` on TV/Desktop).
-- **Playlist items:** rendered with the P1 card variant for vertical lists (Open question 3); the 1-based position
-  number is shown in `onSurfaceMuted` with `labelLarge.tabularNumbers()`.
-- **Loading:** skeletons matching the real header and card geometry (cards-and-rows), so focus restore by geometry
+- **Playlist items:** P1 `VideoCard` in the current list layout (cards-and-rows defines no list-card variant; Open
+  question 3); the 1-based position number is shown before each card in `onSurfaceMuted` with
+  `labelLarge.tabularNumbers()`.
+- **Loading:** channel tab grids use `ContentGrid(skeleton = CardKind.Video/Playlist)`; playlist items use
+  `SkeletonCard(CardKind.Video)` in the item slots; headers show a static `surfaceVariant` placeholder with the
+  header's bounds (no animation). Real content replaces placeholders in the same slots, so focus restore by geometry
   does not jump. **Errors:** `ErrorState` with Retry (header failure full-area, tab failure inline as today).
 
 ### 3.8 Library (`:feature:library`, S3)
@@ -364,7 +377,7 @@ keeps that and the §3.9 adaptive structure of features-public:
   All library §3.6 focus rules are unchanged (selection on Enter, Down into the channel row or grid, Up back to the
   selected tab).
 - **Header:** title, then the account name (with avatar if present) or the header **Sign in** button (Primary pill).
-- **Prompt:** `SignInPrompt` renders through the P1 `EmptyState` with an icon, the existing text and the Primary
+- **Prompt:** `SignInPrompt` renders through the P1 `EmptyState(icon = TelvyIcon.Login)` with the existing text and the Primary
   **Sign in** button (no button for `StorageUnavailable`).
 - **Empty / error / loading:** P1 `EmptyState` (per-section `library_empty_*` texts), `ErrorState` with Retry, skeleton
   grid/row.
@@ -526,7 +539,7 @@ re-implemented.
   each tab keeps its scroll position (features-public AC-44); tags `ChannelTags.tab(tab)` and `grid(tab)` unchanged.
 - AC-33 (UI) The channel header shows banner, circular avatar, name and subscriber count; the banner has a single
   gradient layer and no blur modifier (semantics/structure test on test tags).
-- AC-34 (UI) Channel loading shows a skeleton header + grid; a header failure shows `ErrorState` with Retry; a tab
+- AC-34 (UI) Channel loading shows the header placeholder and `SkeletonCard`s (one progress node); a header failure shows `ErrorState` with Retry; a tab
   failure shows inline `ErrorState` and other tabs are unaffected (features-public AC-43 UI side).
 - AC-35 (UI) Playlist: **Play all** is the Primary pill with the play icon and has initial focus on TV/Desktop; it
   calls `onPlay(firstVideo, playlistId)`; the owner row calls `onOpenChannel`; items call `onPlay(item, playlistId)`
@@ -649,8 +662,8 @@ check Deny is focused; Russian locale (long labels in rows, tabs and buttons do 
 | Dependency | Needed by | What is used |
 |---|---|---|
 | `designsystem-v2` (PR #55; its PR-D1 and PR-D2) | S1, S2, S3 | `TelvyColors` roles (`surfaceLow`…`surfaceActive`, `onSurfaceMuted`, `outline`, `outlineStrong`, `scrim`, `error`), `shapes.pill`, `TelvyStrokes`, `telvyElevation`, typography + `tabularNumbers()`, `TelvyMotion`/`reduced`, `TelvyStates`, `focusHighlight` v2, `focusBleed`, state matrix of `TelvyButton`/`TelvyChip`, `HardcodedColor`/`InfiniteAnimation` rules. |
-| `cards-and-rows-restyle` | S2, S3 | Cards (incl. a vertical-list variant), skeletons, `EmptyState`, `ErrorState`, `TelvyIconButton`, P1 icons. |
-| `navigation-restyle` | S2 (Search on TV), S3 | Side menu/bottom bar look and the selected-vs-focused rule for destinations; nothing is called directly. |
+| `cards-and-rows-restyle` (PR #57) | S1 (`SectionHeader`, icons), S2, S3 | Cards, `CardKind`, `SectionHeader`, `ContentGrid(skeleton)`, `SkeletonCard`, `EmptyState`, `ErrorState`, `TelvyIconButton`, icons. |
+| `navigation-restyle` (PR #56) | S2 (Search on TV), S3 | Side menu/bottom bar look and the selected-vs-focused rule for destinations; nothing is called directly. |
 | remote-control PR-R2 (#54) | S3 (S1 for remote settings rows if merged earlier) | `:feature:remote` `RemotePairingPrompt`, `RemoteConnectionNotice`, `RemoteControlSettingsContent`, `Confirmation.ResetRemotePairing`. |
 
 ### 6.2 Changes to other modules and specs
@@ -675,9 +688,9 @@ Each has a proposed answer; the user's decision replaces it.
 2. **Do cards-and-rows-restyle or navigation-restyle already define a tab or list-row component?** *Proposal:* if
    either defines tabs (`TelvyTabs`) or a row/notice equivalent, S1 reuses it and drops the §3.2/§3.3 duplicate; the
    ACs move with it.
-3. **Playlist items: which P1 card?** *Proposal:* the vertical-list card variant from cards-and-rows (thumbnail left,
-   text right); if P1 has none, keep the current item layout with P1 `VideoCard` and add the variant in
-   cards-and-rows, not here.
+3. **Playlist items: which P1 card?** cards-and-rows-restyle (#57) has no list-card variant. *Proposal:* keep the
+   current item layout with P1 `VideoCard` plus the position number; a horizontal list card, if wanted, is added to
+   cards-and-rows later, not here.
 4. **In-composition layers vs platform dialogs.** *Proposal:* keep in-composition (`Box` layer) for all modal UI.
    Platform `Dialog` windows on Android TV change key routing and focus restore, and on Desktop open a separate
    window; current focus tests (settings AC-45, remote AC-50/51) rely on in-composition layers.
@@ -685,12 +698,14 @@ Each has a proposed answer; the user's decision replaces it.
    pane on TV by nine rows, but settings AC-52 requires the category rows to be shown (disabled) while SponsorBlock is
    off, and its tests inspect them. *Proposal:* expanded by default (no AC change), user can collapse, state not
    persisted. Collapsed-by-default would need an explicit amendment of settings AC-52/AC-53.
-6. **Should the player menus adopt `TelvySheet`?** *Proposal:* yes, but in `player-overlay-restyle` (its spec owns the
-   player AC-32 regression risk); `TelvySheet` is designed to match `PlayerMenuPanel`'s placement rules.
-7. **"Full-screen search on TV."** Search is already its own page, but the TV side menu takes width. *Proposal:* keep
-   the side menu as navigation-restyle defines it (collapsed rail if it adopts one), no chrome hiding: hiding the menu
-   would break the app-shells "Left from content reaches the selected destination" rule. If the user wants the menu
-   hidden on Search, that is a navigation-restyle change.
+6. **Promote the player's internal panel/sheet (#58 Q4)?** player-overlay-restyle builds them `internal` and
+   proposes promoting them here. *Proposal:* S1 builds `TelvySheet` with the same geometry (§3.1: 360 dp side panel,
+   bottom sheet ≤ 60 % with handle, `telvyElevation(Level3)`, `scrim = false` option). Moving `:feature:player-ui`
+   onto it is a separate small follow-up PR, done only when player AC-1 (#58) and features-public AC-32/AC-33/AC-49
+   stay green unchanged; S1 itself does not touch the player.
+7. **"Full-screen search on TV."** Search is already its own page (not a header field). navigation-restyle (#56)
+   collapses the TV menu to a 72 dp drawer, which gives Search almost the full width. *Proposal:* no chrome hiding:
+   hiding the drawer would break navigation-restyle's "Left from content focuses the selected destination" rule.
 8. **Sign-in code style.** *Proposal:* `displayLarge.tabularNumbers()` (Manrope 800), letter spacing 0 as v2
    requires, stepping down to `headlineMedium` if it does not fit; no monospace font is added. The user code's
    hyphen already separates the two halves; extra tracking would violate the v2 "no tracking" rule.
