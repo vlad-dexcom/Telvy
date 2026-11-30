@@ -16,6 +16,9 @@ public class AndroidMulticastLock(context: Context) : MulticastLock {
             ?.createMulticastLock(TAG)
             ?.apply { setReferenceCounted(true) }
 
+    /** For tests (AC-58). */
+    internal val isHeld: Boolean get() = lock?.isHeld == true
+
     override fun acquire() {
         lock?.acquire()
     }
