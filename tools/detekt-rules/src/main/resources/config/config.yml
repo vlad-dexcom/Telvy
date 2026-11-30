@@ -2,6 +2,8 @@ telvy-security:
   active: true
   ForbiddenSecurityApi:
     active: true
+  LanSocketApi:
+    active: true
 telvy-ui:
   active: true
   HardcodedUiText:

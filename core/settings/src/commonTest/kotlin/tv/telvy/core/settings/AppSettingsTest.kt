@@ -28,6 +28,17 @@ class AppSettingsTest {
         }
     }
 
+    /** remote-control AC-1: off by default, discovery on by default, both listed in AppSettings.all. */
+    @Test
+    fun remoteControlAc1KeysHaveSpecNamesAndDefaults() {
+        assertEquals("remote_control_enabled", AppSettings.RemoteControlEnabled.name)
+        assertEquals(false, AppSettings.RemoteControlEnabled.default)
+        assertEquals("remote_discovery_enabled", AppSettings.RemoteDiscoveryEnabled.name)
+        assertEquals(true, AppSettings.RemoteDiscoveryEnabled.default)
+        assertEquals(true, AppSettings.RemoteControlEnabled in AppSettings.all)
+        assertEquals(true, AppSettings.RemoteDiscoveryEnabled in AppSettings.all)
+    }
+
     /** third-party AC-30: §3.7 keys have their names and defaults and pass the secret-name guard. */
     @Test
     fun ac30ThirdPartyKeysHaveSpecNamesAndDefaults() {

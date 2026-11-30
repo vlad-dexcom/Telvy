@@ -1,0 +1,7 @@
+524
+[[0,["c","SIDSYNTH0001","",8]]
+,[1,["S","GSESSIONSYNTH0001"]]
+,[2,["loungeStatus",{"queueId":"QUEUEIDSYNTH0001","devices":"[{\"app\":\"lb-v4\",\"capabilities\":\"dsp,mic,dpa,que,mus\",\"clientName\":\"tvhtml5\",\"experiments\":\"\",\"name\":\"Telvy (macOS)\",\"theme\":\"cl\",\"id\":\"DEVICEIDSYNTH0001\",\"type\":\"LOUNGE_SCREEN\",\"hasCc\":\"true\",\"receiverIdentityMatchStatus\":\"IS_RECEIVER\"}]","connectionEventDetails":"{\"deviceId\":\"DEVICEIDSYNTH0001\"}"}]]
+,[3,["getNowPlaying"]]
+,[4,["getDiscoveryDeviceId"]]
+]

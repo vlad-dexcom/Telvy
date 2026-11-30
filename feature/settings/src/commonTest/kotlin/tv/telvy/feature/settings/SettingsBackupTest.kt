@@ -47,7 +47,13 @@ class SettingsBackupTest {
         assertEquals(custom.keys, SettingsRegistry.exportable().map { it.key.name }.toSet())
         assertEquals(21, SettingsRegistry.exportable().size)
         assertEquals(
-            setOf("crash_reporting_enabled", "local_crash_logs_enabled"),
+            // remote-control §3.11 / AC-55: both remote-control keys are edited but never exported or imported.
+            setOf(
+                "crash_reporting_enabled",
+                "local_crash_logs_enabled",
+                "remote_control_enabled",
+                "remote_discovery_enabled",
+            ),
             SettingsRegistry.entries.filterNot { it.exportable }.map { it.key.name }.toSet(),
         )
         val names = SettingsRegistry.entries.map { it.key.name }

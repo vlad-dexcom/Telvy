@@ -1,0 +1,14 @@
+{
+  "screens": [
+    {
+      "screenId": "synthscreen0001abcdefghij",
+      "refreshIntervalInMillis": 1123200000,
+      "remoteRefreshIntervalMs": 79200000,
+      "refreshIntervalMs": 1123200000,
+      "loungeTokenLifespanMs": 1209600000,
+      "loungeToken": "AGdO5pSYNTHETICLOUNGETOKEN0001xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "remoteRefreshIntervalInMillis": 79200000,
+      "expiration": 1767225600000
+    }
+  ]
+}

@@ -29,6 +29,20 @@ public object Redactor {
         "X-Amz-Credential",
         "jwt",
         "token",
+        // YouTube Lounge / DIAL (remote-control spec §3.9, AC-62).
+        "screen_id",
+        "screenId",
+        "screen_ids",
+        "lounge_token",
+        "loungeToken",
+        "loungeIdToken",
+        "pairing_code",
+        "pairingCode",
+        "SID",
+        "gsessionid",
+        "AID",
+        "ctt",
+        "device_id",
     )
 
     private val paramNames = sensitiveParams.joinToString("|")

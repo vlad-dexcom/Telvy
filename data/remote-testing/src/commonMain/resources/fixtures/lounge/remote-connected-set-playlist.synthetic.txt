@@ -1,0 +1,4 @@
+637
+[[7,["remoteConnected",{"id":"REMOTEIDSYNTH0001","name":"Pixel Synth","type":"REMOTE_CONTROL","app":"android-phone-19.47.53","pairingType":"cast","deviceInfo":"{\"brand\":\"Google\",\"model\":\"Synth\",\"deviceType\":\"REMOTE_CONTROL\",\"clientName\":\"android\",\"theme\":\"cl\"}"}]]
+,[8,["setPlaylist",{"videoId":"dQw4w9WgXcQ","videoIds":"dQw4w9WgXcQ,jNQXAC9IVRw,9bZkp7q19f0","currentIndex":"1","listId":"PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG","currentTime":"12.5","ctt":"CTTSECRETSYNTH0001","params":"PARAMSSECRETSYNTH","playerParams":"PLAYERPARAMSSYNTH","audioOnly":"false","prioritizeMobileSenderPlaybackStateOnConnection":"true"}]]
+]

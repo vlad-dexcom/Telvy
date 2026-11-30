@@ -265,7 +265,12 @@ Endpoints, all `https://www.youtube.com/api/lounge/…`, called through a dedica
 | Bind channel | `POST bc/bind?RID=…&VER=8&CVER=1&device=LOUNGE_SCREEN&id=<device_id>&name=<screen_name>&app=…&theme=cl&capabilities=…&loungeIdToken=…` then long-poll `GET bc/bind?…&SID=…&gsessionid=…&AID=…&RID=rpc&CI=0&TYPE=xmlhttp` | Outgoing messages are `POST bc/bind` with `count`, `ofs`, `req<N>_*` form fields. `AID` = last processed incoming array ID; `RID` increments per outgoing POST |
 
 Exact query values (`app`, `capabilities`, `mdxVersion`, `theme`) are taken from recorded fixtures (§3.10) and are
-constants in code (not settings, not remote config). `screen_name` and `device_id` are defined in §7 decision 4.
+constants in code (not settings, not remote config): `app=lb-v4`, `theme=cl`, `mdxVersion=2`, `VER=8`, `v=2`, `t=1`
+and `capabilities=dsp` only (the Lounge adds `que,mus` itself; `mic` and `dpa` are not advertised because voice and
+D-pad commands are not supported). Recorded facts: the chunk length counts bytes after the length line including the
+trailing `\n`; `register_pairing_code` answers `200` with an empty body even for an unknown code (so a "successful"
+registration means any 2xx); an unknown `SID` gets `410`; an invalid `loungeIdToken` gets `401` with an HTML body that
+echoes the token, so Lounge response bodies are never kept, logged or put into exception messages. `screen_name` and `device_id` are defined in §7 decision 4.
 
 **Channel framing.** The bind response is a stream of chunks `<decimal byte length>\n<JSON array>`. Parser limits: the
 length line ≤ 8 digits and ≤ 65 536; JSON depth ≤ 16; strict `kotlinx.serialization` parsing of each command's
@@ -305,9 +310,11 @@ Validation rules:
   text.
 - **V10** At most 16 devices are tracked per lounge session; more → `commandsBlocked` stays true until the count drops.
 
-**Rate limits** (token buckets, injected clock): incoming commands 10/s, burst 20, excess dropped; `PlayQueue` /
-`UpdateQueue` 1/s, burst 3; `remoteConnected` handling 1 prompt per device per 60 s and at most
-`MAX_PENDING_REQUESTS` pending; link-code requests 1 per 30 s; `register_pairing_code` 1 per 5 s and 20 per hour.
+**Rate limits** (token buckets, injected clock): incoming commands 10/s, burst 20, excess dropped (`getNowPlaying` and
+`getVolume` count too, since each answer is an outgoing POST); `PlayQueue` / `UpdateQueue` 1/s, burst 3;
+`remoteConnected` handling 1 prompt per device per 60 s and at most `MAX_PENDING_REQUESTS` pending; link-code requests
+1 per 30 s, failed attempts included; `register_pairing_code` 1 per 5 s and 20 per hour. The lounge token is refreshed
+1 h before `expiration`, checked before every poll.
 Outgoing state: `onStateChange`/`nowPlaying` on every change (coalesced to ≤ 4/s) plus a position report every 5 s
 while playing.
 
@@ -330,18 +337,37 @@ Two facts shape this policy:
   (`access_type=permanent`), so it can rejoin later without a new registration; only rotating the screen identity
   removes it.
 
-Persistent state per screen identity, in `SecureStorage` (`remote.pairing_state`, one JSON value ≤ 4 KiB): the
+Persistent state per screen identity, in `SecureStorage` (`remote.approved_devices`, one JSON value ≤ 4 KiB): the
 approved list (≤ 16), `pendingRegistrations` (0..20) and `tainted` (boolean). The denied list
 (`remote.denied_devices`, ≤ 32 IDs, oldest dropped) survives identity rotation and is cleared only by the user's
-**Reset pairing** in Settings.
+**Reset pairing** in Settings. Both lists also drop their oldest entries when the value would exceed 4 KiB (a device
+ID may have 128 characters and a name 40 code points, so 16/32 entries do not always fit). The screen identity is
+`remote.screen_id` plus `remote.device_id` (the lounge `device_id`), and the token `remote.lounge_token`
+(`{token, expiration}`).
 
 Rules:
 
 - **P1 Tracking.** The set of devices in the lounge comes from `loungeStatus` (full list, authoritative) and
-  `remoteConnected` / `remoteDisconnected` (deltas). A *join* is a device ID appearing in that set.
+  `remoteConnected` / `remoteDisconnected` (deltas). A *join* is a device ID appearing in that set. Tracking fails
+  closed: a `loungeStatus` whose `devices` list is missing, unparsable or too long, or has any entry that does not
+  decode, is rejected as a whole (current members are kept). Exactly **one** entry with this screen's own lounge
+  `device_id` is excluded. Members can read that ID from `loungeStatus`, so any further entry with it, and any
+  `remoteConnected` carrying it, is an impostor: tracked under a fixed key without a usable ID, never prompted or
+  approvable, tainting (P4) and blocking (P6) while present; the `type` field (the `device=` value a sender chooses when it binds) is never trusted, so a
+  sender binding as `LOUNGE_SCREEN` is tracked like any other member. Joins are counted per ID (one leave cannot hide a
+  second session with the same ID); a device without a valid ID gets its own key per join and leaves only through a
+  `loungeStatus`; joins beyond the internal tracking cap block until a valid `loungeStatus`. Device tracking assumes
+  that `loungeStatus`, `remoteConnected` and `remoteDisconnected` come only from the Lounge server, not relayed by a
+  sender (the channel carries no sender attribution). The PR-R2 recordings (§4.8) must check this; if a sender can
+  inject them, these messages must be accepted only in a form a sender cannot produce, or member removal must wait
+  for rotation (fail closed), before PR-R2 ships.
 - **P2 Registration counter.** Every successful pairing registration (an accepted DIAL `POST /apps/YouTube` whose
-  `register_pairing_code` succeeded, and every link code obtained from `get_pairing_code`) increments
-  `pendingRegistrations` (capped at 20). The new value is persisted before the HTTP `201` is sent or the code is shown.
+  `register_pairing_code` succeeded, and every link-code display session, i.e. one `linkCodes()` collection that
+  obtained at least one new code from `get_pairing_code`) increments `pendingRegistrations` (capped at 20). The
+  4-minute refreshes of a displayed code and a second collector reusing the cached code do not increment it again, so
+  the counter cannot run away while the code screen stays open (PR-R1 review). The new value is persisted before the
+  HTTP `201` is sent or the code is shown. For DIAL the increment is persisted **before** `register_pairing_code` is
+  called and taken back if that call fails, so there is no window in which a registered sender meets a zero counter.
 - **P3 Silent joins.** A join of an approved ID produces **no** prompt (only the non-modal notice, §3.8) only if, at
   the moment of the join, `pendingRegistrations == 0` **and** `tainted == false` **and** no other unapproved, pending,
   dismissed or denied device is in the lounge. Otherwise it produces a `PairingRequest` with `claimsApprovedId = true`.
@@ -351,11 +377,19 @@ Rules:
 - **P5 Denied IDs.** A join of an ID in the denied list produces no prompt; `commandsBlocked` is true while it is in
   the lounge.
 - **P6 Blocking.** `commandsBlocked` is true while any device in the lounge is not a silent approved join (P3), has a
-  pending request, was dismissed, or is denied. While it is true, **every** incoming command except channel
-  bookkeeping and device tracking is dropped, including commands that approved remotes may have sent.
+  pending request, was dismissed, or is denied, and from the start of every bind session until its first valid
+  `loungeStatus` has been processed. While it is true, **every** incoming command except channel bookkeeping and
+  device tracking is dropped (including `getNowPlaying`/`getVolume` and commands that approved remotes may have
+  sent), and no playback state is reported to the lounge; a fresh `nowPlaying` follows when blocking ends.
 - **P7 Allow** adds or refreshes `{id, name, kind, approvedAt}` in the approved list (oldest removed beyond
   `MAX_APPROVED_DEVICES`), decrements `pendingRegistrations` by one (not below 0), and recomputes `commandsBlocked`.
-  It does not clear `tainted`.
+  It clears `tainted` if, at that moment, no other unapproved device is in the lounge (no other pending, dismissed,
+  denied, ID-less or untracked member, and the session's member list is known); otherwise `tainted` stays (§7
+  decision 15).
+- **Persistence order (P2, P4, P7–P10).** Every policy change that touches the persisted state is computed, written
+  to `SecureStorage`, and only then committed and acted on (request emitted, commands unblocked, `201` sent, code
+  shown). If the write fails, the change is rolled back in memory and the runtime stops as
+  `Unavailable(SecureStorageUnavailable)` (§3.5); it never retries with an unpersisted state.
 - **P8 Deny** adds the ID to the denied list and **rotates the screen identity**: the bind channel is closed; a new
   screen ID, lounge token and lounge `device_id` are created; the approved list, `pendingRegistrations` and `tainted`
   are reset. Every remote is out, including the denied one, which held a permanent pairing to the old screen.
@@ -369,8 +403,11 @@ Rules:
   this network" option.
 
 Accepted consequences: phones that cast through the Cast button (DIAL) are prompted on every DIAL launch, because
-each launch is a new registration; a phone that rejoins through its existing link, with no new registration, on an
-untainted screen identity is silent. An attacker who copies an approved ID can provoke a Deny that blocks that ID until
+each launch is a new registration. The first pairing of a phone is an unknown join and taints the identity (P4); if
+the user allows it while no other unapproved device is present, the taint is cleared (P7), so later rejoins of that
+phone through its existing link, with no new registration, are silent. If another unapproved device was present at
+that approval (or has joined since), the identity stays tainted and every approved phone is prompted on each rejoin
+until a later clean approval or **Reset pairing**. An attacker who copies an approved ID can provoke a Deny that blocks that ID until
 **Reset pairing** (denial of service only).
 
 ### 3.5 Lifecycle and runtime (`:data:remote`)
@@ -381,7 +418,7 @@ untainted screen identity is silent. An attacker who copies an approved ID can p
 socket is open, no multicast lock is held and no Lounge request is in flight.
 
 - Turning the setting off, going to background (Android: no started activity for 10 s; Desktop: never), or a
-  `SecureStorage` failure stops everything within 2 s: the bind poll is cancelled (no goodbye message; the Lounge
+  `SecureStorage` failure (including any failed write of pairing state, §3.4) stops everything within 2 s: the bind poll is cancelled (no goodbye message; the Lounge
   times the screen out), sockets are closed, the multicast lock released, pending prompts
   cleared. Pairing data in `SecureStorage` is kept (§7 decision 7).
 - `DiscoveryEnabled` (§3.11) off → Lounge only (link code still works), no inbound socket at all.
@@ -410,7 +447,7 @@ AC-41). Exactly these sockets exist while discovery runs:
 |---|---|---|
 | HTTP listener, one per eligible address | `ServerSocket(0, 8, <LAN address>)`, OS-assigned port | DIAL REST |
 | SSDP receive, one | `MulticastSocket(InetSocketAddress(239.255.255.250, 1900))`, then `joinGroup(group, nif)` only for eligible interfaces; loopback mode off | Receives only datagrams addressed to the SSDP group on the joined interfaces; unicast to the host on port 1900 is not delivered to it |
-| SSDP reply, one per eligible address | `DatagramSocket(InetSocketAddress(<LAN address>, 0))`, TTL 2 | Sends the unicast `M-SEARCH` replies from the LAN address |
+| SSDP reply, one per eligible address | `DatagramSocket(InetSocketAddress(<LAN address>, 0))` | Sends the unicast `M-SEARCH` replies from the LAN address (only to same-subnet sources; `java.net` cannot set a unicast TTL, so the subnet check is the scope limit) |
 
 None of them is ever bound to `0.0.0.0`, `::` or a public, VPN or hotspot address. On a bind failure discovery goes
 to `Error`; Telvy never falls back to another address or to the wildcard.
@@ -431,7 +468,7 @@ only to a source address inside the subnet of the reply socket's LAN address.
 |---|---|
 | `GET /dd.xml` | `200`, UPnP device description (DIAL device type, `friendlyName` = screen name, `manufacturer` "Telvy", `modelName` "Telvy", `UDN`), header `Application-URL: http://<lan-ip>:<port>/apps/` |
 | `GET /apps/YouTube` | `200`, DIAL app XML: `name` YouTube, `options allowStop="false"`, `state` `running`/`stopped`, **no** `additionalData`, no screen ID, no token |
-| `POST /apps/YouTube` | Body `application/x-www-form-urlencoded`. If `pairingCode` passes V11 and the rate limit, Telvy calls `register_pairing_code` and answers `201 Created`, `Location: http://<lan-ip>:<port>/apps/YouTube/run`; otherwise `400`/`429`. All other fields (`theme`, `v`, `t`, `dialLaunch`, …) are ignored |
+| `POST /apps/YouTube` | Body `application/x-www-form-urlencoded`. If `pairingCode` passes V11 and the rate limit, Telvy calls `register_pairing_code` and answers `201 Created`, `Location: http://<lan-ip>:<port>/apps/YouTube/run`; otherwise `400`/`429` (a failed `register_pairing_code` is `400`). Other limit violations answer `411` (no `Content-Length`), `413`, `417` (`Expect`), `431` or `505`, or close without a response. All other fields (`theme`, `v`, `t`, `dialLaunch`, …) are ignored |
 | `DELETE /apps/YouTube/run` | `200`, no effect (Telvy is not stopped remotely) |
 | `OPTIONS` (CORS preflight) | `403` |
 | anything else | `404` / `405` |
@@ -519,6 +556,16 @@ needs a deliberate move + confirm (on TV: D-pad), and it is not accepted within 
 - `TelvyApp` renders `RemotePairingPrompt` and `RemoteConnectionNotice` above the NavHost and starts
   `RemoteControlCoordinator` with its `NavController`.
 - `:app:desktop`: no new JDK module is expected (`java.net` is in `java.base`); `verifyRuntimeModules` must stay green.
+- PR-R1 public entry points of `:data:remote` for this wiring (implementation types stay `internal`):
+  `DefaultRemoteControl(settings, secureStorage, visibility, hub, httpClient, discovery, platform, dispatchers,
+  clock, random)` (also `AutoCloseable`), `DefaultRemotePlaybackHub`, `createLoungeHttpClient(config, engine?)` (the
+  Lounge client of this section; HTTP logging forced off because bind URLs carry the lounge `id`),
+  `RemotePlatform(isReceiver, screenName)` with the §7 decision 4 names, `RemoteDiscovery` (`None` = no listener) and
+  `DialLaunchResult`; `jvmCommonMain`: `LanDiscovery(dispatchers, interfaces, osName, networkChanges, multicastLock,
+  socketObserver, clock, random)`, `LanInterfaces()`, `MulticastLock`; `androidMain`: `AndroidMulticastLock(context)`
+  and `androidNetworkChanges(context)`. Test-only, behind the error-level opt-in `@LoopbackForTestsOnly`:
+  `LanInterfaces.loopbackForTests()` and `openLoopbackTestSender()`; `LanSocketObserver`/`LanSocketKind` and
+  `LanDatagramSocket` exist so the harness can record sockets without touching socket types outside `LanSockets.kt`.
 - `Redactor` (`:core:common`) adds sensitive params `screen_id`, `screenId`, `screen_ids`, `lounge_token`,
   `loungeToken`, `loungeIdToken`, `pairing_code`, `pairingCode`, `SID`, `gsessionid`, `AID`, `ctt`, `device_id`
   (`token` is already present).
@@ -527,7 +574,7 @@ needs a deliberate move + confirm (on TV: D-pad), and it is not accepted within 
 
 ```kotlin
 /** In-process Lounge on a Ktor MockEngine: scripted streaming bind responses, request recording, fault injection. */
-public class FakeLoungeServer(clock: Clock) {
+public class FakeLoungeServer(clock: Clock, dispatcher: CoroutineDispatcher? = null) {  // test dispatcher → virtual time
     public val engine: HttpClientEngine
     public val requests: List<RecordedLoungeRequest>            // path, method, redacted form/query
     public fun connectRemote(id: String, name: String, kind: String = "REMOTE_CONTROL")
@@ -539,6 +586,15 @@ public class FakeLoungeServer(clock: Clock) {
     public fun failNext(status: Int, times: Int = 1)
     public val outgoing: List<OutgoingMessage>                         // nowPlaying, onStateChange, …
     public var issuedLinkCode: String
+    // Added in PR-R1 for AC-6/7/8/31: V1 overrides, token lifetime, normal end of a poll, open-poll count,
+    // a loungeStatus with the current members. Lounge members are kept per screen ID (rotation empties the lounge).
+    public var screenIdOverride: String?
+    public var tokenOverride: String?
+    public var tokenLifetime: Duration
+    public fun endPoll()
+    public val openPolls: Int
+    public fun sendLoungeStatus()
+    public var omitLoungeStatusOnBind: Boolean   // the session must stay blocked until a valid status (P6)
 }
 public class FakeRemoteControl : RemoteControl            // settable state/requests for UI tests
 public class FakeRemotePlaybackHub : RemotePlaybackHub    // emit commands, inspect registrations
@@ -547,8 +603,13 @@ public class LanTestHarness
 ```
 
 Fixtures (`src/commonMain/resources/fixtures/lounge/*.txt`, `fixtures/dial/*.txt`) are recorded once from real
-traffic with all identifiers replaced by synthetic values, and reviewed for secrets before commit. Loopback is
-accepted only through the internal test constructor of `LanInterfaces`; production code cannot select loopback.
+traffic with all identifiers replaced by synthetic values, and reviewed for secrets before commit. PR-R1 recorded the
+screen side (session open, poll, token batch); the phone side (`remoteConnected`/`loungeStatus` from the Android and
+iOS apps, DIAL `M-SEARCH`/`POST` and their `Origin`) needs a phone and the user, so those files are `.synthetic` and
+the recording moves to the PR-R2 manual checks (§4.8); `fixtures/README.md` lists both. Loopback is accepted only
+through `LanInterfaces.loopbackForTests()` (error-level opt-in `@LoopbackForTestsOnly`; a test asserts that no main
+source outside `LanInterfaces.kt`/`LanSockets.kt` uses it); production code cannot select loopback. Real-socket
+tests run in `desktopTest` only, because a second test JVM joined to `239.255.255.250:1900` would answer them.
 
 ### 3.11 Settings (`:core:settings`, `:feature:settings`)
 
@@ -573,7 +634,7 @@ public val RemoteDiscoveryEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey
 ## 4. Acceptance criteria
 
 Implementation is split into **PR-R1** (`:data:remote-api`, `:data:remote`, `:data:remote-testing`, Redactor, detekt
-rule: AC-1…AC-41, AC-65, AC-66, AC-68) and **PR-R2** (`:feature:remote`, player integration, settings, wiring, manifests: AC-42…AC-64, AC-67, AC-69; their data-layer parts land in PR-R1).
+rule: AC-1…AC-41, AC-65, AC-66, AC-68, AC-70) and **PR-R2** (`:feature:remote`, player integration, settings, wiring, manifests: AC-42…AC-64, AC-67, AC-69; their data-layer parts land in PR-R1).
 Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemorySecureStorage` /
 `UnavailableSecureStorage`, `FakeClock`, a test dispatcher and `RecordingLogSink`.
 
@@ -595,8 +656,8 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
 - AC-8 `AppVisibility.isForeground` false (or setting off) → within 2 s of virtual time the bind poll is cancelled,
   `state` is `Paused` (or `Disabled`), no request is in flight, all sockets are closed, and the Android multicast lock
   is released (Android part: AC-58). Pairing data remains in `SecureStorage`.
-- AC-9 `resetPairing()` removes `remote.screen_id`, `remote.lounge_token`, `remote.approved_devices` and
-  `remote.dial_udn`; the next start generates a new screen ID.
+- AC-9 `resetPairing()` removes `remote.screen_id`, `remote.device_id`, `remote.lounge_token`,
+  `remote.approved_devices`, `remote.denied_devices` and `remote.dial_udn`; the next start generates a new screen ID.
 
 ### 4.2 Lounge channel
 
@@ -663,14 +724,19 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
   (a) `A` joins directly with `P`'s ID right after its DIAL registration (no unknown join first); (b) `A` rejoins with
   `P`'s ID 24 h later without any new registration (taint from its first join); (c) `A` joins with `P`'s ID while
   another unapproved device is present. After `deny` in any variant, `A` is out of the lounge (identity rotated).
-- AC-66 Registration counter: each successful `register_pairing_code` and each issued link code increments
-  `pendingRegistrations` (persisted before the `201` / before the code is emitted, capped at 20); a failed
-  registration does not; each Allow decrements it by one; with the counter > 0 an approved ID joining is prompted;
+- AC-66 Registration counter: each successful `register_pairing_code` and each link-code display session (one
+  increment per `linkCodes()` collection, however often its code is refreshed) increments `pendingRegistrations`
+  (persisted before the `201` / before the code is emitted, capped at 20); a failed registration does not; each Allow
+  decrements it by one; with the counter > 0 an approved ID joining is prompted;
   after the counter returns to 0 on an untainted identity, an approved ID joins silently.
+- AC-70 Taint clear (§7 decision 15): approving a device while no other unapproved device is in the lounge clears
+  `tainted` (persisted), and the next reconnect of that known phone is silent; approving while another unapproved
+  device is present (pending or dismissed) keeps `tainted`; when the write fails, nothing is committed (the policy is
+  rolled back, the stored state stays tainted) and the runtime stops as `Unavailable`.
 - AC-67 `PairingRequest.claimsApprovedId` is true exactly for prompts about an ID in the approved list; the prompt
   shows the spoofing warning in that case (UI test in PR-R2).
 
-### 4.5 DIAL / SSDP (`jvmCommonTest` with `LanTestHarness`, plus pure unit tests)
+### 4.5 DIAL / SSDP (`desktopTest` with `LanTestHarness`, plus pure unit tests)
 
 - AC-34 `LanInterfaces` (fed synthetic interface descriptions) selects only up, non-loopback, non-virtual,
   non-point-to-point, multicast-capable interfaces with private IPv4 (`10/8`, `172.16/12`, `192.168/16`); rejects
@@ -705,7 +771,10 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
   forms: the no-argument and port-only constructors `ServerSocket()`, `ServerSocket(int)`, `ServerSocket(int, int)`,
   `DatagramSocket()`, `DatagramSocket(int)`, `MulticastSocket()`, `MulticastSocket(int)`, `InetSocketAddress(port)`
   (single argument), `bind(null)`, `InetAddress.anyLocalAddress`, and the literals `"0.0.0.0"` / `"::"`. Rule tests
-  cover each case and the allowed explicit-address forms of §3.6.
+  cover each case and the allowed explicit-address forms of §3.6. PR-R1: rule `LanSocketApi` in `telvy-security`;
+  without type resolution, a one-argument `DatagramSocket(…)`/`MulticastSocket(…)` is accepted only with an inline
+  two-argument `InetSocketAddress(address, port)`, and star imports of `java.net`/`java.nio.channels` are reported
+  outside `LanSockets.kt`.
 
 ### 4.6 Player, navigation and UI (PR-R2)
 
@@ -807,7 +876,7 @@ user watches; the user's Telvy account session (must stay out of reach); device 
 | T2 | Device on the LAN (guest Wi-Fi, IoT) posts `pairingCode`s to take over | Registration does not grant control; every new device needs approval on the screen; rate limits; validation | AC-26, AC-39, AC-40 |
 | T3 | Malicious web page in a LAN browser posts to the DIAL endpoint (CSRF) or uses DNS rebinding | `Origin` allow-list, `OPTIONS` refused, no CORS headers, strict `Host` check | AC-39 |
 | T4 | Screen ID / lounge token theft (logs, backups, DIAL `additionalData`) → remote control from anywhere | Never in DIAL responses, logs or exports; only in `SecureStorage`; "Reset pairing" rotates the identity | AC-9, AC-38, AC-55, AC-62 |
-| T5 | Approved-device spoofing. (a) An unapproved remote in the lounge sends commands that look like an approved one's. (b) Device IDs are sender-chosen and visible to lounge members: a LAN host joins via DIAL, learns an approved phone's ID from `loungeStatus`, and rejoins with it, right away or later through its permanent pairing | (a) Commands are unattributed, so any unapproved device blocks all commands (P6). (b) A known ID is silent only on an untainted identity with no pending registration and no other unapproved member (P3); any unknown join taints the identity (P4); Deny persistently blocks the ID and rotates the screen identity, evicting the attacker's permanent pairing (P8); the prompt warns when a known ID is claimed | AC-28–AC-30, AC-65–AC-67 |
+| T5 | Approved-device spoofing. (a) An unapproved remote in the lounge sends commands that look like an approved one's. (b) Device IDs are sender-chosen and visible to lounge members: a LAN host joins via DIAL, learns an approved phone's ID from `loungeStatus`, and rejoins with it, right away or later through its permanent pairing | (a) Commands are unattributed, so any unapproved device blocks all commands (P6). (b) A known ID is silent only on an untainted identity with no pending registration and no other unapproved member (P3); any unknown join taints the identity (P4); a member reusing the screen's own `device_id` (also visible in `loungeStatus`) is an impostor that blocks and is never approvable (P1); Deny persistently blocks the ID and rotates the screen identity, evicting the attacker's permanent pairing (P8); the prompt warns when a known ID is claimed | AC-28–AC-30, AC-65–AC-67 |
 | T6 | Prompt fatigue / approval by accident (pressing OK during playback) | Focus starts on Deny, 1 s input guard, ≤ 1 prompt/device/min, ≤ 3 pending, timeout = dismiss (commands stay blocked) | AC-32, AC-50 |
 | T7 | Remote command escalates (account switch, sign-out, settings, update, URL, D-pad injection to drive the UI) | Command allow-list; only player and player navigation; no dependency on auth/updater; static test | AC-22, AC-23, AC-43 |
 | T8 | Phone user's credentials (`ctt`) silently used on the TV, leaking their private videos/history into the TV account | `ctt` and similar fields dropped unread; playback uses Telvy's own account context | AC-18 |
@@ -904,3 +973,8 @@ No new third-party library is planned besides `androidx.lifecycle:lifecycle-proc
     permanent lounge pairing. Back or a timeout only dismisses, so nobody can force rotations while the screen is
     unattended. The costs are accepted: a prompt on every Cast-button (DIAL) launch, and re-linking all phones after a
     Deny.
+15. **When is the taint cleared?** *(added after the PR-R1 review; accepted by the user)* — **Decision:** when the user
+    approves a device while no other unapproved device is present in the lounge (§3.4 P7). If any other unapproved
+    device is present at the time of the approval, the taint is kept. Rotation (Deny, Reset pairing) also clears it.
+    The clear is persisted before it takes effect, like every policy change. Without this rule P3 silent joins could
+    never happen after the first device, since every first pairing is an unknown join (AC-70).

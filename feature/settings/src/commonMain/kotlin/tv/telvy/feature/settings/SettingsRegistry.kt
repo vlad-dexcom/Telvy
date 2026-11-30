@@ -66,6 +66,9 @@ public object SettingsRegistry {
         // Consent is given per device (plan §3.9): edited here, never exported or imported.
         Entry(AppSettings.CrashReportingEnabled, exportable = false, validate = BooleanValid),
         Entry(AppSettings.LocalCrashLogsEnabled, exportable = false, validate = BooleanValid),
+        // remote-control §3.11: a backup must never switch on a network listener.
+        Entry(AppSettings.RemoteControlEnabled, exportable = false, validate = BooleanValid),
+        Entry(AppSettings.RemoteDiscoveryEnabled, exportable = false, validate = BooleanValid),
     )
 
     public fun exportable(): List<Entry<*>> = entries.filter { it.exportable }

@@ -1,0 +1,2 @@
+# Wire-format fixtures: keep bytes exactly (CRLF in SSDP/HTTP, byte-counted Lounge chunks).
+*.txt -text
