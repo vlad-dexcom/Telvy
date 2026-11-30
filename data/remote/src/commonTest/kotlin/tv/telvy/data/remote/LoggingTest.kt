@@ -16,7 +16,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class LoggingTest {
-    /** AC-62 (data-layer part): a full scripted session leaks no identifier into any log record. */
+    /**
+     * AC-62: a full scripted session at verbose level (start, DIAL launch, link code, connect, approve, commands,
+     * relayed membership messages and the re-bind they cause (PR-R2), reset) leaks no identifier into any log record.
+     */
     @Test
     fun ac62ScriptedSessionLogsNoIdentifiers() = runTest {
         val storage = InMemorySecureStorage()
@@ -24,7 +27,7 @@ class LoggingTest {
         val env = RemoteEnv(this, storage = storage, discovery = discovery)
         env.server.issuedLinkCode = "987123456012"
         withRemote(env) {
-            Log.minLevel = LogLevel.Debug
+            Log.minLevel = LogLevel.Verbose
             val pairingCode = "PAIRCODE-SYNTH-77"
             checkNotNull(discovery.launch)(pairingCode)
             remote.linkCodes().filterIsInstance<LinkCodeState.Code>().first()
@@ -36,6 +39,9 @@ class LoggingTest {
                 mapOf("videoId" to "dQw4w9WgXcQ", "ctt" to "CTTVALUESECRET", "currentTime" to "1"),
             )
             server.sendCommand("bogus", mapOf("x" to "DEVICEIDSECRET1"))
+            server.sendCommand("remoteDisconnected", mapOf("id" to "DEVICEIDSECRET1", "name" to "Secret Name Phone"))
+            server.sendCommand("loungeStatus", mapOf("devices" to "[{\"id\":\"DEVICEIDSECRET2\"}]"))
+            advance(LoungeChannel.REBIND_COOLDOWN * 2)
             server.sendRaw("garbage\n")
             advance(5.seconds)
             server.expireToken()
@@ -52,6 +58,7 @@ class LoggingTest {
                 pairingCode,
                 "987123456012",
                 "DEVICEIDSECRET1",
+                "DEVICEIDSECRET2",
                 "Secret Name",
                 "CTTVALUESECRET",
                 storage.getString(RemoteStore.DEVICE_ID)!!,

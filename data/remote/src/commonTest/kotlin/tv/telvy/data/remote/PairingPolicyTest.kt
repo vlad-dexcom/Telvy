@@ -230,10 +230,18 @@ class PairingPolicyTest {
             server.connectRemote("phone-2", "Second")
             settle()
             assertEquals(2, running.connected.size)
-            // phone-2 left without a remoteDisconnected; the next loungeStatus no longer lists it.
+            // A mid-session loungeStatus without phone-2 may be relayed by a sender: it removes nobody, it only makes
+            // the screen open a new bind session, whose status (phone-2 still there) is the member list (P1).
             val status = "[{\"id\":\"phone-1\",\"name\":\"Phone\"}]"
+            val binds = server.requests.count { it.path == "bc/bind" && it.query["SID"] == null }
             server.sendCommand("loungeStatus", mapOf("devices" to status))
             settle()
+            assertEquals(binds + 1, server.requests.count { it.path == "bc/bind" && it.query["SID"] == null })
+            assertEquals(listOf("phone-1", "phone-2"), running.connected.map { it.id.value })
+            assertTrue(running.commandsBlocked)
+            // phone-2 really leaves: the next bind-open status no longer lists it.
+            server.disconnectRemote("phone-2")
+            advance(LoungeChannel.REBIND_COOLDOWN + 1.seconds)
             assertEquals(listOf("phone-1"), running.connected.map { it.id.value })
             assertTrue(requests.isEmpty())
             assertFalse(running.commandsBlocked)
@@ -261,12 +269,13 @@ class PairingPolicyTest {
         // More than 16 tracked devices keep commands blocked, even if every one of them is approved.
         val approved = (1..17).map { ApprovedEntry("a$it", "A", RemoteDeviceKind.Phone, 0) }
         val policy = PairingPolicy(PairingState(approved), emptyList(), Clock.System) { "r" }
-        policy.onStatus(emptyList())
+        policy.onStatus(emptyList(), authoritative = true)
         (1..16).forEach { policy.onJoin(LoungeDevice("a$it", "a$it", "A", RemoteDeviceKind.Phone)) }
         assertFalse(policy.commandsBlocked)
         policy.onJoin(LoungeDevice("a17", "a17", "A", RemoteDeviceKind.Phone))
         assertTrue(policy.commandsBlocked)
-        policy.onLeave("a1")
+        val remaining = (2..17).map { LoungeDevice("a$it", "a$it", "A", RemoteDeviceKind.Phone) }
+        policy.onStatus(remaining, authoritative = true)
         assertFalse(policy.commandsBlocked)
         // Beyond the hard tracking cap the extra joins are untracked: blocked until an authoritative loungeStatus,
         // even if every tracked member leaves.
@@ -275,9 +284,9 @@ class PairingPolicyTest {
             LoungeDevice(null, "?k$it", "", RemoteDeviceKind.Unknown)
         }
         devices.forEach { capped.onJoin(it) }
-        devices.dropLast(1).forEach { capped.onLeave(it.rawKey) }
+        assertTrue(capped.onLeave().rebind)
         assertTrue(capped.commandsBlocked)
-        capped.onStatus(emptyList())
+        capped.onStatus(emptyList(), authoritative = true)
         assertFalse(capped.commandsBlocked)
     }
 
@@ -326,9 +335,14 @@ class PairingPolicyTest {
             assertTrue(running.commandsBlocked)
             assertTrue(running.tainted)
             assertTrue(pairingState().tainted)
-            server.disconnectRemote("bad id!")
+            // A relayed remoteDisconnected removes nobody; a real leave shows in the next bind-open status.
+            server.sendCommand("remoteDisconnected", mapOf("id" to "bad id!"))
             settle()
             assertTrue(running.commandsBlocked)
+            server.disconnectRemote("bad id!")
+            advance(LoungeChannel.REBIND_COOLDOWN + 1.seconds)
+            assertFalse(running.commandsBlocked)
+            assertTrue(running.tainted)
         }
     }
 
@@ -344,7 +358,7 @@ class PairingPolicyTest {
             val id = "d".repeat(100) + i
             policy.onJoin(LoungeDevice(id, id, "\u4E2D".repeat(40), RemoteDeviceKind.Phone))
             policy.approve(policy.requests.single().id)
-            policy.onLeave(id)
+            policy.onStatus(emptyList(), authoritative = true)
         }
         assertEquals(RemoteControl.MAX_APPROVED_DEVICES, policy.state.approved.size)
         assertEquals("d".repeat(100) + 39, policy.state.approved.last().id)

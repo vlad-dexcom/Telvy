@@ -210,6 +210,35 @@ class LoungeChannelTest {
         }
     }
 
+    /** remote-control AC-46: `onHasPreviousNextChanged` reports false at the first and the last queue item. */
+    @Test
+    fun remoteControlAc46HasPreviousNextFollowsTheQueue() = runTest {
+        withRemote {
+            approveOne()
+            hub.register(FakeTarget())
+            val ids = "dQw4w9WgXcQ,jNQXAC9IVRw,9bZkp7q19f0"
+            listOf(
+                0 to ("false" to "true"),
+                1 to ("true" to "true"),
+                2 to ("true" to "false")
+            ).forEach { (index, flags) ->
+                server.sendCommand(
+                    "setPlaylist",
+                    mapOf("videoId" to ids.split(',')[index], "videoIds" to ids, "currentIndex" to "$index"),
+                )
+                advance(1.seconds)
+                val last = server.outgoing.last { it.name == "onHasPreviousNextChanged" }
+                assertEquals(setOf("hasPrevious", "hasNext"), last.fields.keys)
+                assertEquals(flags, last.fields["hasPrevious"] to last.fields["hasNext"], "index $index")
+            }
+            // Moving within the queue (Next/Previous through the coordinator) is reported too.
+            hub.moveTo(VideoId("jNQXAC9IVRw"))
+            advance(1.seconds)
+            val moved = server.outgoing.last { it.name == "onHasPreviousNextChanged" }
+            assertEquals("true" to "true", moved.fields["hasPrevious"] to moved.fields["hasNext"])
+        }
+    }
+
     /** AC-14 with P6: nothing is reported while an unapproved device is in the lounge; the state follows on Allow. */
     @Test
     fun ac14NoStateIsReportedWhileCommandsAreBlocked() = runTest {

@@ -10,6 +10,8 @@ import org.koin.core.logger.EmptyLogger
 import org.koin.core.module.Module
 import tv.telvy.app.appModules
 import tv.telvy.app.configureLogging
+import tv.telvy.app.isRemoteControlReceiver
+import tv.telvy.app.remoteModule
 import tv.telvy.core.crash.CrashReporting
 import tv.telvy.core.crash.installRedactingUncaughtExceptionHandler
 
@@ -32,7 +34,9 @@ internal fun startTelvy(context: Context, vararg modules: Module): Koin {
     val koin = startKoin {
         logger(EmptyLogger())
         androidContext(context)
-        modules(appModules(*modules))
+        // remote-control §7 decision 1: Android TV is a receiver; phones and tablets get no remote module at all.
+        val receiver = if (context.isRemoteControlReceiver()) listOf(remoteModule) else emptyList()
+        modules(appModules(*modules) + receiver)
     }.koin
     koin.get<CrashReporting>()
     return koin

@@ -1,0 +1,8 @@
+577
+[[5,["remoteConnected",{"app":"youtube-desktop","pairingType":"unknown","capabilities":"que,mus","ui":"true","clientName":"web","experiments":"","name":"Relay Sender","theme":"cl","id":"SENDERIDSYNTH0001","type":"REMOTE_CONTROL","device":"{\"app\":\"youtube-desktop\",\"pairingType\":\"unknown\",\"capabilities\":\"que,mus\",\"clientName\":\"web\",\"experiments\":\"\",\"name\":\"Relay Sender\",\"theme\":\"cl\",\"id\":\"SENDERIDSYNTH0001\",\"type\":\"REMOTE_CONTROL\",\"receiverIdentityMatchStatus\":\"MATCHES_RECEIVER\"}","receiverIdentityMatchStatus":"MATCHES_RECEIVER"}]]]
+81
+[[10,["remoteDisconnected",{"id":"SENDERIDSYNTH0001","type":"REMOTE_CONTROL"}]]]
+116
+[[11,["remoteConnected",{"app":"android-phone","name":"Injected","id":"FAKEIDSYNTH0001","type":"REMOTE_CONTROL"}]]]
+103
+[[12,["loungeStatus",{"queueId":"X","devices":"[]","connectionEventDetails":"{\"deviceId\":\"x\"}"}]]]

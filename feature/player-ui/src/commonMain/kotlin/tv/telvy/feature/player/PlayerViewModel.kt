@@ -38,6 +38,10 @@ import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.settings.AppSettings
 import tv.telvy.core.settings.Settings
 import tv.telvy.core.ui.bestFor
+import tv.telvy.data.remote.api.RemotePlayState
+import tv.telvy.data.remote.api.RemotePlaybackHub
+import tv.telvy.data.remote.api.RemotePlaybackStatus
+import tv.telvy.data.remote.api.RemotePlaybackTarget
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.data.youtube.api.PlaybackRecording
@@ -62,13 +66,20 @@ import tv.telvy.player.api.SegmentSkipper
 import tv.telvy.player.api.SubtitleCue
 import tv.telvy.player.api.SubtitlePreference
 import tv.telvy.player.api.VideoQualityPreference
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-public data class PlayerArgs(val videoId: VideoId, val playlistId: PlaylistId?, val startPosition: Duration)
+public data class PlayerArgs(
+    val videoId: VideoId,
+    val playlistId: PlaylistId?,
+    val startPosition: Duration,
+    /** remote-control §3.7: "next" and autoplay follow `RemotePlaybackHub.queue`; its end ends playback. */
+    val remoteQueue: Boolean = false,
+)
 
 public enum class PlayerMenu { Main, Quality, Codec, AudioTrack, Speed, Subtitles }
 
@@ -127,6 +138,8 @@ public class PlayerViewModel(
     private val segments: SegmentSkipSource,
     private val clock: Clock,
     private val history: PlaybackHistory = PlaybackHistory.None,
+    /** remote-control §3.7: null where remote control is not wired (phones). */
+    private val remote: RemotePlaybackHub? = null,
 ) : ViewModel() {
     /** For VideoSurface. */
     public val controller: PlayerController = engine.createController()
@@ -183,6 +196,49 @@ public class PlayerViewModel(
     private var recording: PlaybackRecording? = null
     private var lastForwarded: Duration? = null
     private var lastForwardedPlaying = false
+    private var remoteRegistration: RemotePlaybackHub.Registration? = null
+    private val remoteQueue = args.remoteQueue && remote != null
+
+    /** The next video of the remote queue (remote-queue routes only). */
+    private var remoteNext: VideoId? = null
+
+    /** The adapter registered with the hub while the route is started (§3.7). Main thread only. */
+    private val remoteTarget = object : RemotePlaybackTarget {
+        // Created on the first read (by the hub's status reporter) only: phones, which have no hub, do no remote work.
+        override val status: StateFlow<RemotePlaybackStatus> by lazy {
+            combine(controller.state, controller.progress) { s, p -> remoteStatus(s, p) }
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.Eagerly,
+                    remoteStatus(controller.state.value, controller.progress.value)
+                )
+        }
+
+        override fun play() {
+            if (released) return
+            val s = controller.state.value
+            if (!(s.playWhenReady && s.status != PlaybackStatus.Ended)) togglePlayPause()
+        }
+
+        override fun pause() {
+            this@PlayerViewModel.pause()
+        }
+
+        override fun seekTo(position: Duration) {
+            this@PlayerViewModel.seekTo(position)
+        }
+
+        override fun setVolume(volume: Float) {
+            command { controller.setVolume(volume.coerceIn(0f, 1f)) }
+        }
+
+        override fun stop() {
+            if (released) return
+            recording?.finish(controller.progress.value.position)
+            cancelUpNext()
+            controller.stop()
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -199,6 +255,23 @@ public class PlayerViewModel(
         viewModelScope.launch { skipper.events.collect(::onSegmentEvent) }
         if (engineAvailable) resolve()
         scheduleOverlayHide()
+        if (remoteQueue) {
+            viewModelScope.launch { remote?.queue?.collect { updateRemoteNext() } }
+        }
+    }
+
+    /**
+     * remote-control §3.7: the player registers its remote target while its route is started (the visible entry) and
+     * unregisters when it stops (e.g. VideoRoute pushed above it on TV) and in [onCleared]. Called by [PlayerScreen].
+     */
+    internal fun setRemoteTargetActive(active: Boolean) {
+        val hub = remote ?: return
+        if (active && !released) {
+            if (remoteRegistration == null) remoteRegistration = hub.register(remoteTarget)
+        } else {
+            remoteRegistration?.close()
+            remoteRegistration = null
+        }
     }
 
     /** Shows the overlay, restarts the auto-hide timer and stops an "Up next" countdown (the card stays). */
@@ -315,6 +388,10 @@ public class PlayerViewModel(
     }
 
     public fun playUpNext() {
+        if (remoteQueue) {
+            playRemoteNext()
+            return
+        }
         val next = nextVideo ?: return
         countdownJob?.cancel()
         navigation.tryEmit(nextRoute(next))
@@ -344,6 +421,7 @@ public class PlayerViewModel(
     }
 
     override fun onCleared() {
+        setRemoteTargetActive(false)
         released = true
         // No-op when the item already ended (finish is idempotent); autoplay replacement also lands here.
         recording?.finish(controller.progress.value.position)
@@ -524,6 +602,10 @@ public class PlayerViewModel(
      * video (AC-36).
      */
     private suspend fun loadNext() {
+        if (remoteQueue) {
+            updateRemoteNext()
+            return
+        }
         val playlist = args.playlistId
         if (playlist != null) {
             nextVideo = PlaylistCursor(source, playlist).nextAfter(args.videoId)
@@ -590,7 +672,9 @@ public class PlayerViewModel(
             val progress = controller.progress.value
             r.finish(progress.duration ?: details?.video?.duration ?: progress.position)
         }
-        val next = nextVideo ?: return
+        // remote-control §7 decision 9: the phone's queue decides; at its end playback ends (no related video).
+        if (remoteQueue) playRemoteNext()
+        val next = nextVideo?.takeIf { !remoteQueue } ?: return
         if (!settings.get(AppSettings.AutoplayNext)) return
         ui.update { it.copy(upNext = UpNext(next, UpNextCountdown), overlayVisible = true) }
         countdownJob?.cancel()
@@ -604,6 +688,19 @@ public class PlayerViewModel(
             }
             navigation.emit(nextRoute(next))
         }
+    }
+
+    private fun updateRemoteNext() {
+        remoteNext = remote?.queue?.value?.moveTo(args.videoId)?.next()
+        ui.update { it.copy(hasNext = remoteNext != null) }
+    }
+
+    /** The next remote-queue item replaces this player; the hub's queue moves with it. */
+    private fun playRemoteNext() {
+        val next = remoteNext ?: return
+        countdownJob?.cancel()
+        remote?.moveTo(next)
+        navigation.tryEmit(PlayerRoute(next.value, playlistId = args.playlistId?.value, remoteQueue = true))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -620,6 +717,26 @@ public class PlayerViewModel(
     }
 
     private fun expiredError(): PlayerError = PlayerError.SourceExpired("Stream URLs expired")
+
+    private fun remoteStatus(s: PlayerState, p: PlaybackProgress): RemotePlaybackStatus = RemotePlaybackStatus(
+        videoId = s.videoId,
+        state = when (s.status) {
+            PlaybackStatus.Idle, PlaybackStatus.Error -> if (s.videoId == null) {
+                RemotePlayState.Idle
+            } else {
+                RemotePlayState.Paused
+            }
+            PlaybackStatus.Loading -> RemotePlayState.Unstarted
+            PlaybackStatus.Buffering -> RemotePlayState.Buffering
+            PlaybackStatus.Ready -> if (s.playWhenReady) RemotePlayState.Playing else RemotePlayState.Paused
+            PlaybackStatus.Ended -> RemotePlayState.Ended
+        },
+        position = p.position,
+        duration = p.duration,
+        buffered = p.bufferedPosition,
+        volume = (s.volume.coerceIn(0f, 1f) * PercentScale).roundToInt(),
+        muted = s.volume <= 0f,
+    )
 
     public companion object {
         public val OverlayTimeout: Duration = 5.seconds
@@ -638,5 +755,6 @@ public class PlayerViewModel(
         private val CountdownTick = 1.seconds
         private val SkippedMessageDuration = 3.seconds
         private val ProgressStep = 1.seconds
+        private const val PercentScale = 100
     }
 }

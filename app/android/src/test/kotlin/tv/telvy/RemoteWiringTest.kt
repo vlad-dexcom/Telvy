@@ -1,0 +1,132 @@
+package tv.telvy
+
+import android.app.Application
+import android.content.Context
+import android.content.pm.PackageManager
+import app.cash.sqldelight.db.SqlDriver
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
+import okio.Path
+import org.junit.runner.RunWith
+import org.koin.core.annotation.KoinExperimentalAPI
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
+import org.koin.test.verify.verify
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import tv.telvy.app.Distribution
+import tv.telvy.app.appModules
+import tv.telvy.app.remoteModule
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.VideoId
+import tv.telvy.data.remote.DefaultRemoteControl
+import tv.telvy.data.remote.RemotePlatform
+import tv.telvy.data.remote.api.RemoteControl
+import tv.telvy.data.remote.api.RemotePlaybackHub
+import tv.telvy.feature.player.PlayerArgs
+import tv.telvy.feature.player.PlayerEngine
+import tv.telvy.feature.settings.BackupCrypto
+import tv.telvy.feature.settings.CrashLogActions
+import tv.telvy.feature.settings.RemotePairingResetter
+import tv.telvy.feature.settings.SettingsEnvironment
+import kotlin.coroutines.CoroutineContext
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+
+/** remote-control AC-60 (Android): only Android TV loads the remote module; the TV graph verifies. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class RemoteWiringTest {
+    private val context: Context = RuntimeEnvironment.getApplication()
+
+    @AfterTest
+    fun tearDown() {
+        stopKoin()
+    }
+
+    @Test
+    fun remoteControlAc60PhoneHasNoRemoteBindings() {
+        val koin = startTelvy(context, flavorModule)
+        assertNull(koin.getOrNull<RemotePlaybackHub>())
+        assertNull(koin.getOrNull<RemoteControl>())
+        assertNull(koin.getOrNull<RemotePairingResetter>())
+    }
+
+    @Test
+    fun remoteControlAc60TvHasExactlyOneRemoteControl() {
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val koin = startTelvy(context, flavorModule)
+        val remote = koin.get<RemoteControl>()
+        assertSame(koin.get<DefaultRemoteControl>(), remote)
+        assertSame(remote, koin.get<RemoteControl>())
+        assertNotNull(koin.get<RemotePlaybackHub>())
+        assertEquals(RemotePlatform.ANDROID_TV, koin.get<RemotePlatform>().screenName)
+    }
+
+    @OptIn(KoinExperimentalAPI::class)
+    @Test
+    fun remoteControlAc60TvGraphVerifies() {
+        module { includes(appModules(flavorModule) + remoteModule) }.verify(
+            extraTypes = listOf(
+                Context::class,
+                String::class,
+                Boolean::class,
+                Path::class,
+                Distribution::class,
+                HttpClientEngine::class,
+                HttpClientConfig::class,
+                SqlDriver::class,
+                List::class,
+                VideoId::class,
+                ChannelId::class,
+                PlaylistId::class,
+                PlayerArgs::class,
+                PlayerEngine::class,
+                Function0::class,
+                Function1::class,
+                CoroutineContext::class,
+                SettingsEnvironment::class,
+                BackupCrypto::class,
+                CrashLogActions::class,
+                // DefaultRemoteControl's random source has a default value.
+                Random::class,
+            ) + flavorVerifyExtraTypes,
+        )
+    }
+
+    /**
+     * remote-control AC-57 (merged manifest of this variant): the three normal-level permissions, no foreground
+     * service, wake lock or boot permission, and no component from the remote-control modules. The full allow-list is
+     * enforced on every variant's merged manifest by the build's manifest check (ManifestSecurityRules).
+     */
+    @Test
+    fun remoteControlAc57ManifestAddsOnlyThePermissions() {
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
+                PackageManager.GET_PROVIDERS or PackageManager.GET_ACTIVITIES,
+        )
+        val permissions = info.requestedPermissions.orEmpty().toSet()
+        listOf(
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.ACCESS_WIFI_STATE",
+            "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+        ).forEach { assert(it in permissions) { "$it not in $permissions" } }
+        listOf("android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED").forEach {
+            assert(it !in permissions) { it }
+        }
+        assert(permissions.none { it.startsWith("android.permission.FOREGROUND_SERVICE") })
+        val components = listOfNotNull(info.services, info.receivers, info.providers, info.activities)
+            .flatMap { it.toList() }.map { it.name }
+        assert(components.none { ".remote." in it }) { components.toString() }
+    }
+}

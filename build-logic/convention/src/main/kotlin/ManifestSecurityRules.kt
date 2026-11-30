@@ -25,6 +25,12 @@ object ManifestSecurityRules {
         "android.permission.RECORD_AUDIO" to "voice search, requested on demand (voice-search §3.7)",
         "{applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to
             "signature permission added by AndroidX core for non-exported dynamic receivers",
+        // remote-control §3.6, AC-57 (all normal protection level): LAN interface selection and network changes,
+        // and the Wi-Fi multicast lock held only while DIAL discovery runs. Also used by Firebase in full.
+        "android.permission.ACCESS_NETWORK_STATE" to "remote control: default-network callback (remote-control §3.6)",
+        "android.permission.ACCESS_WIFI_STATE" to "remote control: Wi-Fi multicast lock (remote-control §3.6)",
+        "android.permission.CHANGE_WIFI_MULTICAST_STATE" to
+            "remote control: SSDP multicast while DIAL discovery runs (remote-control §3.6)",
     )
 
     /**
@@ -34,8 +40,6 @@ object ManifestSecurityRules {
     val ApplicationIdPermissions: Map<String, Map<String, String>> = mapOf(
         FULL_APPLICATION_ID to mapOf(
             "android.permission.REQUEST_INSTALL_PACKAGES" to "self-update of the full flavor via PackageInstaller",
-            "android.permission.ACCESS_NETWORK_STATE" to
-                "Firebase datatransport checks connectivity before upload (crash-reporting §3.5)",
         ),
     )
 

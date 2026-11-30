@@ -92,6 +92,30 @@ class FailClosedTest {
         }
     }
 
+    /**
+     * P1 (PR-R2 recordings): the Lounge relays a sender's `remoteDisconnected`, `loungeStatus` and `remoteConnected`
+     * verbatim, so they never remove a member; only the status of a bind-open response does.
+     */
+    @Test
+    fun ac28RelayedMembershipMessagesNeverRemoveAMember() = runTest {
+        withRemote {
+            approveOne("phone-1")
+            server.connectRemote("attacker", "A")
+            settle()
+            remote.dismiss(requests.single().id)
+            settle()
+            server.sendCommand("remoteDisconnected", mapOf("id" to "attacker", "type" to "REMOTE_CONTROL"))
+            server.sendCommand(
+                "loungeStatus",
+                mapOf("devices" to "[{\"id\":\"phone-1\",\"name\":\"P\"}]", "queueId" to "Q"),
+            )
+            advance(LoungeChannel.REBIND_COOLDOWN * 3)
+            assertTrue("attacker" in running.connected.map { it.id.value })
+            assertTrue(running.commandsBlocked)
+            assertEquals(0, playCount())
+        }
+    }
+
     /** P1: `type` is chosen by the sender; one binding as LOUNGE_SCREEN is tracked and prompted like any other. */
     @Test
     fun ac26SenderBindingAsLoungeScreenIsTracked() = runTest {
@@ -136,15 +160,14 @@ class FailClosedTest {
             assertTrue(running.commandsBlocked)
             assertTrue(running.tainted)
             assertEquals(0, playCount())
-            // The authoritative status now lists our ID twice: still blocked.
+            // The status now lists our ID twice: still blocked.
             server.sendLoungeStatus()
             settle()
             assertTrue(running.commandsBlocked)
             assertEquals(0, playCount())
-            // Once the impostor is gone, the status lists our ID once and commands flow again.
+            // Once the impostor is gone, the next bind-open status lists our ID once and commands flow again.
             server.disconnectRemote(own)
-            server.sendLoungeStatus()
-            settle()
+            advance(LoungeChannel.REBIND_COOLDOWN + 1.seconds)
             assertFalse(running.commandsBlocked)
             assertEquals(1, playCount())
         }
@@ -161,14 +184,20 @@ class FailClosedTest {
             advance(3.seconds)
             assertTrue(running.commandsBlocked)
             assertEquals(0, playCount())
+            // A mid-session loungeStatus may be relayed by a sender (PR-R2 recordings): it cannot end the blocking.
             server.sendCommand("loungeStatus", mapOf("devices" to "[{\"id\":\"phone-1\",\"name\":\"P\"}]"))
             settle()
+            assertTrue(running.commandsBlocked)
+            assertEquals(0, playCount())
+            // The screen keeps opening new sessions (at most one per cooldown) until a bind-open status arrives.
+            server.omitLoungeStatusOnBind = false
+            advance(LoungeChannel.REBIND_COOLDOWN + 1.seconds)
             assertFalse(running.commandsBlocked)
             assertEquals(1, playCount())
         }
         val policy = PairingPolicy(PairingState(), emptyList(), Clock.System) { "r" }
         assertTrue(policy.commandsBlocked)
-        policy.onStatus(emptyList())
+        policy.onStatus(emptyList(), authoritative = true)
         assertFalse(policy.commandsBlocked)
         policy.sessionStarted()
         assertTrue(policy.commandsBlocked)
@@ -293,7 +322,7 @@ class FailClosedTest {
         assertTrue(RemoteStore(storage).pairingState().tainted)
         // In memory, a failed commit rolls everything back (status, taint, counter).
         val policy = PairingPolicy(PairingState(), emptyList(), Clock.System) { "r" }
-        policy.onStatus(emptyList())
+        policy.onStatus(emptyList(), authoritative = true)
         policy.onJoin(LoungeDevice("p", "p", "P", RemoteDeviceKind.Phone))
         val snapshot = policy.snapshot()
         policy.approve(policy.requests.single().id)

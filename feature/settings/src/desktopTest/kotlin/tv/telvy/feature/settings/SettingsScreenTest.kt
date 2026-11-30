@@ -3,6 +3,7 @@ package tv.telvy.feature.settings
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -53,8 +54,10 @@ class SettingsScreenTest {
 
     private val sectionTitles = listOf("Accounts", "Playback", "Search", "Privacy", "Language", "Backup", "About")
 
+    private val withoutRemote = SettingsSection.entries - SettingsSection.RemoteControl
+
     private fun ComposeUiTest.sectionTitlesInOrder(): List<String> =
-        SettingsSection.entries.map { section ->
+        withoutRemote.map { section ->
             val node = onNodeWithTag(SettingsTags.section(section), useUnmergedTree = false).fetchSemanticsNode()
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }
         }
@@ -71,7 +74,8 @@ class SettingsScreenTest {
             runComposeUiTest {
                 showSettings(UiFixture(), device)
                 assertEquals(sectionTitles, sectionTitlesInOrder(), device.name)
-                val tops = SettingsSection.entries.map { onNodeWithTag(SettingsTags.section(it)).getBoundsInRoot().top }
+                val tops = withoutRemote.map { onNodeWithTag(SettingsTags.section(it)).getBoundsInRoot().top }
+                onNodeWithTag(SettingsTags.section(SettingsSection.RemoteControl)).assertDoesNotExist()
                 assertEquals(tops.sorted(), tops, device.name)
             }
         }
@@ -498,4 +502,32 @@ class SettingsScreenTest {
 
     private fun ComposeUiTest.isFocusedInside(tag: String): Boolean =
         onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(tag))).fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * remote-control AC-54 (feature part): the app's slot is listed after Privacy only when given, D-pad Right from the
+     * section list enters it, and Back returns to the list.
+     */
+    @Test
+    fun remoteControlAc54SlotSectionAfterPrivacy() = runComposeUiTest {
+        val fixture = UiFixture()
+        fixture.viewModel.selectSection(SettingsSection.RemoteControl)
+        showSettings(fixture, TestDevice.Tv) {
+            SettingsScreen(fixture.viewModel, onNavigate = {}) {
+                androidx.compose.foundation.layout.Column {
+                    tv.telvy.core.designsystem.component.TelvyButton(
+                        onClick = {},
+                        modifier = androidx.compose.ui.Modifier.testTag("slot_first"),
+                    ) { tv.telvy.core.designsystem.component.TelvyText("Allow control from phone") }
+                }
+            }
+        }
+        val tops = listOf(SettingsSection.Privacy, SettingsSection.RemoteControl, SettingsSection.Language)
+            .map { onNodeWithTag(SettingsTags.section(it)).getBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
+        onNodeWithTag(SettingsTags.section(SettingsSection.RemoteControl)).assertIsFocused()
+        press(Key.DirectionRight)
+        onNodeWithTag("slot_first").assertIsFocused()
+        press(Key.Back)
+        onNodeWithTag(SettingsTags.section(SettingsSection.RemoteControl)).assertIsFocused()
+    }
 }

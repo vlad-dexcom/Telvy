@@ -52,11 +52,11 @@ class LifecycleTest {
         val storage = InMemorySecureStorage()
         withRemote(RemoteEnv(this, storage = storage)) {
             assertEquals(
-                listOf("pairing/generate_screen_id", "pairing/get_lounge_token_batch", "bc/bind", "bc/bind"),
-                paths().take(4),
+                listOf("pairing/generate_screen_id", "pairing/get_lounge_token_batch", "bc/bind"),
+                paths().take(3),
             )
             assertEquals("POST", server.requests[2].method)
-            assertEquals("GET", server.requests[3].method)
+            assertTrue(server.requests.drop(3).any { it.path == "bc/bind" && it.method == "GET" })
             assertEquals(LoungeStatus.Connected, running.lounge)
             val screenId = assertNotNull(storage.getString(RemoteStore.SCREEN_ID))
             assertEquals(server.requests[1].form["screen_ids"], screenId)

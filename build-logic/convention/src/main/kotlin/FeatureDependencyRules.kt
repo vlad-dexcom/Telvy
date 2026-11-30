@@ -9,6 +9,8 @@ object FeatureDependencyRules {
         ":player:testing",
         // third-party AC-32.
         ":data:thirdparty-testing",
+        // remote-control §3.10 (FakeRemoteControl, FakeRemotePlaybackHub).
+        ":data:remote-testing",
     )
 
     private val declarableSuffixes = listOf("Implementation", "Api", "CompileOnly", "RuntimeOnly")

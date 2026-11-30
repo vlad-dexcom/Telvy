@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -84,6 +85,12 @@ public fun PlayerScreen(
     val state by stateHolder
     val navigate by rememberUpdatedState(onNavigate)
     LaunchedEffect(viewModel) { viewModel.navigateTo.collect { navigate(it) } }
+    // remote-control §3.7 (AC-48): remote commands reach this player only while its route is the visible entry
+    // (STARTED; an entry covered by another one is CREATED). Not RESUMED: an unfocused Desktop window is only STARTED.
+    LifecycleStartEffect(viewModel) {
+        viewModel.setRemoteTargetActive(true)
+        onStopOrDispose { viewModel.setRemoteTargetActive(false) }
+    }
     val isFullscreen = fullscreen?.isFullscreen?.collectAsState()
     val rootFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }

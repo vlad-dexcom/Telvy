@@ -170,6 +170,8 @@ class ManifestSecurityRulesTest {
                 "tv.telvy.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
                 "android.permission.ACCESS_NETWORK_STATE",
+                "android.permission.ACCESS_WIFI_STATE",
+                "android.permission.CHANGE_WIFI_MULTICAST_STATE",
             ),
             ManifestSecurityRules.allowedPermissions("tv.telvy"),
         )
@@ -267,9 +269,12 @@ class ManifestSecurityRulesTest {
             "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
     )
 
-    /** crash-reporting AC-19: ACCESS_NETWORK_STATE passes for full (with Firebase merged), fails for foss. */
+    /**
+     * crash-reporting AC-19 as amended by remote-control AC-57: ACCESS_NETWORK_STATE passes for full (with Firebase
+     * merged) and for foss; any other new permission still fails in both.
+     */
     @Test
-    fun crashAc19NetworkStatePermissionIsFullOnly() {
+    fun crashAc19NetworkStatePermissionPassesInEveryVariantOthersFail() {
         assertEquals(emptyList(), rules(full, applicationId = "tv.telvy"))
         assertEquals(emptyList(), rules(full, isRelease = false, applicationId = "tv.telvy"))
         val fossWithPermission = valid.replacing(
@@ -277,7 +282,12 @@ class ManifestSecurityRulesTest {
             "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
                 "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
         )
-        assertEquals(listOf("permissions"), rules(fossWithPermission))
+        assertEquals(emptyList(), rules(fossWithPermission))
+        val fossOther = fossWithPermission.replacing(
+            "android.permission.ACCESS_NETWORK_STATE\" />",
+            "android.permission.ACCESS_NETWORK_STATE\" />\n<uses-permission android:name=\"android.permission.WAKE_LOCK\" />",
+        )
+        assertEquals(listOf("permissions"), rules(fossOther))
         // Any other new permission still fails for full.
         val other = full.replacing(
             "android.permission.ACCESS_NETWORK_STATE\" />",
@@ -409,5 +419,32 @@ class ManifestSecurityRulesTest {
         )
         cases.forEach { (case, xml) -> assertEquals(listOf("exported"), rules(xml), case) }
         assertEquals(true, searchActivityOpen in valid)
+    }
+
+    /**
+     * remote-control AC-57: the three normal-level permissions pass in every variant; a foreground service, wake
+     * lock or boot receiver permission still fails.
+     */
+    @Test
+    fun remoteControlAc57RemotePermissionsOnly() {
+        val remote = listOf(
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.ACCESS_WIFI_STATE",
+            "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+        )
+        fun with(permissions: List<String>) = valid.replacing(
+            "<uses-permission android:name=\"android.permission.INTERNET\" />",
+            (listOf("android.permission.INTERNET") + permissions)
+                .joinToString("\n") { "<uses-permission android:name=\"$it\" />" },
+        )
+        assertEquals(emptyList(), rules(with(remote)))
+        assertEquals(emptyList(), rules(with(remote), isRelease = false))
+        listOf(
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+            "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            "android.permission.WAKE_LOCK",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+        ).forEach { assertEquals(listOf("permissions"), rules(with(remote + it)), it) }
     }
 }

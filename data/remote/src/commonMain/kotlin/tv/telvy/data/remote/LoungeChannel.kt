@@ -1,11 +1,13 @@
 package tv.telvy.data.remote
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.JsonPrimitive
 import tv.telvy.core.common.Log
 import tv.telvy.core.security.SecureStorageUnavailableException
@@ -29,7 +31,7 @@ internal class InvalidCredentialException : Exception("Invalid lounge credential
  * with backoff (1, 2, 4 … 60 s ± 20 %), goes [LoungeStatus.Offline] after [MAX_PROTOCOL_ERRORS] consecutive protocol
  * errors, and sends outgoing messages. Logs only error classes, never URLs, bodies or identifiers.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class LoungeChannel(
     private val api: LoungeApi,
     private val identity: ScreenIdentity,
@@ -37,8 +39,13 @@ internal class LoungeChannel(
     private val random: Random,
     private val onStatus: (LoungeStatus) -> Unit,
     private val onSessionStart: suspend () -> Unit,
-    private val onMessage: suspend (LoungeMessage) -> Unit,
+    /** `authoritative` = the message came in the bind-open response, which only the Lounge server writes (P1). */
+    private val onMessage: suspend (message: LoungeMessage, authoritative: Boolean) -> Unit,
+    /** Called once the bind-open response was processed, before the first poll. */
+    private val onSessionOpened: suspend () -> Unit = {},
 ) {
+    private val rebinds = Channel<Unit>(Channel.CONFLATED)
+    private var rebindCooldown = false
     private val outgoing = Channel<List<OutgoingMessage>>(OUTGOING_BUFFER, BufferOverflow.DROP_OLDEST)
     private var session: BindSession? = null
     private var token: LoungeToken? = null
@@ -51,6 +58,15 @@ internal class LoungeChannel(
     /** Queues [messages] for the current session; dropped when no session is open. Never suspends. */
     fun send(messages: List<OutgoingMessage>) {
         if (messages.isNotEmpty()) outgoing.trySend(messages)
+    }
+
+    /**
+     * Asks for a new bind session (P1): senders can relay `loungeStatus` / `remoteDisconnected`, so a member leaves
+     * only through the `loungeStatus` of a bind-open response. Requests are coalesced; after a requested re-bind the
+     * next one waits [REBIND_COOLDOWN]. Never suspends.
+     */
+    fun requestRebind() {
+        rebinds.trySend(Unit)
     }
 
     /** Runs until cancelled, or returns when the lounge went Offline. */
@@ -153,33 +169,57 @@ internal class LoungeChannel(
         ofs = 0
         pendingSid = null
         pendingGsid = null
+        // This session's open response answers every re-bind request made so far.
+        rebinds.tryReceive()
         val initial = api.openBind(identity, currentToken, rid++)
         onSessionStart()
-        initial.forEach { handle(it) }
+        initial.forEach { handle(it, authoritative = true) }
         val opened = BindSession(
             pendingSid ?: throw LoungeProtocolException("No SID"),
             pendingGsid ?: throw LoungeProtocolException("No gsessionid"),
         )
         session = opened
         onStatus(LoungeStatus.Connected)
+        onSessionOpened()
+        val cooldown = rebindCooldown
+        rebindCooldown = false
+        val rebind = coroutineScope {
+            val polling = async { pollLoop(currentToken, opened, onHealthy) }
+            val requested = async {
+                if (cooldown) delay(REBIND_COOLDOWN)
+                rebinds.receive()
+            }
+            val result = select {
+                polling.onAwait { false }
+                requested.onAwait { true }
+            }
+            polling.cancel()
+            requested.cancel()
+            result
+        }
+        // Returning normally reconnects at once (Outcome.Reconnect).
+        if (rebind) rebindCooldown = true
+    }
+
+    private suspend fun pollLoop(currentToken: LoungeToken, opened: BindSession, onHealthy: () -> Unit) {
         // Only a successfully processed poll chunk resets the error counters, so backoff keeps growing and
         // consecutive protocol errors are counted across reconnects (AC-11).
         while (true) {
             // The early (1 h before expiration) refresh happens before every poll, not only on reconnect.
             if (tokens.current() !== currentToken) return
             api.poll(identity, currentToken, opened, aid) { chunk ->
-                chunk.forEach { handle(it) }
+                chunk.forEach { handle(it, authoritative = false) }
                 onHealthy()
             }
         }
     }
 
-    private suspend fun handle(message: LoungeMessage) {
+    private suspend fun handle(message: LoungeMessage, authoritative: Boolean) {
         when (message.name) {
-            "c" -> pendingSid = sessionValue(message)
-            "S" -> pendingGsid = sessionValue(message)
+            "c" -> if (authoritative) pendingSid = sessionValue(message)
+            "S" -> if (authoritative) pendingGsid = sessionValue(message)
             "noop" -> Unit
-            else -> onMessage(message)
+            else -> onMessage(message, authoritative)
         }
         if (message.arrayId > aid) aid = message.arrayId
     }
@@ -210,5 +250,8 @@ internal class LoungeChannel(
         private val AUTH_ERRORS = setOf(401, 403)
         private val SessionValue = Regex("[A-Za-z0-9_-]{1,256}")
         private const val TAG = "Remote"
+
+        /** Minimum gap between two requested re-binds (P1). */
+        val REBIND_COOLDOWN: Duration = 3.seconds
     }
 }

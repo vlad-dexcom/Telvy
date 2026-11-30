@@ -34,6 +34,7 @@ class Harness(
     val language: FakeLanguageApplier = FakeLanguageApplier(),
     val crypto: RecordingBackupCrypto = RecordingBackupCrypto(),
     val files: FakeFileGateway = FakeFileGateway(),
+    val remotePairing: RemotePairingResetter? = null,
 ) {
     lateinit var vm: SettingsViewModel
     val navigation = mutableListOf<Any>()
@@ -53,6 +54,7 @@ class Harness(
             backup = SettingsBackup(crypto),
             files = files,
             dispatchers = TestDispatcherProvider(dispatcher),
+            remotePairing = remotePairing,
         )
         scope.backgroundScope.launch(
             UnconfinedTestDispatcher(scope.testScheduler)

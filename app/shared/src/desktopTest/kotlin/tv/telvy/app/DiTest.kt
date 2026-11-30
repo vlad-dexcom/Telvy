@@ -23,6 +23,7 @@ import tv.telvy.core.database.TelvyDatabase
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.settings.DataStoreSettings
 import tv.telvy.core.settings.Settings
+import tv.telvy.core.testing.RecordingLogSink
 import tv.telvy.feature.player.PlayerEngine
 import tv.telvy.feature.player.SegmentSkipSource
 import tv.telvy.feature.player.UnavailablePlayerEngine
@@ -126,13 +127,27 @@ class DiTest {
         assertSame(koin.get<Settings>(), KoinPlatform.getKoin().get<Settings>())
     }
 
-    /** AC-13: configureLogging(false) → Warn, configureLogging(true) → Debug. */
+    /**
+     * AC-13: configureLogging(false) → Warn, configureLogging(true) → Debug. remote-control AC-63: in release the
+     * `Remote` tag (data layer, coordinator, settings) is logged at warn+ only.
+     */
     @Test
     fun ac13ConfigureLogging() {
         configureLogging(true)
         assertEquals(LogLevel.Debug, Log.minLevel)
         configureLogging(false)
         assertEquals(LogLevel.Warn, Log.minLevel)
+        val sink = RecordingLogSink()
+        val previous = Log.sink
+        Log.sink = sink
+        try {
+            Log.d("Remote") { "Ignored remote command: bogus" }
+            Log.i("Remote") { "Remote control starting" }
+            Log.w("Remote") { "Remote control stopped: IOException" }
+            assertEquals(listOf(LogLevel.Warn), sink.entries.filter { it.tag == "Remote" }.map { it.level })
+        } finally {
+            Log.sink = previous
+        }
     }
 
     /** features-public §3.10 / AC-5: the Coil loader uses a dedicated plain client and the per-OS cache directory. */

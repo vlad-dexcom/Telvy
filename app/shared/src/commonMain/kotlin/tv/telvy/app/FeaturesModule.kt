@@ -15,6 +15,7 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.remote.api.RemotePlaybackHub
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.channel.ChannelViewModel
@@ -64,7 +65,8 @@ public val featuresModule: Module = module {
     // history on the main thread; a failed creation stays PlaybackHistory.None instead of being retried here.
     viewModel { (args: PlayerArgs) ->
         val history = get<PlaybackHistoryLoader>().start().value ?: PlaybackHistory.None
-        PlayerViewModel(args, get(), get(), get(), get(), get(), history)
+        // remote-control §3.7/§3.9: the hub exists on receivers only; elsewhere the player gets null.
+        PlayerViewModel(args, get(), get(), get(), get(), get(), history, getOrNull<RemotePlaybackHub>())
     }
     viewModel { (id: ChannelId) -> ChannelViewModel(id, get()) }
     viewModel { (id: PlaylistId) -> PlaylistViewModel(id, get()) }

@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- voice-search §3.5: requested only after the user presses the mic button. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- remote-control §3.6 (AC-57, normal level): LAN interface selection, network changes and the Wi-Fi multicast
+         lock, held only while DIAL discovery runs on Android TV. No service, receiver or provider is added. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- Merged from Media3; Telvy never sets an ExoPlayer wake mode (the SurfaceView keeps the screen on). -->
     <uses-permission
         android:name="android.permission.WAKE_LOCK"
@@ -31,6 +36,10 @@
         android:required="false" />
     <uses-feature
         android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <!-- remote-control: the Wi-Fi permissions must not exclude Ethernet-only TVs (Lounge and link code work there). -->
+    <uses-feature
+        android:name="android.hardware.wifi"
         android:required="false" />
     <!-- RECORD_AUDIO must not imply a required microphone (TVs have it in the remote, if at all). -->
     <uses-feature

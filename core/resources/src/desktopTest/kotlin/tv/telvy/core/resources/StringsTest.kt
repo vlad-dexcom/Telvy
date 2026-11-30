@@ -112,4 +112,22 @@ class StringsTest {
         assertTrue("sponsor.ajay.app" in notice && "CC BY-NC-SA 4.0" in notice, "SponsorBlock/DeArrow attribution")
         assertTrue("returnyoutubedislike.com" in notice, "RYD attribution")
     }
+
+    /**
+     * remote-control AC-56: the `remote_*` strings exist in en and ru with the same keys, and every `remote_*` key used
+     * by `:feature:remote`, `:feature:settings` and `:app:shared` is defined (HardcodedUiText covers literals).
+     */
+    @Test
+    fun remoteControlAc56RemoteStringsInEnAndRu() {
+        val en = keys(File(resourcesDir, "values/strings.xml")).filter { it.startsWith("string/remote_") }.toSet()
+        val ru = keys(File(resourcesDir, "values-ru/strings.xml")).filter { it.startsWith("string/remote_") }.toSet()
+        assertTrue(en.size >= 40, "remote_* strings: ${en.size}")
+        assertEquals(en, ru)
+        val used = listOf("../../feature/remote/src", "../../feature/settings/src", "../../app/shared/src")
+            .flatMap { File(it).walkTopDown().filter { f -> f.extension == "kt" }.toList() }
+            .flatMap { Regex("""Res\.string\.(remote_\w+)""").findAll(it.readText()).map { m -> m.groupValues[1] } }
+            .toSet()
+        assertTrue(used.isNotEmpty())
+        used.forEach { assertTrue("string/$it" in en, "missing $it") }
+    }
 }

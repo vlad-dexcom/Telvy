@@ -19,6 +19,10 @@ kotlin {
             api(projects.core.settings)
             implementation(libs.kotlinx.serialization.json)
         }
+        // remote-control AC-58: the Wi-Fi multicast lock under Robolectric.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
+        }
         commonTest.dependencies {
             implementation(projects.data.remoteTesting)
             implementation(projects.core.testing)
@@ -26,5 +30,22 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.turbine)
         }
+    }
+}
+
+// Robolectric runs offline with its SDK jar resolved here (covered by dependency verification), as in :data:updater.
+val robolectricSdk: Configuration by configurations.creating {
+    isTransitive = false
+}
+
+dependencies {
+    robolectricSdk(libs.robolectric.android.all)
+}
+
+tasks.withType<Test>().matching { it.name.contains("AndroidHostTest") }.configureEach {
+    val sdkJars: FileCollection = robolectricSdk
+    inputs.files(sdkJars).withNormalizer(ClasspathNormalizer::class)
+    jvmArgumentProviders += CommandLineArgumentProvider {
+        listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${sdkJars.singleFile.parentFile}")
     }
 }

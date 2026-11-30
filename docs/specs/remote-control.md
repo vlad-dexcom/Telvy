@@ -347,20 +347,25 @@ ID may have 128 characters and a name 40 code points, so 16/32 entries do not al
 
 Rules:
 
-- **P1 Tracking.** The set of devices in the lounge comes from `loungeStatus` (full list, authoritative) and
-  `remoteConnected` / `remoteDisconnected` (deltas). A *join* is a device ID appearing in that set. Tracking fails
+- **P1 Tracking.** The set of devices in the lounge comes from the `loungeStatus` of a **bind-open response** (the
+  `POST bc/bind` without `SID` that starts a bind session; full list, authoritative), plus additions from
+  `remoteConnected` and from any later `loungeStatus`. A *join* is a device ID appearing in that set. The PR-R2
+  recordings showed that the Lounge relays a sender's `loungeStatus`, `remoteConnected` and `remoteDisconnected`
+  (with any fields, e.g. `queueId`) to the screen verbatim, without sender attribution, on the long poll; it never
+  put a relayed message into a bind-open response, which the Lounge server writes itself (§7 decision 16).
+  Therefore only the bind-open `loungeStatus` removes members. A `remoteDisconnected`, or a later `loungeStatus` that
+  no longer lists a member (or lists it fewer times), removes nobody: it only makes the screen open a new bind
+  session (at once, then at most one requested re-bind per 3 s), whose open response is authoritative. A later
+  `loungeStatus` still adds the devices it lists (adding can only block more). Tracking fails
   closed: a `loungeStatus` whose `devices` list is missing, unparsable or too long, or has any entry that does not
-  decode, is rejected as a whole (current members are kept). Exactly **one** entry with this screen's own lounge
+  decode, is rejected as a whole (current members are kept); a bind-open response without a valid `loungeStatus`
+  keeps the session blocked (P6) and the screen re-binds. Exactly **one** entry with this screen's own lounge
   `device_id` is excluded. Members can read that ID from `loungeStatus`, so any further entry with it, and any
   `remoteConnected` carrying it, is an impostor: tracked under a fixed key without a usable ID, never prompted or
   approvable, tainting (P4) and blocking (P6) while present; the `type` field (the `device=` value a sender chooses when it binds) is never trusted, so a
   sender binding as `LOUNGE_SCREEN` is tracked like any other member. Joins are counted per ID (one leave cannot hide a
   second session with the same ID); a device without a valid ID gets its own key per join and leaves only through a
-  `loungeStatus`; joins beyond the internal tracking cap block until a valid `loungeStatus`. Device tracking assumes
-  that `loungeStatus`, `remoteConnected` and `remoteDisconnected` come only from the Lounge server, not relayed by a
-  sender (the channel carries no sender attribution). The PR-R2 recordings (§4.8) must check this; if a sender can
-  inject them, these messages must be accepted only in a form a sender cannot produce, or member removal must wait
-  for rotation (fail closed), before PR-R2 ships.
+  bind-open `loungeStatus`; joins beyond the internal tracking cap block until a valid bind-open `loungeStatus`.
 - **P2 Registration counter.** Every successful pairing registration (an accepted DIAL `POST /apps/YouTube` whose
   `register_pairing_code` succeeded, and every link-code display session, i.e. one `linkCodes()` collection that
   obtained at least one new code from `get_pairing_code`) increments `pendingRegistrations` (capped at 20). The
@@ -377,8 +382,8 @@ Rules:
 - **P5 Denied IDs.** A join of an ID in the denied list produces no prompt; `commandsBlocked` is true while it is in
   the lounge.
 - **P6 Blocking.** `commandsBlocked` is true while any device in the lounge is not a silent approved join (P3), has a
-  pending request, was dismissed, or is denied, and from the start of every bind session until its first valid
-  `loungeStatus` has been processed. While it is true, **every** incoming command except channel bookkeeping and
+  pending request, was dismissed, or is denied, and from the start of every bind session until the valid
+  `loungeStatus` of its bind-open response has been processed (P1). While it is true, **every** incoming command except channel bookkeeping and
   device tracking is dropped (including `getNowPlaying`/`getVolume` and commands that approved remotes may have
   sent), and no playback state is reported to the lounge; a fresh `nowPlaying` follows when blocking ends.
 - **P7 Allow** adds or refreshes `{id, name, kind, approvedAt}` in the approved list (oldest removed beyond
@@ -497,24 +502,36 @@ nothing new is exported. `network_security_config` is unchanged (it governs outb
 - `PlayerRoute` gains `val remoteQueue: Boolean = false` (additive; serializable default). `PlayerArgs` gains
   `remoteQueue: Boolean = false`.
 - `PlayerViewModel` takes an optional `RemotePlaybackHub` (null when the feature is not wired, e.g. phones). While its
-  route is resumed it registers a `RemotePlaybackTarget` adapter that maps `play`/`pause`/`seekTo`/`stop` to its
-  existing commands and `setVolume` to `PlayerController.setVolume`, and publishes `RemotePlaybackStatus` from
-  `PlayerState` + `PlaybackProgress`. It unregisters in `onCleared` and when the route leaves the resumed state.
+  route is the visible entry (lifecycle `STARTED`; PR-R2: not `RESUMED`, because an unfocused Desktop window is only
+  `STARTED`, and a NavHost entry covered by another one, e.g. `VideoRoute` on TV, is `CREATED`) it registers a
+  `RemotePlaybackTarget` adapter that maps `play`/`pause`/`seekTo`/`stop` to its existing commands (`stop` →
+  `PlayerController.stop()`) and `setVolume` to `PlayerController.setVolume`, and publishes `RemotePlaybackStatus` from
+  `PlayerState` + `PlaybackProgress`. It unregisters in `onCleared` and when the route stops being started.
 - With `remoteQueue = true`, "next" and autoplay come from `hub.queue.next()` instead of `PlaylistCursor`/related; at
-  the end of the remote queue the player ends without autoplay (§7 decision 9). The user's own actions on the TV keep working
+  the end of the remote queue the player ends without autoplay (§7 decision 9). Autoplay at the end of an item plays
+  the next queue item at once (no "Up next" countdown, regardless of `AutoplayNext`: the phone's queue decides), and
+  the player itself calls `hub.moveTo` for this end-of-video step and for a local "next". The user's own actions on the TV keep working
   and win: a local D-pad play/pause/seek is applied immediately; the next remote command is applied after it.
 - `RemoteControlCoordinator` (`:app:shared`, internal) collects `hub.commands` on the main dispatcher:
   `PlayQueue` → `navController.replacePlayer(PlayerRoute(queue.current, queue.playlistId, startMs, remoteQueue =
   true))`; `UpdateQueue` → hub only; `Next`/`Previous` → `replacePlayer` with the neighbour and `hub.moveTo`, or no-op
   when there is none; `Play`/`Pause`/`SeekTo`/`SetVolume`/`Stop` → the registered target, or dropped when no player
   is registered (`Play` without a player re-opens `queue.current` if a queue exists). Navigation never pops below the
-  start destination, never opens Settings, SignIn, Update or any non-player route.
+  start destination, never opens Settings, SignIn, Update or any non-player route. It navigates with
+  `popUpTo<PlayerRoute> { inclusive = true }`, so one `PlayerRoute` stays on the stack and entries above the current
+  player (e.g. `VideoRoute`, Settings) are replaced. `RemotePlaybackHub` has no getter for the registered target, so
+  `:app:shared` binds an `AppRemotePlaybackHub` decorator around `DefaultRemotePlaybackHub` that forwards everything
+  and remembers the registered target for the coordinator (PR-R2).
 - While `SignInRoute`, `UpdateRoute` or the settings import/export flow is on top, `PlayQueue`/`Next`/`Previous` are
   held (latest one only, discarded after 5 min) and applied when that flow is left, so a remote cannot abort a
   security-sensitive flow (§7 decision 10). If `AuthRepository.activeAccount` changed while the command was held
   (sign-in, account switch or sign-out), the held command is dropped, not applied; the coordinator in `:app:shared`
-  observes the account, `:data:remote` still does not depend on auth.
-- `SetVolume` with `muted = true` sets volume 0 and remembers the last level; `muted = false` restores it. Player
+  observes the account, `:data:remote` still does not depend on auth. PR-R2: "the settings import/export flow" is the
+  Settings screen while its Backup section is selected, an export/import runs or the import confirmation is open (the
+  Settings destination reports this to the coordinator); the account is read only when a command is held, so no auth
+  repository is created at app start.
+- `SetVolume` with `muted = true` sets volume 0 and remembers the last level; `muted = false` restores it (the sent
+  level, or the remembered one when the sent level is 0). Player
   volume is not persisted.
 
 ### 3.8 UI (`:feature:remote`, package `tv.telvy.feature.remote`)
@@ -531,8 +548,31 @@ nothing new is exported. `network_security_config` is unchanged (it governs outb
 
 /** Content of the Settings "Remote control" section (§3.11); passed by :app:shared into :feature:settings as a slot. */
 @Composable public fun RemoteControlSettingsContent(state: RemoteSettingsUiState, actions: RemoteSettingsActions)
-public class RemoteSettingsViewModel(remote: RemoteControl, settings: Settings) : ViewModel()
+public class RemoteSettingsViewModel(
+    remote: RemoteControl,
+    settings: Settings,
+    secureStorage: SecureStorage,   // PR-R2: only isAvailable(), so the toggle can be disabled while remote control is off
+    discoverySupported: Boolean,    // PR-R2: false on Windows (§3.6); the switch is hidden
+) : ViewModel() {
+    public val state: StateFlow<RemoteSettingsUiState>
+    public fun setEnabled(enabled: Boolean)          // turning on is refused while SecureStorage is unavailable
+    public fun setDiscoveryEnabled(enabled: Boolean)
+    public fun forget(id: RemoteDeviceId)
+}
+public data class RemoteSettingsUiState(
+    val enabled: Boolean, val secureStorageUnavailable: Boolean, val discoveryEnabled: Boolean,
+    val discoverySupported: Boolean, val control: RemoteControlState, val pending: Set<RemoteDeviceId>,
+)
+/** :app:shared implements it: openLinkCode navigates, resetPairing asks Confirmation.ResetRemotePairing first. */
+public interface RemoteSettingsActions {
+    public fun setEnabled(enabled: Boolean); public fun setDiscoveryEnabled(enabled: Boolean); public fun openLinkCode()
+    public fun forget(id: RemoteDeviceId); public fun resetPairing()
+}
 ```
+
+PR-R2 justification for the extra parameters: with remote control off the runtime is `Disabled` whatever the storage,
+so the section needs `SecureStorage.isAvailable()` itself to show the AC-54 message; the Windows rule (§3.6) is a
+platform fact the view model cannot learn from `RemoteControlState` while remote control is off.
 
 Pairing prompt: title "Allow ‹name› to control Telvy?", body explaining that it will be able to play videos and control
 playback on this screen, buttons **Allow** and **Deny** (Deny's caption: "Other linked phones will need to link
@@ -540,7 +580,13 @@ again", §3.4 P8). With `claimsApprovedId` the prompt adds a warning: "This devi
 approved earlier. If you did not just connect it, choose Deny." Initial focus is on **Deny**; Allow
 needs a deliberate move + confirm (on TV: D-pad), and it is not accepted within the first 1 s after the dialog appears
 (prevents a key press already in flight from approving). The prompt is shown above any screen, including the player
-(playback continues, overlay input is blocked while the dialog is open).
+(playback continues, overlay input is blocked while the dialog is open). PR-R2: keys other than D-pad moves never
+reach the screen below, focus taken by the screen below (e.g. the player overlay) returns to the prompt, and Back
+before the 1 s guard does nothing. The connection notice announces only devices that joined silently (P3): an approved ID that
+arrived while `Running.commandsBlocked` was true (this also covers joins that get no request because of the 60 s
+prompt limit or the pending-request cap) or that had a pairing request at any time during its current stay (allowed,
+or dismissed and possibly an impostor using an approved ID, T5) is never announced until it has left and rejoined
+while commands were not blocked.
 
 `:feature:remote` depends only on `:data:remote-api`, `:core:*` (incl. `:core:settings`).
 
@@ -550,7 +596,11 @@ needs a deliberate move + confirm (on TV: D-pad), and it is not accepted within 
   same instance family), `LoungeClient` with its own `HttpClient` from `createHttpClient(NetworkConfig(...))` plus a
   host guard plugin allowing only `www.youtube.com` (any other host fails before sending). The `GoogleAuth` plugin is
   **not** installed: no `Authorization` header and no cookies are ever sent to the Lounge.
-  On non-receivers `RemotePlaybackHub` is not bound and `PlayerViewModel` gets null.
+  On non-receivers `RemotePlaybackHub` is not bound and `PlayerViewModel` gets null. PR-R2: `remoteModule` is public
+  in `:app:shared` and not part of `appModules()`; the Android app adds it only when `isRemoteControlReceiver()` (the
+  `DeviceType.Tv` rule), Desktop always. It also binds `RemotePairingResetter` (Settings "Reset pairing", §3.11) and
+  `RemoteSettingsViewModel`. `TelvyApp` resolves `RemoteControl` off the main thread on its first composition (creating
+  it builds the Lounge `HttpClient`, qualifier `LoungeHttpClient`).
 - `AppVisibility`: Android from `ProcessLifecycleOwner` (`ON_START`/`ON_STOP`, 10 s stop debounce); Desktop: always
   true while the application runs.
 - `TelvyApp` renders `RemotePairingPrompt` and `RemoteConnectionNotice` above the NavHost and starts
@@ -587,7 +637,8 @@ public class FakeLoungeServer(clock: Clock, dispatcher: CoroutineDispatcher? = n
     public val outgoing: List<OutgoingMessage>                         // nowPlaying, onStateChange, …
     public var issuedLinkCode: String
     // Added in PR-R1 for AC-6/7/8/31: V1 overrides, token lifetime, normal end of a poll, open-poll count,
-    // a loungeStatus with the current members. Lounge members are kept per screen ID (rotation empties the lounge).
+    // a loungeStatus with the current members. Lounge members are kept per screen ID (rotation empties the lounge),
+    // one entry per remote session (PR-R2: the same ID may be listed twice).
     public var screenIdOverride: String?
     public var tokenOverride: String?
     public var tokenLifetime: Duration
@@ -610,6 +661,8 @@ the recording moves to the PR-R2 manual checks (§4.8); `fixtures/README.md` lis
 through `LanInterfaces.loopbackForTests()` (error-level opt-in `@LoopbackForTestsOnly`; a test asserts that no main
 source outside `LanInterfaces.kt`/`LanSockets.kt` uses it); production code cannot select loopback. Real-socket
 tests run in `desktopTest` only, because a second test JVM joined to `239.255.255.250:1900` would answer them.
+PR-R2's Robolectric test of the multicast lock (AC-58) gives `LanDiscovery` a synthetic LAN address that is not on the
+host, so every bind fails (`DiscoveryStatus.Error`) and no socket is opened.
 
 ### 3.11 Settings (`:core:settings`, `:feature:settings`)
 
@@ -630,6 +683,12 @@ public val RemoteDiscoveryEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey
   device".
 - `SettingsRegistry`: both keys are **edited but never exported or imported** (same row as crash consent). "Reset all
   settings" sets `RemoteControlEnabled` to false and keeps pairing data.
+- PR-R2 additions to `:feature:settings` (public, for the slot and the confirmation): `SettingsScreen(…,
+  remoteControlSection: (@Composable () -> Unit)? = null)`; `Confirmation.ResetRemotePairing`;
+  `fun interface RemotePairingResetter { suspend fun reset() }` (bound by `remoteModule` to
+  `RemoteControl.resetPairing()`, like `SearchHistoryCleaner`); `SettingsViewModel(…, remotePairing:
+  RemotePairingResetter? = null)` with `requestResetRemotePairing()` (no-op when null), which asks the confirmation and
+  only then resets. "Reset all settings" writes `RemoteControlEnabled = false` in the same edit.
 
 ## 4. Acceptance criteria
 
@@ -704,7 +763,8 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
 - AC-27 `approve` stores the device in `remote.approved_devices` (`SecureStorage`), clears `commandsBlocked` when no
   other unapproved device is connected, and subsequent valid commands are emitted.
 - AC-28 With one approved and one unapproved device connected, commands are blocked (the Lounge cannot attribute
-  commands); when the unapproved device disconnects, commands flow again.
+  commands); when the unapproved device disconnects, commands flow again once the next bind-open `loungeStatus` no
+  longer lists it (P1); a relayed `remoteDisconnected` or `loungeStatus` alone keeps commands blocked.
 - AC-29 `deny`: the ID is stored in `remote.denied_devices`; the bind channel is closed; a new screen ID, lounge token
   and `device_id` are created (new `generate_screen_id` request); the approved list is empty, `pendingRegistrations`
   is 0 and `tainted` is false. A later join of the denied ID (on the new identity) produces no prompt and keeps
@@ -713,7 +773,9 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
 - AC-30 An approved device reconnecting (after process restart, read from `SecureStorage`) with
   `pendingRegistrations == 0`, `tainted == false` and no other unapproved device present creates no request and is
   reported through `RemoteConnectionNotice` state only.
-- AC-31 `loungeStatus` lists are authoritative: a device missing from a new list is removed from `connected`.
+- AC-31 The bind-open `loungeStatus` is authoritative: a device missing from it is removed from `connected`. A
+  mid-session `loungeStatus` or `remoteDisconnected` (which a sender can relay, §7 decision 16) removes nobody and
+  starts a new bind session; a device that really left is gone after that session's open response.
 - AC-32 More than 3 pending requests → the 4th is not queued; the same device produces at most one prompt per 60 s;
   more than 16 tracked devices keep `commandsBlocked = true`.
 - AC-33 The approved list keeps at most 16 entries (oldest dropped), the denied list at most 32; each serialized
@@ -795,7 +857,7 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
   without opening a related video.
 - AC-47 `RemotePlaybackStatus` mirrors `PlayerState`/`PlaybackProgress` (videoId, state mapping incl. Buffering and
   Ended, position, duration, volume, muted).
-- AC-48 The `PlayerViewModel` registration is closed in `onCleared` and when the route stops being resumed (e.g.
+- AC-48 The `PlayerViewModel` registration is closed in `onCleared` and when the route stops being started (e.g.
   `VideoRoute` pushed above it on TV); a newer player registration replaces an older one.
 - AC-49 Local input wins: after a local `togglePlayPause`, a remote `Play` that was queued before it is still applied
   in order, and no command is lost or reordered (sequence test).
@@ -819,7 +881,9 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
 
 - AC-57 Android manifest (merged, all variants): adds exactly `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
   `CHANGE_WIFI_MULTICAST_STATE`; no new service, receiver, provider or exported component; no `FOREGROUND_SERVICE*`,
-  `WAKE_LOCK` or `RECEIVE_BOOT_COMPLETED` (manifest test).
+  `WAKE_LOCK` or `RECEIVE_BOOT_COMPLETED` (manifest test). PR-R2: the `foss` flavor
+  used to remove `ACCESS_NETWORK_STATE` (merged from Media3); it is now requested in every variant, and the build's
+  manifest allow-list (`ManifestSecurityRules`) has the three permissions for all variants.
 - AC-58 Android (Robolectric): the multicast lock is acquired only while discovery runs and released on disable,
   background (after the 10 s debounce) and network loss.
 - AC-59 `AppVisibility` on Android follows `ProcessLifecycleOwner` with a 10 s stop debounce; on Desktop it is always
@@ -838,6 +902,13 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
   added module is justified in the PR) and dependency verification for any new artifact.
 
 ### 4.8 Manual checks (PR-R2 description)
+
+> **Status: PENDING** (user decision, 2026-11-30: PR-R2 is merged without them; they follow in a separate change).
+> Still open: (1) recording the phone side with the official YouTube app on Android (and iOS where available):
+> `remoteConnected`/`loungeStatus` fields, the commands it sends, DIAL `M-SEARCH`/`POST /apps/YouTube` and their real
+> `Origin` values (§7 decision 5; the allow-list in §3.6 stays exactly as specified until then, and any change needs a
+> spec update), and replacing the `.synthetic` fixtures; (2) every manual check below. The relay question of P1 is
+> already settled by a recording with a scripted sender (§7 decision 16). Remote control stays off by default.
 
 On the plan §5 device matrix where available (at least one Android TV device and one Desktop OS), with the official
 YouTube app on Android and iOS: Cast-button discovery on the same Wi-Fi; "Link with TV code"; first connection shows the
@@ -978,3 +1049,13 @@ No new third-party library is planned besides `androidx.lifecycle:lifecycle-proc
     device is present at the time of the approval, the taint is kept. Rotation (Deny, Reset pairing) also clears it.
     The clear is persisted before it takes effect, like every policy change. Without this rule P3 silent joins could
     never happen after the first device, since every first pairing is an unknown join (AC-70).
+16. **Can a sender relay `loungeStatus` / `remoteConnected` / `remoteDisconnected`?** *(recorded in PR-R2, required
+    by the PR-R1 review)* — **Finding:** yes. A scripted sender, linked to a throw-away screen with a link code, sent
+    `loungeStatus` (`devices=[]`, also with `queueId` and `connectionEventDetails`), `remoteConnected` with an invented
+    ID and `remoteDisconnected` with its own ID through its `POST bc/bind`; the screen's long poll received each of
+    them verbatim, indistinguishable from the Lounge's own messages. Messages relayed while the screen had no poll
+    open were not in the next bind-open response, which listed the real members (the sender included). After the
+    sender's session ended, the Lounge itself sent `loungeStatus` without it and `remoteDisconnected`, and the next
+    bind-open `loungeStatus` no longer listed it. **Decision:** P1 as amended: members are removed only by the
+    `loungeStatus` of a bind-open response; relayed-capable messages only add members or trigger a re-bind (fail
+    closed, AC-28, AC-31). The fixture is `fixtures/lounge/relayed-by-sender.txt`.

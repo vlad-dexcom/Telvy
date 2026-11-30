@@ -89,6 +89,8 @@ public val settingsModule: Module = module {
             backup = get(),
             files = get(),
             dispatchers = get(),
+            // remote-control §3.11: bound on receivers only (remoteModule).
+            remotePairing = getOrNull(),
         )
     }
 }

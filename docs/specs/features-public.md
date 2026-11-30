@@ -815,7 +815,8 @@ holder-backed `FrameRateController` that forwards to a `DisplayFrameRateControll
 (TV only), so a surviving `PlayerViewModel` never drives a destroyed window. `MainActivity` declares `supportsPictureInPicture` and
 `resizeableActivity`; the merged manifest drops Media3's exported `BluetoothValidationActivity` (no
 `MediaSessionService`; added to `ManifestSecurityRules.RemovedComponents`) and `WAKE_LOCK` (no ExoPlayer wake mode), and
-`foss` drops `ACCESS_NETWORK_STATE` (Media3 then reports an unknown network type; `full` allows it for Firebase).
+`foss` drops `ACCESS_NETWORK_STATE` (Media3 then reports an unknown network type; `full` allows it for Firebase). *Amended by
+remote-control ([spec](remote-control.md) AC-57):* `foss` keeps `ACCESS_NETWORK_STATE`, which remote control needs in every variant.
 
 Desktop (PR-C, as PR-E): `desktopMain` includes `mpvPlayerModule` and binds an mpv `PlayerEngine` when
 `MpvLoadResult.Loaded` (controllers from its `PlayerController` factory, `MpvVideoSurfaceRenderer`,

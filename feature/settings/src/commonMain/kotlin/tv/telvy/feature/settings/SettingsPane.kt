@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.StringResource
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.core.resources.Res
+import tv.telvy.core.resources.remote_settings_title
 import tv.telvy.core.resources.settings_msg_account_error
 import tv.telvy.core.resources.settings_msg_cannot_open_folder
 import tv.telvy.core.resources.settings_msg_crash_logs_cleared
@@ -102,6 +103,7 @@ internal val SettingsSection.title: StringResource
         SettingsSection.Playback -> Res.string.settings_section_playback
         SettingsSection.Search -> Res.string.settings_section_search
         SettingsSection.Privacy -> Res.string.settings_section_privacy
+        SettingsSection.RemoteControl -> Res.string.remote_settings_title
         SettingsSection.Language -> Res.string.settings_section_language
         SettingsSection.Backup -> Res.string.settings_section_backup
         SettingsSection.About -> Res.string.settings_section_about

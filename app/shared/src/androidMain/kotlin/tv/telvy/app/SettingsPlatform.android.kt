@@ -31,7 +31,7 @@ internal actual fun settingsPlatformModule(): Module = module {
     single<GeneratedLicenses> { GeneratedLicenses { null } }
 }
 
-private fun Context.isTelevision(): Boolean =
+internal fun Context.isTelevision(): Boolean =
     resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION ||
         packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
 

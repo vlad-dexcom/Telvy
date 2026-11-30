@@ -31,6 +31,7 @@ import tv.telvy.app.TelvyApp
 import tv.telvy.app.appModules
 import tv.telvy.app.configureLogging
 import tv.telvy.app.desktopPlayerEngineLoaderModule
+import tv.telvy.app.remoteModule
 import tv.telvy.core.common.AppDirectories
 import tv.telvy.core.crash.CrashReporter
 import tv.telvy.core.crash.CrashReporting
@@ -136,7 +137,8 @@ public fun main() {
     var contentLocale: ContentLocale? = null
     val koin = startKoin {
         logger(EmptyLogger())
-        modules(appModules(desktopAppModule(crash.reporting) { checkNotNull(contentLocale) }))
+        // remote-control §7 decision 1: Desktop is a receiver.
+        modules(appModules(desktopAppModule(crash.reporting) { checkNotNull(contentLocale) }, remoteModule))
     }.koin
     crash.settings.bind(koin.get<Settings>())
     val uiLanguage = runBlocking { koin.get<Settings>().get(AppSettings.UiLanguage) }

@@ -53,18 +53,26 @@ private val SectionListWidth = 280.dp
  * Settings (§3.5). TV, Desktop and expanded phones: the section list on the left and the selected section's rows on
  * the right; compact phones: only the section list, a tap pushes [SettingsSectionRoute]. Navigation requests of
  * [viewModel] (SignInRoute, UpdateRoute, LicensesRoute) and section routes go to [onNavigate].
+ * [remoteControlSection] is the content of [SettingsSection.RemoteControl] (remote-control §3.11); null hides the
+ * section.
  */
 @Composable
-public fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (Any) -> Unit, modifier: Modifier = Modifier) {
+public fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onNavigate: (Any) -> Unit,
+    modifier: Modifier = Modifier,
+    remoteControlSection: (@Composable () -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val info = LocalAdaptiveInfo.current
     val compact = info.deviceType == DeviceType.Phone && info.windowSizeClass.width == WindowWidthSizeClass.Compact
+    val sections = visibleSections(remoteControlSection != null)
     SettingsEffects(viewModel, onNavigate)
     Box(modifier.fillMaxSize().testTag(SettingsTags.SCREEN)) {
         if (compact) {
-            CompactSectionList(state.selectedSection, viewModel, onNavigate)
+            CompactSectionList(sections, state.selectedSection, viewModel, onNavigate)
         } else {
-            TwoPanes(state, viewModel)
+            TwoPanes(sections, state, viewModel, remoteControlSection)
         }
         MessageBar(state.message, viewModel, Modifier.align(Alignment.BottomCenter))
     }
@@ -111,8 +119,16 @@ private fun SettingsEffects(viewModel: SettingsViewModel, onNavigate: (Any) -> U
     DisposableEffect(viewModel) { onDispose { viewModel.cancelBackup() } }
 }
 
+private fun visibleSections(remoteControl: Boolean): List<SettingsSection> =
+    SettingsSection.entries.filter { remoteControl || it != SettingsSection.RemoteControl }
+
 @Composable
-private fun CompactSectionList(selected: SettingsSection, viewModel: SettingsViewModel, onNavigate: (Any) -> Unit) {
+private fun CompactSectionList(
+    sections: List<SettingsSection>,
+    selected: SettingsSection,
+    viewModel: SettingsViewModel,
+    onNavigate: (Any) -> Unit,
+) {
     val requesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     Column(
         Modifier.fillMaxSize().verticalScroll(
@@ -120,7 +136,7 @@ private fun CompactSectionList(selected: SettingsSection, viewModel: SettingsVie
         ).testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
-        SettingsSection.entries.forEach { section ->
+        sections.forEach { section ->
             SettingsActionRow(
                 label = stringResource(section.title),
                 onClick = {
@@ -141,10 +157,15 @@ private fun CompactSectionList(selected: SettingsSection, viewModel: SettingsVie
 }
 
 @Composable
-private fun TwoPanes(state: SettingsUiState, viewModel: SettingsViewModel) {
+private fun TwoPanes(
+    sections: List<SettingsSection>,
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    remoteControlSection: (@Composable () -> Unit)?,
+) {
     val info = LocalAdaptiveInfo.current
     val requesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
-    val selected = state.selectedSection
+    val selected = state.selectedSection.takeIf { it in sections } ?: SettingsSection.Accounts
     val controller = remember(selected) { PaneController() }
     val padding = if (info.deviceType == DeviceType.Tv) Modifier.padding(info.contentPadding) else Modifier
     Row(
@@ -155,7 +176,7 @@ private fun TwoPanes(state: SettingsUiState, viewModel: SettingsViewModel) {
             Modifier.width(SectionListWidth).fillMaxHeight().testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
-            SettingsSection.entries.forEach { section ->
+            sections.forEach { section ->
                 val requester = requesters.getValue(section)
                 val focus = if (section == selected && info.deviceType != DeviceType.Phone) {
                     Modifier.initialFocus(requester)
@@ -182,6 +203,7 @@ private fun TwoPanes(state: SettingsUiState, viewModel: SettingsViewModel) {
             sectionRequester = requesters.getValue(selected),
             controller = controller,
             modifier = Modifier.weight(1f).fillMaxHeight(),
+            remoteControlSection = remoteControlSection,
         )
     }
 }
@@ -199,6 +221,7 @@ private fun Pane(
     sectionRequester: FocusRequester?,
     modifier: Modifier = Modifier,
     controller: PaneController = remember(section) { PaneController() },
+    remoteControlSection: (@Composable () -> Unit)? = null,
 ) {
     val choice = controller.choice
     val confirmation = state.confirmation
@@ -241,7 +264,7 @@ private fun Pane(
                 .dpadFocusGroup(),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
-            SectionContent(section, state, viewModel, controller)
+            SectionContent(section, state, viewModel, controller, remoteControlSection)
         }
         when {
             confirmation != null -> Overlay(onBack = viewModel::dismissConfirmation) {
