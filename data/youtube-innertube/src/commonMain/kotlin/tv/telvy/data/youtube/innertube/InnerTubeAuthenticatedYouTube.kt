@@ -66,7 +66,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         browse(BROWSE_SUBSCRIPTIONS, TokenKind.Subscriptions, page, parse = TvParser::entries)
 
     override suspend fun recommendations(page: PageToken?): AppResult<Page<FeedSection>> = call(Endpoint.Browse.path) {
-        home(page, HomeTopic.ForYou).flatMap { (raw, _) ->
+        home(page, HomeTopic.ForYou, setOf(TokenKind.Recommendations)).flatMap { (raw, _) ->
             val next = PageTokens.encode(accountId, TokenKind.Recommendations, raw.continuation)
             AppResult.Success(Page(sections(raw), next))
         }
@@ -266,11 +266,15 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     }
 
     /**
-     * The first page of [topic] ([page] == null) or a `HomeFeed`/`HomeChip`/`Recommendations` continuation, parsed
-     * with the home rules (home-personalized §3.2), with the topic the page belongs to.
+     * The first page of [topic] ([page] == null) or a continuation of one of the [accepted] token kinds, parsed with
+     * the home rules (home-personalized §3.2), with the topic the page belongs to.
      */
-    private suspend fun AccountScope.home(page: PageToken?, topic: HomeTopic): AppResult<Pair<RawHome, HomeTopic>> =
-        browseRequest(browseIds.getValue(topic), HomeKinds, page).flatMap { browsed ->
+    private suspend fun AccountScope.home(
+        page: PageToken?,
+        topic: HomeTopic,
+        accepted: Set<TokenKind> = HomeKinds,
+    ): AppResult<Pair<RawHome, HomeTopic>> =
+        browseRequest(browseIds.getValue(topic), accepted, page).flatMap { browsed ->
             val pageTopic = browsed.token?.topic?.let { name -> HomeTopic.entries.firstOrNull { it.name == name } }
                 ?: topic
             AppResult.Success(TvParser.home(browsed.body, browsed.token != null) to pageTopic)

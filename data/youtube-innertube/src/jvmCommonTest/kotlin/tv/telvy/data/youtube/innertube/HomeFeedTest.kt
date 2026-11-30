@@ -229,6 +229,10 @@ class HomeFeedTest {
         val history = assertNotNull(PageTokens.encode(a, TokenKind.History, "4qmFsgSyntheticHistory"))
         assertIs<AppError.Parsing>(youtube.homeFeedPage(history).failure())
         assertIs<AppError.Parsing>(youtube.homeFeedPage(PageToken("garbage")).failure())
+        // recommendations(page) only continues its own (Recommendations) tokens.
+        listOf(chips.chips.first().page, assertNotNull(home.next)).forEach {
+            assertIs<AppError.Parsing>(youtube.recommendations(it).failure())
+        }
 
         signIn("b")
         listOf(chips.chips.first().page, assertNotNull(home.next), assertNotNull(recommendations.next)).forEach {
