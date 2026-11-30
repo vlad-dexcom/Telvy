@@ -7,9 +7,9 @@ player-overlay-restyle"). It restyles the player overlay of `:feature:player-ui`
 `…_android_mobile_watch_page`, `…_unified_responsive_watch_desktop_tablet`).
 
 It builds on `designsystem-v2` (tokens and focus states, spec PR #55, open) and `cards-and-rows-restyle`
-(`TelvyIconButton`, badges; its spec PR was not open when this spec was written). This spec **uses** their APIs and
-defines no tokens of its own. Token names are those of designsystem-v2 §3 as in #55; the `cards-and-rows-restyle`
-names are provisional (§6.1, §7 Q1, Q2).
+(`TelvyIconButton`, `LiveBadge`, `TelvyIcon.ChevronRight`; spec PR #57, open). This spec **uses** their APIs and
+defines no tokens of its own. Names are those of designsystem-v2 §3 (#55) and cards-and-rows-restyle §3 (#57); until
+both merge they may still be renamed (§6.1, §7 Q1).
 
 It keeps every behaviour contract of features-public §3.7 (key table §3.7.4, AC-30…AC-41, AC-49, AC-51),
 library §3.7 (Start over, AC-31), third-party §3.6 (SponsorBlock skip through `SegmentSkipSource`, branded title)
@@ -26,8 +26,8 @@ Make the player look like the concept on TV, Desktop and Phone without blur and 
 | Area | Today | After this task |
 |---|---|---|
 | Scrims | flat black 60 % boxes behind the top and bottom panels (`ScrimAlpha`) | one warm vertical gradient layer (`colors.scrim` at the top and bottom edges, transparent in the middle); no blur anywhere |
-| Play/pause | a `TelvyButton(Secondary)` like the others | a large gold circular `TelvyIconButton` (primary style), still first in the row and the default focus |
-| Other controls | private `ControlButton` (`TelvyButton` + icon) | `TelvyIconButton` (round, 40 dp base size); text actions (Start over, Details) use pill `TelvyButton`s |
+| Play/pause | a `TelvyButton(Secondary)` like the others | a large gold circular `PlayPauseButton` (internal, built from tokens), still first in the row and the default focus |
+| Other controls | private `ControlButton` (`TelvyButton` + icon) | `TelvyIconButton` (round, 40 dp; 48 dp on TV); text actions (Start over, Details) use pill `TelvyButton`s |
 | Seek bar | 6 dp flat track, buffered, played, yellow segment ranges | track 4 dp → 8 dp when focused, buffered, gold played, a thumb, **chapter markers** next to the SponsorBlock segment ranges, current chapter title above the bar |
 | LIVE | a private `LiveRed` text box | the public `LiveBadge` from `cards-and-rows-restyle` |
 | Menus | a column of full-width `TelvyButton`s, selected = Primary fill | side panel (TV/Desktop) or bottom sheet (Phone) of menu rows: label, current value, ✓ on the selected entry, a back header in submenus |
@@ -79,7 +79,7 @@ Make the player look like the concept on TV, Desktop and Phone without blur and 
 | Module | Change |
 |---|---|
 | `:feature:player-ui` | Restyled `Overlay`, `SeekBar`/`TimelineBar`, `PlayerMenuPanel`, `SidePrompts`, `Cues`; new internal composables (§3.3–§3.9); `PlayerUiState.chapters` (§3.2); new `PlayerTags` (§3.10). Uses only `designsystem-v2` tokens and `cards-and-rows-restyle` components; the private `LiveRed`, `ScrimAlpha` colour use, `TrackColor`/`BufferedColor`/`SegmentColor` and `ControlButton` are removed. |
-| `:core:ui` | `TelvyIcon` gains `Check`, `ChevronRight`, `ArrowBack` if `cards-and-rows-restyle` does not add them (Material Symbols Outlined path data, Apache-2.0, already in `NOTICE`). Additive. |
+| `:core:ui` | `TelvyIcon` gains `Check` and `ArrowBack` (`ChevronRight` comes from cards-and-rows-restyle) (Material Symbols Outlined path data, Apache-2.0, already in `NOTICE`). Additive. |
 | `:core:resources` | New en/ru strings (§3.11). Additive. |
 | everything else | unchanged |
 
@@ -111,7 +111,7 @@ public data class PlayerUiState(
 ### 3.3 Overlay layout (normative)
 
 All sizes below are base (phone/desktop) dp; on TV, sizes that come from tokens or components (typography × 1.25,
-`TelvyIconButton` sizes) scale as those define. Spacing uses `TelvyTheme.spacing`, content padding uses
+`TelvyIconButton` 40 → 48 dp) scale as those define. Spacing uses `TelvyTheme.spacing`, content padding uses
 `LocalAdaptiveInfo.current.contentPadding` (TV overscan 48×27 dp, designsystem AC-3). Text and icons drawn over the
 video use `colors.onScrim`; `onSurfaceMuted` is never used over the scrim or on `surfaceActive` (designsystem-v2
 §3.2.3 disallowed pairs).
@@ -146,19 +146,21 @@ sits between them but has no focusable node.
 
 ```
 [ ◉ Play/Pause ] [Start over]? [⟲10] [⟳10] [⏭]? [Details]?   ……spacer……   [⚙] [CC] [PiP]? [⛶]?
-  └ large gold circle            └ TelvyIconButton (round)                  └ TelvyIconButton (round)
+  └ PlayPauseButton (gold)      └ TelvyIconButton (round)                  └ TelvyIconButton (round)
 ```
 
 - Focus order is exactly today's: play/pause, Start over (when `resumedFrom != null`), replay, forward, next (when
   `hasNext`), Details (when `onOpenDetails != null`), settings, subtitles, PiP, fullscreen. The non-focusable spacer
   only pushes the tool cluster to the end; `dpadNavigation` moves across it.
-- **Play/pause** (`PLAY_PAUSE`): `TelvyIconButton` in its primary (gold fill, dark icon) style, circular, large size
-  (64 dp base, × 1.25 on TV), icon Play/Pause with the existing content descriptions. It keeps
+- **Play/pause** (`PLAY_PAUSE`): internal `PlayPauseButton` — the `TelvyIconButton` recipe (#57 §3.6) with a
+  `colors.primary` fill, `onPrimary` icon (32 dp; 40 dp on TV), `CircleShape`, `focusHighlight(CircleShape)`,
+  `TelvyIndication`, `Role.Button`, large size
+  (64 dp; 80 dp on TV), icon Play/Pause with the existing content descriptions. It keeps
   `Modifier.focusRequester(playPauseFocus)`. Its focus is the designsystem-v2 double ring (`focusRingInner` 2 dp +
   `focusRing` 3 dp, Remote mode only, designsystem-v2 AC-17: the vermilion ring alone has 1.9:1 against gold).
 - **Icon controls** (`REPLAY`, `FORWARD`, `NEXT`, `SETTINGS`, `SUBTITLES`, `PIP`, `FULLSCREEN`): `TelvyIconButton`,
-  standard style (translucent surface, `onSurface` icon), round, standard size (40 dp base), same icons and content
-  descriptions as today.
+  as defined by cards-and-rows-restyle (`surface` fill, `onSurfaceVariant` icon, 40 dp circle; 48 dp on TV; ≥ 48 dp
+  touch bounds on Phone), same icons and content descriptions as today.
 - **Text actions** (`START_OVER`, `DETAILS`): `TelvyButton(Secondary)` with the `designsystem-v2` pill shape and
   `labelLarge`, height equal to the standard icon button.
 - All controls are vertically centred on the play/pause button.
@@ -363,8 +365,8 @@ one opaque colour.
   `primary` colour (±2 per channel) and the icon `onPrimary`; on TV (Remote input mode) the focused `PLAY_PAUSE`
   shows `focusRingInner` pixels directly adjacent to its gold fill and `focusRing` pixels outside them, sampled at
   the middle of each side, and none of the ring is clipped by the overlay (designsystem-v2 AC-16/AC-17 geometry).
-- **AC-8** LIVE: for a live item, `LIVE` is the `cards-and-rows-restyle` `LiveBadge` (its tag/semantics as that
-  spec defines) inside the chapter/time line, `TIME` shows the position only, and there is no thumb, no chapter
+- **AC-8** LIVE: for a live item, `LIVE` is a `LiveBadge(Modifier.testTag(PlayerTags.LIVE))` (exposes the localized
+  "LIVE" text, not focusable, `live` fill) inside the chapter/time line, `TIME` shows the position only, and there is no thumb, no chapter
   marker and no `CHAPTER_TITLE`. For a non-live item `LIVE` does not exist. No `LiveRed` constant remains.
 
 ### 4.3 Seek bar
@@ -468,13 +470,13 @@ open; ru locale; no dropped frames when the overlay opens on a low-end TV (subje
 | Spec / PR | Used API |
 |---|---|
 | `designsystem-v2` (spec PR #55, open; impl PR-D1 and PR-D2) | `TelvyColors`: `primary`/`onPrimary`, `onSurface`, `onSurfaceVariant`, `surfaceActive`, `outline`, `outlineStrong`, `scrim`, `onScrim`, `segmentMarker`, `focusRing`/`focusRingInner`, `live`/`onLive` (via `LiveBadge`); `TelvyShapes.pill`/`small`/`medium`/`large`; `TelvyTypography` `headlineMedium`, `titleLarge`, `labelLarge`, `labelMedium`, `labelSmall`, `TextStyle.tabularNumbers()`; `telvyElevation(Level3)`; `TelvyMotion` (`fastMillis`, `standard`, `reduced`, rules M1–M4); `focusHighlight` v2 (double ring, Remote only), `FocusBleed`, `FocusMaxScaleGrowth`, `focusBleed()`; the §3.7 state matrix; detekt `HardcodedColor` and `InfiniteAnimation`. PR-D1 already moves `LiveRed` → `live`/`onLive` and `SegmentColor` → `segmentMarker`; this task replaces those call sites with `LiveBadge` and the new `TimelineBar`. |
-| `cards-and-rows-restyle` (spec PR not open when this spec was written) | Provisional (§7 Q2): `TelvyIconButton(icon, contentDescription, onClick, modifier, style = Standard/Primary, size = Standard/Large)`; `LiveBadge`; possibly `TelvyIcon.Check`/`ChevronRight`. |
+| `cards-and-rows-restyle` (spec PR #57, open) | `TelvyIconButton(icon, contentDescription, onClick, modifier, enabled)` (round, 40/48 dp, no style or size variants); `LiveBadge(modifier)` (static dot, not focusable, `live`/`onLive`, `labelSmall`); `TelvyIcon.ChevronRight`. `QualityBadge` is not used (§7 Q11). |
 | features-public PR-C, library PR-L2, third-party | merged; contracts in §1 are unchanged. |
 | remote-control PR-R2 (#54, open) | Touches `PlayerScreen.kt`/`PlayerViewModel.kt` (lifecycle effect, remote queue). No overlay conflict; whichever lands second rebases. `PlayerRemoteTest` joins AC-1's unchanged set if merged first. |
 
 ### 6.2 Changes to other modules (additive)
 
-- `:core:ui`: `TelvyIcon.Check`, `ChevronRight`, `ArrowBack` if not added by `cards-and-rows-restyle`.
+- `:core:ui`: `TelvyIcon.Check`, `ArrowBack` (Material Symbols `check`, `arrow_back`).
 - `:core:resources`: §3.11 strings.
 - `docs/specs/features-public.md` §3.7.2 (`chapters` field) and §3.7.5 (overlay description: gradient scrims, large
   Play, seek-bar chapters, menu rows with ✓, Phone control placement) are updated in the implementation PR with a
@@ -492,15 +494,17 @@ implementation PRs** are merged.
    by renames; if a role the player needs is missing, it is requested in `designsystem-v2`, never defined as a
    player-ui private colour. Assumption to confirm: `colors.scrim` at 80 % (not a separate "strong"/"soft" pair) is
    the gradient's end colour; the 60 % cue background becomes `colors.scrim` (80 %) as well.
-2. **`TelvyIconButton` API and sizes.** Assumed `style = Standard/Primary` and `size = Standard (40 dp) / Large`
-   from `cards-and-rows-restyle`. *Proposal*: if `cards-and-rows-restyle` offers no Large/Primary variant, it is added
-   there (additive, it owns the component) rather than a player-only button; Large = 64 dp base (≈ 80 dp on TV).
+2. **Large gold Play: a `TelvyIconButton` variant or a player-internal button?** `TelvyIconButton` in #57 has no
+   style or size parameters. *Proposal*: an `internal PlayPauseButton` in `:feature:player-ui`, built from the same
+   tokens and modifiers (`primary` fill, `CircleShape`, `focusHighlight`, `TelvyIndication`), 64 dp (80 dp on TV).
+   It is the only large primary icon button in the app; if `tv-home-hero` needs one too, it moves to `:core:ui` as a
+   `style`/`size` extension of `TelvyIconButton` there.
 3. **Play button shape: pill or circle?** The concept TV screen shows a circle; the review allows pill or circle.
    *Proposal*: **circle** for the icon-only play/pause (a pill needs a text label, which would change the content
    and widen the row); pill is used for the text actions Start over and Details.
 4. **Shared side panel / bottom sheet / toast / key hints.** The review lists `TelvySidePanel`,
    `TelvyBottomSheet`, `TelvyToast` and `KeyHintsBar` as new shared components; designsystem-v2 (#55) does not
-   include them and `cards-and-rows-restyle` is not known to. *Proposal*: implement them `internal` in `:feature:player-ui` for this task (only the player uses
+   include them, and neither does cards-and-rows-restyle (#57). *Proposal*: implement them `internal` in `:feature:player-ui` for this task (only the player uses
    them today) and promote them to `:core:designsystem` in the P2 "other screens" task when a second user appears.
 5. **Per-category segment colours?** designsystem-v2 (#55, Q3) gives one `segmentMarker` (green) and leaves
    per-category colours to this task. *Proposal*: **one colour** for all categories. On a 4–8 dp track next to gold
@@ -520,3 +524,7 @@ implementation PRs** are merged.
    would change the key table and stay out of scope.
 10. **Thumb on TV.** A thumb is a pointer affordance. *Proposal*: draw it on all device types in the overlay seek bar
     (it marks the position clearly from 3 m and grows on focus), but not in the hidden-overlay `SEEK_FLASH`.
+11. **`QualityBadge` in the Quality menu?** cards-and-rows-restyle (#57 Q5) expects this task to use it there.
+    *Proposal*: **not in this task.** The quality labels already carry fps and HDR ("2160p60 HDR", features-public
+    AC-31, asserted by existing tests by text), so a badge would repeat them; Quality rows keep plain labels with ✓.
+    A later task can add badges once a row needs data that is not in the label.
