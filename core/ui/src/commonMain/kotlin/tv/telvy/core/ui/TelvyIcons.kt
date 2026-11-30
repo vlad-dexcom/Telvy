@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.theme.TelvyTheme
 
 /**
- * Player and search icons (features-public §3.2.6). Path data from Google Material Symbols (Outlined, 24 px),
+ * Player and search icons (features-public §3.2.6; Mic: voice-search §3.2). Path data from Google Material Symbols (Outlined, 24 px),
  * Apache-2.0; see NOTICE.
  */
 public enum class TelvyIcon {
@@ -37,6 +37,7 @@ public enum class TelvyIcon {
     History,
     Close,
     Clear,
+    Mic,
 }
 
 /** Icon tinted with [tint] (default `onSurface`). Decorative when [contentDescription] is null. */
@@ -105,6 +106,8 @@ internal object TelvyIcons {
         TelvyIcon.History -> "M480-120q-138 0-240.5-91.5T122-440h82q14 104 92.5 172T480-200q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h110v80H120v-240h80v94q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm112-192L440-464v-216h80v184l128 128-56 56Z"
         // close
         TelvyIcon.Close -> "m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"
+        // mic
+        TelvyIcon.Mic -> "M480-400q-50 0-85-35t-35-85v-240q0-50 35-85t85-35q50 0 85 35t35 85v240q0 50-35 85t-85 35Zm0-240Zm-40 520v-123q-104-14-172-93t-68-184h80q0 83 58.5 141.5T480-320q83 0 141.5-58.5T680-520h80q0 105-68 184t-172 93v123h-80Zm40-360q17 0 28.5-11.5T520-520v-240q0-17-11.5-28.5T480-800q-17 0-28.5 11.5T440-760v240q0 17 11.5 28.5T480-480Z"
         // backspace
         TelvyIcon.Clear -> "M360-200q-20 0-37.5-9T294-234L120-480l174-246q11-16 28.5-25t37.5-9h400q33 0 56.5 23.5T840-680v400q0 33-23.5 56.5T760-200H360Zm400-80v-400 400Zm-400 0h400v-400H360L218-480l142 200Zm96-40 104-104 104 104 56-56-104-104 104-104-56-56-104 104-104-104-56 56 104 104-104 104 56 56Z"
     }

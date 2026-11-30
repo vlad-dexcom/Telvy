@@ -1,10 +1,17 @@
 package tv.telvy.feature.search
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import tv.telvy.core.settings.SettingKey
 import tv.telvy.core.settings.Settings
+import tv.telvy.feature.search.voice.MicPermission
+import tv.telvy.feature.search.voice.MicPermissionResult
+import tv.telvy.feature.search.voice.VoiceEvent
+import tv.telvy.feature.search.voice.VoiceInput
 
 internal class InMemoryHistory : SearchHistoryRepository {
     val entries = MutableStateFlow(emptyList<String>())
@@ -40,4 +47,52 @@ internal class InMemorySettings : Settings {
     override suspend fun reset(key: SettingKey<*>) {
         values.value -= key.name
     }
+}
+
+/** Recording [VoiceInput]: each [listen] opens a session fed by [send]; cancellation of a session is counted. */
+internal class FakeVoiceInput(
+    var available: Boolean = true,
+    var permission: MicPermission = MicPermission.Granted,
+    var requestResult: MicPermissionResult = MicPermissionResult.Granted,
+) : VoiceInput {
+    val calls = mutableListOf<String>()
+    var cancellations = 0
+        private set
+    private val sessions = mutableListOf<Channel<VoiceEvent>>()
+
+    override fun isAvailable(): Boolean = available
+
+    override fun micPermission(): MicPermission = permission
+
+    override suspend fun requestMicPermission(): MicPermissionResult {
+        calls += "request"
+        return requestResult
+    }
+
+    override fun openAppSettings(): Boolean {
+        calls += "settings"
+        return true
+    }
+
+    override fun listen(languageTag: String?): Flow<VoiceEvent> = flow {
+        calls += "listen($languageTag)"
+        val events = Channel<VoiceEvent>(Channel.UNLIMITED)
+        sessions += events
+        try {
+            for (event in events) {
+                emit(event)
+                if (event is VoiceEvent.Final || event is VoiceEvent.Failed) return@flow
+            }
+        } catch (e: CancellationException) {
+            cancellations++
+            throw e
+        }
+    }
+
+    fun send(event: VoiceEvent) {
+        sessions.last().trySend(event)
+    }
+
+    val requests: Int get() = calls.count { it == "request" }
+    val listens: Int get() = calls.count { it.startsWith("listen(") }
 }
