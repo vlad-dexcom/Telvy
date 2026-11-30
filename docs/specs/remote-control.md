@@ -894,11 +894,11 @@ No new third-party library is planned besides `androidx.lifecycle:lifecycle-proc
     approval adds UI complexity and, with unattributed Lounge commands, gives no extra safety.
 12. **Is the Lounge usable without a Google account in Telvy?** — **Decision:** yes; the screen never signs in to the
     Lounge and remote control works for guests. Playback uses whatever account (or guest) is active in Telvy.
-13. **Windows DIAL discovery?** *(added after review, blocker B1)* — **Decision:** none. Windows cannot bind a UDP
+13. **Windows DIAL discovery?** *(added after review, blocker B1; accepted by the user)* — **Decision:** none. Windows cannot bind a UDP
     socket to the SSDP group address, and a wildcard bind on UDP 1900 would also accept unicast on public, VPN and
     hotspot interfaces. Windows uses the Lounge and "Link with TV code" only (§3.6, AC-69). Revisit only with a
     design that keeps every socket off the wildcard address.
-14. **How is approval protected against sender-chosen device IDs?** *(added after review, blocker B2)* —
+14. **How is approval protected against sender-chosen device IDs?** *(added after review, blocker B2; accepted by the user)* —
     **Decision:** §3.4 P2–P10. A pending-registration counter and a persistent taint flag force the prompt even for
     approved IDs. Deny persistently blocks the ID and rotates the screen identity, which is the only way to evict a
     permanent lounge pairing. Back or a timeout only dismisses, so nobody can force rotations while the screen is
