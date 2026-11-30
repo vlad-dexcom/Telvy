@@ -18,13 +18,17 @@ public data class TelvyMotion(
     val mediumMillis: Int = 200,
     /** Overlays, screen-level fades. */
     val slowMillis: Int = 300,
-    val standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
+    val standard: Easing = StandardEasing,
     /** Enter. */
-    val decelerate: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f),
+    val decelerate: Easing = DecelerateEasing,
     /** Exit. */
-    val accelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f),
+    val accelerate: Easing = AccelerateEasing,
     val reduced: Boolean = false,
 )
+
+private val StandardEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val DecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val AccelerateEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
 /** Android: true when `Settings.Global.ANIMATOR_DURATION_SCALE` is 0. Desktop: false (no portable JVM API). */
 @Composable

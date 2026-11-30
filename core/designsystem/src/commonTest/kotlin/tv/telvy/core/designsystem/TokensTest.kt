@@ -41,7 +41,10 @@ class TokensTest {
         assertEquals(CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f), motion.accelerate)
         assertFalse(motion.reduced)
         val states = TelvyStates()
-        assertEquals(listOf(0.08f, 0.16f, 0.38f), listOf(states.hoveredAlpha, states.pressedAlpha, states.disabledAlpha))
+        assertEquals(
+            listOf(0.08f, 0.16f, 0.38f),
+            listOf(states.hoveredAlpha, states.pressedAlpha, states.disabledAlpha),
+        )
     }
 
     /** designsystem-v2 AC-12: AdaptiveInfo.gutter is 12 / 24 / 40dp for Phone / Desktop / Tv. */

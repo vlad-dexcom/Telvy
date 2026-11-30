@@ -182,9 +182,9 @@ class ThemeV2UiTest {
                         "bodyMedium" to TelvyTheme.typography.bodyMedium,
                     )
                     styles.forEach { (name, style) ->
-                            widths["$name $text"] =
-                                width(text, style) to width(text, style.copy(fontFamily = FontFamily.Default))
-                        }
+                        widths["$name $text"] =
+                            width(text, style) to width(text, style.copy(fontFamily = FontFamily.Default))
+                    }
                 }
             }
         }
@@ -275,11 +275,8 @@ class ThemeV2UiTest {
     }
 }
 
-private fun PixelMap.same(other: PixelMap): Boolean {
-    if (width != other.width || height != other.height) return false
-    for (y in 0 until height) for (x in 0 until width) if (this[x, y] != other[x, y]) return false
-    return true
-}
+private fun PixelMap.same(other: PixelMap): Boolean = width == other.width && height == other.height &&
+    (0 until height).all { y -> (0 until width).all { x -> this[x, y] == other[x, y] } }
 
 private fun PixelMap.contains(color: Color): Boolean {
     for (y in 0 until height) for (x in 0 until width) if (this[x, y] == color) return true
