@@ -8,9 +8,9 @@ tv-home-hero"). It adds a hero (billboard) to Home on TV and Desktop. It builds 
 ([spec](designsystem.md): overscan AC-3, FocusSystem §3.3) and the two redesign specs written in parallel:
 `designsystem-v2` (#55: tokens, fonts, focus states v2, motion), `cards-and-rows-restyle` (#57: cards, badges,
 section header, skeletons) and `navigation-restyle` (#56: collapsed TV drawer), all read as of their open spec PRs
-(§7 Q9).
-Status: **draft**. The open questions in §7 carry proposed answers; the implementation PR follows them unless the
-user decides otherwise. The implementation PR must reference the `AC-n` IDs below in test names or KDoc and in its
+(§7 decision 9).
+Status: **accepted**. The user accepted every proposal, changing only decision 2 (a guest's hero is the first
+non-live video); decisions are in §7. The implementation PR must reference the `AC-n` IDs below in test names or KDoc and in its
 description.
 
 ## 1. Goal
@@ -21,8 +21,8 @@ On TV and Desktop, Home opens on a **hero**: one featured video shown large, so 
 - **Hero block** (top of Home, above the rows): a large backdrop image, a gradient scrim, a small label ("Trending
   now", "Continue watching", …), the video title in the display style, one metadata line, an optional progress bar,
   and two buttons: **Play** (primary) and **Details** (secondary). The rows follow below, unchanged.
-- **Featured item.** A guest (and a signed-in user whose feed fell back) gets the first video of the first visible
-  trending row. A signed-in user gets the first video with resumable progress in the loaded feed ("Continue
+- **Featured item.** A guest (and a signed-in user whose feed fell back) gets the first **non-live** video of the trending
+  rows (fallback: the first video, §3.2). A signed-in user gets the first video with resumable progress in the loaded feed ("Continue
   watching"), else the first video of the feed (§3.2).
 - **Backdrop follows focus** (Google TV style). When focus rests on a video card for 300 ms, the backdrop crossfades
   to that card's image. Crossfade only: no blur, no parallax, no layout change. Images are prefetched and size-capped
@@ -33,7 +33,7 @@ On TV and Desktop, Home opens on a **hero**: one featured video shown large, so 
   to Home restores the last focused element (hero button or card), as AC-10 does today.
 - **Navigation.** Play opens the player directly (features-public AC-51 TV rule, now also on Desktop for this
   button); Details opens `VideoRoute`.
-- **Phone keeps the current layout** (no hero), including tablets, which are `DeviceType.Phone` (§7 Q1).
+- **Phone keeps the current layout** (no hero), including tablets, which are `DeviceType.Phone` (§7 decision 1).
 
 | Module | Change |
 |---|---|
@@ -51,22 +51,22 @@ blur) from the concept and the review, and the behaviour from Google TV.
 ## 2. Out of scope
 
 - **Phone** layouts, including tablets and foldables (`DeviceType.Phone`) and compact Desktop windows (< 600 dp):
-  Home stays exactly as today (§7 Q1).
+  Home stays exactly as today (§7 decision 1).
 - **Video or trailer autoplay** in the hero, sound, ambient mode, Ken Burns or parallax motion, a rotating carousel
   of several featured items or auto-advance.
 - **Blur** of any kind (`Modifier.blur`, haze, RenderEffect): unavailable before API 31 and costly on TV (review
   §2.9).
-- **A dedicated "Continue watching" row** or an extra `history()` request for the hero (§7 Q3). A row is a possible
+- **A dedicated "Continue watching" row** or an extra `history()` request for the hero (§7 decision 3). A row is a possible
   follow-up.
 - **The backdrop under the TV navigation.** The backdrop fills the Home content area (right of the 72 dp collapsed
-  drawer of `navigation-restyle`); the drawer keeps its own `surfaceLow` surface (§7 Q6).
+  drawer of `navigation-restyle`); the drawer keeps its own `surfaceLow` surface (§7 decision 6).
 - **"All" actions** (`onShowAll`, cards-and-rows-restyle §3.3): Home rows pass none; no list routes exist.
 - **Tokens, focus ring, card, badge and skeleton visuals.** They come from `designsystem-v2` and
   `cards-and-rows-restyle`; this task defines none.
 - **Hero for other screens** (Library, Channel, Search) and Android TV launcher channels / Watch Next.
 - **Changing what the feeds return**: section selection, hiding, fallback, chips and identity rules stay as in
   features-public §3.4 and home-personalized §3.4.
-- **Deduplicating** the featured video from the first row: it stays in its row as well (§7 Q8).
+- **Deduplicating** the featured video from the first row: it stays in its row as well (§7 decision 8).
 
 ## 3. Public interfaces
 
@@ -83,7 +83,7 @@ spec (#55): `TelvyTheme.colors.*`, `typography.*`, `shapes.pill`, `spacing.*`, `
 ```kotlin
 /** Why the hero shows its video; selects the label above the title (§3.6). */
 public enum class HeroKind {
-    /** Public Home (guest, or a signed-in user's fallback): first video of the first visible trending row. */
+    /** Public Home (guest, or a signed-in user's fallback): first non-live trending video (§3.2). */
     Trending,
     /** Personal feed: a video with resumable progress (§3.2). */
     ContinueWatching,
@@ -111,10 +111,21 @@ device type (Phone ignores it), so the VM stays device-independent and testable 
 
 ### 3.2 Featured-item rules (normative, `HomeViewModel`)
 
-- **Public Home** (`personal == null`): `hero` = the first `Video` of the first entry of `sections` whose first page
-  has items, with `kind = Trending`. Sections still loading their first page before it in `DefaultCategories` order
-  are waited for, so the choice does not depend on which request finishes first (Live, then Music, …). A section that
-  ends up hidden (AC-14a) or failed is skipped. `hero` stays null while the deciding section loads.
+- **Public Home** (`personal == null`, §7 decision 2): `hero` = the first **non-live** `Video` (`!isLive`) scanning
+  `sections` in order and each section's loaded first page in item order, with `kind = Trending`.
+  - **Deciding set.** The scan considers the eagerly loaded sections (Live and Music, features-public AC-14) plus any
+    lazily loaded section whose first page has already settled. It waits until every section **before** a candidate
+    in `DefaultCategories` order has settled (loaded, hidden or failed), so the choice does not depend on which
+    request finishes first. A hidden (AC-14a, after the AC-14b search fallback) or failed section is skipped. `hero`
+    stays null while the deciding sections load. Lazy sections that have not been requested are not waited for
+    (they load only when their row becomes visible, and the hero must not depend on scrolling).
+  - **Fallback when no non-live video is loaded.** If every settled section in the deciding set has only live videos
+    (typical: Music/Gaming hidden or failing, only the Live chart left), `hero` = the first video (live) of the first
+    settled section, still `kind = Trending`. Only when no section has any video is `hero = null`, and Home keeps
+    today's first-card initial focus. Rationale: an empty hero slot would change the layout and initial-focus target
+    depending on a chart's content; a live stream is still a valid "Trending now" item.
+  - **No upgrade.** A non-live video that arrives later (a lazy section loads, a row pages) does not replace a fallback
+    live hero: the stability rule below applies. `refresh()` re-runs the scan.
 - **Personal Home**: when the first page of the selected chip's feed is applied, `hero` is chosen from **its rows in
   row order, items in item order**, considering only `ContentItem.VideoItem` entries:
   1. the first **non-live** entry whose `progress` is **resumable** → `ContinueWatching` with that `progress`.
@@ -124,10 +135,10 @@ device type (Phone ignores it), so the VM stays device-independent and testable 
      `DefaultPlaybackHistory.MinResume`/`CompletedMargin`/`COMPLETED_FRACTION`; `:feature:home` cannot depend on
      `:feature:library`, so they are private constants in `HomeViewModel` with a KDoc link to library §7 decision 7.
      The player still decides the real start (a local row first, then the account, library §3.4 step 3), so in rare
-     cases (e.g. a local row says "completed") "Resume" starts at 0 — accepted (§7 Q3);
+     cases (e.g. a local row says "completed") "Resume" starts at 0 — accepted (§7 decision 3);
   2. else the first entry, **live included** → `ForYou` (For you chip) or `Chip` (server chip, topic).
   If the first page has no video entry at all, `hero = null` (the rows keep the initial focus, AC-6).
-- **No extra request.** The hero never causes a `YouTubeSource` or `AuthenticatedYouTube` call of its own (§7 Q3).
+- **No extra request.** The hero never causes a `YouTubeSource` or `AuthenticatedYouTube` call of its own (§7 decision 3).
 - **Stability.** Once set, `hero` does not change when other sections or rows load, page (`loadMore`,
   `loadMoreInRow`, `loadMoreRows`) or fail, or when the hero's own row pages. It is recomputed only when the content
   it came from is replaced: `refresh()`, `retryPersonal()`, chip selection, fallback to public Home (then `Trending`
@@ -226,7 +237,7 @@ Hero block (key `"tv.telvy.feature.home:hero"`):
 - **Target.** The backdrop shows the **featured** video, except when focus is on a **video card** in any Home row and
   `backdropFollowsFocus` is true: then it shows that card's video. Focus on a channel/playlist card, a chip, the
   notice or Refresh keeps the current backdrop. Focus back on a hero button returns it to the featured video. The
-  hero's text and buttons always describe the featured video (§7 Q4).
+  hero's text and buttons always describe the featured video (§7 decision 4).
 - **Debounce.** A focus change starts a 300 ms timer (`BackdropDebounce`); only a target that is still focused when
   it fires is loaded. Rapid D-pad traversal therefore loads nothing until it stops.
 - **Crossfade only.** Old and new images crossfade (alpha only, `graphicsLayer`, designsystem-v2 M2) over
@@ -301,9 +312,9 @@ not change their signatures.
 - **Overscan.** For `HomeRoute` only, `TelvyApp` does not apply `LocalAdaptiveInfo.contentPadding` around the
   destination; it passes it to `HomeScreen(contentPadding = …)`, which applies it to the foreground (and the
   `LazyColumn`'s `contentPadding`) while the backdrop fills the whole area. The update banner and every other
-  destination keep today's padding (§7 Q5).
+  destination keep today's padding (§7 decision 5).
 - `backdropFollowsFocus = !isLowRamDevice` on Android (`ActivityManager.isLowRamDevice()`), `true` on Desktop
-  (§7 Q7).
+  (§7 decision 7).
 
 ### 3.6 Strings (`:core:resources`, en / ru)
 
@@ -333,10 +344,15 @@ unless stated. Image loading in UI tests uses a test `ImageLoader` with a record
 
 ### 4.1 Featured item (VM)
 
-- AC-1 Guest: with Live and Music loading, `hero == null`; when Live's first page arrives, `hero` is its first
-  video with `kind = Trending`. If Music answers first, `hero` stays null until Live answers. If Live is hidden
-  (empty/`Parsing`, AC-14a, including after its search fallback, AC-14b), `hero` is Music's first video. With no
-  video in any section, `hero == null`. While `accountLoading`, `hero == null`.
+- AC-1 Guest (§7 decision 2): with Live and Music loading, `hero == null`. Live's first page = [live L1, VOD V1,
+  live L2] → `hero = V1`, `kind = Trending`. Live = [L1, L2] (all live) and Music = [VOD M1, …] → `hero = M1`; if
+  Music answers first, `hero` stays null until Live settles, then `M1`. Live = [L1, L2] and Music hidden (AC-14a,
+  after its AC-14b fallback) or failed → fallback `hero = L1` (first video, live), `kind = Trending`. A lazy section
+  (Gaming) that has not been requested is not waited for; if it later loads with VOD, a fallback `hero = L1` is kept
+  (AC-2), and `refresh()` then picks the first non-live video across the reloaded sections. Live hidden and Music =
+  [M1] → `M1`. No video in any section → `hero == null` and initial focus on the first card (AC-8). While
+  `accountLoading`, `hero == null`. A fallback public Home of a signed-in user (home-personalized AC-19) follows the
+  same rules.
 - AC-2 Stability: after `hero` is set, `loadMore`/`retry` of any section, a failing other section and further pages
   of the hero's own section do not change it (Turbine: no emission with a different `hero`). `refresh()` recomputes
   it from the reloaded first pages.
@@ -497,42 +513,45 @@ Desktop (macOS):
   `FocusMemory` public.
 - **Shared files**: `HomeScreen.kt`, `HomeState.kt`, `HomeViewModel.kt`, `Collections.kt` (`:core:ui`),
   `TelvyApp.kt`, `strings.xml` (en/ru), the Home UI tests.
-- **Consumers**: none. A full-bleed backdrop under the collapsed drawer can follow later (§7 Q6).
+- **Consumers**: none. A full-bleed backdrop under the collapsed drawer can follow later (§7 decision 6).
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
 
-1. **Hero on phones and tablets?** *Proposal:* no. Phone keeps today's layout (as requested); tablets are
+The user accepted every proposal below as written, except decision 2, which the user changed.
+
+1. **Hero on phones and tablets?** *Decision:* no. Phone keeps today's layout (as requested); tablets are
    `DeviceType.Phone` and also keep it. Desktop windows narrower than 600 dp drop the hero too. A compact
    "featured card" for phones can be a separate follow-up if wanted.
-2. **Hero source for a guest when Live is first.** Live is first in `DefaultCategories`, so a guest's hero is
-   usually a live stream. *Proposal:* accept it (a live stream is the most "now" item and Play works); if the user
-   prefers VOD, change the rule to "first non-live video of the first visible row" — a one-line VM change and AC-1
-   update.
+2. **Hero source for a guest when Live is first.** Live is first in `DefaultCategories`, so "first video" would usually
+   be a live stream. *Decision (user):* a guest's hero is the **first non-live video** from the trending feed (§3.2).
+   When no non-live video is loaded in the deciding sections, the hero falls back to the first video (live) rather
+   than disappearing, so the layout and initial focus do not depend on chart contents; with no video at all there is
+   no hero (AC-1).
 3. **"Continue watching" source.** Options: (a) the first resumable video in the already-loaded personal feed (no
    extra request; YouTube's TV home often has progress overlays, but not always); (b) the first page of `history()`
    (one more authenticated request on every Home open, reliable); (c) also the local `watch_history` (exact
-   seconds, but owned by `:feature:library`, which Home cannot depend on). *Proposal:* (a); when nothing is
+   seconds, but owned by `:feature:library`, which Home cannot depend on). *Decision:* (a); when nothing is
    resumable the hero shows "Recommended for you". The player's own resume lookup still decides the real start. A
    real "Continue watching" row (account + local history) can be a separate task.
-4. **Should the hero text follow the focused card too** (Google TV updates title/metadata)? *Proposal:* no — only the
+4. **Should the hero text follow the focused card too** (Google TV updates title/metadata)? *Decision:* no — only the
    backdrop follows focus; the text and Play/Details always describe the featured video, so the buttons never act on
    something the user cannot see as the target, and the hero block never re-lays out during D-pad traversal.
-5. **How the backdrop gets under the overscan.** *Proposal:* `TelvyApp` stops padding the Home destination and passes
+5. **How the backdrop gets under the overscan.** *Decision:* `TelvyApp` stops padding the Home destination and passes
    `contentPadding` to `HomeScreen`, which pads its foreground. Alternative: a negative-offset "bleed" modifier that
    draws outside the padded box — rejected because it depends on no ancestor (NavHost transitions) clipping.
 6. **Backdrop under the TV navigation** (full-bleed like Google TV)? navigation-restyle (#56) reserves a 72 dp
-   collapsed drawer and expands it as an overlay. *Proposal:* not in this task; the backdrop starts right of the
+   collapsed drawer and expands it as an overlay. *Decision:* not in this task; the backdrop starts right of the
    72 dp column and the drawer keeps `surfaceLow`. Making the collapsed column translucent over the backdrop is a
    small follow-up once both have landed and been seen on a TV.
-7. **Low-end TV mode.** *Proposal:* `backdropFollowsFocus = !ActivityManager.isLowRamDevice()`; the static hero (one
+7. **Low-end TV mode.** *Decision:* `backdropFollowsFocus = !ActivityManager.isLowRamDevice()`; the static hero (one
    image) stays on every device. No user setting for now; a "reduce animations" settings toggle could control it
    later together with `designsystem-v2` reduced motion.
-8. **Remove the featured video from its row?** *Proposal:* no. Keeping it avoids index shifts, keeps paging and
+8. **Remove the featured video from its row?** *Decision:* no. Keeping it avoids index shifts, keeps paging and
    AC-14/AC-15 untouched, and matches Netflix/Google TV.
 9. **Parallel specs not merged yet.** `designsystem-v2` (#55), `cards-and-rows-restyle` (#57) and
-   `navigation-restyle` (#56) were read as open spec PRs and their names are used here. *Proposal:* the
+   `navigation-restyle` (#56) were read as open spec PRs and their names are used here. *Decision:* the
    implementation PR uses the identifiers they merge with and updates this spec's wording in the same PR. Both
    designsystem-v2 and cards-and-rows-restyle keep `FocusMemory` private and unchanged, so §3.4 makes it public here
    (no conflict: neither touches its API). A missing piece is reported back, not defined here.
 10. **Hero height and debounce values** (TV 0.60 / Desktop 0.50 of the viewport, [280, 640] dp; 300 ms).
-    *Proposal:* use them as written and tune after the manual check on a real TV; changes are spec updates.
+    *Decision:* use them as written and tune after the manual check on a real TV; changes are spec updates.
