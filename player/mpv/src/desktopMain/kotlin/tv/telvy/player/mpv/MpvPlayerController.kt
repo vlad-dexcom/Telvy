@@ -382,6 +382,7 @@ public class MpvPlayerController internal constructor(
         resetToIdle()
         // Off the caller's thread, after every task posted before. Order matters: no coroutine (ticker, step-down)
         // may still be inside a client call, and every render context must be freed, before mpv_terminate_destroy.
+        // handle.destroy() enforces the latter for every context, including renderers this controller does not track.
         releaseTask = engine.submit {
             runBlocking { scope.coroutineContext.job.cancelAndJoin() }
             renderersToClose.forEach { it.close() }
@@ -528,8 +529,8 @@ public class MpvPlayerController internal constructor(
             if (last && !released) handle.command("set", "vid", "no")
             renderer.close()
         }
-        // Released (engine shut down): release() already closed it; close() is idempotent.
-        if (engine.isShutdown) renderer.close()
+        // Released (engine shut down, the post above was dropped): only ask; handle.destroy() waits for the free.
+        if (engine.isShutdown) renderer.requestClose()
     }
 
     /** Creates a tracked renderer (VideoSurface, or headless in tests); all are closed before the handle dies. */

@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
 /**
  * Owns one `mpv_render_context` on a dedicated render thread (spec §3.5): path A (OpenGL into an offscreen FBO, PBO
  * readback) or path B (software renderer), both producing BGRA frames in [frames]. Compose only picks up the latest
- * completed frame; the UI thread never waits for mpv. [close] frees the render context once (AC-29).
+ * completed frame; the UI thread never waits for mpv. The render context is freed once (AC-29), on this thread, by
+ * [close] / [requestClose] or when [MpvHandle.destroy] asks for it; the handle is never destroyed before that.
  *
  * The render thread never calls the client API (`mpv_get_property` etc.): mpv's core may wait for this thread during
  * video reconfiguration, so doing so can deadlock.
@@ -75,18 +76,22 @@ internal class MpvRenderer(
         wake.signal()
     }
 
+    /** Asks the render thread to free its context and stop; returns at once (UI thread, [MpvHandle.destroy]). */
+    fun requestClose(): Unit = lock.withLock {
+        closed = true
+        wake.signal()
+    }
+
+    /** [requestClose], then waits until the render context is freed; every caller waits, not just the first. */
     override fun close() {
-        lock.withLock {
-            if (closed) return
-            closed = true
-            wake.signal()
-        }
-        if (Thread.currentThread() != thread) thread.join(JOIN_TIMEOUT_MS)
+        requestClose()
+        if (Thread.currentThread() != thread) thread.join()
     }
 
     @Suppress("CyclomaticComplexMethod", "NestedBlockDepth", "ReturnCount") // the single render loop + fallback
     private fun run() {
-        var ctx: Pointer = createContext() ?: run {
+        // Closed before it started (or the handle is already being destroyed): never create a context.
+        var ctx: Pointer = (if (lock.withLock { closed }) null else createContext()) ?: run {
             onPath(null)
             return
         }
@@ -133,10 +138,7 @@ internal class MpvRenderer(
                 }
             }
         } finally {
-            owned?.let {
-                renderApi.setUpdateCallback(it, null)
-                renderApi.free(it)
-            }
+            owned?.let(::freeContext)
             releaseGl()
             frames.clear()
             path = null
@@ -146,11 +148,10 @@ internal class MpvRenderer(
 
     /** Frees the GL render context and GL resources, then creates a software one; null if that fails too. */
     private fun switchToSoftware(glCtx: Pointer): Pointer? {
-        renderApi.setUpdateCallback(glCtx, null)
-        renderApi.free(glCtx)
+        freeContext(glCtx)
         releaseGl()
         path = null
-        val sw = handle.withCtx(null) { renderApi.create(it, apiType = "sw", glInit = null) }
+        val sw = handle.createRenderContext(::requestClose) { renderApi.create(it, apiType = "sw", glInit = null) }
         if (sw == null) {
             onPath(null)
             return null
@@ -160,6 +161,12 @@ internal class MpvRenderer(
         renderApi.setUpdateCallback(sw, updateCallback)
         lock.withLock { pendingUpdate = true }
         return sw
+    }
+
+    /** Unregisters the update callback before the free, so it can never fire on a freed context. */
+    private fun freeContext(ctx: Pointer) = handle.freeRenderContext(ctx) {
+        renderApi.setUpdateCallback(it, null)
+        renderApi.free(it)
     }
 
     private fun releaseGl() {
@@ -183,7 +190,7 @@ internal class MpvRenderer(
             gl?.close()
             gl = null
         }
-        val sw = handle.withCtx(null) { renderApi.create(it, apiType = "sw", glInit = null) }
+        val sw = handle.createRenderContext(::requestClose) { renderApi.create(it, apiType = "sw", glInit = null) }
         if (sw != null) path = RenderPath.Software
         return sw
     }
@@ -198,7 +205,7 @@ internal class MpvRenderer(
             getProcAddress = this@MpvRenderer.getProcAddress
             write()
         }
-        return handle.withCtx(null) { renderApi.create(it, apiType = "opengl", glInit = init) }
+        return handle.createRenderContext(::requestClose) { renderApi.create(it, apiType = "opengl", glInit = init) }
     }
 
     @Suppress("ReturnCount") // guard clauses
@@ -290,7 +297,6 @@ internal class MpvRenderer(
 
     private companion object {
         const val IDLE_WAIT_MS = 20L
-        const val JOIN_TIMEOUT_MS = 5_000L
         const val NANOS_PER_SECOND = 1_000_000_000L
         const val HEX = 16
     }
@@ -316,6 +322,11 @@ internal interface RenderApi {
 }
 
 internal class LibRenderApi(private val lib: MpvLib) : RenderApi {
+    // BLOCK_FOR_TARGET_TIME=0: by default mpv_render_context_render() waits until the VO thread flips the frame, and
+    // a VO uninit between render and flip (vid=no, file end, stop) never wakes it, so the render thread could not
+    // free its context in time for mpv_terminate_destroy. Frames are presented offscreen; the VO thread still paces.
+    private val noBlock = Memory(INT_SIZE.toLong()).apply { setInt(0, 0) }
+
     override fun create(mpv: Pointer, apiType: String, glInit: MpvOpenGlInitParams?): Pointer? {
         val type = Memory(apiType.length + 1L).apply { setString(0, apiType) }
         val params = buildList {
@@ -349,6 +360,7 @@ internal class LibRenderApi(private val lib: MpvLib) : RenderApi {
                     MpvLib.RENDER_PARAM_SW_FORMAT to format,
                     MpvLib.RENDER_PARAM_SW_STRIDE to stride,
                     MpvLib.RENDER_PARAM_SW_POINTER to frame.pixels,
+                    MpvLib.RENDER_PARAM_BLOCK_FOR_TARGET_TIME to noBlock,
                 ),
             ),
         )
@@ -364,7 +376,12 @@ internal class LibRenderApi(private val lib: MpvLib) : RenderApi {
         // No FLIP_Y: for an FBO mpv's default orientation already yields top-row-first rows from glReadPixels.
         return lib.mpv_render_context_render(
             ctx,
-            renderParams(listOf(MpvLib.RENDER_PARAM_OPENGL_FBO to target.pointer))
+            renderParams(
+                listOf(
+                    MpvLib.RENDER_PARAM_OPENGL_FBO to target.pointer,
+                    MpvLib.RENDER_PARAM_BLOCK_FOR_TARGET_TIME to noBlock,
+                ),
+            ),
         )
     }
 

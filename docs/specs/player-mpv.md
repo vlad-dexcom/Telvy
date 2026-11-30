@@ -213,7 +213,22 @@ Normative behaviour of `MpvVideoSurfaceRenderer.VideoSurface`:
   `auto-copy-safe` (§3.2);
 - libmpv is never called from inside the `telvy://` stream callbacks or from the render thread: failures detected
   there are handed to the engine thread;
-- `mpv_render_context_report_swap` is called per presented frame so mpv's frame timing and drop counters stay valid.
+- `mpv_render_context_report_swap` is called per presented frame so mpv's frame timing and drop counters stay valid;
+- `mpv_render_context_render` is called with `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 0`: the default blocks until the
+  VO thread flips the frame, and a VO uninit in between (`vid=no`, file end, `stop`) never wakes it, so the render
+  thread could not free its context (pacing stays with mpv's VO thread and the update callback).
+
+Lifecycle (teardown order; libmpv calls `abort()` in `mpv_terminate_destroy` if a render context still exists —
+"Broken API use: mpv_render_context_free() not called."):
+- every render context is created through `MpvHandle` (only while it is alive) and registered there with a
+  non-blocking "please close" hook; it is freed on its render thread, update callback unregistered first;
+- `MpvRenderer.close()` waits (no timeout) until its context is freed, for every caller, not only the first;
+  `requestClose()` only signals and is what the UI thread uses;
+- `MpvHandle.destroy()` (on the engine thread, the last task of `release()`): (1) mark destroyed, so every later
+  client call and context creation is a no-op; (2) `mpv_wakeup`; (3) wait for in-flight client calls, including
+  `mpv_wait_event`, which runs under the same guard; (4) ask every live render context's owner to close and wait
+  until all are freed, including renderers the controller does not track; (5) join the event thread; (6)
+  `mpv_terminate_destroy`. None of these waits has a timeout or retry: proceeding early would abort the process.
 
 ### 3.6 Natives
 
