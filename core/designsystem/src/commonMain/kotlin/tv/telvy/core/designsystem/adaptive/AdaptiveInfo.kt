@@ -20,6 +20,8 @@ public data class AdaptiveInfo(
     val contentPadding: PaddingValues,
     /** Minimum width of a grid/row card for this device. */
     val minCardWidth: Dp,
+    /** Gutter between cards in rows and grids (designsystem-v2 §3.5): Phone 12dp, Desktop 24dp, Tv 40dp. */
+    val gutter: Dp,
 ) {
     /** `max(1, floor(availableWidth / minCardWidth))`. */
     public fun gridColumns(availableWidth: Dp): Int = max(1, floor(availableWidth / minCardWidth).toInt())
@@ -40,6 +42,11 @@ public data class AdaptiveInfo(
                     DeviceType.Tv -> 240.dp
                     DeviceType.Phone -> 160.dp
                     DeviceType.Desktop -> 220.dp
+                },
+                gutter = when (deviceType) {
+                    DeviceType.Tv -> 40.dp
+                    DeviceType.Phone -> 12.dp
+                    DeviceType.Desktop -> 24.dp
                 },
             )
         }

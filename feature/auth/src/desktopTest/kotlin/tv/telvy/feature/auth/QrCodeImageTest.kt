@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.theme.TelvyColors
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.designsystem.theme.darkTelvyColors
-import tv.telvy.core.designsystem.theme.lightTelvyColors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -24,11 +23,29 @@ import kotlin.test.assertEquals
 class QrCodeImageTest {
     private val qr = QrEncoder.Default.encode("https://www.google.com/device?user_code=ABCD-EFGH")
 
-    /** AC-34: dark modules black, light modules and a 4-module quiet zone white, under light and dark themes. */
+    /**
+     * AC-34: dark modules black, light modules and a 4-module quiet zone white, under any theme.
+     * designsystem-v2 AC-29/AC-30: checked under dark and a synthetic palette (every role differs from dark) instead
+     * of the removed `lightTelvyColors()`.
+     */
     @Test
     fun ac34QrPixelsIgnoreTheTheme() {
-        listOf(lightTelvyColors(), darkTelvyColors()).forEach { colors -> assertQrPixels(colors) }
+        listOf(syntheticColors(), darkTelvyColors()).forEach { colors -> assertQrPixels(colors) }
     }
+
+    private fun syntheticColors(): TelvyColors = darkTelvyColors().copy(
+        background = Color.Magenta,
+        onBackground = Color.Cyan,
+        surface = Color.Blue,
+        onSurface = Color.Yellow,
+        surfaceVariant = Color.Red,
+        onSurfaceVariant = Color.Green,
+        primary = Color.DarkGray,
+        onPrimary = Color.LightGray,
+        onScrim = Color.Red,
+        surfaceLow = Color.Green,
+        surfaceActive = Color.Cyan,
+    )
 
     private fun assertQrPixels(colors: TelvyColors) = runComposeUiTest {
         val scale = 4

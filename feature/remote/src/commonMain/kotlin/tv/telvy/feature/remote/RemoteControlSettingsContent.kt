@@ -65,8 +65,6 @@ import tv.telvy.data.remote.api.LoungeStatus
 import tv.telvy.data.remote.api.RemoteControlState
 import tv.telvy.data.remote.api.RemoteDevice
 
-private const val DisabledAlpha = 0.38f
-
 /**
  * Content of the Settings "Remote control" section (§3.11), placed by :app:shared into `SettingsScreen`'s slot:
  * master toggle; when on, the status line, "Show on my Wi-Fi network" (hidden on Windows), the "unrecognized
@@ -182,7 +180,7 @@ private fun RowSurface(
         modifier = modifier
             .fillMaxWidth()
             .focusHighlight(shape, focusedScale = 1.02f)
-            .alpha(if (enabled) 1f else DisabledAlpha)
+            .alpha(if (enabled) 1f else TelvyTheme.states.disabledAlpha)
             .clip(shape)
             .background(TelvyTheme.colors.surfaceVariant, shape)
             .interaction()

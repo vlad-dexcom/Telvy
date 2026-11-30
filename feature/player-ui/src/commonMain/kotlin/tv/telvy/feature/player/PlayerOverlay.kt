@@ -127,8 +127,8 @@ internal fun BoxScope.Overlay(
             TelvyText(
                 stringResource(Res.string.video_live_badge),
                 style = TelvyTheme.typography.labelLarge,
-                color = Color.White,
-                modifier = Modifier.background(LiveRed).padding(horizontal = spacing.s).testTag(PlayerTags.LIVE),
+                color = TelvyTheme.colors.onLive,
+                modifier = Modifier.background(TelvyTheme.colors.live).padding(horizontal = spacing.s).testTag(PlayerTags.LIVE),
             )
         }
         Row(

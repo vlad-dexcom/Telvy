@@ -422,6 +422,5 @@ internal val CuePadding = 32.dp
 internal val CueLiftedPadding = 180.dp
 internal val MenuWidth = 360.dp
 internal val UpNextWidth = 320.dp
-internal val LiveRed = Color(0xFFCC0000)
 internal val SeekFlashDuration = 1500.milliseconds
 internal val ResumedMessageDuration = 3.seconds

@@ -185,7 +185,7 @@ public data class TelvyColors(
     val focusRing: Color, val scrim: Color,
 )
 public fun darkTelvyColors(): TelvyColors   // default
-public fun lightTelvyColors(): TelvyColors
+public fun lightTelvyColors(): TelvyColors   // removed by designsystem-v2 (§7 Q2): ThemeVariant instead
 
 @Immutable
 public data class TelvyTypography(

@@ -1,6 +1,5 @@
 package tv.telvy.feature.settings
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -30,6 +29,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import tv.telvy.core.crash.CrashReportingCapability
+import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.core.navigation.SettingsSectionRoute
 import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.UpdateRoute
@@ -477,7 +477,10 @@ class SettingsScreenTest {
         onNodeWithTag(SettingsTags.section(SettingsSection.Accounts)).assertIsNotFocused()
     }
 
-    /** AC-47: on TV the focused row draws the focus highlight and the layout keeps the overscan padding. */
+    /**
+     * AC-47: on TV the focused row draws the focus highlight and the layout keeps the overscan padding.
+     * designsystem-v2 AC-30: the ring is sampled in the theme's `focusRing` colour (vermilion), not white.
+     */
     @Test
     fun ac47TvFocusHighlightAndOverscan() = runComposeUiTest {
         showSettings(UiFixture(), TestDevice.Tv)
@@ -487,13 +490,14 @@ class SettingsScreenTest {
         assertTrue(pane.right <= (960 - 48).dp, "overscan: $pane")
         val focused = onNodeWithTag(SettingsTags.section(SettingsSection.Accounts))
         focused.assertIsFocused()
+        val ring = darkTelvyColors().focusRing
         val ringPixels = focused.captureToImage().toPixelMap().let { map ->
-            (0 until map.width).count { x -> map[x, map.height / 2] == Color.White } +
-                (0 until map.height).count { y -> map[2, y] == Color.White }
+            (0 until map.width).count { x -> map[x, map.height / 2] == ring } +
+                (0 until map.height).count { y -> map[2, y] == ring }
         }
         assertTrue(ringPixels > 0, "focus ring drawn")
         val other = onNodeWithTag(SettingsTags.section(SettingsSection.Playback)).captureToImage().toPixelMap()
-        assertEquals(0, (0 until other.height).count { y -> other[2, y] == Color.White })
+        assertEquals(0, (0 until other.height).count { y -> other[2, y] == ring })
     }
 
     private fun stateIs(value: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)

@@ -73,11 +73,16 @@ telvy-security:
     active: true
 
 # features-public AC-2: user-visible text comes from :core:resources. Main code of :feature:* and :core:ui only.
+# designsystem-v2 AC-5: theme colours only (HardcodedColor).
 telvy-ui:
   active: true
   HardcodedUiText:
     active: true
     includes: ['**/feature/*/src/*Main/**', '**/core/ui/src/*Main/**']
+  # designsystem-v2 AC-5: no Color(<literal>) outside tv.telvy.core.designsystem.theme (checked by the rule itself).
+  HardcodedColor:
+    active: true
+    includes: ['**/core/*/src/*Main/**', '**/feature/*/src/*Main/**', '**/app/shared/src/*Main/**']
 
 formatting:
   active: true
