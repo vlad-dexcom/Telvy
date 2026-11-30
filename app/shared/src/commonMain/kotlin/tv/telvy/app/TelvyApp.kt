@@ -231,6 +231,9 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
         HomeScreen(
             viewModel = koinViewModel<HomeViewModel>(),
             onOpenVideo = { navController.openVideoCard(it, directToPlayer) },
+            onOpenChannel = { navController.openChannel(it) },
+            onOpenPlaylist = { navController.openPlaylist(it) },
+            onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
         )
     }
     composable<SearchRoute> {

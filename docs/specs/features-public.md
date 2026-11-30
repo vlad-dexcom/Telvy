@@ -329,6 +329,12 @@ Existing keys used: `PlaybackSpeed` (invalid → 1.0), `PreferredCodec` (`"auto"
 
 ### 3.4 Home (`:feature:home`, package `tv.telvy.feature.home`)
 
+> Since [home-personalized](home-personalized.md) (PR-H2), `HomeViewModel` also takes the `auth`/`youtube` resolvers,
+> `HomeUiState` gained `accountLoading`, `personal` and `notice`, and `HomeScreen` gained `onOpenChannel`,
+> `onOpenPlaylist` and `onSignIn` (home-personalized §3.4). The trending sections below are what a guest sees, and
+> what a signed-in user sees when the personal feed falls back; their behaviour is unchanged, except that Live and
+> Music load when the public Home is first shown rather than on creation.
+
 ```kotlin
 public data class HomeSection(val category: TrendingCategory, val items: PagedList<Video>)
 /** Visible sections in category order; hidden categories (below) are left out. */
@@ -782,7 +788,7 @@ pages looking for the current video, so an endless or very long list cannot keep
 
 `featuresModule` declares:
 
-- `viewModel { HomeViewModel(get()) }`, `SearchViewModel`, `viewModel { (id: VideoId) -> VideoViewModel(id, get()) }`,
+- `viewModel { HomeViewModel(get(), …) }` (resolvers: home-personalized §3.6), `SearchViewModel`, `viewModel { (id: VideoId) -> VideoViewModel(id, get()) }`,
   and likewise for `ChannelViewModel`, `PlaylistViewModel` and `PlayerViewModel(args, …)`;
 - `single<SearchHistoryRepository> { DatabaseSearchHistoryRepository(...) }`;
 - `single<SegmentSkipSource> { SegmentSkipSource.None }`;

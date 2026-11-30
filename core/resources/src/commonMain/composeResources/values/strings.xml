@@ -150,6 +150,15 @@
     <string name="home_fallback_query_gaming">gaming</string>
     <string name="home_fallback_query_movies">official movie trailers</string>
     <string name="home_fallback_query_podcasts">podcast full episode</string>
+    <string name="home_chip_for_you">For you</string>
+    <string name="home_topic_music">Music</string>
+    <string name="home_topic_gaming">Gaming</string>
+    <string name="home_topic_news">News</string>
+    <string name="home_topic_sports">Sports</string>
+    <string name="home_personal_recommended">Recommended</string>
+    <string name="home_notice_sign_in_again">Sign in again to see your recommendations. Showing popular videos.</string>
+    <string name="home_notice_unavailable">Your recommendations couldn't be loaded. Showing popular videos.</string>
+    <string name="home_notice_empty">YouTube has no recommendations for this account yet. Showing popular videos.</string>
     <string name="action_refresh">Refresh</string>
 
     <!-- features-public: search -->

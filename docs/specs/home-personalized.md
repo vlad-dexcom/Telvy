@@ -184,7 +184,7 @@ public data class PersonalHome(
     val selected: HomeChipUi,
     val rows: List<PersonalRow>,
     val rowsLoading: Boolean,             // first page or next vertical page in flight
-    val rowsError: AppError?,             // vertical paging error (Retry); never AuthRequired
+    val rowsError: AppError?,             // vertical paging or chip first-page error (Retry); never AuthRequired
     val endReached: Boolean,
 )
 
@@ -212,6 +212,7 @@ public class HomeViewModel(
     source: YouTubeSource,
     /** Resolved once, off the main thread (wiring, §3.6). Throwing → treated as guest (logged by type). */
     auth: suspend () -> AuthRepository,
+    /** Resolved once, the first time an account's feed is needed (a guest never creates it). Throwing → guest. */
     youtube: suspend () -> AuthenticatedYouTube,
     categories: List<TrendingCategory> = DefaultCategories,
     fallbackQuery: suspend (TrendingCategory) -> String? = ::localizedFallbackQuery,
@@ -293,6 +294,12 @@ public class HomeViewModel(
   remembered only for the VM lifetime and resets to `ForYou` on identity change.
 - **Items.** `VideoItem` → `VideoCard(video, progress = entry.progress?.fraction)` → `onOpenVideo`; `ChannelItem` →
   `ChannelCard` → `onOpenChannel`; `PlaylistItem` → `PlaylistCard` → `onOpenPlaylist`.
+- **Implementation notes (PR-H2).** `youtube()` is resolved lazily, on the first personal request, so a guest never
+  creates the InnerTube instance (library AC-27 keeps holding). The feed generation is also incremented when a new
+  feed starts for the same identity (chip selection, `refresh`, `retryPersonal`), so row keys never repeat. A row's
+  items are its section's items, then the items merged from following untitled sections, then its horizontal
+  continuation pages (all de-duplicated by item ID). While a vertical page loads, a "Loading…" item
+  (`state_loading`) ends the rows; a vertical paging error shows `ErrorState` there.
 - **Logging.** Errors by type only. No titles, chip names, IDs, tokens, account data. `HomeUiState.toString()` and
   `PersonalHome.toString()` print counts, the selected chip kind and the notice only.
 
@@ -451,7 +458,7 @@ On a TV device (Chromecast GTV or Shield), a phone and Desktop (macOS), signed i
 | 3.1 Network | Yes | No new client or host. Personal data via the existing `AuthenticatedYouTube` (HTTPS `www.youtube.com/youtubei/v1`); public via the plain NewPipe client; images via the plain Coil client with its host allow-list. |
 | 3.2 Tokens | Yes (indirect) | Home never sees tokens; authorization only through `createGoogleApiClient`/`GoogleAuth` inside `:data:youtube-innertube` (AC-8). |
 | 3.3 Auth-header isolation | Yes | `:feature:home` depends only on `:data:youtube-api`/`:data:auth-api` (AC-11); public trending stays on the unauthenticated client, so guest data and account data never share a client or a cache (AC-17, AC-18). |
-| 3.4 Backups | Yes | Nothing persisted (AC-27). Only public `i.ytimg.com` thumbnails enter the existing image disk cache (accepted, as in library). |
+| 3.4 Backups | Yes | Nothing persisted (AC-27). Only public `i.ytimg.com` thumbnails enter the existing image disk cache (accepted, as in library). Note for shared TVs: the disk cache is not partitioned per account and is not cleared on sign-out or switch, so thumbnails of a previous account's recommendations may stay on disk (in the app's private cache directory, excluded from backups) until evicted; they are never shown to another identity, because rows are dropped on every identity change (AC-17, AC-18). Clearing the cache on identity change is a possible follow-up. |
 | 3.5 Android components | No | No components, intents or permissions. |
 | 3.6 Updates | No | Browse IDs and parser rules change only by release. |
 | 3.7 Remote JS | No | JSON only; titles shown as plain text. |

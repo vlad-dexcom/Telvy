@@ -131,8 +131,9 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
         awaitReal { onAllNodes(hasText("Watched video")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(TopLevelDestination.Library, currentDestination())
         onNode(hasText("Jane Doe")).assertExists()
-        // History stays selected and now shows the account's history (library §3.5 "Account changes").
-        assertEquals(listOf("history(false)"), youtube.calls)
+        // History stays selected and now shows the account's history (library §3.5 "Account changes"). Home, still on
+        // the back stack, follows the new account too (home-personalized §3.4).
+        assertEquals(listOf("history(false)"), youtube.calls.filterNot { it.startsWith("homeFeed") })
 
         // Card callbacks use openVideoCard: on Desktop a video card opens the video details.
         onNode(hasText("Watched video")).performSemanticsAction(SemanticsActions.OnClick)

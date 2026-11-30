@@ -84,6 +84,8 @@ class PlayerEngineWiringTest {
                 PlayerArgs::class,
                 // PlayerEngineLoader's and PlaybackHistoryLoader's factory lambdas (they resolve lazily).
                 Function0::class,
+                // home-personalized §3.6: HomeViewModel's auth/youtube resolvers (suspend lambdas, resolved on IO).
+                Function1::class,
                 // PlaybackHistoryLoader's background context (dispatchers.io, library §3.8).
                 CoroutineContext::class,
                 // settings-feature: built from AppInfo / defaults; Android binds no CrashLogActions (Desktop only).
