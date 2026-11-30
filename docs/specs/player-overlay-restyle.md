@@ -9,14 +9,15 @@ player-overlay-restyle"). It restyles the player overlay of `:feature:player-ui`
 It builds on `designsystem-v2` (tokens and focus states, spec PR #55, open) and `cards-and-rows-restyle`
 (`TelvyIconButton`, `LiveBadge`, `TelvyIcon.ChevronRight`; spec PR #57, open). This spec **uses** their APIs and
 defines no tokens of its own. Names are those of designsystem-v2 §3 (#55) and cards-and-rows-restyle §3 (#57); until
-both merge they may still be renamed (§6.1, §7 Q1).
+both merge they may still be renamed (§6.1, §7 decision 1).
 
 It keeps every behaviour contract of features-public §3.7 (key table §3.7.4, AC-30…AC-41, AC-49, AC-51),
 library §3.7 (Start over, AC-31), third-party §3.6 (SponsorBlock skip through `SegmentSkipSource`, branded title)
 and remote-control §3.7 (remote queue, approval dialog above the player). This task changes **how** the overlay
 looks, not **what** it does.
 
-Status: **draft**. The implementation PR must reference the `AC-n` IDs below in test names or KDoc (for example
+Status: **accepted**. The user accepted all proposals; decisions are in §7.
+The implementation PR must reference the `AC-n` IDs below in test names or KDoc (for example
 `restyleAc7SeekBarGrowsOnFocus`) and in its description.
 
 ## 1. Goal
@@ -33,7 +34,7 @@ Make the player look like the concept on TV, Desktop and Phone without blur and 
 | Menus | a column of full-width `TelvyButton`s, selected = Primary fill | side panel (TV/Desktop) or bottom sheet (Phone) of menu rows: label, current value, ✓ on the selected entry, a back header in submenus |
 | SponsorBlock | Skip = `TelvyButton(Primary)`, Skipped = text on a black box | Skip = pill with an icon; Skipped = toast with a ✓ |
 | Up next | title + two buttons on `surface` | card with a 16:9 thumbnail, title, a gold countdown bar and the two buttons |
-| Key hints (TV) | none | an optional, non-focusable hint bar under the seek bar (OK / ◀▶ / BACK) |
+| Key hints (TV) | none | a non-focusable hint bar under the seek bar (OK / ◀▶ / BACK) |
 | Phone layout | same single row as TV (overflows on 360 dp) | concept watch page: −10 / Play / +10 centred over the video, Settings top-right, Subtitles / PiP / Fullscreen next to the time label |
 
 ### 1.1 Invariants (normative, from the review's risk list)
@@ -57,7 +58,7 @@ Make the player look like the concept on TV, Desktop and Phone without blur and 
   additive `chapters` field (§3.2).
 - New tokens, colours, typography, shapes or focus visuals: they come from `designsystem-v2` (§6.1). New shared
   components other than those named in §6.1 (`TelvySidePanel`/`TelvyBottomSheet`/`TelvyToast` stay internal to
-  `:feature:player-ui` unless a dependency already provides them, §7 Q4).
+  `:feature:player-ui` unless a dependency already provides them, §7 decision 4).
 - Blur, glass or backdrop effects of any kind (review §2.9: no backdrop blur in Compose, video is a `SurfaceView`/mpv
   surface, `Modifier.blur` needs API 31).
 - Overlay show/hide animations and screen transitions (a later motion task). This task adds no layout animation
@@ -209,7 +210,7 @@ description.
 
 - **Segment ranges** on the seek bar: one range per `state.segments` entry, full track thickness, in
   `colors.segmentMarker` (designsystem-v2: green `#4ADE80`, distinct from gold played; designsystem-v2 AC-14).
-  One colour for all categories (§7 Q5).
+  One colour for all categories (§7 decision 5).
 - **Skip** (`SKIP`, for `segmentPrompt`): `TelvyButton(Secondary)` (pill in v2) with `TelvyIcon.SkipNext` leading
   icon and the existing `player_skip_segment` label; position unchanged (end of the screen, vertically centred,
   inside content padding, in the existing `dpadFocusGroup` column with Up next). Activating it still calls
@@ -265,9 +266,9 @@ AC-31 (computed by the existing `menuEntries`). Only the presentation changes.
     Main rows; the ✓ icon is decorative (selection is announced through `selected`).
 - `initialFocus` stays on the selected entry (index 0 in `Main` and when nothing is selected), as today.
 
-### 3.8 Key hints (TV, optional — §7 Q6)
+### 3.8 Key hints (TV, §7 decision 6)
 
-`KeyHintsBar` (internal to player-ui, §7 Q4): a single non-focusable row under the seek bar on TV only
+`KeyHintsBar` (internal to player-ui, §7 decision 4): a single non-focusable row under the seek bar on TV only
 (`DeviceType.Tv`), shown with the overlay. Each hint is a key cap (pill, `outlineStrong` hairline, `labelSmall`,
 `onScrim`) and a text (`labelMedium`, `onScrim`):
 
@@ -470,7 +471,7 @@ open; ru locale; no dropped frames when the overlay opens on a low-end TV (subje
 | Spec / PR | Used API |
 |---|---|
 | `designsystem-v2` (spec PR #55, open; impl PR-D1 and PR-D2) | `TelvyColors`: `primary`/`onPrimary`, `onSurface`, `onSurfaceVariant`, `surfaceActive`, `outline`, `outlineStrong`, `scrim`, `onScrim`, `segmentMarker`, `focusRing`/`focusRingInner`, `live`/`onLive` (via `LiveBadge`); `TelvyShapes.pill`/`small`/`medium`/`large`; `TelvyTypography` `headlineMedium`, `titleLarge`, `labelLarge`, `labelMedium`, `labelSmall`, `TextStyle.tabularNumbers()`; `telvyElevation(Level3)`; `TelvyMotion` (`fastMillis`, `standard`, `reduced`, rules M1–M4); `focusHighlight` v2 (double ring, Remote only), `FocusBleed`, `FocusMaxScaleGrowth`, `focusBleed()`; the §3.7 state matrix; detekt `HardcodedColor` and `InfiniteAnimation`. PR-D1 already moves `LiveRed` → `live`/`onLive` and `SegmentColor` → `segmentMarker`; this task replaces those call sites with `LiveBadge` and the new `TimelineBar`. |
-| `cards-and-rows-restyle` (spec PR #57, open) | `TelvyIconButton(icon, contentDescription, onClick, modifier, enabled)` (round, 40/48 dp, no style or size variants); `LiveBadge(modifier)` (static dot, not focusable, `live`/`onLive`, `labelSmall`); `TelvyIcon.ChevronRight`. `QualityBadge` is not used (§7 Q11). |
+| `cards-and-rows-restyle` (spec PR #57, open) | `TelvyIconButton(icon, contentDescription, onClick, modifier, enabled)` (round, 40/48 dp, no style or size variants); `LiveBadge(modifier)` (static dot, not focusable, `live`/`onLive`, `labelSmall`); `TelvyIcon.ChevronRight`. `QualityBadge` is not used (§7 decision 11). |
 | features-public PR-C, library PR-L2, third-party | merged; contracts in §1 are unchanged. |
 | remote-control PR-R2 (#54, open) | Touches `PlayerScreen.kt`/`PlayerViewModel.kt` (lifecycle effect, remote queue). No overlay conflict; whichever lands second rebases. `PlayerRemoteTest` joins AC-1's unchanged set if merged first. |
 
@@ -487,44 +488,46 @@ open; ru locale; no dropped frames when the overlay opens on a low-end TV (subje
 One PR, `player-overlay-restyle: overlay, seek bar, menus (AC-1…AC-21)`, after both upstream specs **and their
 implementation PRs** are merged.
 
-## 7. Open questions (each with a proposed answer)
+## 7. Resolved decisions
 
-1. **`designsystem-v2` is not merged yet.** This spec uses the names of its spec PR #55 (§6.1). *Proposal*: if review
+The user accepted every proposal below (2026-12-01).
+
+1. **`designsystem-v2` is not merged yet.** This spec uses the names of its spec PR #55 (§6.1). *Decision*: if review
    of #55 renames a role or changes a value, the implementation follows the merged spec and amends this spec only
    by renames; if a role the player needs is missing, it is requested in `designsystem-v2`, never defined as a
    player-ui private colour. Assumption to confirm: `colors.scrim` at 80 % (not a separate "strong"/"soft" pair) is
    the gradient's end colour; the 60 % cue background becomes `colors.scrim` (80 %) as well.
 2. **Large gold Play: a `TelvyIconButton` variant or a player-internal button?** `TelvyIconButton` in #57 has no
-   style or size parameters. *Proposal*: an `internal PlayPauseButton` in `:feature:player-ui`, built from the same
+   style or size parameters. *Decision*: an `internal PlayPauseButton` in `:feature:player-ui`, built from the same
    tokens and modifiers (`primary` fill, `CircleShape`, `focusHighlight`, `TelvyIndication`), 64 dp (80 dp on TV).
    It is the only large primary icon button in the app; if `tv-home-hero` needs one too, it moves to `:core:ui` as a
    `style`/`size` extension of `TelvyIconButton` there.
 3. **Play button shape: pill or circle?** The concept TV screen shows a circle; the review allows pill or circle.
-   *Proposal*: **circle** for the icon-only play/pause (a pill needs a text label, which would change the content
+   *Decision*: **circle** for the icon-only play/pause (a pill needs a text label, which would change the content
    and widen the row); pill is used for the text actions Start over and Details.
 4. **Shared side panel / bottom sheet / toast / key hints.** The review lists `TelvySidePanel`,
    `TelvyBottomSheet`, `TelvyToast` and `KeyHintsBar` as new shared components; designsystem-v2 (#55) does not
-   include them, and neither does cards-and-rows-restyle (#57). *Proposal*: implement them `internal` in `:feature:player-ui` for this task (only the player uses
+   include them, and neither does cards-and-rows-restyle (#57). *Decision*: implement them `internal` in `:feature:player-ui` for this task (only the player uses
    them today) and promote them to `:core:designsystem` in the P2 "other screens" task when a second user appears.
-5. **Per-category segment colours?** designsystem-v2 (#55, Q3) gives one `segmentMarker` (green) and leaves
-   per-category colours to this task. *Proposal*: **one colour** for all categories. On a 4–8 dp track next to gold
+5. **Per-category segment colours?** designsystem-v2 (#55, question 3) gives one `segmentMarker` (green) and leaves
+   per-category colours to this task. *Decision*: **one colour** for all categories. On a 4–8 dp track next to gold
    and the warm track, SponsorBlock's eight category colours (several yellows/blues) are hard to tell apart and some
    merge with gold; the Skip button already names the category.
-6. **Key hints: keep or drop?** They are optional in the review. *Proposal*: **keep** them on TV, always shown with
+6. **Key hints: keep or drop?** They are optional in the review. *Decision*: **keep** them on TV, always shown with
    the overlay and context-sensitive (§3.8), because they cost one non-focusable row and help first-time TV users;
-   no setting. If the reviewer prefers, AC-17 and §3.8 can be dropped without affecting other ACs.
+   no setting.
 7. **Seek bar above or below the controls?** The concept TV screen puts the seek bar **above** the controls.
-   *Proposal*: keep it **below** (today's order), because features-public §3.7.4 and AC-32 fix "Down from the controls
+   *Decision*: keep it **below** (today's order), because features-public §3.7.4 and AC-32 fix "Down from the controls
    row focuses the seek bar", and moving it would change the key table.
 8. **Phone layout change.** The concept's mobile watch page centres −10/Play/+10 over the video, which moves
-   controls on Phone. *Proposal*: adopt it (§3.3.2): today's single row does not fit 360 dp with all controls, and
+   controls on Phone. *Decision*: adopt it (§3.3.2): today's single row does not fit 360 dp with all controls, and
    the D-pad focus invariants (§1.1) are normative only for TV and Desktop, where the order is unchanged.
 9. **Chapter interaction.** The concept shows "current chapter" and markers; it does not specify chapter jumps.
-   *Proposal*: markers and the current chapter title only; chapter jumps (for example Up/Down on the seek bar)
+   *Decision*: markers and the current chapter title only; chapter jumps (for example Up/Down on the seek bar)
    would change the key table and stay out of scope.
-10. **Thumb on TV.** A thumb is a pointer affordance. *Proposal*: draw it on all device types in the overlay seek bar
+10. **Thumb on TV.** A thumb is a pointer affordance. *Decision*: draw it on all device types in the overlay seek bar
     (it marks the position clearly from 3 m and grows on focus), but not in the hidden-overlay `SEEK_FLASH`.
-11. **`QualityBadge` in the Quality menu?** cards-and-rows-restyle (#57 Q5) expects this task to use it there.
-    *Proposal*: **not in this task.** The quality labels already carry fps and HDR ("2160p60 HDR", features-public
+11. **`QualityBadge` in the Quality menu?** cards-and-rows-restyle (#57 question 5) expects this task to use it there.
+    *Decision*: **not in this task.** The quality labels already carry fps and HDR ("2160p60 HDR", features-public
     AC-31, asserted by existing tests by text), so a badge would repeat them; Quality rows keep plain labels with ✓.
     A later task can add badges once a row needs data that is not in the label.
