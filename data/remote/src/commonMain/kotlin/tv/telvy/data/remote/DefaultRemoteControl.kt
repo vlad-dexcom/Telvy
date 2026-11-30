@@ -131,7 +131,7 @@ public class DefaultRemoteControl(
                 settings.observe(AppSettings.RemoteDiscoveryEnabled),
                 visibility.isForeground,
                 restarts,
-            ) { enabled, discoveryEnabled, foreground, restart -> Inputs(enabled, discoveryEnabled, foreground, restart) }
+            ) { enabled, discovery, foreground, restart -> Inputs(enabled, discovery, foreground, restart) }
                 .distinctUntilChanged()
                 .collectLatest { runFor(it.enabled, it.discoveryEnabled, it.foreground) }
         }
@@ -333,18 +333,18 @@ public class DefaultRemoteControl(
     /** Caller holds [mutex]. */
     private suspend fun onInbound(current: Session, inbound: Inbound) {
         when (inbound) {
-                is Inbound.Command -> onCommand(current, inbound.command)
-                Inbound.QueryNowPlaying -> if (allowQuery(current)) current.channel?.send(current.reporter.nowPlaying())
-                Inbound.QueryVolume -> if (allowQuery(current)) current.channel?.send(current.reporter.volume())
-                is Inbound.Joined -> commit(current) { it.onJoin(inbound.device) }
-                is Inbound.Left -> commit(current) { it.onLeave(inbound.rawKey) }
-                is Inbound.Status -> commit(current) { it.onStatus(inbound.devices) }
-                is Inbound.Ignored -> {
-                    ignoredCommands++
-                    Log.d(TAG) { "Ignored remote command: ${loggableName(inbound.name)}" }
-                }
-                is Inbound.Rejected -> droppedCommands++
-                is Inbound.SessionId, is Inbound.GSessionId, Inbound.Noop -> Unit
+            is Inbound.Command -> onCommand(current, inbound.command)
+            Inbound.QueryNowPlaying -> if (allowQuery(current)) current.channel?.send(current.reporter.nowPlaying())
+            Inbound.QueryVolume -> if (allowQuery(current)) current.channel?.send(current.reporter.volume())
+            is Inbound.Joined -> commit(current) { it.onJoin(inbound.device) }
+            is Inbound.Left -> commit(current) { it.onLeave(inbound.rawKey) }
+            is Inbound.Status -> commit(current) { it.onStatus(inbound.devices) }
+            is Inbound.Ignored -> {
+                ignoredCommands++
+                Log.d(TAG) { "Ignored remote command: ${loggableName(inbound.name)}" }
+            }
+            is Inbound.Rejected -> droppedCommands++
+            is Inbound.SessionId, is Inbound.GSessionId, Inbound.Noop -> Unit
         }
     }
 

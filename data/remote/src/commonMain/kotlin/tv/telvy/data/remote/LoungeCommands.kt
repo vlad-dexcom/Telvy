@@ -107,12 +107,12 @@ internal object LoungeCommands {
         "stopVideo" to RemoteCommand.Stop,
     )
 
-    @Suppress("CyclomaticComplexMethod")
     /**
      * [ownDeviceId] is this screen's lounge `device_id`: only that entry is not a remote. The `type` field is the
      * `device=` value a sender chooses when it binds, so it is never trusted (a sender binding as `LOUNGE_SCREEN` is
      * tracked like any other member).
      */
+    @Suppress("CyclomaticComplexMethod")
     fun map(message: LoungeMessage, currentQueue: RemoteQueue?, ownDeviceId: String? = null): Inbound {
         val name = message.name
         val args = message.payload.firstOrNull()

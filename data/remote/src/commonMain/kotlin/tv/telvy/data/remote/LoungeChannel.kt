@@ -29,6 +29,7 @@ internal class InvalidCredentialException : Exception("Invalid lounge credential
  * with backoff (1, 2, 4 … 60 s ± 20 %), goes [LoungeStatus.Offline] after [MAX_PROTOCOL_ERRORS] consecutive protocol
  * errors, and sends outgoing messages. Logs only error classes, never URLs, bodies or identifiers.
  */
+@Suppress("LongParameterList")
 internal class LoungeChannel(
     private val api: LoungeApi,
     private val identity: ScreenIdentity,
@@ -131,6 +132,7 @@ internal class LoungeChannel(
         }
     }
 
+    @Suppress("ThrowsCount")
     private suspend fun refreshToken() {
         try {
             token = tokens.refresh()
