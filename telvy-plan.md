@@ -183,6 +183,7 @@ app/
 | library | Экран библиотеки | feature/library: подписки, история, «Смотреть позже», понравившиеся | features-public, innertube |
 | account-actions | Действия аккаунта на экранах | Лайк/дизлайк, подписка/отписка, «Сохранить в…», «Смотреть позже» (добавить/удалить) на экранах video, channel и player; удаление из «Смотреть позже»/«Понравившиеся» в library (spec library §7 решение 1) | features-public, library |
 | library-playlists | Плейлисты аккаунта в библиотеке | Раздел «Плейлисты» в library (`myPlaylists`) и экран плейлиста с учётом аккаунта (`playlistEntries`: приватные, WL, LL), «Воспроизвести все» и контекст плейлиста в плеере для них (spec library §7 решения 2–3) | library |
+| home-personalized | Персональная главная | Для вошедшего пользователя — его домашняя лента YouTube TV (полки рекомендаций, пагинация), чипы-категории («Для вас», чипы YouTube, темы); гость — публичный trending без изменений; смена аккаунта/выход по `loadState` без смешивания данных; при AuthRequired/400/401 — публичная главная с уведомлением | features-public, innertube, library |
 | third-party | SponsorBlock, RYD, DeArrow | Запросы по хеш-префиксу, кеш, переключатели, пропуск сегментов в плеере | features-public |
 | updater | Безопасное самообновление | Манифест с подписью Ed25519, SHA-256, проверка сертификата APK, запрет даунгрейда, PackageInstaller; аналог для Desktop | app-shells |
 | crash-reporting | Крэш-репорты | Crashlytics по согласию, только во flavor full; локальные крэш-логи на Desktop | app-shells |
