@@ -1,0 +1,38 @@
+# remote-control fixtures (spec §3.10)
+
+All identifiers are synthetic (`*SYNTH*`, `synthscreen…`); no real screen ID, lounge token, `SID`, `gsessionid`,
+device ID, pairing code or `ctt` is committed. Reviewed for secrets before commit.
+
+## Recorded (2026-11-30, screen side only, macOS, `www.youtube.com/api/lounge`)
+
+Recorded from a throw-away screen identity (generated for the recording and then discarded) with identifiers
+replaced and chunk lengths recomputed:
+
+| File | Request | What it confirms |
+|---|---|---|
+| `lounge/bind-open.txt` | `POST bc/bind?…&RID=1&CVER=1` (`count=0`) | One chunk `<byte length>\n<array>\n`; the length counts the **bytes** after the length line, including the trailing `\n`; entries `c` (SID), `S` (gsessionid), `loungeStatus` (`devices` is a JSON string; the screen itself is listed with `type` `LOUNGE_SCREEN`), `getNowPlaying`, `getDiscoveryDeviceId` |
+| `lounge/poll-noop.txt` | `GET bc/bind?…&RID=rpc&AID=4&CI=0&TYPE=xmlhttp` | Chunked `text/plain` stream, a `noop` about every 25–30 s, array IDs continue after `AID` |
+| `lounge/get_lounge_token_batch.json` | `POST pairing/get_lounge_token_batch` | `screens[0].{screenId, loungeToken, expiration}`; token ≈ 119 printable ASCII chars |
+
+Also observed (not stored as files): `generate_screen_id` returns 26 `[a-z0-9]` characters as `text/plain`;
+`get_pairing_code?ctx=pair` returns exactly 12 digits as `text/plain`; `register_pairing_code` answers `200` with an
+empty body even for an unknown code; a poll with an unknown `SID` answers `410`; a bind with an invalid
+`loungeIdToken` answers `401` with an HTML body **that echoes the token** (so response bodies are never kept or
+logged); an outgoing `POST bc/bind` answers `8\n[0,-1,0]`. The server adds `que,mus` to the capabilities it lists for
+the screen, so Telvy sends only `capabilities=dsp` (no `mic`, no `dpa`: voice and D-pad commands are not supported).
+
+## Synthetic (not yet recorded from a phone)
+
+The phone side (Android/iOS YouTube app: `remoteConnected`, `loungeStatus` with remotes, `setPlaylist`, DIAL
+`M-SEARCH`/`POST /apps/YouTube` and its `Origin` header) needs a phone on the same network and could not be recorded
+without the user. These files follow the publicly known message shapes and are marked `.synthetic`:
+
+| File | Content |
+|---|---|
+| `lounge/remote-connected-set-playlist.synthetic.txt` | `remoteConnected` (`id`, `name`, `type`, `app`, `pairingType`, `deviceInfo`) and a `setPlaylist` with `ctt`, `params`, `playerParams` |
+| `dial/m-search.synthetic.txt` | DIAL `M-SEARCH` |
+| `dial/launch-body.synthetic.txt` | `POST /apps/YouTube` body (`pairingCode`, `theme`, `v`, `t`, `dialLaunch`) |
+
+Open item for the PR-R2 manual checks (§4.8): record the phone side, document which device fields lounge members see
+in `loungeStatus`, and confirm the DIAL `Origin` allow-list (§7 decision 5). The pairing policy (§3.4) assumes the
+worst case (IDs and names visible to every member) and does not depend on the answer.

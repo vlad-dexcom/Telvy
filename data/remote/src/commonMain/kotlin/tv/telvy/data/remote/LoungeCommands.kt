@@ -1,0 +1,238 @@
+package tv.telvy.data.remote
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.serializer
+import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.VideoId
+import tv.telvy.data.remote.api.RemoteCommand
+import tv.telvy.data.remote.api.RemoteDeviceKind
+import tv.telvy.data.remote.api.RemoteQueue
+import kotlin.time.Duration
+
+/** A device as reported by `remoteConnected` / `loungeStatus`, after V8/V9. [id] is null when it fails V8. */
+internal class LoungeDevice(val id: String?, val rawKey: String, val name: String, val kind: RemoteDeviceKind) {
+    override fun toString(): String = "LoungeDevice(kind=$kind)"
+}
+
+/** Result of mapping one incoming message through the §3.3 allow-list. */
+internal sealed interface Inbound {
+    data class Command(val command: RemoteCommand) : Inbound
+
+    data object QueryNowPlaying : Inbound
+
+    data object QueryVolume : Inbound
+
+    class Joined(val device: LoungeDevice) : Inbound
+
+    class Left(val rawKey: String) : Inbound
+
+    class Status(val devices: List<LoungeDevice>) : Inbound
+
+    class SessionId(val sid: String) : Inbound
+
+    class GSessionId(val gsessionid: String) : Inbound
+
+    data object Noop : Inbound
+
+    /** Not on the allow-list: counted in `ignoredCommands`, logged by name only. */
+    class Ignored(val name: String) : Inbound
+
+    /** On the allow-list but failed validation: nothing is emitted. */
+    class Rejected(val name: String) : Inbound
+}
+
+// Per-command argument classes: only the listed fields are ever read (ctt, params, playerParams, … are dropped unread).
+@Serializable
+internal class PlaylistArgs(
+    val videoId: String? = null,
+    val videoIds: String? = null,
+    val currentIndex: String? = null,
+    val listId: String? = null,
+    val currentTime: String? = null,
+)
+
+@Serializable
+internal class SeekArgs(val newTime: String? = null)
+
+@Serializable
+internal class VolumeArgs(val volume: String? = null, val muted: String? = null)
+
+@Serializable
+internal class DeviceArgs(
+    val id: String? = null,
+    val name: String? = null,
+    val type: String? = null,
+    val app: String? = null,
+    val deviceInfo: String? = null,
+)
+
+@Serializable
+internal class LoungeStatusArgs(val devices: String? = null)
+
+@Serializable
+internal class DeviceInfo(val deviceType: String? = null, val clientName: String? = null)
+
+/** §3.3 command allow-list and validation (V2–V6, V8–V9). Pure. */
+internal object LoungeCommands {
+    const val MAX_TRACKED_DEVICES: Int = 16
+    private const val SCREEN_TYPE = "LOUNGE_SCREEN"
+    private const val MAX_DEVICE_LIST = 64
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = false
+        coerceInputValues = false
+    }
+
+    private val simple: Map<String, RemoteCommand> = mapOf(
+        "play" to RemoteCommand.Play,
+        "pause" to RemoteCommand.Pause,
+        "next" to RemoteCommand.Next,
+        "previous" to RemoteCommand.Previous,
+        "stopVideo" to RemoteCommand.Stop,
+    )
+
+    fun map(message: LoungeMessage, currentQueue: RemoteQueue?): Inbound {
+        val name = message.name
+        val args = message.payload.firstOrNull()
+        simple[name]?.let { return Inbound.Command(it) }
+        return when (name) {
+            "setPlaylist", "setVideo" -> playQueue(name, args)
+            "updatePlaylist" -> updateQueue(name, args, currentQueue)
+            "seekTo" -> decode<SeekArgs>(args)?.let { a ->
+                Validation.time(a.newTime)?.let { Inbound.Command(RemoteCommand.SeekTo(it)) }
+            } ?: Inbound.Rejected(name)
+            "setVolume" -> setVolume(name, args)
+            "getNowPlaying" -> Inbound.QueryNowPlaying
+            "getVolume" -> Inbound.QueryVolume
+            "remoteConnected" -> decode<DeviceArgs>(args)?.let { Inbound.Joined(device(it)) } ?: Inbound.Rejected(name)
+            "remoteDisconnected" -> decode<DeviceArgs>(args)?.let { Inbound.Left(rawKey(it.id)) }
+                ?: Inbound.Rejected(name)
+            "loungeStatus" -> loungeStatus(name, args)
+            "c" -> stringAt(message.payload, 0)?.let { Inbound.SessionId(it) } ?: Inbound.Rejected(name)
+            "S" -> stringAt(message.payload, 0)?.let { Inbound.GSessionId(it) } ?: Inbound.Rejected(name)
+            "noop" -> Inbound.Noop
+            else -> Inbound.Ignored(name)
+        }
+    }
+
+    private fun playQueue(name: String, args: JsonElement?): Inbound {
+        val a = decode<PlaylistArgs>(args) ?: return Inbound.Rejected(name)
+        val queue = queue(a) ?: return Inbound.Rejected(name)
+        val start = if (a.currentTime == null) Duration.ZERO else Validation.time(a.currentTime)
+        return start?.let { Inbound.Command(RemoteCommand.PlayQueue(queue, it)) } ?: Inbound.Rejected(name)
+    }
+
+    private fun updateQueue(name: String, args: JsonElement?, current: RemoteQueue?): Inbound {
+        val a = decode<PlaylistArgs>(args) ?: return Inbound.Rejected(name)
+        val queue = queue(a) ?: return Inbound.Rejected(name)
+        // Keep the current video playing: position the new queue on it when it is part of the new list.
+        val positioned = current?.let { queue.moveTo(it.current) } ?: queue
+        return Inbound.Command(RemoteCommand.UpdateQueue(positioned))
+    }
+
+    /** V2–V4. */
+    private fun queue(a: PlaylistArgs): RemoteQueue? {
+        val rawIds = a.videoIds?.split(',') ?: listOfNotNull(a.videoId)
+        if (rawIds.isEmpty() || rawIds.size > RemoteQueue.MAX_SIZE) return null
+        val ids = rawIds.map { VideoId.parseOrNull(it.trim()) ?: return null }
+        val single = a.videoId?.let { VideoId.parseOrNull(it) ?: return null }
+        val index = when {
+            a.currentIndex != null -> a.currentIndex.takeIf { s -> s.all { it in '0'..'9' } && s.length <= 3 }
+                ?.toIntOrNull() ?: return null
+            single != null -> ids.indexOf(single).coerceAtLeast(0)
+            else -> 0
+        }
+        val playlistId = a.listId?.let { PlaylistId.parseOrNull(it) }
+        return RemoteQueue.of(ids, index, playlistId)
+    }
+
+    private fun setVolume(name: String, args: JsonElement?): Inbound {
+        val a = decode<VolumeArgs>(args) ?: return Inbound.Rejected(name)
+        val volume = Validation.volume(a.volume) ?: return Inbound.Rejected(name)
+        val muted = when (Validation.muted(a.muted)) {
+            Validation.Tristate.Absent -> null
+            Validation.Tristate.True -> true
+            Validation.Tristate.False -> false
+            Validation.Tristate.Invalid -> return Inbound.Rejected(name)
+        }
+        return Inbound.Command(RemoteCommand.SetVolume(volume, muted))
+    }
+
+    private fun loungeStatus(name: String, args: JsonElement?): Inbound {
+        val a = decode<LoungeStatusArgs>(args) ?: return Inbound.Rejected(name)
+        val list = a.devices?.let { text ->
+            try {
+                json.parseToJsonElement(text) as? JsonArray
+            } catch (_: SerializationException) {
+                null
+            }
+        } ?: return Inbound.Status(emptyList())
+        if (list.size > MAX_DEVICE_LIST) return Inbound.Rejected(name)
+        val devices = list.mapNotNull { decode<DeviceArgs>(it) }
+            .filter { it.type != SCREEN_TYPE }
+            .map(::device)
+        return Inbound.Status(devices)
+    }
+
+    fun device(args: DeviceArgs): LoungeDevice {
+        val id = args.id?.takeIf(Validation::isDeviceId)
+        val info = args.deviceInfo?.let { decode<DeviceInfo>(runCatchingJson(it)) }
+        return LoungeDevice(
+            id = id,
+            rawKey = rawKey(args.id),
+            name = sanitizeDeviceName(args.name.orEmpty()),
+            kind = kind(info?.deviceType, args.app),
+        )
+    }
+
+    /** Tracking key: the ID itself when valid; otherwise a short hash, so that a later disconnect still matches. */
+    fun rawKey(id: String?): String = when {
+        id == null -> "?"
+        Validation.isDeviceId(id) -> id
+        else -> "?" + id.hashCode().toUInt().toString(radix = 16)
+    }
+
+    private fun kind(deviceType: String?, app: String?): RemoteDeviceKind {
+        val hint = "${deviceType.orEmpty()} ${app.orEmpty()}".lowercase()
+        return when {
+            "tablet" in hint -> RemoteDeviceKind.Tablet
+            "phone" in hint || "android" in hint || "ios" in hint -> RemoteDeviceKind.Phone
+            "desktop" in hint || "web" in hint -> RemoteDeviceKind.Desktop
+            else -> RemoteDeviceKind.Unknown
+        }
+    }
+
+    private fun runCatchingJson(text: String): JsonElement? = try {
+        json.parseToJsonElement(text)
+    } catch (_: SerializationException) {
+        null
+    }
+
+    private inline fun <reified T> decode(element: JsonElement?): T? {
+        val obj = element as? JsonObject ?: return if (element == null) decodeEmpty<T>() else null
+        return try {
+            json.decodeFromJsonElement<T>(serializer(), obj)
+        } catch (_: SerializationException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private inline fun <reified T> decodeEmpty(): T? = try {
+        json.decodeFromJsonElement<T>(serializer(), JsonObject(emptyMap()))
+    } catch (_: SerializationException) {
+        null
+    }
+
+    private fun stringAt(payload: List<JsonElement>, index: Int): String? =
+        (payload.getOrNull(index) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+}

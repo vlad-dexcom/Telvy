@@ -79,6 +79,12 @@ public object AppSettings {
     /** "" = system language; otherwise a language tag that has a values-<lang> directory ("en", "ru"). */
     public val UiLanguage: SettingKey.StringKey = SettingKey.StringKey("ui_language", "")
 
+    /** remote-control §3.11: DIAL + Lounge remote control; off by default, never exported or imported (plan §3.12). */
+    public val RemoteControlEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("remote_control_enabled", false)
+
+    /** remote-control §3.11: DIAL/SSDP discovery on the LAN while remote control runs (not on Windows, §3.6). */
+    public val RemoteDiscoveryEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("remote_discovery_enabled", true)
+
     /** Every key declared above, in declaration order. A JVM test keeps it complete (settings-feature AC-2). */
     public val all: List<SettingKey<*>> = listOf(
         SponsorBlockEnabled,
@@ -104,5 +110,7 @@ public object AppSettings {
         UpdateAutoCheck,
         SoftwareDecoding,
         UiLanguage,
+        RemoteControlEnabled,
+        RemoteDiscoveryEnabled,
     )
 }
