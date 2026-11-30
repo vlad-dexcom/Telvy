@@ -180,7 +180,7 @@ class ErrorsTest {
             ).jsonObject["context"]!!.jsonObject["client"]!!.jsonObject
         }
         assertEquals(
-            listOf("\"en\"" to "\"US\"", "\"de-DE\"" to "\"AT\""),
+            listOf("\"en\"" to "\"US\"", "\"de\"" to "\"AT\""),
             clients.map { it["hl"].toString() to it["gl"].toString() }
         )
         clients.forEach {
@@ -193,6 +193,30 @@ class ErrorsTest {
             assertEquals(null, it.url.parameters["key"])
             assertTrue(it.url.toString().startsWith(TvClient.BASE_URL))
         }
+    }
+
+    /** Bug fix: the app language in the system country ("ru-US") is not a YouTube hl and got HTTP 400 for every call. */
+    @Test
+    fun ac29HlIsAlwaysAYouTubeLanguage() = envTest {
+        signIn("a")
+        load("history")
+        val youtube = youtube()
+        youtube.updateLocale("ru-US", "US")
+        youtube.history().success()
+        val client = Json.parseToJsonElement(innerTube.single().body!!).jsonObject["context"]!!
+            .jsonObject["client"]!!.jsonObject
+        assertEquals("\"ru\"", client["hl"].toString())
+        assertEquals("\"US\"", client["gl"].toString())
+    }
+
+    @Test
+    fun youTubeHlMapsTagsToTheYouTubeLanguageList() {
+        mapOf(
+            "ru-US" to "ru", "en-LT" to "en", "de-AT" to "de", "ru" to "ru", "en-US" to "en", "en-GB" to "en-GB",
+            "pt-BR" to "pt-BR", "pt_PT" to "pt-PT", "es-419" to "es-419", "es-MX" to "es", "zh" to "zh-CN",
+            "zh-Hant-TW" to "zh-TW", "zh-HK" to "zh-HK", "sr-Latn-RS" to "sr-Latn", "he-IL" to "iw", "nb-NO" to "no",
+            "en-US-u-rg-ltzzzz" to "en", "und" to "en", "" to "en", "12-34" to "en",
+        ).forEach { (tag, hl) -> assertEquals(hl, youTubeHl(tag), tag) }
     }
 
     @Test

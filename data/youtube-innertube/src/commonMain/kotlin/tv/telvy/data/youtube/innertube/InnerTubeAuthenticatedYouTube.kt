@@ -306,7 +306,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
                 putJsonObject("client") {
                     put("clientName", TvClient.NAME)
                     put("clientVersion", TvClient.VERSION)
-                    put("hl", current.language)
+                    put("hl", youTubeHl(current.language))
                     put("gl", current.country)
                 }
             }
