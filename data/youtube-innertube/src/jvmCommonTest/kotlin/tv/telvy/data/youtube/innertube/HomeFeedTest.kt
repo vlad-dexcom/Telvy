@@ -132,7 +132,8 @@ class HomeFeedTest {
         assertNotNull(channels.next)
         assertIs<ContentItem.PlaylistItem>(feed.sections[4].items.single().item)
 
-        val all = feed.sections.flatMap { it.items }.mapNotNull { (it.item as? ContentItem.VideoItem)?.video?.id?.value }
+        val all = feed.sections.flatMap { it.items }
+            .mapNotNull { (it.item as? ContentItem.VideoItem)?.video?.id?.value }
         listOf(40, 41, 42, 43, 47, 48, 49).forEach { n -> assertTrue("synthVid%03d".format(n) !in all, "$n returned") }
 
         // Shelf continuations are sectionItems (Section) tokens.
@@ -221,9 +222,8 @@ class HomeFeedTest {
         val home = youtube.homeFeed().success()
         val recommendations = youtube.recommendations().success()
         assertEquals(home.sections, recommendations.items)
-        assertEquals("4qmFsgSyntheticHomePage2", assertIs<PageTokens.Decoded.Ok>(
-            PageTokens.decode(assertNotNull(recommendations.next), a, TokenKind.Recommendations),
-        ).continuation)
+        val decoded = PageTokens.decode(assertNotNull(recommendations.next), a, TokenKind.Recommendations)
+        assertEquals("4qmFsgSyntheticHomePage2", assertIs<PageTokens.Decoded.Ok>(decoded).continuation)
         val sentBefore = sent.size
 
         val history = assertNotNull(PageTokens.encode(a, TokenKind.History, "4qmFsgSyntheticHistory"))
