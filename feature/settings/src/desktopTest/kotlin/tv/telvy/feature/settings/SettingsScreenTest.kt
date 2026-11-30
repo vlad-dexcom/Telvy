@@ -98,6 +98,31 @@ class SettingsScreenTest {
         onNodeWithTag(SettingsTags.row("search_history")).assert(stateIs("On"))
     }
 
+    /** voice-search AC-26: the Android TV search toggle is shown on Android, writes its key, absent on Desktop. */
+    @Test
+    fun voiceSearchAc26TvGlobalSearchToggle() {
+        runComposeUiTest {
+            val fixture = UiFixture()
+            showSettings(fixture, TestDevice.Desktop)
+            open(SettingsSection.Search)
+            onNodeWithText("Show Telvy results in Android TV search").assertExists()
+            onNodeWithText("Android TV search can show Telvy videos. What you type there is sent to YouTube.")
+                .assertExists()
+            onNodeWithTag(SettingsTags.row("search_tv_global")).assert(stateIs("On"))
+                .performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(false, fixture.settings.values.value["tv_global_search_enabled"])
+            onNodeWithTag(SettingsTags.row("search_tv_global")).assert(stateIs("Off"))
+        }
+        runComposeUiTest {
+            val env = testEnvironment.copy(distribution = SettingsDistribution.Desktop)
+            showSettings(UiFixture(environment = env), TestDevice.Desktop)
+            open(SettingsSection.Search)
+            assertEquals(1, count(SettingsTags.row("search_history")))
+            assertEquals(0, count(SettingsTags.row("search_tv_global")))
+        }
+    }
+
     /** AC-7: the quality list offers Auto + the heights and the choice is written. */
     @Test
     fun ac7ChoiceRowOffersSpecValues() = runComposeUiTest {

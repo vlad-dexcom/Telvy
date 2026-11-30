@@ -29,4 +29,14 @@ class RegistryCompletenessTest {
             assertTrue(registered || key.name in notEditableHere, "${key.name} is neither registered nor excluded")
         }
     }
+
+    /** voice-search AC-26: TvGlobalSearchEnabled is registered, exportable, any Boolean is valid. */
+    @Test
+    fun voiceSearchAc26TvGlobalSearchIsExportableBoolean() {
+        @Suppress("UNCHECKED_CAST")
+        val entry = SettingsRegistry.entryOf(AppSettings.TvGlobalSearchEnabled) as SettingsRegistry.Entry<Boolean>
+        assertTrue(entry.exportable)
+        assertTrue(entry.validate(true) && entry.validate(false))
+        assertTrue(SettingsRegistry.exportable().any { it.key === AppSettings.TvGlobalSearchEnabled })
+    }
 }

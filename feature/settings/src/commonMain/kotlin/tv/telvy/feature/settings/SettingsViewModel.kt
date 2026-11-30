@@ -437,6 +437,8 @@ public class SettingsViewModel(
             search = SearchUiState(
                 suggestionsEnabled = bool(AppSettings.SearchSuggestionsEnabled),
                 historyEnabled = bool(AppSettings.SearchHistoryEnabled),
+                tvGlobalSearchEnabled = bool(AppSettings.TvGlobalSearchEnabled)
+                    .takeIf { environment.distribution != SettingsDistribution.Desktop },
             ),
             privacy = PrivacyUiState(
                 sponsorBlock = bool(AppSettings.SponsorBlockEnabled),

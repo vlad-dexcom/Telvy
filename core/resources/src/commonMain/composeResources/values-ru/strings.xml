@@ -363,6 +363,8 @@
     <string name="settings_search_suggestions_desc">Отправляет вводимый текст в YouTube для подсказок</string>
     <string name="settings_search_history">Сохранять историю поиска</string>
     <string name="settings_search_history_desc">Хранится только на этом устройстве</string>
+    <string name="settings_search_tv_global">Показывать результаты Telvy в поиске Android TV</string>
+    <string name="settings_search_tv_global_desc">Поиск Android TV сможет показывать видео из Telvy. Введённый там текст отправляется в YouTube.</string>
     <string name="settings_search_clear_history">Очистить историю поиска</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
     <string name="settings_sponsorblock_views">Отправлять просмотры</string>

@@ -93,7 +93,12 @@ public data class PlaybackUiState(
     val autoplayNext: Boolean,
 )
 
-public data class SearchUiState(val suggestionsEnabled: Boolean, val historyEnabled: Boolean)
+public data class SearchUiState(
+    val suggestionsEnabled: Boolean,
+    val historyEnabled: Boolean,
+    /** voice-search §3.6: Android TV system search rows; null = row hidden (Desktop). */
+    val tvGlobalSearchEnabled: Boolean?,
+)
 
 public data class PrivacyUiState(
     val sponsorBlock: Boolean,

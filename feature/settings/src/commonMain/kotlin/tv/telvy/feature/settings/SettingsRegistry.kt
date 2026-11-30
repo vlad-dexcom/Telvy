@@ -53,6 +53,7 @@ public object SettingsRegistry {
         Entry(AppSettings.AutoplayNext, exportable = true, validate = BooleanValid),
         Entry(AppSettings.SearchSuggestionsEnabled, exportable = true, validate = BooleanValid),
         Entry(AppSettings.SearchHistoryEnabled, exportable = true, validate = BooleanValid),
+        Entry(AppSettings.TvGlobalSearchEnabled, exportable = true, validate = BooleanValid),
         Entry(AppSettings.SponsorBlockEnabled, exportable = true, validate = BooleanValid),
         Entry(AppSettings.SponsorBlockSendViews, exportable = true, validate = BooleanValid),
         Entry(AppSettings.ReturnDislikeEnabled, exportable = true, validate = BooleanValid),

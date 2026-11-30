@@ -346,6 +346,8 @@
     <string name="settings_search_suggestions_desc">Sends what you type to YouTube to get suggestions</string>
     <string name="settings_search_history">Save search history</string>
     <string name="settings_search_history_desc">Stored only on this device</string>
+    <string name="settings_search_tv_global">Show Telvy results in Android TV search</string>
+    <string name="settings_search_tv_global_desc">Android TV search can show Telvy videos. What you type there is sent to YouTube.</string>
     <string name="settings_search_clear_history">Clear search history</string>
     <string name="settings_sponsorblock">SponsorBlock</string>
     <string name="settings_sponsorblock_views">Send views</string>
