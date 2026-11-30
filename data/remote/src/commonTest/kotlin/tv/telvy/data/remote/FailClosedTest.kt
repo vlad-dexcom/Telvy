@@ -108,6 +108,48 @@ class FailClosedTest {
         }
     }
 
+    /** P1/T5: only one entry may carry this screen's own device_id; a second one is an impostor that blocks. */
+    @Test
+    fun ac31DuplicateOwnDeviceIdIsAnImpostor() {
+        assertEquals(emptyList(), assertIs<Inbound.Status>(status("[{\"id\":\"own-device\"}]")).devices)
+        val twice = assertIs<Inbound.Status>(status("[{\"id\":\"own-device\"},{\"id\":\"own-device\"}]"))
+        val impostor = twice.devices.single()
+        assertEquals(null, impostor.id)
+        assertEquals(LoungeCommands.IMPOSTOR_KEY, impostor.rawKey)
+        val joined = LoungeCommands.map(
+            LoungeMessage(1, "remoteConnected", listOf(JsonObject(mapOf("id" to JsonPrimitive("own-device"))))),
+            null,
+            "own-device",
+        )
+        assertEquals(LoungeCommands.IMPOSTOR_KEY, assertIs<Inbound.Joined>(joined).device.rawKey)
+    }
+
+    @Test
+    fun ac26SenderUsingOurOwnDeviceIdBlocksAndIsNeverPrompted() = runTest {
+        val storage = InMemorySecureStorage()
+        withRemote(RemoteEnv(this, storage = storage)) {
+            approveOne("phone-1")
+            val own = checkNotNull(RemoteStore(storage).identity()).deviceId
+            server.connectRemote(own, "Telvy (macOS)", kind = "LOUNGE_SCREEN")
+            settle()
+            assertTrue(requests.isEmpty())
+            assertTrue(running.commandsBlocked)
+            assertTrue(running.tainted)
+            assertEquals(0, playCount())
+            // The authoritative status now lists our ID twice: still blocked.
+            server.sendLoungeStatus()
+            settle()
+            assertTrue(running.commandsBlocked)
+            assertEquals(0, playCount())
+            // Once the impostor is gone, the status lists our ID once and commands flow again.
+            server.disconnectRemote(own)
+            server.sendLoungeStatus()
+            settle()
+            assertFalse(running.commandsBlocked)
+            assertEquals(1, playCount())
+        }
+    }
+
     /** P6: a new bind session is blocked until a valid loungeStatus arrived. */
     @Test
     fun ac28NewBindSessionIsBlockedUntilAValidStatus() = runTest {

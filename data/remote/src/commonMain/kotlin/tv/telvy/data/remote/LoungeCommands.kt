@@ -92,6 +92,7 @@ internal object LoungeCommands {
     const val MAX_TRACKED_DEVICES: Int = 16
     private const val MAX_DEVICE_LIST = 64
     private const val MAX_INDEX_DIGITS = 3
+    const val IMPOSTOR_KEY: String = "!own-device-id"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -127,9 +128,11 @@ internal object LoungeCommands {
             "getNowPlaying" -> Inbound.QueryNowPlaying
             "getVolume" -> Inbound.QueryVolume
             "remoteConnected" -> decode<DeviceArgs>(args)?.let { a ->
-                if (ownDeviceId != null && a.id == ownDeviceId) Inbound.Noop else Inbound.Joined(device(a))
+                Inbound.Joined(if (ownDeviceId != null && a.id == ownDeviceId) impostor(a) else device(a))
             } ?: Inbound.Rejected(name)
-            "remoteDisconnected" -> decode<DeviceArgs>(args)?.let { Inbound.Left(rawKey(it.id)) }
+            "remoteDisconnected" -> decode<DeviceArgs>(args)?.let { a ->
+                Inbound.Left(if (ownDeviceId != null && a.id == ownDeviceId) IMPOSTOR_KEY else rawKey(a.id))
+            }
                 ?: Inbound.Rejected(name)
             "loungeStatus" -> loungeStatus(name, args, ownDeviceId)
             "c" -> stringAt(message.payload, 0)?.let { Inbound.SessionId(it) } ?: Inbound.Rejected(name)
@@ -198,8 +201,20 @@ internal object LoungeCommands {
         }
         if (list == null || list.size > MAX_DEVICE_LIST) return Inbound.Rejected(name)
         val entries = list.map { decode<DeviceArgs>(it) ?: return Inbound.Rejected(name) }
-        return Inbound.Status(entries.filter { ownDeviceId == null || it.id != ownDeviceId }.map(::device))
+        // Exactly one entry is this screen; every further entry with our own ID is an impostor that blocks (P1).
+        val ownIndex = if (ownDeviceId == null) -1 else entries.indexOfFirst { it.id == ownDeviceId }
+        return Inbound.Status(
+            entries.filterIndexed { i, _ -> i != ownIndex }
+                .map { if (ownDeviceId != null && it.id == ownDeviceId) impostor(it) else device(it) },
+        )
     }
+
+    /**
+     * A remote claiming this screen's own `device_id` (visible to lounge members in `loungeStatus`): it is tracked under
+     * a fixed key, without a usable ID, so it can never be approved and blocks commands while present (P1, P6).
+     */
+    private fun impostor(args: DeviceArgs): LoungeDevice =
+        LoungeDevice(null, IMPOSTOR_KEY, sanitizeDeviceName(args.name.orEmpty()), RemoteDeviceKind.Unknown)
 
     fun device(args: DeviceArgs): LoungeDevice {
         val id = args.id?.takeIf(Validation::isDeviceId)

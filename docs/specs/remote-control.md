@@ -350,11 +350,17 @@ Rules:
 - **P1 Tracking.** The set of devices in the lounge comes from `loungeStatus` (full list, authoritative) and
   `remoteConnected` / `remoteDisconnected` (deltas). A *join* is a device ID appearing in that set. Tracking fails
   closed: a `loungeStatus` whose `devices` list is missing, unparsable or too long, or has any entry that does not
-  decode, is rejected as a whole (current members are kept). Only the entry with this screen's own lounge
-  `device_id` is excluded; the `type` field (the `device=` value a sender chooses when it binds) is never trusted, so a
+  decode, is rejected as a whole (current members are kept). Exactly **one** entry with this screen's own lounge
+  `device_id` is excluded. Members can read that ID from `loungeStatus`, so any further entry with it, and any
+  `remoteConnected` carrying it, is an impostor: tracked under a fixed key without a usable ID, never prompted or
+  approvable, tainting (P4) and blocking (P6) while present; the `type` field (the `device=` value a sender chooses when it binds) is never trusted, so a
   sender binding as `LOUNGE_SCREEN` is tracked like any other member. Joins are counted per ID (one leave cannot hide a
   second session with the same ID); a device without a valid ID gets its own key per join and leaves only through a
-  `loungeStatus`; joins beyond the internal tracking cap block until a valid `loungeStatus`.
+  `loungeStatus`; joins beyond the internal tracking cap block until a valid `loungeStatus`. Device tracking assumes
+  that `loungeStatus`, `remoteConnected` and `remoteDisconnected` come only from the Lounge server, not relayed by a
+  sender (the channel carries no sender attribution). The PR-R2 recordings (§4.8) must check this; if a sender can
+  inject them, these messages must be accepted only in a form a sender cannot produce, or member removal must wait
+  for rotation (fail closed), before PR-R2 ships.
 - **P2 Registration counter.** Every successful pairing registration (an accepted DIAL `POST /apps/YouTube` whose
   `register_pairing_code` succeeded, and every link-code display session, i.e. one `linkCodes()` collection that
   obtained at least one new code from `get_pairing_code`) increments `pendingRegistrations` (capped at 20). The
@@ -870,7 +876,7 @@ user watches; the user's Telvy account session (must stay out of reach); device 
 | T2 | Device on the LAN (guest Wi-Fi, IoT) posts `pairingCode`s to take over | Registration does not grant control; every new device needs approval on the screen; rate limits; validation | AC-26, AC-39, AC-40 |
 | T3 | Malicious web page in a LAN browser posts to the DIAL endpoint (CSRF) or uses DNS rebinding | `Origin` allow-list, `OPTIONS` refused, no CORS headers, strict `Host` check | AC-39 |
 | T4 | Screen ID / lounge token theft (logs, backups, DIAL `additionalData`) → remote control from anywhere | Never in DIAL responses, logs or exports; only in `SecureStorage`; "Reset pairing" rotates the identity | AC-9, AC-38, AC-55, AC-62 |
-| T5 | Approved-device spoofing. (a) An unapproved remote in the lounge sends commands that look like an approved one's. (b) Device IDs are sender-chosen and visible to lounge members: a LAN host joins via DIAL, learns an approved phone's ID from `loungeStatus`, and rejoins with it, right away or later through its permanent pairing | (a) Commands are unattributed, so any unapproved device blocks all commands (P6). (b) A known ID is silent only on an untainted identity with no pending registration and no other unapproved member (P3); any unknown join taints the identity (P4); Deny persistently blocks the ID and rotates the screen identity, evicting the attacker's permanent pairing (P8); the prompt warns when a known ID is claimed | AC-28–AC-30, AC-65–AC-67 |
+| T5 | Approved-device spoofing. (a) An unapproved remote in the lounge sends commands that look like an approved one's. (b) Device IDs are sender-chosen and visible to lounge members: a LAN host joins via DIAL, learns an approved phone's ID from `loungeStatus`, and rejoins with it, right away or later through its permanent pairing | (a) Commands are unattributed, so any unapproved device blocks all commands (P6). (b) A known ID is silent only on an untainted identity with no pending registration and no other unapproved member (P3); any unknown join taints the identity (P4); a member reusing the screen's own `device_id` (also visible in `loungeStatus`) is an impostor that blocks and is never approvable (P1); Deny persistently blocks the ID and rotates the screen identity, evicting the attacker's permanent pairing (P8); the prompt warns when a known ID is claimed | AC-28–AC-30, AC-65–AC-67 |
 | T6 | Prompt fatigue / approval by accident (pressing OK during playback) | Focus starts on Deny, 1 s input guard, ≤ 1 prompt/device/min, ≤ 3 pending, timeout = dismiss (commands stay blocked) | AC-32, AC-50 |
 | T7 | Remote command escalates (account switch, sign-out, settings, update, URL, D-pad injection to drive the UI) | Command allow-list; only player and player navigation; no dependency on auth/updater; static test | AC-22, AC-23, AC-43 |
 | T8 | Phone user's credentials (`ctt`) silently used on the TV, leaking their private videos/history into the TV account | `ctt` and similar fields dropped unread; playback uses Telvy's own account context | AC-18 |
