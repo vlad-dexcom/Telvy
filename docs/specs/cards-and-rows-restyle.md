@@ -5,8 +5,11 @@ Depends on [`designsystem-v2`](designsystem-v2.md) (tokens and focus states v2),
 [designsystem](designsystem.md). Restyles the shared card and collection layer of `:core:ui` specified in
 [features-public](features-public.md) §3.2 and extended by [library](library.md) §3.5.
 
-Modules: `:core:ui` (main change), `:core:designsystem` (one additive parameter, §3.7), `:core:resources` (strings),
+Modules: `:core:ui` (main change), `:core:designsystem` (one additive parameter, §3.5), `:core:resources` (strings),
 and empty-state call sites in `:feature:*` (§3.8).
+
+Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PR must reference the
+`AC-n` IDs below in test names or KDoc and in its description.
 
 Inputs: the design concept "Ember Sunset (StreamPulse)" (`design_concept/stitch_cross_platform_video_streaming/`,
 `ember_sunset_streampulse/DESIGN.md` §Components 1–2, 4 and the home screens) and the design-concept review
@@ -42,13 +45,13 @@ look like the concept on TV, phone and desktop, and replace the text "Loading…
   (`player-overlay-restyle`; it may later adopt `TelvyIconButton` / `LiveBadge`), Home hero (`tv-home-hero`), tabs,
   search field, settings rows, dialogs (`screens-restyle`).
 - Wiring "All" to concrete destinations: no "All"/"see more" routes exist today; screens keep passing no `onShowAll`
-  (§7 Q3).
+  (§7 decision 3).
 - Full-screen loading states (`TelvyLoading` used by screens, e.g. Home `rowsLoading`, Library auth loading,
   Licenses) — stay as they are; `SkeletonRow` is available for `tv-home-hero` / `screens-restyle` to adopt.
 - Vertical (9:16) and cinematic (2.39:1) card variants from the concept (no Shorts, home-personalized §3).
 - Hover play overlay on thumbnails, card "glow", animated LIVE pulse (no glow, no infinite animations —
   designsystem-v2 §3.8, M1).
-- Quality data on cards: `Video` carries no stream info, so cards do not show `QualityBadge` (§7 Q5).
+- Quality data on cards: `Video` carries no stream info, so cards do not show `QualityBadge` (§7 decision 5).
 
 ## 3. Public interfaces
 
@@ -183,7 +186,7 @@ Rules (normative):
   card of that kind at width `w`, for every data shape (short/long/empty title and metadata, live or not,
   with/without progress). This follows from the reserved lines in §3.2 and is tested (AC-14).
 - **S2 Static.** No shimmer and no animation on any device: designsystem-v2 M1 bans infinite animations and a finite
-  sweep adds frames for no information (§7 Q1). Skeletons therefore cost nothing on TV and never block `waitForIdle`.
+  sweep adds frames for no information (§7 decision 1). Skeletons therefore cost nothing on TV and never block `waitForIdle`.
 - **S3 Rows.** `ContentRow` with `isLoading`:
   - no items yet → as many `SkeletonCard(skeleton)` lazy items as fit the viewport width plus one (keys
     `"tv.telvy.core.ui:skeleton:<i>"`), each in the same `Box(width = minCardWidth)` slot real items use;
@@ -395,39 +398,41 @@ the token values of designsystem-v2 under `TelvyTheme` defaults; geometry is mea
 - Module rule unchanged: `:core:ui` depends on `:core:designsystem`, `:core:model`, `:core:resources`,
   `:core:common`; `:core:designsystem` gains no dependency (the `TelvyMessage` icon is a slot).
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+The user accepted every proposal below as written.
 
 1. **Shimmer at all?** The task allows "no shimmer or a draw-phase-only one on TV", but designsystem-v2 M1 /
-   `InfiniteAnimation` bans infinite animations everywhere. — *Proposed: static skeletons on every device* (S2). A
+   `InfiniteAnimation` bans infinite animations everywhere. — *Decision: static skeletons on every device* (S2). A
    draw-phase shimmer on phone/desktop would need an M1 exception for a loading-only `infiniteRepeatable`; we can
    revisit if static skeletons feel dead in review.
 2. **Progress-bar track token.** The concept uses `rgba(250,248,245,.2)`; designsystem-v2 has no "track" role. —
-   *Proposed: `outlineStrong`* (`Stone50` @ 16 %, "borders that must stay visible over images"). If it reads too weak
+   *Decision: `outlineStrong`* (`Stone50` @ 16 %, "borders that must stay visible over images"). If it reads too weak
    over bright thumbnails, designsystem-v2 adds a `progressTrack` role rather than this task defining one.
 3. **Which rows get "All", and where does it go?** No list routes exist (Home trending categories are already paged
-   rows). — *Proposed: ship the API only; no screen passes `onShowAll` in this task.* Candidates (Library sections on
+   rows). — *Decision: ship the API only; no screen passes `onShowAll` in this task.* Candidates (Library sections on
    Home, channel tabs) are decided by `screens-restyle` / `tv-home-hero` with their own routes.
 4. **"All" on TV: header button or trailing tile?** A focusable in the header sits between rows and makes Up/Down
-   between rows unpredictable. — *Proposed: trailing tile on TV, header action on phone/desktop* (R2/R3), keeping
+   between rows unpredictable. — *Decision: trailing tile on TV, header action on phone/desktop* (R2/R3), keeping
    v1 Up/Down behaviour on TV.
-5. **`QualityBadge` data.** `Video` has no resolution/HDR. — *Proposed: badge component only;* no card shows it.
+5. **`QualityBadge` data.** `Video` has no resolution/HDR. — *Decision: badge component only;* no card shows it.
    `player-overlay-restyle` uses it in the quality menu (height/fps/HDR from `VideoStream`). Adding quality to
    `Video` would need parser work in `data/*` and is not worth it for a card badge.
-6. **Duration badge shape.** DESIGN.md prose says "Duration pill", Tailwind uses a 4px radius. — *Proposed: pill*
+6. **Duration badge shape.** DESIGN.md prose says "Duration pill", Tailwind uses a 4px radius. — *Decision: pill*
    (prose wins, as in designsystem-v2), keeping 4px `shapes.small` for technical `QualityBadge`s so the two read
    differently.
 7. **TV metadata size (designsystem-v2 Q9).** `labelMedium` is 15sp on TV; the review asks for ≥ 16sp. —
-   *Proposed: keep `labelMedium`* and check on the TV emulator in the PR screenshots; switching card metadata to
+   *Decision: keep `labelMedium`* and check on the TV emulator in the PR screenshots; switching card metadata to
    `bodySmall`(15sp)/`bodyMedium`(17.5sp) later is a one-line style change and AC-14 keeps skeletons in sync.
 8. **Section title style.** Concept headline-lg (24/32, w700) maps to `titleLarge` (22/28, Manrope 700); v1 rows use
-   `titleMedium`. — *Proposed: `titleLarge`* for `SectionHeader`. Rows move down by ~6dp (Phone) / ~7dp (TV); this is
+   `titleMedium`. — *Decision: `titleLarge`* for `SectionHeader`. Rows move down by ~6dp (Phone) / ~7dp (TV); this is
    an accepted layout change of this task, not a designsystem-v2 AC-26 regression (that AC's "positions equal v1"
    applies to the designsystem-v2 PRs).
-9. **TV gutter 40dp.** Fewer cards fit per TV row (cards keep `minCardWidth`). — *Proposed: accept*, as the review
+9. **TV gutter 40dp.** Fewer cards fit per TV row (cards keep `minCardWidth`). — *Decision: accept*, as the review
    recommends the concept's TV gutter; if the TV emulator screenshots show too few cards, lower the TV `gutter` in
    designsystem-v2 rather than here.
-10. **Card title lines.** Reserving 2 title lines makes cards with short titles taller than in v1. — *Proposed:
+10. **Card title lines.** Reserving 2 title lines makes cards with short titles taller than in v1. — *Decision:
     accept*; it is required for exact skeletons (S1) and stable row heights, and matches the concept's fixed card
     grid.
-11. **LIVE badge position.** — *Proposed: bottom-end, where the duration would be* (the two are mutually exclusive),
+11. **LIVE badge position.** — *Decision: bottom-end, where the duration would be* (the two are mutually exclusive),
     so the thumbnail overlay stays in one corner and the progress bar lift rule covers both.
