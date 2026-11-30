@@ -80,7 +80,6 @@ import tv.telvy.core.resources.segment_outro
 import tv.telvy.core.resources.segment_preview
 import tv.telvy.core.resources.segment_self_promo
 import tv.telvy.core.resources.segment_sponsor
-import tv.telvy.core.resources.video_live_badge
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.isRetryable
@@ -123,14 +122,7 @@ internal fun BoxScope.Overlay(
             .testTag(PlayerTags.OVERLAY),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
-        if (state.player.isLive) {
-            TelvyText(
-                stringResource(Res.string.video_live_badge),
-                style = TelvyTheme.typography.labelLarge,
-                color = Color.White,
-                modifier = Modifier.background(LiveRed).padding(horizontal = spacing.s).testTag(PlayerTags.LIVE),
-            )
-        }
+        if (state.player.isLive) LiveLabel()
         Row(
             modifier = Modifier.dpadFocusGroup().testTag(PlayerTags.CONTROLS),
             horizontalArrangement = Arrangement.spacedBy(spacing.s),

@@ -12,19 +12,21 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import kotlinx.coroutines.launch
+import tv.telvy.core.designsystem.theme.TelvyStates
 
 /**
  * Hover and press feedback for mouse/touch. Focus is deliberately not drawn here: it is drawn by
  * `focusHighlight`, only in Remote mode.
  */
-internal data class TelvyIndication(val overlay: Color) : IndicationNodeFactory {
+internal data class TelvyIndication(val overlay: Color, val states: TelvyStates) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        TelvyIndicationNode(interactionSource, overlay)
+        TelvyIndicationNode(interactionSource, overlay, states)
 }
 
 private class TelvyIndicationNode(
     private val interactionSource: InteractionSource,
     private val overlay: Color,
+    private val states: TelvyStates,
 ) : Modifier.Node(), DrawModifierNode {
     private val hovers = mutableSetOf<HoverInteraction.Enter>()
     private val presses = mutableSetOf<PressInteraction.Press>()
@@ -51,15 +53,10 @@ private class TelvyIndicationNode(
     override fun ContentDrawScope.draw() {
         drawContent()
         val alpha = when {
-            presses.isNotEmpty() -> PressedAlpha
-            hovers.isNotEmpty() -> HoveredAlpha
+            presses.isNotEmpty() -> states.pressedAlpha
+            hovers.isNotEmpty() -> states.hoveredAlpha
             else -> return
         }
         drawRect(overlay.copy(alpha = alpha))
-    }
-
-    private companion object {
-        const val HoveredAlpha = 0.08f
-        const val PressedAlpha = 0.16f
     }
 }

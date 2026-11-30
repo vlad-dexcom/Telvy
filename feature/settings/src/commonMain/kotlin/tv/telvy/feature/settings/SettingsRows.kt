@@ -50,8 +50,6 @@ import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.settings_state_off
 import tv.telvy.core.resources.settings_state_on
 
-private const val DisabledAlpha = 0.38f
-
 /**
  * One focus target: surface, focus ring ([focusHighlight]), label and optional description. Disabled rows are not
  * focusable or clickable and expose `disabled()` (AC-52).
@@ -71,7 +69,7 @@ private fun RowSurface(
         modifier = modifier
             .fillMaxWidth()
             .focusHighlight(shape, focusedScale = 1.02f)
-            .alpha(if (enabled) 1f else DisabledAlpha)
+            .alpha(if (enabled) 1f else TelvyTheme.states.disabledAlpha)
             .clip(shape)
             .background(if (selected) colors.primary else colors.surfaceVariant, shape)
             .interaction()

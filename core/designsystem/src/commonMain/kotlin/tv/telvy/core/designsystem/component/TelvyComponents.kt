@@ -40,8 +40,6 @@ import tv.telvy.core.resources.action_retry
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.state_loading
 
-private const val DisabledAlpha = 0.38f
-
 @Composable
 public fun TelvySurface(
     modifier: Modifier = Modifier,
@@ -98,14 +96,14 @@ public fun TelvyButton(
         Row(
             modifier = modifier
                 .focusHighlight(shape)
-                .alpha(if (enabled) 1f else DisabledAlpha)
+                .alpha(if (enabled) 1f else TelvyTheme.states.disabledAlpha)
                 .clip(shape)
                 .background(background, shape)
                 .clickable(
                     enabled = enabled,
                     role = Role.Button,
                     interactionSource = null,
-                    indication = TelvyIndication(foreground),
+                    indication = TelvyIndication(foreground, TelvyTheme.states),
                     onClick = onClick,
                 )
                 .defaultMinSize(minWidth = 64.dp, minHeight = 40.dp)
@@ -135,7 +133,7 @@ public fun TelvyCard(
                 .clickable(
                     role = Role.Button,
                     interactionSource = null,
-                    indication = TelvyIndication(colors.onSurface),
+                    indication = TelvyIndication(colors.onSurface, TelvyTheme.states),
                     onClick = onClick,
                 ),
             content = content,
@@ -169,7 +167,7 @@ public fun TelvyChip(
                 selected = selected,
                 role = Role.Button,
                 interactionSource = null,
-                indication = TelvyIndication(foreground),
+                indication = TelvyIndication(foreground, TelvyTheme.states),
                 onClick = onClick,
             )
             .padding(horizontal = TelvyTheme.spacing.m, vertical = TelvyTheme.spacing.s),

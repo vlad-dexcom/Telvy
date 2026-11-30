@@ -24,6 +24,9 @@ internal val LocalTelvyColors = staticCompositionLocalOf { darkTelvyColors() }
 internal val LocalTelvyTypography = staticCompositionLocalOf { telvyTypography(DeviceType.Phone) }
 internal val LocalTelvyShapes = staticCompositionLocalOf { TelvyShapes() }
 internal val LocalTelvySpacing = staticCompositionLocalOf { TelvySpacing() }
+internal val LocalTelvyStrokes = staticCompositionLocalOf { TelvyStrokes() }
+internal val LocalTelvyMotion = staticCompositionLocalOf { TelvyMotion() }
+internal val LocalTelvyStates = staticCompositionLocalOf { TelvyStates() }
 
 /** Color for text/icons on the nearest surface; [Color.Unspecified] in components resolves to it. */
 internal val LocalContentColor = staticCompositionLocalOf { darkTelvyColors().onBackground }
@@ -44,14 +47,30 @@ public object TelvyTheme {
     public val spacing: TelvySpacing
         @Composable @ReadOnlyComposable
         get() = LocalTelvySpacing.current
+
+    public val strokes: TelvyStrokes
+        @Composable @ReadOnlyComposable
+        get() = LocalTelvyStrokes.current
+
+    public val motion: TelvyMotion
+        @Composable @ReadOnlyComposable
+        get() = LocalTelvyMotion.current
+
+    public val states: TelvyStates
+        @Composable @ReadOnlyComposable
+        get() = LocalTelvyStates.current
 }
 
+@Suppress("LongParameterList") // Token sets fixed by the spec (designsystem-v2 §3.5).
 @Composable
 public fun TelvyTheme(
     colors: TelvyColors = darkTelvyColors(),
-    typography: TelvyTypography = telvyTypography(LocalAdaptiveInfo.current.deviceType),
+    typography: TelvyTypography = telvyTypography(LocalAdaptiveInfo.current.deviceType, rememberTelvyFontFamilies()),
     shapes: TelvyShapes = TelvyShapes(),
     spacing: TelvySpacing = TelvySpacing(),
+    strokes: TelvyStrokes = TelvyStrokes(),
+    motion: TelvyMotion = TelvyMotion(),
+    states: TelvyStates = TelvyStates(),
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
@@ -59,6 +78,9 @@ public fun TelvyTheme(
         LocalTelvyTypography provides typography,
         LocalTelvyShapes provides shapes,
         LocalTelvySpacing provides spacing,
+        LocalTelvyStrokes provides strokes,
+        LocalTelvyMotion provides motion,
+        LocalTelvyStates provides states,
         LocalContentColor provides colors.onBackground,
         content = content,
     )
@@ -66,15 +88,19 @@ public fun TelvyTheme(
 
 /**
  * App root used by app shells: measures the window → [LocalAdaptiveInfo], tracks [LocalInputMode],
- * installs `dpadNavigation`, applies [TelvyTheme] and the background color.
+ * installs `dpadNavigation`, applies [TelvyTheme] (colours of [themeVariant], motion with
+ * `reduced = rememberReducedMotion()`) and the background color.
  */
 @Composable
 public fun TelvyRoot(
     deviceType: DeviceType = rememberDeviceType(),
-    colors: TelvyColors = darkTelvyColors(),
+    themeVariant: ThemeVariant = ThemeVariant.Dark,
+    colors: TelvyColors = telvyColors(themeVariant),
     content: @Composable () -> Unit,
 ) {
     val inputModeState = rememberInputModeState(deviceType)
+    val reducedMotion = rememberReducedMotion()
+    val motion = remember(reducedMotion) { TelvyMotion(reduced = reducedMotion) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val adaptiveInfo = remember(deviceType, maxWidth, maxHeight) {
             AdaptiveInfo.of(deviceType, maxWidth, maxHeight)
@@ -83,7 +109,7 @@ public fun TelvyRoot(
             LocalAdaptiveInfo provides adaptiveInfo,
             LocalInputMode provides inputModeState.current,
         ) {
-            TelvyTheme(colors = colors) {
+            TelvyTheme(colors = colors, motion = motion) {
                 Box(
                     Modifier
                         .fillMaxSize()

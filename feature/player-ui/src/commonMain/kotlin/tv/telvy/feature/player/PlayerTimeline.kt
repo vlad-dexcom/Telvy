@@ -26,6 +26,7 @@ internal fun TimelineBar(state: PlayerUiState, modifier: Modifier, onSeek: ((Flo
     val buffered = duration?.let { fraction(state.progress.bufferedPosition, it) } ?: 0f
     val markers = duration?.let { d -> state.segments.map { fraction(it.start, d) to fraction(it.end, d) } }.orEmpty()
     val playedColor = TelvyTheme.colors.primary
+    val segmentColor = TelvyTheme.colors.segmentMarker
     val seek by rememberUpdatedState(onSeek)
     Box(
         modifier
@@ -40,7 +41,7 @@ internal fun TimelineBar(state: PlayerUiState, modifier: Modifier, onSeek: ((Flo
             drawRect(TrackColor, Offset(0f, top), Size(size.width, h))
             drawRect(BufferedColor, Offset(0f, top), Size(size.width * buffered, h))
             markers.forEach { (start, end) ->
-                drawRect(SegmentColor, Offset(size.width * start, top), Size(size.width * (end - start), h))
+                drawRect(segmentColor, Offset(size.width * start, top), Size(size.width * (end - start), h))
             }
             drawRect(playedColor, Offset(0f, top), Size(size.width * played, h))
         }
@@ -52,4 +53,3 @@ private fun fraction(value: Duration, total: Duration): Float = (value / total).
 private const val TrackThicknessDivisor = 4f
 private val TrackColor = Color.White.copy(alpha = 0.3f)
 private val BufferedColor = Color.White.copy(alpha = 0.5f)
-private val SegmentColor = Color(0xFFFFD600)

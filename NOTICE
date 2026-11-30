@@ -11,6 +11,18 @@ Material Symbols (Google)
   https://www.apache.org/licenses/LICENSE-2.0
   Source: https://github.com/google/material-design-icons
 
+Inter (font)
+  Bundled subset files core/resources/src/commonMain/composeResources/font/inter_*.ttf
+  Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter).
+  Licensed under the SIL Open Font License, Version 1.1: core/resources/fonts/Inter-OFL.txt
+  Source: https://github.com/rsms/inter (release v4.1); provenance in core/resources/fonts/fonts.lock
+
+Manrope (font)
+  Bundled subset files core/resources/src/commonMain/composeResources/font/manrope_*.ttf
+  Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope).
+  Licensed under the SIL Open Font License, Version 1.1: core/resources/fonts/Manrope-OFL.txt
+  Source: https://github.com/google/fonts/tree/main/ofl/manrope; provenance in core/resources/fonts/fonts.lock
+
 SponsorBlock and DeArrow (third-party services, optional)
   Segment and branding data from SponsorBlock / DeArrow, sponsor.ajay.app, licensed under CC BY-NC-SA 4.0:
   https://creativecommons.org/licenses/by-nc-sa/4.0/

@@ -19,7 +19,6 @@ import tv.telvy.core.designsystem.theme.TelvyColors
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.designsystem.theme.TelvyTypography
-import tv.telvy.core.designsystem.theme.lightTelvyColors
 import tv.telvy.core.designsystem.theme.telvyTypography
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,10 +26,13 @@ import kotlin.test.assertSame
 
 @OptIn(ExperimentalTestApi::class)
 class ThemeAndAdaptiveUiTest {
-    /** AC-16: TelvyTheme exposes the provided colors and typography via TelvyTheme.*. */
+    /**
+     * AC-16: TelvyTheme exposes the provided colors and typography via TelvyTheme.*.
+     * designsystem-v2 AC-30: uses the AC-4 synthetic palette instead of the removed `lightTelvyColors()`.
+     */
     @Test
     fun ac16ThemeExposesProvidedValues() = runComposeUiTest {
-        val colors = lightTelvyColors().copy(primary = Color.Magenta)
+        val colors = syntheticTelvyColors().copy(primary = Color.Magenta)
         val typography = telvyTypography(DeviceType.Tv)
         var seenColors: TelvyColors? = null
         var seenTypography: TelvyTypography? = null
