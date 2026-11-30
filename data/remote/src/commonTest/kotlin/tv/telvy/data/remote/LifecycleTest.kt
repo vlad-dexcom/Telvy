@@ -141,11 +141,12 @@ class LifecycleTest {
         val storage = InMemorySecureStorage()
         withRemote(RemoteEnv(this, storage = storage)) {
             val firstScreen = storage.getString(RemoteStore.SCREEN_ID)
+            val firstUdn = storage.getString(RemoteStore.DIAL_UDN)
             remote.resetPairing()
             settle()
-            listOf(RemoteStore.APPROVED, RemoteStore.DIAL_UDN, RemoteStore.DENIED).forEach {
-                assertNull(storage.get(it), it)
-            }
+            listOf(RemoteStore.APPROVED, RemoteStore.DENIED).forEach { assertNull(storage.get(it), it) }
+            // The restart advertises a new DIAL UDN.
+            assertTrue(firstUdn != storage.getString(RemoteStore.DIAL_UDN))
             assertEquals(2, count("pairing/generate_screen_id"))
             val secondScreen = assertNotNull(storage.getString(RemoteStore.SCREEN_ID))
             assertTrue(firstScreen != secondScreen)

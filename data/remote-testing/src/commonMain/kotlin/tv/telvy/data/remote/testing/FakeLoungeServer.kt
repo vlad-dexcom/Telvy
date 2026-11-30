@@ -65,6 +65,9 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     private val lounges = HashMap<String, LinkedHashMap<String, Map<String, String>>>()
     private val tokenScreens = HashMap<String, String>()
     private var currentScreen = ""
+
+    // The screen's own lounge `device_id` (the bind `id`), listed in every loungeStatus like the real Lounge does.
+    private var screenDeviceId = "screen"
     private val remotes: LinkedHashMap<String, Map<String, String>>
         get() = lounges.getOrPut(currentScreen) { LinkedHashMap() }
     private val failures = ArrayDeque<Int>()
@@ -87,6 +90,9 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     /** Overrides the next lounge token (V1 tests). */
     public var tokenOverride: String? = null
+
+    /** When true, new bind sessions open without the initial `loungeStatus` (the screen must stay blocked). */
+    public var omitLoungeStatusOnBind: Boolean = false
 
     /** Lifetime of issued lounge tokens. */
     public var tokenLifetime: Duration = 14.days
@@ -170,9 +176,10 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     }
 
     private fun loungeStatusArgs(): JsonObject {
-        val devices = locked { remotes.values.toList() }
+        val (devices, own) = locked { remotes.values.toList() to screenDeviceId }
+        val screen = JsonObject(mapOf("type" to JsonPrimitive("LOUNGE_SCREEN"), "id" to JsonPrimitive(own)))
         val list = JsonArray(
-            listOf(JsonObject(mapOf("type" to JsonPrimitive("LOUNGE_SCREEN"), "id" to JsonPrimitive("screen")))) +
+            listOf(screen) +
                 devices.map { d -> JsonObject(d.mapValues { JsonPrimitive(it.value) }) },
         )
         return JsonObject(mapOf("devices" to JsonPrimitive(list.toString())))
@@ -201,7 +208,10 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     private fun MockRequestHandleScope.openSession(record: RecordedLoungeRequest): HttpResponseData {
         if (!authorized(record)) return text(HttpStatusCode.Unauthorized, "<HTML>Invalid lounge id token</HTML>")
-        locked { currentScreen = tokenScreens[record.query["loungeIdToken"]].orEmpty() }
+        locked {
+            currentScreen = tokenScreens[record.query["loungeIdToken"]].orEmpty()
+            screenDeviceId = record.query["id"].orEmpty()
+        }
         val status = loungeStatusArgs()
         val body = locked {
             sessionCounter++
@@ -212,7 +222,7 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
             val gsid = "GSESSIONSYNTH$sessionCounter"
             frame("[[${nextArrayId++},[\"c\",\"$sid\",\"\",8]]\n]\n") +
                 frame("[[${nextArrayId++},[\"S\",\"$gsid\"]]]\n") +
-                frame("[[${nextArrayId++},[\"loungeStatus\",$status]]]\n")
+                if (omitLoungeStatusOnBind) "" else frame("[[${nextArrayId++},[\"loungeStatus\",$status]]]\n")
         }
         return text(HttpStatusCode.OK, body)
     }

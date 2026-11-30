@@ -67,6 +67,9 @@ internal class PairingPolicy(
     private var untracked = false
     private var lastVia: PairingVia = PairingVia.Unknown
 
+    // A new bind session knows nobody until the first valid loungeStatus: commands stay blocked until then (P6).
+    private var awaitingStatus = true
+
     val connected: List<RemoteDevice> get() = members.values.mapNotNull { it.device }
 
     val requests: List<PairingRequest>
@@ -84,7 +87,7 @@ internal class PairingPolicy(
 
     /** P6. */
     val commandsBlocked: Boolean
-        get() = untracked || members.size > LoungeCommands.MAX_TRACKED_DEVICES ||
+        get() = awaitingStatus || untracked || members.size > LoungeCommands.MAX_TRACKED_DEVICES ||
             members.values.any { it.status != MemberStatus.Silent && it.status != MemberStatus.Allowed }
 
     fun isApproved(id: String): Boolean = state.approved.any { it.id == id }
@@ -95,6 +98,51 @@ internal class PairingPolicy(
         val next = (state.pendingRegistrations + 1).coerceAtMost(PairingState.MAX_PENDING_REGISTRATIONS)
         if (next == state.pendingRegistrations) return PolicyEffect()
         state = state.copy(pendingRegistrations = next)
+        return PolicyEffect(persist = true)
+    }
+
+    /** A new bind session opened: blocked until its first valid `loungeStatus`. */
+    fun sessionStarted() {
+        awaitingStatus = true
+    }
+
+    /** Everything the policy holds, so a change can be rolled back when persisting it fails. */
+    class Snapshot internal constructor(internal val restore: () -> Unit)
+
+    fun snapshot(): Snapshot {
+        val savedState = state
+        val savedDenied = denied
+        val savedMembers = members.values.map { m ->
+            Member(m.key, m.device, m.status, m.requestId).also { it.sessions = m.sessions }
+        }
+        val savedPrompts = HashMap(lastPrompt)
+        val savedVia = HashMap(requestVia)
+        val savedUntracked = untracked
+        val savedLastVia = lastVia
+        val savedAwaiting = awaitingStatus
+        return Snapshot {
+            state = savedState
+            denied = savedDenied
+            members.clear()
+            savedMembers.forEach { members[it.key] = it }
+            lastPrompt.clear()
+            lastPrompt.putAll(savedPrompts)
+            requestVia.clear()
+            requestVia.putAll(savedVia)
+            untracked = savedUntracked
+            lastVia = savedLastVia
+            awaitingStatus = savedAwaiting
+        }
+    }
+
+    fun restore(snapshot: Snapshot) {
+        snapshot.restore()
+    }
+
+    /** A DIAL registration counted by [registrationIssued] failed upstream: take the increment back. */
+    fun registrationFailed(): PolicyEffect {
+        if (state.pendingRegistrations == 0) return PolicyEffect()
+        state = state.copy(pendingRegistrations = state.pendingRegistrations - 1)
         return PolicyEffect(persist = true)
     }
 
@@ -122,6 +170,7 @@ internal class PairingPolicy(
 
     /** P1: `loungeStatus` is authoritative (members, their session counts, and the V10 overflow). */
     fun onStatus(devices: List<LoungeDevice>): PolicyEffect {
+        awaitingStatus = false
         val counts = devices.groupingBy { it.rawKey }.eachCount()
         var effect = PolicyEffect()
         members.values.filter { it.key !in counts }.forEach {
@@ -199,6 +248,10 @@ internal class PairingPolicy(
         state = state.copy(approved = approved, pendingRegistrations = pending)
         member.status = MemberStatus.Allowed
         member.requestId = null
+        // P7 (decision 15): approving while no other unapproved device is in the lounge clears the taint.
+        val othersBlocking = untracked || awaitingStatus || members.size > LoungeCommands.MAX_TRACKED_DEVICES ||
+            members.values.any { it !== member && it.status !in Unblocking }
+        if (!othersBlocking) state = state.copy(tainted = false)
         return PolicyEffect(persist = true, requestsChanged = true)
     }
 
@@ -227,6 +280,7 @@ internal class PairingPolicy(
         members.clear()
         requestVia.clear()
         untracked = false
+        awaitingStatus = true
     }
 
     /** Settings "Forget": the device leaves the approved list; if it is connected it now blocks (no silent rejoin). */

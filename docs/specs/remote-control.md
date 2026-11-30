@@ -310,9 +310,11 @@ Validation rules:
   text.
 - **V10** At most 16 devices are tracked per lounge session; more → `commandsBlocked` stays true until the count drops.
 
-**Rate limits** (token buckets, injected clock): incoming commands 10/s, burst 20, excess dropped; `PlayQueue` /
-`UpdateQueue` 1/s, burst 3; `remoteConnected` handling 1 prompt per device per 60 s and at most
-`MAX_PENDING_REQUESTS` pending; link-code requests 1 per 30 s; `register_pairing_code` 1 per 5 s and 20 per hour.
+**Rate limits** (token buckets, injected clock): incoming commands 10/s, burst 20, excess dropped (`getNowPlaying` and
+`getVolume` count too, since each answer is an outgoing POST); `PlayQueue` / `UpdateQueue` 1/s, burst 3;
+`remoteConnected` handling 1 prompt per device per 60 s and at most `MAX_PENDING_REQUESTS` pending; link-code requests
+1 per 30 s, failed attempts included; `register_pairing_code` 1 per 5 s and 20 per hour. The lounge token is refreshed
+1 h before `expiration`, checked before every poll.
 Outgoing state: `onStateChange`/`nowPlaying` on every change (coalesced to ≤ 4/s) plus a position report every 5 s
 while playing.
 
@@ -346,13 +348,20 @@ ID may have 128 characters and a name 40 code points, so 16/32 entries do not al
 Rules:
 
 - **P1 Tracking.** The set of devices in the lounge comes from `loungeStatus` (full list, authoritative) and
-  `remoteConnected` / `remoteDisconnected` (deltas). A *join* is a device ID appearing in that set.
+  `remoteConnected` / `remoteDisconnected` (deltas). A *join* is a device ID appearing in that set. Tracking fails
+  closed: a `loungeStatus` whose `devices` list is missing, unparsable or too long, or has any entry that does not
+  decode, is rejected as a whole (current members are kept). Only the entry with this screen's own lounge
+  `device_id` is excluded; the `type` field (the `device=` value a sender chooses when it binds) is never trusted, so a
+  sender binding as `LOUNGE_SCREEN` is tracked like any other member. Joins are counted per ID (one leave cannot hide a
+  second session with the same ID); a device without a valid ID gets its own key per join and leaves only through a
+  `loungeStatus`; joins beyond the internal tracking cap block until a valid `loungeStatus`.
 - **P2 Registration counter.** Every successful pairing registration (an accepted DIAL `POST /apps/YouTube` whose
   `register_pairing_code` succeeded, and every link-code display session, i.e. one `linkCodes()` collection that
   obtained at least one new code from `get_pairing_code`) increments `pendingRegistrations` (capped at 20). The
   4-minute refreshes of a displayed code and a second collector reusing the cached code do not increment it again, so
   the counter cannot run away while the code screen stays open (PR-R1 review). The new value is persisted before the
-  HTTP `201` is sent or the code is shown.
+  HTTP `201` is sent or the code is shown. For DIAL the increment is persisted **before** `register_pairing_code` is
+  called and taken back if that call fails, so there is no window in which a registered sender meets a zero counter.
 - **P3 Silent joins.** A join of an approved ID produces **no** prompt (only the non-modal notice, §3.8) only if, at
   the moment of the join, `pendingRegistrations == 0` **and** `tainted == false` **and** no other unapproved, pending,
   dismissed or denied device is in the lounge. Otherwise it produces a `PairingRequest` with `claimsApprovedId = true`.
@@ -362,11 +371,19 @@ Rules:
 - **P5 Denied IDs.** A join of an ID in the denied list produces no prompt; `commandsBlocked` is true while it is in
   the lounge.
 - **P6 Blocking.** `commandsBlocked` is true while any device in the lounge is not a silent approved join (P3), has a
-  pending request, was dismissed, or is denied. While it is true, **every** incoming command except channel
-  bookkeeping and device tracking is dropped, including commands that approved remotes may have sent.
+  pending request, was dismissed, or is denied, and from the start of every bind session until its first valid
+  `loungeStatus` has been processed. While it is true, **every** incoming command except channel bookkeeping and
+  device tracking is dropped (including `getNowPlaying`/`getVolume` and commands that approved remotes may have
+  sent), and no playback state is reported to the lounge; a fresh `nowPlaying` follows when blocking ends.
 - **P7 Allow** adds or refreshes `{id, name, kind, approvedAt}` in the approved list (oldest removed beyond
   `MAX_APPROVED_DEVICES`), decrements `pendingRegistrations` by one (not below 0), and recomputes `commandsBlocked`.
-  It does not clear `tainted`.
+  It clears `tainted` if, at that moment, no other unapproved device is in the lounge (no other pending, dismissed,
+  denied, ID-less or untracked member, and the session's member list is known); otherwise `tainted` stays (§7
+  decision 15).
+- **Persistence order (P2, P4, P7–P10).** Every policy change that touches the persisted state is computed, written
+  to `SecureStorage`, and only then committed and acted on (request emitted, commands unblocked, `201` sent, code
+  shown). If the write fails, the change is rolled back in memory and the runtime stops as
+  `Unavailable(SecureStorageUnavailable)` (§3.5); it never retries with an unpersisted state.
 - **P8 Deny** adds the ID to the denied list and **rotates the screen identity**: the bind channel is closed; a new
   screen ID, lounge token and lounge `device_id` are created; the approved list, `pendingRegistrations` and `tainted`
   are reset. Every remote is out, including the denied one, which held a permanent pairing to the old screen.
@@ -380,8 +397,11 @@ Rules:
   this network" option.
 
 Accepted consequences: phones that cast through the Cast button (DIAL) are prompted on every DIAL launch, because
-each launch is a new registration; a phone that rejoins through its existing link, with no new registration, on an
-untainted screen identity is silent. An attacker who copies an approved ID can provoke a Deny that blocks that ID until
+each launch is a new registration. The first pairing of a phone is an unknown join and taints the identity (P4); if
+the user allows it while no other unapproved device is present, the taint is cleared (P7), so later rejoins of that
+phone through its existing link, with no new registration, are silent. If another unapproved device was present at
+that approval (or has joined since), the identity stays tainted and every approved phone is prompted on each rejoin
+until a later clean approval or **Reset pairing**. An attacker who copies an approved ID can provoke a Deny that blocks that ID until
 **Reset pairing** (denial of service only).
 
 ### 3.5 Lifecycle and runtime (`:data:remote`)
@@ -392,7 +412,7 @@ untainted screen identity is silent. An attacker who copies an approved ID can p
 socket is open, no multicast lock is held and no Lounge request is in flight.
 
 - Turning the setting off, going to background (Android: no started activity for 10 s; Desktop: never), or a
-  `SecureStorage` failure stops everything within 2 s: the bind poll is cancelled (no goodbye message; the Lounge
+  `SecureStorage` failure (including any failed write of pairing state, §3.4) stops everything within 2 s: the bind poll is cancelled (no goodbye message; the Lounge
   times the screen out), sockets are closed, the multicast lock released, pending prompts
   cleared. Pairing data in `SecureStorage` is kept (§7 decision 7).
 - `DiscoveryEnabled` (§3.11) off → Lounge only (link code still works), no inbound socket at all.
@@ -568,6 +588,7 @@ public class FakeLoungeServer(clock: Clock, dispatcher: CoroutineDispatcher? = n
     public fun endPoll()
     public val openPolls: Int
     public fun sendLoungeStatus()
+    public var omitLoungeStatusOnBind: Boolean   // the session must stay blocked until a valid status (P6)
 }
 public class FakeRemoteControl : RemoteControl            // settable state/requests for UI tests
 public class FakeRemotePlaybackHub : RemotePlaybackHub    // emit commands, inspect registrations
@@ -607,7 +628,7 @@ public val RemoteDiscoveryEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey
 ## 4. Acceptance criteria
 
 Implementation is split into **PR-R1** (`:data:remote-api`, `:data:remote`, `:data:remote-testing`, Redactor, detekt
-rule: AC-1…AC-41, AC-65, AC-66, AC-68) and **PR-R2** (`:feature:remote`, player integration, settings, wiring, manifests: AC-42…AC-64, AC-67, AC-69; their data-layer parts land in PR-R1).
+rule: AC-1…AC-41, AC-65, AC-66, AC-68, AC-70) and **PR-R2** (`:feature:remote`, player integration, settings, wiring, manifests: AC-42…AC-64, AC-67, AC-69; their data-layer parts land in PR-R1).
 Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemorySecureStorage` /
 `UnavailableSecureStorage`, `FakeClock`, a test dispatcher and `RecordingLogSink`.
 
@@ -702,6 +723,10 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
   (persisted before the `201` / before the code is emitted, capped at 20); a failed registration does not; each Allow
   decrements it by one; with the counter > 0 an approved ID joining is prompted;
   after the counter returns to 0 on an untainted identity, an approved ID joins silently.
+- AC-70 Taint clear (§7 decision 15): approving a device while no other unapproved device is in the lounge clears
+  `tainted` (persisted), and the next reconnect of that known phone is silent; approving while another unapproved
+  device is present (pending or dismissed) keeps `tainted`; when the write fails, nothing is committed (the policy is
+  rolled back, the stored state stays tainted) and the runtime stops as `Unavailable`.
 - AC-67 `PairingRequest.claimsApprovedId` is true exactly for prompts about an ID in the approved list; the prompt
   shows the spoofing warning in that case (UI test in PR-R2).
 
@@ -942,3 +967,8 @@ No new third-party library is planned besides `androidx.lifecycle:lifecycle-proc
     permanent lounge pairing. Back or a timeout only dismisses, so nobody can force rotations while the screen is
     unattended. The costs are accepted: a prompt on every Cast-button (DIAL) launch, and re-linking all phones after a
     Deny.
+15. **When is the taint cleared?** *(added after the PR-R1 review; accepted by the user)* — **Decision:** when the user
+    approves a device while no other unapproved device is present in the lounge (§3.4 P7). If any other unapproved
+    device is present at the time of the approval, the taint is kept. Rotation (Deny, Reset pairing) also clears it.
+    The clear is persisted before it takes effect, like every policy change. Without this rule P3 silent joins could
+    never happen after the first device, since every first pairing is an unknown join (AC-70).

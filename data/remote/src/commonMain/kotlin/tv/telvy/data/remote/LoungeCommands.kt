@@ -90,7 +90,6 @@ internal object LoungeCommands {
     private val invalidKeys = AtomicLong(0)
 
     const val MAX_TRACKED_DEVICES: Int = 16
-    private const val SCREEN_TYPE = "LOUNGE_SCREEN"
     private const val MAX_DEVICE_LIST = 64
     private const val MAX_INDEX_DIGITS = 3
 
@@ -109,7 +108,12 @@ internal object LoungeCommands {
     )
 
     @Suppress("CyclomaticComplexMethod")
-    fun map(message: LoungeMessage, currentQueue: RemoteQueue?): Inbound {
+    /**
+     * [ownDeviceId] is this screen's lounge `device_id`: only that entry is not a remote. The `type` field is the
+     * `device=` value a sender chooses when it binds, so it is never trusted (a sender binding as `LOUNGE_SCREEN` is
+     * tracked like any other member).
+     */
+    fun map(message: LoungeMessage, currentQueue: RemoteQueue?, ownDeviceId: String? = null): Inbound {
         val name = message.name
         val args = message.payload.firstOrNull()
         simple[name]?.let { return Inbound.Command(it) }
@@ -122,10 +126,12 @@ internal object LoungeCommands {
             "setVolume" -> setVolume(name, args)
             "getNowPlaying" -> Inbound.QueryNowPlaying
             "getVolume" -> Inbound.QueryVolume
-            "remoteConnected" -> decode<DeviceArgs>(args)?.let { Inbound.Joined(device(it)) } ?: Inbound.Rejected(name)
+            "remoteConnected" -> decode<DeviceArgs>(args)?.let { a ->
+                if (ownDeviceId != null && a.id == ownDeviceId) Inbound.Noop else Inbound.Joined(device(a))
+            } ?: Inbound.Rejected(name)
             "remoteDisconnected" -> decode<DeviceArgs>(args)?.let { Inbound.Left(rawKey(it.id)) }
                 ?: Inbound.Rejected(name)
-            "loungeStatus" -> loungeStatus(name, args)
+            "loungeStatus" -> loungeStatus(name, args, ownDeviceId)
             "c" -> stringAt(message.payload, 0)?.let { Inbound.SessionId(it) } ?: Inbound.Rejected(name)
             "S" -> stringAt(message.payload, 0)?.let { Inbound.GSessionId(it) } ?: Inbound.Rejected(name)
             "noop" -> Inbound.Noop
@@ -178,20 +184,21 @@ internal object LoungeCommands {
         return Inbound.Command(RemoteCommand.SetVolume(volume, muted))
     }
 
-    private fun loungeStatus(name: String, args: JsonElement?): Inbound {
-        val a = decode<LoungeStatusArgs>(args) ?: return Inbound.Rejected(name)
-        val list = a.devices?.let { text ->
+    /**
+     * The authoritative member list (P1). Fails closed: a missing, unparsable or oversized `devices` list, or any entry
+     * that does not decode, rejects the whole status, so current members (and their blocking) are kept.
+     */
+    private fun loungeStatus(name: String, args: JsonElement?, ownDeviceId: String?): Inbound {
+        val list = decode<LoungeStatusArgs>(args)?.devices?.let { text ->
             try {
                 json.parseToJsonElement(text) as? JsonArray
             } catch (_: SerializationException) {
                 null
             }
-        } ?: return Inbound.Status(emptyList())
-        if (list.size > MAX_DEVICE_LIST) return Inbound.Rejected(name)
-        val devices = list.mapNotNull { decode<DeviceArgs>(it) }
-            .filter { it.type != SCREEN_TYPE }
-            .map(::device)
-        return Inbound.Status(devices)
+        }
+        if (list == null || list.size > MAX_DEVICE_LIST) return Inbound.Rejected(name)
+        val entries = list.map { decode<DeviceArgs>(it) ?: return Inbound.Rejected(name) }
+        return Inbound.Status(entries.filter { ownDeviceId == null || it.id != ownDeviceId }.map(::device))
     }
 
     fun device(args: DeviceArgs): LoungeDevice {

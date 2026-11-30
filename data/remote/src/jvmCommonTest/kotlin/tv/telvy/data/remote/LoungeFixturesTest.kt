@@ -18,7 +18,7 @@ class LoungeFixturesTest {
         assertEquals((0L..4L).toList(), open.map { it.arrayId })
         assertEquals("SIDSYNTH0001", (open[0].payload[0] as JsonPrimitive).content)
         // The screen itself is listed in loungeStatus and is not tracked as a remote.
-        assertEquals(emptyList(), (LoungeCommands.map(open[2], null) as Inbound.Status).devices)
+        assertEquals(emptyList(), (LoungeCommands.map(open[2], null, "DEVICEIDSYNTH0001") as Inbound.Status).devices)
         val polls = runBlocking {
             val channel = io.ktor.utils.io.ByteReadChannel(RemoteFixtures.lounge("poll-noop.txt"))
             generateSequence { runBlocking { LoungeFraming.readChunk(channel) } }.toList()

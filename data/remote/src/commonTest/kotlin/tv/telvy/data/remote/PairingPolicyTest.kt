@@ -210,10 +210,8 @@ class PairingPolicyTest {
             settle()
             remote.approve(request("phone-1").id)
             settle()
-            // Allow does not clear the taint from the unknown join (P7); reset it for this scenario's restart.
+            // Allowed with no other unapproved device present: the taint is cleared (P7, decision 15).
         }
-        val stored = RemoteStore(storage)
-        stored.savePairingState(stored.pairingState().copy(tainted = false))
         withRemote(RemoteEnv(this, storage = storage)) {
             assertEquals(0, pairingState().pendingRegistrations)
             server.connectRemote("phone-1", "Phone")
@@ -233,7 +231,7 @@ class PairingPolicyTest {
             settle()
             assertEquals(2, running.connected.size)
             // phone-2 left without a remoteDisconnected; the next loungeStatus no longer lists it.
-            val status = "[{\"id\":\"screen\",\"type\":\"LOUNGE_SCREEN\"},{\"id\":\"phone-1\",\"name\":\"Phone\"}]"
+            val status = "[{\"id\":\"phone-1\",\"name\":\"Phone\"}]"
             server.sendCommand("loungeStatus", mapOf("devices" to status))
             settle()
             assertEquals(listOf("phone-1"), running.connected.map { it.id.value })
@@ -263,6 +261,7 @@ class PairingPolicyTest {
         // More than 16 tracked devices keep commands blocked, even if every one of them is approved.
         val approved = (1..17).map { ApprovedEntry("a$it", "A", RemoteDeviceKind.Phone, 0) }
         val policy = PairingPolicy(PairingState(approved), emptyList(), Clock.System) { "r" }
+        policy.onStatus(emptyList())
         (1..16).forEach { policy.onJoin(LoungeDevice("a$it", "a$it", "A", RemoteDeviceKind.Phone)) }
         assertFalse(policy.commandsBlocked)
         policy.onJoin(LoungeDevice("a17", "a17", "A", RemoteDeviceKind.Phone))

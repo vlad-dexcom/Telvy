@@ -160,7 +160,7 @@ class LoungeChannelTest {
             hub.register(target)
             settle()
             advance(1.seconds)
-            val nowPlaying = server.outgoing.first { it.name == "nowPlaying" }
+            val nowPlaying = server.outgoing.last { it.name == "nowPlaying" }
             assertEquals(
                 setOf("videoId", "currentTime", "duration", "state", "listId", "currentIndex", "loadedTime"),
                 nowPlaying.fields.keys,

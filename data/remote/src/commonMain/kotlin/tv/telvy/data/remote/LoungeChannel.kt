@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import tv.telvy.core.common.Log
+import tv.telvy.core.security.SecureStorageUnavailableException
 import tv.telvy.data.remote.api.LoungeStatus
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -34,6 +35,7 @@ internal class LoungeChannel(
     private val tokens: TokenSource,
     private val random: Random,
     private val onStatus: (LoungeStatus) -> Unit,
+    private val onSessionStart: suspend () -> Unit,
     private val onMessage: suspend (LoungeMessage) -> Unit,
 ) {
     private val outgoing = Channel<List<OutgoingMessage>>(OUTGOING_BUFFER, BufferOverflow.DROP_OLDEST)
@@ -89,8 +91,11 @@ internal class LoungeChannel(
                     failures = 0
                     refreshedAfterAuthError = false
                 })
-                Outcome.Backoff
+                // Normal return: the token was refreshed early; reconnect with it right away.
+                Outcome.Reconnect
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecureStorageUnavailableException) {
                 throw e
             } catch (_: InvalidCredentialException) {
                 Outcome.Offline
@@ -121,6 +126,7 @@ internal class LoungeChannel(
                     refreshToken()
                 }
                 Outcome.Backoff -> delay(backoff(failures++))
+                Outcome.Reconnect -> Unit
             }
         }
     }
@@ -131,6 +137,8 @@ internal class LoungeChannel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: InvalidCredentialException) {
+            throw e
+        } catch (e: SecureStorageUnavailableException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             Log.d(TAG) { "Token refresh failed: ${e::class.simpleName}" }
@@ -144,6 +152,7 @@ internal class LoungeChannel(
         pendingSid = null
         pendingGsid = null
         val initial = api.openBind(identity, currentToken, rid++)
+        onSessionStart()
         initial.forEach { handle(it) }
         val opened = BindSession(
             pendingSid ?: throw LoungeProtocolException("No SID"),
@@ -154,6 +163,8 @@ internal class LoungeChannel(
         // Only a successfully processed poll chunk resets the error counters, so backoff keeps growing and
         // consecutive protocol errors are counted across reconnects (AC-11).
         while (true) {
+            // The early (1 h before expiration) refresh happens before every poll, not only on reconnect.
+            if (tokens.current() !== currentToken) return
             api.poll(identity, currentToken, opened, aid) { chunk ->
                 chunk.forEach { handle(it) }
                 onHealthy()
@@ -183,7 +194,7 @@ internal class LoungeChannel(
         return base * (1.0 - JITTER + random.nextDouble() * 2 * JITTER)
     }
 
-    private enum class Outcome { Offline, NewSession, RefreshToken, Backoff }
+    private enum class Outcome { Offline, NewSession, RefreshToken, Backoff, Reconnect }
 
     companion object {
         const val MAX_PROTOCOL_ERRORS: Int = 5

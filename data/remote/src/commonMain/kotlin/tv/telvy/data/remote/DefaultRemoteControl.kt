@@ -2,6 +2,7 @@ package tv.telvy.data.remote
 
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -76,6 +78,8 @@ public class DefaultRemoteControl(
     private val mutableRequests = MutableStateFlow<List<PairingRequest>>(emptyList())
     private var session: Session? = null
     private var linkCode: Pair<String, Instant>? = null
+    private var lastLinkAttempt: Instant? = null
+    private val restarts = MutableStateFlow(0)
     private val linkCodeMutex = Mutex()
     private val channelDispatcher = dispatchers.io.limitedParallelism(1)
 
@@ -90,8 +94,18 @@ public class DefaultRemoteControl(
     internal var droppedCommands: Int = 0
         private set
 
+    private data class Inputs(
+        val enabled: Boolean,
+        val discoveryEnabled: Boolean,
+        val foreground: Boolean,
+        val restart: Int,
+    )
+
     private class Session(val policy: PairingPolicy, val reporter: StatusReporter) {
         val rotations = Channel<Unit>(Channel.CONFLATED)
+
+        /** Completed when a SecureStorage write failed: the session stops as Unavailable (§3.5). */
+        val failed = CompletableDeferred<Unit>()
 
         /** Incremented by every rotation; work of an older identity is dropped (its channel may still deliver). */
         var generation = 0
@@ -116,11 +130,10 @@ public class DefaultRemoteControl(
                 settings.observe(AppSettings.RemoteControlEnabled),
                 settings.observe(AppSettings.RemoteDiscoveryEnabled),
                 visibility.isForeground,
-            ) { enabled, discoveryEnabled, foreground -> Triple(enabled, discoveryEnabled, foreground) }
+                restarts,
+            ) { enabled, discoveryEnabled, foreground, restart -> Inputs(enabled, discoveryEnabled, foreground, restart) }
                 .distinctUntilChanged()
-                .collectLatest { (enabled, discoveryEnabled, foreground) ->
-                    runFor(enabled, discoveryEnabled, foreground)
-                }
+                .collectLatest { runFor(it.enabled, it.discoveryEnabled, it.foreground) }
         }
     }
 
@@ -189,8 +202,12 @@ public class DefaultRemoteControl(
         }
         while (true) {
             val job = launch { runIdentity(current) }
-            current.rotations.receive()
+            val rotated = select {
+                current.rotations.onReceive { true }
+                current.failed.onAwait { false }
+            }
             job.cancelAndJoin()
+            if (!rotated) throw SecureStorageUnavailableException("Secure storage write failed")
         }
     }
 
@@ -228,13 +245,21 @@ public class DefaultRemoteControl(
                 return fresh
             }
         }
-        val channel = LoungeChannel(api, identity, tokens, random, { setLounge(current, generation, it) }) {
-            onMessage(current, generation, it)
-        }
+        val channel = LoungeChannel(
+            api = api,
+            identity = identity,
+            tokens = tokens,
+            random = random,
+            onStatus = { setLounge(current, generation, it) },
+            onSessionStart = { onSessionStart(current, generation) },
+            onMessage = { onMessage(current, generation, it) },
+        )
         mutex.withLock { if (current.generation == generation) current.channel = channel }
         try {
             // One thread per channel: its send and bind loops share AID/RID/ofs/session state.
             withContext(channelDispatcher) { channel.run() }
+        } catch (_: SecureStorageUnavailableException) {
+            current.failed.complete(Unit)
         } finally {
             mutex.withLockNonCancellable { if (current.channel === channel) current.channel = null }
         }
@@ -281,35 +306,53 @@ public class DefaultRemoteControl(
             identity
         }
 
+    /** A new bind session: commands are blocked until its first valid `loungeStatus` (P1, P6). */
+    private suspend fun onSessionStart(source: Session, generation: Int) {
+        mutex.withLock {
+            if (session !== source || source.generation != generation) return
+            source.policy.sessionStarted()
+            publish()
+        }
+    }
+
     @Suppress("CyclomaticComplexMethod")
     private suspend fun onMessage(source: Session, generation: Int, message: LoungeMessage) {
         mutex.withLock {
             val current = session ?: return
             // Messages of a rotated identity's channel (still draining) never reach the new policy.
             if (current !== source || current.generation != generation) return
-            when (val inbound = LoungeCommands.map(message, hub.queue.value)) {
+            val inbound = LoungeCommands.map(message, hub.queue.value, current.identity?.deviceId)
+            try {
+                onInbound(current, inbound)
+            } catch (_: SecureStorageUnavailableException) {
+                // The session is failing (commit() rolled the policy back); nothing of this message applies.
+            }
+        }
+    }
+
+    /** Caller holds [mutex]. */
+    private suspend fun onInbound(current: Session, inbound: Inbound) {
+        when (inbound) {
                 is Inbound.Command -> onCommand(current, inbound.command)
-                Inbound.QueryNowPlaying -> if (!current.policy.commandsBlocked) {
-                    current.channel?.send(current.reporter.nowPlaying())
-                } else {
-                    droppedCommands++
-                }
-                Inbound.QueryVolume -> if (!current.policy.commandsBlocked) {
-                    current.channel?.send(current.reporter.volume())
-                } else {
-                    droppedCommands++
-                }
-                is Inbound.Joined -> apply(current.policy.onJoin(inbound.device))
-                is Inbound.Left -> apply(current.policy.onLeave(inbound.rawKey))
-                is Inbound.Status -> apply(current.policy.onStatus(inbound.devices))
+                Inbound.QueryNowPlaying -> if (allowQuery(current)) current.channel?.send(current.reporter.nowPlaying())
+                Inbound.QueryVolume -> if (allowQuery(current)) current.channel?.send(current.reporter.volume())
+                is Inbound.Joined -> commit(current) { it.onJoin(inbound.device) }
+                is Inbound.Left -> commit(current) { it.onLeave(inbound.rawKey) }
+                is Inbound.Status -> commit(current) { it.onStatus(inbound.devices) }
                 is Inbound.Ignored -> {
                     ignoredCommands++
                     Log.d(TAG) { "Ignored remote command: ${loggableName(inbound.name)}" }
                 }
                 is Inbound.Rejected -> droppedCommands++
                 is Inbound.SessionId, is Inbound.GSessionId, Inbound.Noop -> Unit
-            }
         }
+    }
+
+    /** Queries are answered only while unblocked, and count against the command rate limit (each is a POST). */
+    private fun allowQuery(current: Session): Boolean {
+        val allowed = !current.policy.commandsBlocked && commandBucket.tryAcquire()
+        if (!allowed) droppedCommands++
+        return allowed
     }
 
     private fun onCommand(current: Session, command: RemoteCommand) {
@@ -322,46 +365,85 @@ public class DefaultRemoteControl(
         }
     }
 
-    /** Persists first (P2, P4), then publishes. Caller holds [mutex]. */
-    private suspend fun apply(effect: PolicyEffect) {
-        if (effect.persist) persistPairingState()
+    /**
+     * Applies [change] to the policy and persists the result **before** it is published or acted on (P2, P4, P7). If
+     * the write fails, the policy is rolled back, the session fails (Unavailable, §3.5) and
+     * [SecureStorageUnavailableException] is thrown. Returns null when [change] did nothing. Caller holds [mutex].
+     */
+    private suspend fun commit(
+        current: Session,
+        persistDenied: Boolean = false,
+        change: (PairingPolicy) -> PolicyEffect?,
+    ): PolicyEffect? {
+        val policy = current.policy
+        val snapshot = policy.snapshot()
+        val effect = change(policy) ?: return null
+        try {
+            if (effect.persist) {
+                policy.trimApproved(store::fits)
+                store.savePairingState(policy.state)
+            }
+            if (persistDenied) {
+                policy.trimDenied(store::fits)
+                store.saveDenied(policy.denied)
+            }
+        } catch (e: CancellationException) {
+            policy.restore(snapshot)
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            policy.restore(snapshot)
+            current.failed.complete(Unit)
+            Log.w(TAG) { "Secure storage write failed: ${e::class.simpleName}" }
+            throw SecureStorageUnavailableException("Secure storage write failed", e)
+        }
         publish()
-    }
-
-    private suspend fun persistPairingState() {
-        val policy = session?.policy ?: return
-        policy.trimApproved(store::fits)
-        store.savePairingState(policy.state)
+        return effect
     }
 
     /** DIAL `POST /apps/YouTube` (§3.6, P2): registers the code, persists the counter, then answers `201`. */
     @Suppress("ReturnCount")
     private suspend fun onDialLaunch(pairingCode: String): DialLaunchResult {
         if (!Validation.isPairingCode(pairingCode)) return DialLaunchResult.Rejected
-        val identity = mutex.withLock {
-            if (!registerLimiter.tryAcquire(Unit)) return DialLaunchResult.RateLimited
-            session?.identity
-        } ?: return DialLaunchResult.Rejected
+        // P2: the counter goes up (persisted) before the code is registered, so there is no window in which a
+        // registered sender could join while the counter still allows silent joins; a failure takes it back.
+        var counted = false
+        val (current, identity) = try {
+            mutex.withLock {
+                if (!registerLimiter.tryAcquire(Unit)) return DialLaunchResult.RateLimited
+                val current = session ?: return DialLaunchResult.Rejected
+                val identity = current.identity ?: return DialLaunchResult.Rejected
+                counted = commit(current) { it.registrationIssued(PairingVia.Discovery) }?.persist == true
+                current to identity
+            }
+        } catch (_: SecureStorageUnavailableException) {
+            return DialLaunchResult.Rejected
+        }
         return try {
             api.registerPairingCode(identity, pairingCode)
-            mutex.withLock {
-                val policy = session?.takeIf { it.identity === identity }?.policy ?: return DialLaunchResult.Rejected
-                apply(policy.registrationIssued(PairingVia.Discovery))
-            }
             DialLaunchResult.Created
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             Log.d(TAG) { "Pairing code registration failed: ${e::class.simpleName}" }
+            if (counted) {
+                try {
+                    mutex.withLock {
+                        if (session === current && current.identity === identity) {
+                            commit(current) { it.registrationFailed() }
+                        }
+                    }
+                } catch (_: SecureStorageUnavailableException) {
+                    // The session is failing anyway.
+                }
+            }
             DialLaunchResult.Rejected
         }
     }
 
     override suspend fun approve(requestId: PairingRequestId): RemoteResult = guarded {
         mutex.withLock {
-            val policy = session?.policy ?: return@guarded RemoteResult.Failed(RemoteError.NotRunning)
-            val effect = policy.approve(requestId) ?: return@guarded RemoteResult.Failed(RemoteError.NotFound)
-            apply(effect)
+            val current = session ?: return@guarded RemoteResult.Failed(RemoteError.NotRunning)
+            commit(current) { it.approve(requestId) } ?: return@guarded RemoteResult.Failed(RemoteError.NotFound)
         }
         RemoteResult.Ok
     }
@@ -369,9 +451,8 @@ public class DefaultRemoteControl(
     override suspend fun deny(requestId: PairingRequestId): RemoteResult = guarded {
         mutex.withLock {
             val current = session ?: return@guarded RemoteResult.Failed(RemoteError.NotRunning)
-            current.policy.deny(requestId) ?: return@guarded RemoteResult.Failed(RemoteError.NotFound)
-            current.policy.trimDenied(store::fits)
-            store.saveDenied(current.policy.denied)
+            commit(current, persistDenied = true) { policy -> policy.deny(requestId)?.let { PolicyEffect() } }
+                ?: return@guarded RemoteResult.Failed(RemoteError.NotFound)
             rotate(current, clearDenied = false)
         }
         RemoteResult.Ok
@@ -379,19 +460,18 @@ public class DefaultRemoteControl(
 
     override suspend fun dismiss(requestId: PairingRequestId): RemoteResult = guarded {
         mutex.withLock {
-            val policy = session?.policy ?: return@guarded RemoteResult.Failed(RemoteError.NotRunning)
-            apply(policy.dismiss(requestId) ?: return@guarded RemoteResult.Failed(RemoteError.NotFound))
+            val current = session ?: return@guarded RemoteResult.Failed(RemoteError.NotRunning)
+            commit(current) { it.dismiss(requestId) } ?: return@guarded RemoteResult.Failed(RemoteError.NotFound)
         }
         RemoteResult.Ok
     }
 
     override suspend fun forgetDevice(id: RemoteDeviceId): RemoteResult = guarded {
         mutex.withLock {
-            val policy = session?.policy
-            if (policy != null) {
-                if (!policy.forget(id.value)) return@guarded RemoteResult.Failed(RemoteError.NotFound)
-                persistPairingState()
-                publish()
+            val current = session
+            if (current != null) {
+                commit(current) { if (it.forget(id.value)) PolicyEffect(persist = true) else null }
+                    ?: return@guarded RemoteResult.Failed(RemoteError.NotFound)
             } else {
                 val stored = store.pairingState()
                 if (stored.approved.none { it.id == id.value }) return@guarded RemoteResult.Failed(RemoteError.NotFound)
@@ -406,6 +486,8 @@ public class DefaultRemoteControl(
             store.clearAll()
             session?.let { rotate(it, clearDenied = true) }
         }
+        // A full restart, so discovery advertises the new DIAL UDN as well.
+        restarts.value++
         RemoteResult.Ok
     }
 
@@ -413,11 +495,19 @@ public class DefaultRemoteControl(
     private suspend fun rotate(current: Session, clearDenied: Boolean) {
         current.generation++
         current.channel = null
-        store.clearIdentity()
+        try {
+            store.clearIdentity()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            current.failed.complete(Unit)
+            throw SecureStorageUnavailableException("Secure storage write failed", e)
+        }
         current.policy.rotate(clearDenied)
         current.identity = null
         current.token = null
         linkCode = null
+        lastLinkAttempt = null
         hub.clearQueue()
         current.rotations.trySend(Unit)
         publish()
@@ -429,14 +519,18 @@ public class DefaultRemoteControl(
         while (true) {
             val (next, fresh) = obtainLinkCode()
             if (next is LinkCodeState.Code && fresh && !counted) {
-                // One P2 increment per display session (AC-66), persisted before the code is shown.
-                val persisted = mutex.withLock {
-                    val policy = session?.policy ?: return@withLock false
-                    apply(policy.registrationIssued(PairingVia.LinkCode))
-                    true
+                // One P2 increment per display session (AC-66), persisted before the code is shown; never throws.
+                val error = try {
+                    mutex.withLock {
+                        val current = session ?: return@withLock RemoteError.NotRunning
+                        commit(current) { it.registrationIssued(PairingVia.LinkCode) }
+                        null
+                    }
+                } catch (_: SecureStorageUnavailableException) {
+                    RemoteError.SecureStorageUnavailable
                 }
-                if (!persisted) {
-                    emit(LinkCodeState.Failed(RemoteError.NotRunning))
+                if (error != null) {
+                    emit(LinkCodeState.Failed(error))
                     return@flow
                 }
                 counted = true
@@ -453,6 +547,11 @@ public class DefaultRemoteControl(
         linkCode?.takeIf { now - it.second < RemoteLimits.LINK_CODE_INTERVAL }?.let { (digits, issued) ->
             return@withLock LinkCodeState.Code(digits, issued + RemoteLimits.LINK_CODE_VALIDITY) to false
         }
+        // 1 request per 30 s, failures included.
+        lastLinkAttempt?.takeIf { now - it < RemoteLimits.LINK_CODE_INTERVAL }?.let {
+            return@withLock LinkCodeState.Failed(RemoteError.RateLimited) to false
+        }
+        lastLinkAttempt = now
         val (identity, token) = mutex.withLock { session?.identity to session?.token }
         if (identity == null || token == null) return@withLock LinkCodeState.Failed(RemoteError.NotRunning) to false
         try {
