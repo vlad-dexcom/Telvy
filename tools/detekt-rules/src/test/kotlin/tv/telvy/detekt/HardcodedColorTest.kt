@@ -36,6 +36,19 @@ class HardcodedColorTest {
         assertFindings(1, "package tv.telvy.feature.x\nval c = androidx.compose.ui.graphics.Color(0xFF123456)")
     }
 
+    /** designsystem-v2 AC-5 (D1 review note): an aliased import of the Compose Color is still reported. */
+    @Test
+    fun ac5ReportsAliasedColorImport() {
+        val code = """
+            package tv.telvy.feature.x
+            import androidx.compose.ui.graphics.Color as C
+            val c = C(0xFF123456)
+            val black = C.Black
+        """.trimIndent()
+        assertFindings(1, code)
+        assertFindings(0, "package tv.telvy.feature.x\nimport java.awt.Color as C\nval c = C(1, 2, 3)")
+    }
+
     @Test
     fun ac5AllowsColorLiteralsInTheDesignSystemThemePackage() {
         val code = """
