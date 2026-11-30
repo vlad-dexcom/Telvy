@@ -37,6 +37,10 @@
     <uses-feature
         android:name="android.hardware.touchscreen"
         android:required="false" />
+    <!-- remote-control: the Wi-Fi permissions must not exclude Ethernet-only TVs (Lounge and link code work there). -->
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
     <!-- RECORD_AUDIO must not imply a required microphone (TVs have it in the remote, if at all). -->
     <uses-feature
         android:name="android.hardware.microphone"
