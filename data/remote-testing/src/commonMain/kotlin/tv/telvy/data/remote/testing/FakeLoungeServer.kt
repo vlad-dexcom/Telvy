@@ -60,7 +60,12 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     private val lockFlag = AtomicInt(0)
     private val recorded = mutableListOf<RecordedLoungeRequest>()
     private val sent = mutableListOf<OutgoingMessage>()
-    private val remotes = LinkedHashMap<String, Map<String, String>>()
+    // Lounge members per screen ID: a new screen identity (Deny / Reset pairing) starts with an empty lounge.
+    private val lounges = HashMap<String, LinkedHashMap<String, Map<String, String>>>()
+    private val tokenScreens = HashMap<String, String>()
+    private var currentScreen = ""
+    private val remotes: LinkedHashMap<String, Map<String, String>>
+        get() = lounges.getOrPut(currentScreen) { LinkedHashMap() }
     private val failures = ArrayDeque<Int>()
     private val polls = AtomicInt(0)
     private var screenCounter = 0
@@ -195,6 +200,7 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     private fun MockRequestHandleScope.openSession(record: RecordedLoungeRequest): HttpResponseData {
         if (!authorized(record)) return text(HttpStatusCode.Unauthorized, "<HTML>Invalid lounge id token</HTML>")
+        locked { currentScreen = tokenScreens[record.query["loungeIdToken"]].orEmpty() }
         val status = loungeStatusArgs()
         val body = locked {
             sessionCounter++
@@ -250,7 +256,10 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     private fun MockRequestHandleScope.tokenBatch(screenId: String): HttpResponseData {
         val token = locked {
-            (tokenOverride ?: "AGdO5pSYNTHETICLOUNGETOKEN${++tokenCounter}xxxxxxxx").also { tokenOverride = null }
+            (tokenOverride ?: "AGdO5pSYNTHETICLOUNGETOKEN${++tokenCounter}xxxxxxxx").also {
+                tokenOverride = null
+                tokenScreens[it] = screenId
+            }
         }
         val expiration = (clock.now() + tokenLifetime).toEpochMilliseconds()
         val json = """{"screens":[{"screenId":"$screenId","loungeToken":"$token","expiration":$expiration}]}"""
