@@ -20,6 +20,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.requestFocus
@@ -31,7 +32,10 @@ import tv.telvy.core.designsystem.input.InputMode
 import tv.telvy.core.designsystem.input.LocalInputMode
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.core.designsystem.theme.darkTelvyColors
+import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -65,10 +69,32 @@ class FocusHighlightTest {
         return !unfocused.samePixels(capture())
     }
 
-    /** AC-15: focused element renders differently in Remote mode. */
+    /**
+     * AC-15: focused element renders differently in Remote mode. Updated for designsystem-v2 AC-30: the v2 ring is
+     * drawn outside the element's bounds (inside them only the scaled content), never over the content.
+     */
     @Test
     fun ac15RemoteFocusedRendersHighlight() = runComposeUiTest {
         assertTrue(focusedDiffersFromUnfocused(InputMode.Remote))
+        val ring = darkTelvyColors().focusRing
+        val map = capture().toPixelMap()
+        val frame = onNodeWithTag("frame").getBoundsInRoot()
+        val target = onNodeWithTag("target").getBoundsInRoot()
+        val scale = map.width / (frame.right - frame.left).value
+        val left = ((target.left - frame.left).value * scale).roundToInt()
+        val top = ((target.top - frame.top).value * scale).roundToInt()
+        val right = ((target.right - frame.left).value * scale).roundToInt()
+        val bottom = ((target.bottom - frame.top).value * scale).roundToInt()
+        var inside = 0
+        var outside = 0
+        for (y in 0 until map.height) {
+            for (x in 0 until map.width) {
+                if (map[x, y] != ring) continue
+                if (x in left until right && y in top until bottom) inside++ else outside++
+            }
+        }
+        assertEquals(0, inside, "no focusRing pixels inside the bounds")
+        assertTrue(outside > 0, "focusRing pixels outside the bounds")
     }
 
     /** AC-15: no highlight in Touch mode. */

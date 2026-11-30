@@ -116,10 +116,10 @@ class ThemeV2UiTest {
 
     private val expectations = listOf(
         Expectation("primary", { it.primary }, { it.onPrimary }),
-        Expectation("secondary", { it.surfaceVariant }, { it.onSurfaceVariant }),
-        Expectation("chip", { it.surfaceVariant }, { it.onSurfaceVariant }),
+        Expectation("secondary", { it.surfaceVariant }, { it.onSurface }),
+        Expectation("chip", { it.surface }, { it.onSurfaceVariant }),
         Expectation("chipSelected", { it.primary }, { it.onPrimary }),
-        Expectation("card", { it.surfaceVariant }, { it.onSurface }),
+        Expectation("card", { it.surface }, { it.onSurface }),
         Expectation("surface", { it.surface }, { it.onSurface }),
         Expectation("text", { it.background }, { it.onBackground }),
         Expectation("loading", { it.background }, { it.onBackground }),
@@ -140,7 +140,8 @@ class ThemeV2UiTest {
     /**
      * designsystem-v2 AC-4: TelvyButton (both styles), TelvyChip (selected and not), TelvyCard, TelvySurface,
      * TelvyText and TelvyLoading under a synthetic palette render differently from dark, and their fill and text
-     * pixels equal the synthetic roles — a new ThemeVariant needs no component change.
+     * pixels equal the synthetic roles — a new ThemeVariant needs no component change. Fill/text roles follow the
+     * PR-D2 component styles of §3.7 (secondary text `onSurface`, chip and card fill `surface`).
      */
     @Test
     fun ac4ComponentsUseTokensOnly() {
@@ -152,7 +153,7 @@ class ThemeV2UiTest {
                 val s = synthPixels.getValue(e.tag)
                 val d = darkPixels.getValue(e.tag)
                 assertFalse(s.same(d), "${e.tag}: synthetic rendering equals dark")
-                assertEquals(e.fill(synthetic), s[1, s.height / 2], "${e.tag}: fill")
+                assertEquals(e.fill(synthetic), s[FILL_SAMPLE_X, s.height / 2], "${e.tag}: fill")
                 assertTrue(s.contains(e.text(synthetic)), "${e.tag}: text in ${e.text(synthetic)}")
                 assertFalse(s.contains(e.fill(dark)) && e.fill(dark) != e.fill(synthetic), "${e.tag}: dark fill leaked")
             }
@@ -270,6 +271,9 @@ class ThemeV2UiTest {
 
     private companion object {
         const val GLYPHS = "ЖЖЖ"
+
+        /** 2dp at density 3: inside the fill, past the 1dp `outline` hairline of PR-D2's bordered styles. */
+        const val FILL_SAMPLE_X = 6
         const val CYRILLIC = "Съешь ещё этих мягких булок"
         const val LATIN = "Sphinx of black quartz, judge my vow"
     }
