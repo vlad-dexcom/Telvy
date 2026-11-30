@@ -48,5 +48,4 @@ internal object FixtureScrubber {
     fun scrubHeaders(headers: Map<String, List<String>>): Map<String, List<String>> =
         headers.filterKeys { it.lowercase() !in droppedHeaders }
             .mapValues { (_, values) -> values.map(::scrubText) }
-
 }

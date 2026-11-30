@@ -54,7 +54,10 @@ class FixtureReplayTest : LogCheckingTest() {
     fun bodyHashIgnoresTheContentPlaybackNonceOnly() {
         fun body(cpn: String, videoId: String = "rfscVS0vtbw") =
             """{"context":{},"videoId":"$videoId","cpn":"$cpn","contentCheckOk":true}""".encodeToByteArray()
-        assertEquals(FixtureRequestKey.bodyHash(body("lTD_4sEzeh8XsGq9")), FixtureRequestKey.bodyHash(body("GD8wTCSf0-1_dBNw")))
+        assertEquals(
+            FixtureRequestKey.bodyHash(body("lTD_4sEzeh8XsGq9")),
+            FixtureRequestKey.bodyHash(body("GD8wTCSf0-1_dBNw"))
+        )
         assertNotEquals(FixtureRequestKey.bodyHash(body("a")), FixtureRequestKey.bodyHash(body("a", "dQw4w9WgXcQ")))
         assertEquals(null, FixtureRequestKey.bodyHash(null))
     }

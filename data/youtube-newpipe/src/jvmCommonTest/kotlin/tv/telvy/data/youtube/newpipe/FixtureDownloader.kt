@@ -46,7 +46,9 @@ internal class FixtureDownloader(resourceDir: String) : Downloader() {
     override fun execute(request: Request): Response {
         val url = FixtureRequestKey.url(request.url())
         val bodyHash = FixtureRequestKey.bodyHash(request.dataToSend())
-        val matching = exchanges.indices.filter { FixtureRequestKey.matches(exchanges[it], request.httpMethod(), url, bodyHash) }
+        val matching = exchanges.indices.filter {
+            FixtureRequestKey.matches(exchanges[it], request.httpMethod(), url, bodyHash)
+        }
         val index = matching.firstOrNull { !used[it] } ?: matching.lastOrNull()
         if (index == null) {
             unexpected += "${request.httpMethod()} $url"
@@ -76,8 +78,9 @@ internal class FixtureRecorder(private val delegate: Downloader, private val sce
 
     @Synchronized
     override fun execute(request: Request): Response {
+        val keyUrl = FixtureRequestKey.url(request.url())
         val bodyHash = FixtureRequestKey.bodyHash(request.dataToSend())
-        if (existing.any { FixtureRequestKey.matches(it, request.httpMethod(), FixtureRequestKey.url(request.url()), bodyHash) }) {
+        if (existing.any { FixtureRequestKey.matches(it, request.httpMethod(), keyUrl, bodyHash) }) {
             return replay!!.execute(request)
         }
         val url = FixtureScrubber.scrubText(request.url())
