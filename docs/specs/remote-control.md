@@ -6,7 +6,7 @@ LAN interface, explicit pairing confirmation on the TV, off by default, pairing 
 `library` ([spec](library.md)); also uses `player-api` ([spec](player-api.md)), `features-public`
 ([spec](features-public.md), player-ui), `auth` ([spec](auth.md)), `core-modules` ([spec](core-modules.md)) and
 `settings-feature` ([spec](settings-feature.md)).
-Status: **draft** (open questions in §7, each with a proposed answer). The implementation PRs must reference the
+Status: **accepted** (decisions in §7). The implementation PRs must reference the
 acceptance-criteria IDs (`AC-n`) below in test names/KDoc and in their descriptions.
 
 ## 1. Goal
@@ -23,7 +23,7 @@ Two transports, one control channel:
 | **Link with TV code** | Telvy asks the Lounge for a 12-digit pairing code and shows it; the user types it on the phone. | Lounge (HTTPS) |
 | **DIAL discovery** (optional sub-feature) | SSDP responder + DIAL REST app endpoint so the phone on the same Wi-Fi shows Telvy in its Cast list. The phone's `POST /apps/YouTube` carries a one-time `pairingCode` that Telvy registers with the Lounge. | Inbound, LAN only: UDP 1900 multicast + one HTTP listener bound to the LAN address |
 
-Receivers: **Android TV** and **Desktop** (§7 Q1). Android phones/tablets are not receivers.
+Receivers: **Android TV** and **Desktop** (§7 decision 1). Android phones/tablets are not receivers.
 
 Supported remote commands (allow-list, §3.3): play a video or a queue of videos, update the queue, play, pause, seek,
 volume and mute, next, previous, stop. Telvy reports now-playing, play state, position, volume and has-previous/next.
@@ -38,7 +38,7 @@ strictly, validated, rate limited, and can never touch accounts, settings, updat
 player. Logs never contain screen IDs, tokens, pairing codes, session IDs, device IDs, device names or IP addresses.
 
 The feature runs only while Telvy is in the foreground (Android: no foreground service, no wake lock; Desktop: while
-the app runs) (§7 Q2).
+the app runs) (§7 decision 2).
 
 All new modules use the existing conventions (`telvy.kmp.library`, `telvy.compose` for UI, `explicitApi()`), packages
 `tv.telvy.data.remote.*` and `tv.telvy.feature.remote`. Cross-cutting requirements from features-public §1 apply:
@@ -50,7 +50,7 @@ FocusSystem, feature modules depend only on `:core:*`, `:data:*-api` and `:playe
 - **Android phones and tablets as receivers**, and Telvy acting as a *sender* (casting from Telvy to a TV or a
   Chromecast). Google Cast (CASTV2 / Cast SDK receiver) is not implemented; only DIAL + Lounge.
 - **Background operation on Android**: no foreground service, no `WAKE_LOCK`, no boot receiver, no starting an
-  activity from the background (§7 Q2). Remote control works while a Telvy activity is started.
+  activity from the background (§7 decision 2). Remote control works while a Telvy activity is started.
 - **Using the phone user's YouTube credentials.** The `ctt` (credential transfer token) and any other credential-like
   parameter sent by the phone are dropped unread. Playback uses Telvy's own active account (or guest) exactly as if
   the user had opened the video on the TV. Private/unlisted videos that only the phone's account can see fail with the
@@ -61,7 +61,7 @@ FocusSystem, feature modules depend only on `:core:*`, `:data:*-api` and `:playe
 - System (OS) volume. `setVolume` changes the player volume only (`PlayerController.setVolume`), not the TV or
   Desktop master volume.
 - A persistent cross-restart remote queue. The queue lives in memory for the current remote session.
-- IPv6 LAN binding and DIAL over IPv6 (§7 Q6). Lounge traffic may use IPv6 like any other HTTPS request.
+- IPv6 LAN binding and DIAL over IPv6 (§7 decision 6). Lounge traffic may use IPv6 like any other HTTPS request.
 - DIAL apps other than `YouTube`; DIAL `allowStop` / `DELETE` of a running instance (Telvy answers but never stops
   itself, §3.6).
 - Wake-on-LAN, UPnP AV/DLNA MediaRenderer, mDNS/Bonjour advertisement.
@@ -251,7 +251,7 @@ Endpoints, all `https://www.youtube.com/api/lounge/…`, called through a dedica
 | Bind channel | `POST bc/bind?RID=…&VER=8&CVER=1&device=LOUNGE_SCREEN&id=<device_id>&name=<screen_name>&app=…&theme=cl&capabilities=…&loungeIdToken=…` then long-poll `GET bc/bind?…&SID=…&gsessionid=…&AID=…&RID=rpc&CI=0&TYPE=xmlhttp` | Outgoing messages are `POST bc/bind` with `count`, `ofs`, `req<N>_*` form fields. `AID` = last processed incoming array ID; `RID` increments per outgoing POST |
 
 Exact query values (`app`, `capabilities`, `mdxVersion`, `theme`) are taken from recorded fixtures (§3.10) and are
-constants in code (not settings, not remote config). `screen_name` and `device_id` are defined in §7 Q4.
+constants in code (not settings, not remote config). `screen_name` and `device_id` are defined in §7 decision 4.
 
 **Channel framing.** The bind response is a stream of chunks `<decimal byte length>\n<JSON array>`. Parser limits: the
 length line ≤ 8 digits and ≤ 65 536; JSON depth ≤ 16; strict `kotlinx.serialization` parsing of each command's
@@ -328,14 +328,14 @@ There is no other way to approve a device: no auto-approve, no settings key, no 
 ### 3.5 Lifecycle and runtime (`:data:remote`)
 
 `DefaultRemoteControl` is a single instance created by Koin (§3.9). It runs when **all** hold:
-`AppSettings.RemoteControlEnabled` is true, the platform is a receiver (§7 Q1), `SecureStorage.isAvailable()`, and
+`AppSettings.RemoteControlEnabled` is true, the platform is a receiver (§7 decision 1), `SecureStorage.isAvailable()`, and
 `AppVisibility.isForeground` is true. Otherwise it is `Disabled`, `Unavailable` or `Paused`, and in those states no
 socket is open, no multicast lock is held and no Lounge request is in flight.
 
 - Turning the setting off, going to background (Android: no started activity for 10 s; Desktop: never), or a
   `SecureStorage` failure stops everything within 2 s: the bind poll is cancelled (no goodbye message; the Lounge
   times the screen out), sockets are closed, the multicast lock released, pending prompts
-  cleared. Pairing data in `SecureStorage` is kept (§7 Q7).
+  cleared. Pairing data in `SecureStorage` is kept (§7 decision 7).
 - `DiscoveryEnabled` (§3.11) off → Lounge only (link code still works), no inbound socket at all.
 - Network changes (Android `ConnectivityManager.NetworkCallback`; Desktop: interface poll every 30 s) re-run
   interface selection (§3.6) and restart the DIAL/SSDP sockets on the new address.
@@ -362,9 +362,9 @@ receiving interface's subnet is dropped without a reply (defence in depth agains
 `ssdp:all`) by a unicast `HTTP/1.1 200 OK` with `CACHE-CONTROL: max-age=1800`, `EXT:`,
 `LOCATION: http://<lan-ip>:<port>/dd.xml`, `SERVER`, `ST`, `USN: uuid:<udn>::urn:dial-multiscreen-org:service:dial:1`,
 `BOOTID.UPNP.ORG`. Datagrams > 2 KiB, non-UTF-8 or without the exact start line are ignored. Max 10 replies/s total,
-2/s per source address; `MX` is honoured up to 5 s with random delay. No `NOTIFY` advertisements (§7 Q8).
+2/s per source address; `MX` is honoured up to 5 s with random delay. No `NOTIFY` advertisements (§7 decision 8).
 
-**HTTP server (`DialHttpServer`)** — a minimal HTTP/1.1 server written for this purpose (§7 Q3):
+**HTTP server (`DialHttpServer`)** — a minimal HTTP/1.1 server written for this purpose (§7 decision 3):
 
 | Request | Response |
 |---|---|
@@ -381,7 +381,7 @@ receiving interface's subnet is dropped without a reply (defence in depth agains
   Read timeout 5 s total per request. At most 4 concurrent connections; the rest are closed immediately.
 - `Host` must equal `<lan-ip>:<port>` of the listener (DNS-rebinding protection), else `403`.
 - `Origin`: absent, or one of `https://www.youtube.com`, `package:com.google.android.youtube`,
-  `package:com.google.ios.youtube` (list confirmed by fixtures, §7 Q5); anything else → `403`. Browser-originated
+  `package:com.google.ios.youtube` (list confirmed by fixtures, §7 decision 5); anything else → `403`. Browser-originated
   form posts from a web page therefore cannot register a pairing code.
 - Rate limit: 10 requests/s per source address, 60/min; `POST /apps/YouTube` 1 per 5 s and 20 per hour globally.
 - Responses carry `Content-Type`, `Content-Length`, `Connection: close`, `Cache-Control: no-store` and no
@@ -403,7 +403,7 @@ nothing new is exported. `network_security_config` is unchanged (it governs outb
   existing commands and `setVolume` to `PlayerController.setVolume`, and publishes `RemotePlaybackStatus` from
   `PlayerState` + `PlaybackProgress`. It unregisters in `onCleared` and when the route leaves the resumed state.
 - With `remoteQueue = true`, "next" and autoplay come from `hub.queue.next()` instead of `PlaylistCursor`/related; at
-  the end of the remote queue the player ends without autoplay (§7 Q9). The user's own actions on the TV keep working
+  the end of the remote queue the player ends without autoplay (§7 decision 9). The user's own actions on the TV keep working
   and win: a local D-pad play/pause/seek is applied immediately; the next remote command is applied after it.
 - `RemoteControlCoordinator` (`:app:shared`, internal) collects `hub.commands` on the main dispatcher:
   `PlayQueue` → `navController.replacePlayer(PlayerRoute(queue.current, queue.playlistId, startMs, remoteQueue =
@@ -413,7 +413,7 @@ nothing new is exported. `network_security_config` is unchanged (it governs outb
   start destination, never opens Settings, SignIn, Update or any non-player route.
 - While `SignInRoute`, `UpdateRoute` or the settings import/export flow is on top, `PlayQueue`/`Next`/`Previous` are
   held (latest one only, discarded after 5 min) and applied when that flow is left, so a remote cannot abort a
-  security-sensitive flow (§7 Q10).
+  security-sensitive flow (§7 decision 10).
 - `SetVolume` with `muted = true` sets volume 0 and remembers the last level; `muted = false` restores it. Player
   volume is not persisted.
 
@@ -699,7 +699,7 @@ the phone; disabling the toggle makes Telvy disappear from the phone's Cast list
 | 3.7 Remote JS | No | No WebView/JS; Lounge payloads are parsed as data with strict limits (AC-10). |
 | 3.8 Logs | Yes | New `Redactor` params; identifiers wrapped in types with redacting `toString`; scripted no-leak test (AC-62); command names only (AC-22); release warn+ (AC-63). |
 | 3.9 Privacy | Yes | Off by default (AC-1, AC-2); only playback state of the current video is reported to the lounge (AC-14); runs only in the foreground (AC-8); the user sees every connection (AC-52) and every new device must be approved (AC-26). |
-| 3.10 Supply chain | Yes | No new server library (§7 Q3); the only new artifact is `androidx.lifecycle:lifecycle-process`, added with dependency-verification metadata (AC-64). |
+| 3.10 Supply chain | Yes | No new server library (§7 decision 3); the only new artifact is `androidx.lifecycle:lifecycle-process`, added with dependency-verification metadata (AC-64). |
 | 3.11 R8 | Yes | Unchanged; `kotlinx.serialization` models for Lounge commands keep the existing keep rules (release build in `prePr`). |
 | 3.12 DIAL/cast | Yes | LAN-only binding (AC-34–AC-36, AC-41); explicit on-device confirmation of new pairings (AC-26–AC-29, AC-50); off by default (AC-1, AC-2, AC-54); pairing token in SecureStorage (AC-5). |
 
@@ -758,45 +758,45 @@ remote-started playback unchanged), `settings-feature` (`SettingsSection`, `Sett
 No new third-party library is planned besides `androidx.lifecycle:lifecycle-process` (Ktor client and
 `kotlinx.serialization` are already used; sockets come from `java.net`).
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
 
-1. **Which platforms are receivers?** — *Proposed:* Android TV (as detected by `FEATURE_LEANBACK` /
+1. **Which platforms are receivers?** — **Decision:** Android TV (as detected by `FEATURE_LEANBACK` /
    `UI_MODE_TYPE_TELEVISION`, the same rule as `DeviceType.Tv`) and Desktop. Not Android phones/tablets: they are the
    *senders* in practice, are on untrusted networks more often, and a phone screen as a cast target has little value.
    The setting section and Koin module are absent there.
-2. **Android: foreground service or not? Battery?** — *Proposed:* no foreground service. Remote control runs only while
+2. **Android: foreground service or not? Battery?** — **Decision:** no foreground service. Remote control runs only while
    Telvy has a started activity (10 s debounce for configuration changes/PiP transitions); background → everything
    stops (no sockets, no long poll, no multicast lock, no wake lock). Reasons: Android 10+ forbids starting the player
    activity from the background anyway, Android 14 foreground-service types would require a `connectedDevice`/
    `mediaPlayback` justification for an idle listener, and a permanent multicast lock + long poll costs battery on TV
    boxes that stay on. Consequence: the phone cannot wake Telvy from the background or home screen; revisit after user
    feedback. Desktop keeps it running while the app is open (also minimized).
-3. **DIAL HTTP server: hand-written or `ktor-server-cio`?** — *Proposed:* a minimal hand-written HTTP/1.1 handler (four
+3. **DIAL HTTP server: hand-written or `ktor-server-cio`?** — **Decision:** a minimal hand-written HTTP/1.1 handler (four
    routes, `Content-Length` only, `Connection: close`, strict limits, AC-40). It avoids a new server dependency tree
    and dependency-verification surface, and every limit is explicit and tested. If review prefers a library,
    `ktor-server-cio` 3.6.2 (same Ktor version) with the same limits is the fallback.
-4. **Screen name and device ID sent to the Lounge.** — *Proposed:* `screen_name` = "Telvy (Android TV)" / "Telvy
+4. **Screen name and device ID sent to the Lounge.** — **Decision:** `screen_name` = "Telvy (Android TV)" / "Telvy
    (Windows|macOS|Linux)", localized product name only, no device model or user name (privacy); not user-editable in
    this task. `device_id` = random UUID generated with the screen ID, stored with it in `SecureStorage`, rotated by
    reset. The DIAL UDN is a separate random UUID (`remote.dial_udn`), also rotated by reset, so DIAL observers cannot
    link to the Lounge identity.
-5. **Which `Origin` values does the YouTube app send to DIAL?** — *Proposed:* accept absent `Origin` plus the three
+5. **Which `Origin` values does the YouTube app send to DIAL?** — **Decision:** accept absent `Origin` plus the three
    values in §3.6, then adjust the allow-list from recorded traffic of current Android and iOS YouTube apps in PR-R1
    (the list is a constant; changes need a spec update).
-6. **IPv6 for DIAL?** — *Proposed:* no. YouTube senders discover over IPv4 SSDP; IPv6 link-local/ULA scoping adds
+6. **IPv6 for DIAL?** — **Decision:** no. YouTube senders discover over IPv4 SSDP; IPv6 link-local/ULA scoping adds
    risk without benefit. Revisit only if a sender is found that needs it.
-7. **What does turning the toggle off do with pairing data?** — *Proposed:* keep it (approved phones work again after
+7. **What does turning the toggle off do with pairing data?** — **Decision:** keep it (approved phones work again after
    re-enabling), since nothing runs while off. "Reset pairing" is the explicit wipe and is offered next to the toggle.
-8. **SSDP `NOTIFY ssdp:alive` / `byebye`?** — *Proposed:* do not send; answer `M-SEARCH` only. YouTube senders search
+8. **SSDP `NOTIFY ssdp:alive` / `byebye`?** — **Decision:** do not send; answer `M-SEARCH` only. YouTube senders search
    actively; periodic multicast advertisements only increase exposure and traffic.
-9. **What happens at the end of the remote queue?** — *Proposed:* the player ends without autoplaying a related video
+9. **What happens at the end of the remote queue?** — **Decision:** the player ends without autoplaying a related video
    (the phone controls what plays next; reports `Ended`). If the user navigates manually to another video on the TV,
    it is a normal (non-remote-queue) route and the usual `AutoplayNext` applies.
 10. **Should a remote `PlayQueue` interrupt what the user is doing on the TV (e.g. a settings dialog, sign-in)?** —
-    *Proposed:* yes for normal screens (it only navigates to the player, as if the user chose the video), but **not**
+    **Decision:** yes for normal screens (it only navigates to the player, as if the user chose the video), but **not**
     while the SignIn route, the settings import/export flow or the update flow is on top: then the command is held
     (latest one only) and applied when that flow is left, so a remote cannot abort a security-sensitive flow.
-11. **Approve "once" vs "always"?** — *Proposed:* only "always" (stored) plus "Forget" in Settings; a session-only
+11. **Approve "once" vs "always"?** — **Decision:** only "always" (stored) plus "Forget" in Settings; a session-only
     approval adds UI complexity and, with unattributed Lounge commands, gives no extra safety.
-12. **Is the Lounge usable without a Google account in Telvy?** — *Proposed:* yes; the screen never signs in to the
+12. **Is the Lounge usable without a Google account in Telvy?** — **Decision:** yes; the screen never signs in to the
     Lounge and remote control works for guests. Playback uses whatever account (or guest) is active in Telvy.
