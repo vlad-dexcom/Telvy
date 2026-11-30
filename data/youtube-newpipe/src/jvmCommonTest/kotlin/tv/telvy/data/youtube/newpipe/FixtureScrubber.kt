@@ -4,7 +4,7 @@ package tv.telvy.data.youtube.newpipe
  * Removes session identifiers from recorded exchanges (youtube-newpipe §3.4/AC-36): cookies, `Authorization`,
  * `visitorData`/`visitor_data` (keyed, as `serviceTrackingParams` key/value pairs, and as bare tokens, in plain,
  * JSON-escaped and URL-encoded form), `VISITOR_INFO1_LIVE`, and `ip`/`pot` values in URLs. Replay applies the same
- * scrubbing to request bodies before hashing them, so recorded and replayed requests match.
+ * scrubbing to requests before matching them ([FixtureRequestKey]), so recorded and replayed requests match.
  */
 internal object FixtureScrubber {
     const val PLACEHOLDER: String = "SCRUBBED"
@@ -48,8 +48,4 @@ internal object FixtureScrubber {
     fun scrubHeaders(headers: Map<String, List<String>>): Map<String, List<String>> =
         headers.filterKeys { it.lowercase() !in droppedHeaders }
             .mapValues { (_, values) -> values.map(::scrubText) }
-
-    /** Hash of the scrubbed request body; `null` without a body. */
-    fun requestBodyHash(body: ByteArray?): String? =
-        body?.let { FixtureFormat.sha256(scrubText(it.decodeToString()).encodeToByteArray()) }
 }

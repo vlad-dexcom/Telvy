@@ -4,14 +4,18 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import java.io.File
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+import kotlin.time.Instant
 
 /**
  * Replays recorded HTTP exchanges (in order) for NewPipe; fails the test on any unexpected request.
  *
  * [resourceDir] is a scenario directory (`…/fixtures/<scenario>`). Each request is matched with the first unused
- * exchange of the same method, URL (`ip`/`pot` scrubbed) and scrubbed-body hash; once all of them are used, the last
- * one is replayed again (tests sharing a scenario record each distinct exchange once). A request matching no exchange
- * throws an [AssertionError] (which NewPipe does not catch) and is listed in [unexpectedRequests].
+ * exchange of the same [FixtureRequestKey] (method, URL without volatile query parameters, normalised body hash); once
+ * all of them are used, the last one is replayed again (tests sharing a scenario record each distinct exchange once).
+ * A request matching no exchange throws an [AssertionError] (which NewPipe does not catch) and is listed in
+ * [unexpectedRequests].
  */
 internal class FixtureDownloader(resourceDir: String) : Downloader() {
     private val dir = File(resourceDir)
@@ -19,6 +23,16 @@ internal class FixtureDownloader(resourceDir: String) : Downloader() {
         check(it.isNotEmpty()) { "No fixtures in $resourceDir; record them with recordFixtures" }
     }
     private val used = BooleanArray(exchanges.size)
+
+    /**
+     * When the scenario was recorded: the earliest response `Date` header. Replay pins the source's clock here, so
+     * time-dependent decisions (cache staleness against the recorded URLs' `expire`) are the same as when recording.
+     */
+    val recordedAt: Instant = exchanges.asSequence()
+        .flatMap { exchange -> exchange.headers.filterKeys { it.equals("date", ignoreCase = true) }.values.flatten() }
+        .map { Instant.fromEpochMilliseconds(ZonedDateTime.parse(it, RFC_1123_DATE_TIME).toInstant().toEpochMilli()) }
+        .minOrNull()
+        ?: error("No response Date header in $resourceDir fixtures")
     private val unexpected = mutableListOf<String>()
     private val served = mutableListOf<String>()
 
@@ -30,11 +44,10 @@ internal class FixtureDownloader(resourceDir: String) : Downloader() {
 
     @Synchronized
     override fun execute(request: Request): Response {
-        val url = FixtureScrubber.scrubText(request.url())
-        val bodyHash = FixtureScrubber.requestBodyHash(request.dataToSend())
-        val matching = exchanges.indices.filter { i ->
-            exchanges[i].method == request.httpMethod() && exchanges[i].url == url &&
-                exchanges[i].requestBodySha256 == bodyHash
+        val url = FixtureRequestKey.url(request.url())
+        val bodyHash = FixtureRequestKey.bodyHash(request.dataToSend())
+        val matching = exchanges.indices.filter {
+            FixtureRequestKey.matches(exchanges[it], request.httpMethod(), url, bodyHash)
         }
         val index = matching.firstOrNull { !used[it] } ?: matching.lastOrNull()
         if (index == null) {
@@ -65,11 +78,12 @@ internal class FixtureRecorder(private val delegate: Downloader, private val sce
 
     @Synchronized
     override fun execute(request: Request): Response {
-        val url = FixtureScrubber.scrubText(request.url())
-        val bodyHash = FixtureScrubber.requestBodyHash(request.dataToSend())
-        if (existing.any { it.method == request.httpMethod() && it.url == url && it.requestBodySha256 == bodyHash }) {
+        val keyUrl = FixtureRequestKey.url(request.url())
+        val bodyHash = FixtureRequestKey.bodyHash(request.dataToSend())
+        if (existing.any { FixtureRequestKey.matches(it, request.httpMethod(), keyUrl, bodyHash) }) {
             return replay!!.execute(request)
         }
+        val url = FixtureScrubber.scrubText(request.url())
         val response = delegate.execute(request)
         recordedHosts += java.net.URI(request.url()).host
         val exchange = Exchange(

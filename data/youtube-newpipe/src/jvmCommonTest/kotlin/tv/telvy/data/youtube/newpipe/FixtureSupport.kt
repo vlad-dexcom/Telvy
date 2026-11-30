@@ -9,6 +9,7 @@ import tv.telvy.core.common.DefaultDispatcherProvider
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
+import tv.telvy.core.testing.FakeClock
 import tv.telvy.data.youtube.api.PoTokenProvider
 import tv.telvy.data.youtube.api.UnavailablePoTokenProvider
 import java.io.File
@@ -46,14 +47,23 @@ internal object FixtureSupport {
         config: NewPipeConfig = defaultConfig,
         poTokenProvider: PoTokenProvider = UnavailablePoTokenProvider,
         dispatchers: DispatcherProvider = DefaultDispatcherProvider,
-        clock: Clock = Clock.System,
+        clock: Clock? = null,
     ): FixtureSource {
         resetNewPipeState()
         val downloader = downloader(scenario, config)
         val capturing = CapturingDownloader(downloader)
-        val source = NewPipeYouTubeSourceFactory.install(capturing, config, poTokenProvider, dispatchers, clock)
+        val sourceClock = clock ?: recordingClock(downloader)
+        val source = NewPipeYouTubeSourceFactory.install(capturing, config, poTokenProvider, dispatchers, sourceClock)
         return FixtureSource(source, downloader, capturing)
     }
+
+    /**
+     * Replay runs at the time the scenario was recorded ([FixtureDownloader.recordedAt]), never at the wall clock:
+     * recorded stream URLs carry an `expire` a few hours after recording, and the source's cache compares it with its
+     * clock. Recording and live runs use the real clock.
+     */
+    fun recordingClock(downloader: Downloader): Clock =
+        (downloader as? FixtureDownloader)?.let { FakeClock(it.recordedAt) } ?: Clock.System
 
     fun downloader(scenario: String, config: NewPipeConfig = defaultConfig): Downloader {
         val dir = File(fixturesRoot, scenario)
@@ -81,7 +91,10 @@ internal object FixtureSupport {
         config.maxResponseBytes,
     )
 
-    /** Makes NewPipe's request sequence deterministic, identical when recording and replaying. */
+    /**
+     * Makes NewPipe's request sequence deterministic, identical when recording and replaying. (Matching does not rely
+     * on it: [FixtureRequestKey] ignores the random `t`/`cpn` nonces.)
+     */
     fun resetNewPipeState() {
         YoutubeParsingHelper.resetClientVersion()
         YoutubeParsingHelper.setNumberGenerator(Random(SEED))
