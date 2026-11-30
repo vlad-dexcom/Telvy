@@ -4,21 +4,24 @@ Task `screens-restyle` (P2) from the design-concept review ("Ember Sunset (Strea
 остальные экраны"). It restyles the screens that the concept has **no mockups** for, using only the tokens, focus
 states and components of the P0–P1 tasks:
 
-- `designsystem-v2` ([spec](designsystem-v2.md), PR #55, in review): semantic colour roles (`surfaceLow`, `surface`,
+- `designsystem-v2` ([spec](designsystem-v2.md), merged in #55): semantic colour roles (`surfaceLow`, `surface`,
   `surfaceVariant`, `surfaceActive`, `onSurfaceMuted`, `outline`, `outlineStrong`, `scrim`, `error`, …), Manrope +
   Inter typography with `tabularNumbers()`, `shapes.pill`, `TelvyStrokes`, `telvyElevation`, `TelvyMotion` (with
   `reduced`), `TelvyStates`, focus states v2 (double ring, scale cap, `focusBleed`, state matrix), the detekt rules
   `HardcodedColor` and `InfiniteAnimation`;
-- `cards-and-rows-restyle` ([spec](cards-and-rows-restyle.md), PR #57, in review): `VideoCard`/`PlaylistCard`/
+- `cards-and-rows-restyle` ([spec](cards-and-rows-restyle.md), merged in #57): `VideoCard`/`PlaylistCard`/
   `ChannelCard`, `CardKind`, `SectionHeader`, `ContentRow`/`ContentGrid` with `skeleton`, `SkeletonCard`/
   `SkeletonRow`, `EmptyState(text, icon, actionLabel, onAction)`, `ErrorState` + `AppError.stateIcon`,
   `TelvyIconButton`, icons `ChevronRight`, `PlaylistPlay`, `Info`, `Error`, `WifiOff`, `Login`;
-- `navigation-restyle` ([spec](navigation-restyle.md), PR #56, in review): icons in the navigation, selected = 3 dp
+- `navigation-restyle` ([spec](navigation-restyle.md), merged in #56): icons in the navigation, selected = 3 dp
   `strokes.indicator` bar + gold label/icon, focused = ring + fill, the TV side menu as a 72 dp collapsed drawer that
   expands over the content while focused;
-- `player-overlay-restyle` (PR #58, in review) is a sibling, not a dependency: it builds internal side panel / bottom
-  sheet / toast in `:feature:player-ui` and proposes promoting them in this task (its §7 Q4; here §3.1 and
-  §7 decision 6).
+- `player-overlay-restyle` ([spec](player-overlay-restyle.md), merged in #58) is a sibling, not a dependency: it
+  builds internal side panel / bottom sheet / toast in `:feature:player-ui` and promotes them in this task (its §7
+  decision 4; here §3.1 and §7 decision 6, which moves the shared location to `:core:ui`). It also adds
+  `TelvyIcon.Check`;
+- `tv-home-hero` ([spec](tv-home-hero.md), merged in #60): `FocusMemory` stays public with unchanged behaviour, which
+  the Settings, Library and Channel restore rules here rely on.
 
 No new mockups are drawn and no new tokens are defined here. Where this spec names a token, it uses the
 `designsystem-v2` name; where it names a component, it uses the P1 name (§6, §7 decisions 1–3). Existing screen ACs
@@ -54,13 +57,12 @@ touches several PRs is implemented in the first one and must stay green afterwar
 
 | PR | Content | ACs |
 |---|---|---|
-| **S1** — shared components + Settings | §3.1–§3.4 in `:core:ui`, Settings restyle (§3.5), remote settings content rows (§3.10, last bullet) if PR-R2 (#54) is merged, otherwise in S3 | AC-1…AC-24, AC-60…AC-64 (for S1 modules) |
+| **S1** — shared components + Settings | §3.1–§3.4 in `:core:ui`, Settings restyle (§3.5), remote settings content rows (§3.10, last bullet) | AC-1…AC-24, AC-55, AC-60…AC-64 (for S1 modules) |
 | **S2** — Search, Channel, Playlist | §3.6, §3.7 | AC-25…AC-40, AC-60…AC-64 (for S2 modules) |
-| **S3** — Library, Sign-in, Remote prompt, Update banner | §3.8–§3.11 | AC-41…AC-59, AC-60…AC-64 (for S3 modules) |
+| **S3** — Library, Sign-in, Remote prompt, Update banner | §3.8–§3.11 | AC-41…AC-54, AC-56…AC-59, AC-60…AC-64 (for S3 modules) |
 
 S2 and S3 depend on S1 and can be developed in parallel after it. S1 depends on `designsystem-v2` and
-`cards-and-rows-restyle` (for `SectionHeader` and icons); S2 and S3 also use more of `cards-and-rows-restyle` (and S2 on `navigation-restyle` for the TV Search layout); S3 also on remote-control
-PR-R2 (#54) (§6).
+`cards-and-rows-restyle` (for `SectionHeader` and icons); S2 and S3 also use more of `cards-and-rows-restyle` (and S2 on `navigation-restyle` for the TV Search layout); PR-R2 (#54) is already merged (§6).
 
 ## 2. Out of scope
 
@@ -125,10 +127,20 @@ public enum class TelvyTone { Neutral, Info, Warning, Error }
  * In-composition modal layer that fills its parent: `colors.scrim` over the parent and a centred container
  * (`telvyElevation(Level3, shapes.large)`, max width 560 dp, TV 640 dp, title in `titleLarge`). It
  *  - traps D-pad focus in all four directions (`dpadFocusTrap`), stops pointer input from reaching the content below,
- *  - requests focus on [defaultFocus] once when it appears (the caller chooses the target; there is no implicit
- *    default, so a confirm/approve action is never focused by accident),
- *  - calls [onDismissRequest] on Back/Escape **KeyUp** (a held Back acts once; the KeyDown is consumed) when
- *    [dismissOnBack] is true,
+ *  - requests focus on [defaultFocus] when it appears (the caller chooses the target; there is no implicit default,
+ *    so a confirm/approve action is never focused by accident),
+ *  - **keeps focus** while shown: if the dialog subtree loses focus (e.g. the screen below, such as the player overlay,
+ *    calls `requestFocus`), it requests [defaultFocus] again on the next frame,
+ *  - **blocks keys**: in its `onKeyEvent` (after its children) it consumes every key event except the four D-pad/arrow
+ *    moves, which bubble to the root `dpadNavigation` and are trapped; so no other key (media keys, letters, Enter
+ *    not handled by a child, the search/voice keys) reaches anything outside the dialog through the dialog's
+ *    ancestors, and an unconsumed key never falls through to the platform (Android `Activity.onKeyUp` /
+ *    `onSearchRequested`). Global handlers that see keys before the dialog do nothing while it is shown
+ *    (`LocalModalOpen`, note below),
+ *  - handles Back/Escape: always consumed; before [inputGuard] has elapsed since the dialog appeared, Back does
+ *    **nothing**; after it, [onDismissRequest] is called on KeyUp when [dismissOnBack] is true (a held Back acts once),
+ *  - calls [onUserInput] for every key event (preview) and pointer event inside it (used to restart inactivity
+ *    timeouts),
  *  - exposes `paneTitle = title` and `isTraversalGroup` semantics; the title is a `heading()`.
  * [notice] is shown between the body and the actions and is never truncated.
  */
@@ -139,6 +151,8 @@ public fun TelvyDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     dismissOnBack: Boolean = true,
+    inputGuard: Duration = Duration.ZERO,
+    onUserInput: (() -> Unit)? = null,
     notice: (@Composable () -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit,
@@ -197,7 +211,14 @@ public fun TelvyNotice(
 )
 ```
 
-`TelvySheet` uses the same container (`telvyElevation(Level3)`). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
+`TelvySheet` uses the same container (`telvyElevation(Level3)`) and the same focus-retention, key-blocking and Back
+rules (without `inputGuard`).
+
+`LocalModalOpen` (`:core:ui`; a counter provided by `TelvyApp`, default a no-op counter): each shown
+`TelvyDialog`/`TelvySheet` increments it while composed. Today's root key handlers of `:app:shared` (the `TelvyApp`
+root `onKeyEvent` and `VoiceSearchKeys`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
+additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
+counter is non-zero (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
 off on TV per v2), `shapes.medium`, tone icon 24 dp (TV 30 dp).
 
 Motion: dialog and sheet enter/exit fade (`motion.mediumMillis`, `decelerate`/`accelerate`; the sheet also slides by
@@ -249,6 +270,8 @@ stays in `:feature:settings` (only its decoration is restyled). Semantics are un
 
 /** Non-focusable description/attribution text inside a pane (designsystem-v2 muted text role). */
 @Composable public fun TelvyRowNote(text: String, modifier: Modifier = Modifier)
+// Colour: `onSurfaceMuted` on panes (`background`/`surface`); inside a TelvySheet or TelvyDialog (`surfaceActive`,
+// where `onSurfaceMuted` is a disallowed pair) it uses `onSurfaceVariant` (read from a local the containers provide).
 
 /**
  * One focus target that shows/hides a group of rows below it: `Role.Button`, `stateDescription` Expanded/Collapsed,
@@ -291,10 +314,12 @@ public fun <T> TelvyTabs(
 
 ### 3.4 Icons (`:core:ui` `TelvyIcon`, additive)
 
-New: `Check`, `Warning`, `History`, `Close`, `ContentCopy`, `SystemUpdate`, `Refresh`, `PlayArrow` — Material
-Symbols Outlined path data (Apache-2.0, already attributed in `NOTICE`). Reused from cards-and-rows-restyle:
-`ChevronRight`, `Info`, `Error`, `Login`, `WifiOff`. If `player-overlay-restyle` lands first with `PlayArrow`/`Check`,
-they are reused, not duplicated.
+New (exactly four): `Warning`, `ContentCopy`, `SystemUpdate`, `Refresh` — Material Symbols Outlined path data
+(`warning`, `content_copy`, `system_update`, `refresh`; Apache-2.0, already attributed in `NOTICE`).
+
+Reused, not redefined: `Play` (Material `play_arrow`), `History`, `Close`, `Search`, `Mic` (on main);
+`ChevronRight`, `Info`, `Error`, `Login`, `WifiOff` (cards-and-rows-restyle #57); `Check` (player-overlay-restyle
+#58).
 
 ### 3.5 Settings (`:feature:settings`, S1)
 
@@ -360,7 +385,7 @@ keeps that and the §3.9 adaptive structure of features-public:
   Library; AC-44's "tab chips are a `dpadFocusGroup`" still holds). Tags `ChannelTags.tab(tab)` kept via
   `tabModifier`.
 - **Playlist header:** thumbnail `shapes.medium`, title, owner row (focusable, `Role.Button`, same tag), item count in
-  `onSurfaceMuted`, **Play all** as `TelvyButton(Primary)` (pill) with a leading `PlayArrow` icon (keeps
+  `onSurfaceMuted`, **Play all** as `TelvyButton(Primary)` (pill) with a leading `Play` icon (keeps
   `initialFocus` on TV/Desktop).
 - **Playlist items:** P1 `VideoCard` in the current list layout (cards-and-rows defines no list-card variant; Open
   question 3); the 1-based position number is shown before each card in `onSurfaceMuted` with
@@ -411,11 +436,23 @@ Layout rules of auth §3.3 are unchanged (QR left / instructions right on Medium
 
 ### 3.10 Remote pairing prompt and remote settings (`:feature:remote`, S3)
 
-`RemotePairingPrompt` keeps its signature and behaviour (remote-control §3.8); only its rendering moves to
-`TelvyDialog`:
+`RemotePairingPrompt` keeps its signature and every behaviour of remote-control §3.8 (as merged in #54); only its
+rendering moves to `TelvyDialog`. The three PR-R2 input guarantees are kept and are now provided by `TelvyDialog`
+itself, so they cannot be lost by the restyle:
 
-- `TelvyDialog(title = "Allow ‹name› to control Telvy?", defaultFocus = deny, dismissOnBack = true, …)`; the body text
-  and Deny caption are unchanged. The device name is the already sanitized name, rendered as plain text in the
+1. **Keys other than D-pad moves never reach the screen below** (e.g. the player's media keys): `TelvyDialog` key
+   blocking + `LocalModalOpen` (§3.1). This replaces the prompt's private `promptInput` `onKeyEvent`.
+2. **Focus taken by the screen below returns to the prompt** (Deny): `TelvyDialog` focus retention with
+   `defaultFocus = deny`. This replaces the prompt's private `onFocusChanged` re-request.
+3. **Back before the 1 s guard does nothing**: `inputGuard = PromptInputGuard` (1 s); after it Back calls
+   `dismiss` on KeyUp, as today.
+
+The 1 s guard on **Allow/Deny** activation stays in `RemotePairingPrompt` (its `armed`/`act` logic), and the 60 s
+timeout keeps restarting on any input via `onUserInput`.
+
+- `TelvyDialog(title = "Allow ‹name› to control Telvy?", defaultFocus = deny, onDismissRequest = dismiss,
+  dismissOnBack = true, inputGuard = PromptInputGuard, onUserInput = { inputs++ }, …)`; the body text and Deny
+  caption are unchanged. The device name is the already sanitized name, rendered as plain text in the
   primary text colour, never as markup.
 - **Buttons:** `TelvyDialogActions(dismissLabel = Deny, confirmLabel = Allow, confirmTone = Warning)`: **Deny first**
   in reading and focus order and `defaultFocus`; **Allow** is never the Primary (filled) style and is not visually
@@ -427,6 +464,7 @@ Layout rules of auth §3.3 are unchanged (QR left / instructions right on Medium
 - **Layering:** the prompt is drawn above every other root layer (update banner, connection notice, player overlay,
   other dialogs). Nothing can be drawn over it by this task's components.
 - The connection notice (`RemoteConnectionNotice`) becomes a `TelvyNotice(Info)`; still non-modal, 5 s, never focused.
+  Rendering only: which devices are announced (`NoticeTracker`, the P3/T5 rules of remote-control §3.8) is unchanged.
 - `RemoteControlSettingsContent` uses §3.2 rows; the "unrecognized device" warning (`tainted`) is a
   `TelvyNotice(Warning)`; Forget is a `TelvyActionRow(tone = Error)`; Reset pairing confirms with `TelvyDialog`
   (default focus Cancel).
@@ -458,7 +496,16 @@ re-implemented.
 - AC-2 (UI) `TelvyDialog` traps focus: Up/Down/Left/Right from every button stay inside; a focusable element behind it
   is never focused; a click on the scrim area does not reach a clickable behind it.
 - AC-3 (UI) `TelvyDialog` Back/Escape: KeyDown is consumed, `onDismissRequest` is called once on KeyUp; repeated
-  KeyDowns (held Back) still call it once. With `dismissOnBack = false` Back is consumed and nothing is called.
+  KeyDowns (held Back) still call it once. With `dismissOnBack = false` Back is consumed and nothing is called. With
+  `inputGuard = 1 s`, Back pressed at +0.5 s (virtual time) is consumed and calls nothing; Back at +1.1 s calls it
+  once. `onUserInput` is called for each key and pointer event.
+- AC-3a (UI) Key blocking: with a `TelvyDialog` shown above a screen whose root `onKeyEvent` and `onPreviewKeyEvent`
+  record keys, Enter on a non-clickable area, `MediaPlayPause`, `MediaNext`, a letter, `Key.Search` and
+  `Key.VoiceAssist` reach neither recorder nor a `LocalModalOpen`-aware global handler (it records nothing while the
+  dialog is shown and acts again after it closes); D-pad moves still move focus inside the dialog.
+- AC-3b (UI) Focus retention: while a `TelvyDialog` is shown, a `requestFocus()` on a focusable of the screen below
+  (simulating the player overlay) ends, within one frame, with focus back on `defaultFocus`; the same holds for
+  `TelvySheet`.
 - AC-4 (UI) `TelvyDialog` semantics: `paneTitle` = title, the title node is a heading. For a 300-character notice in
   a 360×640 dp window the notice's `TextLayoutResult` has `hasVisualOverflow == false` and the notice can be scrolled
   fully into the visible area while the action buttons remain visible.
@@ -467,7 +514,8 @@ re-implemented.
   Primary `TelvyButton`).
 - AC-6 `AdaptiveInfo.sheetPlacement()`: Phone Compact → BottomSheet; Phone Medium/Expanded, Desktop, TV (all widths)
   → SidePanel.
-- AC-7 (UI) `TelvySheet` has the AC-1…AC-3 focus, trap and Back behaviour; the SidePanel lies inside the TV overscan
+- AC-7 (UI) `TelvySheet` has the AC-1…AC-3b focus, trap, key-blocking, focus-retention and Back behaviour (no
+  guard); the SidePanel lies inside the TV overscan
   `contentPadding`; a long content scrolls so that the focused row is fully visible after repeated Down.
 - AC-8 (UI) `TelvyNotice` never takes focus when it appears (focus stays on the previously focused element); its
   actions are focusable; with `liveRegion = true` it has polite live-region semantics; its text layout has no visual
@@ -490,7 +538,9 @@ re-implemented.
   the last tab.
 - AC-15 (UI) Focus visuals never change layout: the bounds of every sibling row/tab are identical with and without
   focus on a neighbour (`fetchSemanticsNode().boundsInRoot`).
-- AC-16 Every new `TelvyIcon` renders (non-empty vector) and the enum has no duplicates of P1 icons (unit test).
+- AC-16 `TelvyIcon` gains exactly `Warning`, `ContentCopy`, `SystemUpdate` and `Refresh` relative to main plus the
+  merged #57/#58 entries (unit test lists the expected enum entries); each new entry renders a non-empty vector; the
+  screens use `Play`, `History`, `Close`, `Check`, `ChevronRight`, `Info`, `Error`, `Login` from the existing enum.
 
 ### 4.2 S1 — Settings
 
@@ -592,7 +642,12 @@ re-implemented.
 - AC-51 (UI) The prompt is a `TelvyDialog`: Deny precedes Allow in traversal and Right-key order; **Allow** does not
   render with Primary button colours and renders identically to Deny when neither is focused (pixel check); from the
   prompt's appearance until the first D-pad key, no element other than Deny is focused at any frame (focus listener);
-  after Right, Allow is focused and, once the 1 s guard has passed, Enter calls `approve` (remote AC-50 path).
+  after Right, Allow is focused and, once the 1 s guard has passed, Enter calls `approve` (remote AC-50 path). The
+  three PR-R2 guarantees hold on the restyled prompt above the player (`TelvyApp` with fakes, TV): (a) Back at
+  +0.5 s does not call `dismiss` and the prompt stays, Back at +1.1 s calls it once; (b) the player overlay
+  requesting focus while the prompt is open leaves focus on **Deny** within one frame; (c) `MediaPlayPause`,
+  `MediaNext`, a letter key and `Key.Search` while the prompt is open send no command to `FakePlayerController`,
+  open no voice search and leave the prompt open.
 - AC-52 (UI) With `claimsApprovedId`, the warning is a `TelvyNotice(Warning)` inside the dialog above the buttons
   (`PROMPT_WARNING` bounds are above `DENY` bounds), shows the warning icon and has no own dismiss action. Its text
   is fully readable: every `TextLayoutResult` of the notice has `hasVisualOverflow == false` and no ellipsis, and its
@@ -653,7 +708,7 @@ check Deny is focused; Russian locale (long labels in rows, tabs and buttons do 
 | 3.9 Privacy | Yes | Third-party toggles keep their visible descriptions and attributions; nothing privacy-relevant is moved into a collapsed disclosure (AC-21). Toggle defaults unchanged. |
 | 3.10 Supply chain | Yes (negative) | No new artifacts; icons are in-repo path data (Apache-2.0, already in `NOTICE`). |
 | 3.11 R8 / debuggable | Yes | Release builds in `prePr` (AC-64); no reflection. |
-| 3.12 DIAL / cast | **Core** | The pairing prompt keeps explicit confirmation on the TV: default focus on **Deny**, Allow not emphasised and not Primary, 1 s confirm guard, Back/timeout dismiss, focus trap, drawn above every other layer, spoofing warning visible and not dismissable on its own (AC-50…AC-54). The QR stays machine-scannable (black on white, quiet zone, no overlays; AC-46). |
+| 3.12 DIAL / cast | **Core** | The pairing prompt keeps explicit confirmation on the TV: default focus on **Deny**, Allow not emphasised and not Primary, 1 s confirm guard, no Back before the guard, Back/timeout dismiss, focus trap, focus re-captured from the screen below, no key except D-pad moves reaches the screen below, drawn above every other layer, spoofing warning visible and not dismissable on its own (AC-50…AC-54). The QR stays machine-scannable (black on white, quiet zone, no overlays; AC-46). |
 
 ## 6. Dependencies
 
@@ -661,14 +716,16 @@ check Deny is focused; Russian locale (long labels in rows, tabs and buttons do 
 
 | Dependency | Needed by | What is used |
 |---|---|---|
-| `designsystem-v2` (PR #55; its PR-D1 and PR-D2) | S1, S2, S3 | `TelvyColors` roles (`surfaceLow`…`surfaceActive`, `onSurfaceMuted`, `outline`, `outlineStrong`, `scrim`, `error`), `shapes.pill`, `TelvyStrokes`, `telvyElevation`, typography + `tabularNumbers()`, `TelvyMotion`/`reduced`, `TelvyStates`, `focusHighlight` v2, `focusBleed`, state matrix of `TelvyButton`/`TelvyChip`, `HardcodedColor`/`InfiniteAnimation` rules. |
-| `cards-and-rows-restyle` (PR #57) | S1 (`SectionHeader`, icons), S2, S3 | Cards, `CardKind`, `SectionHeader`, `ContentGrid(skeleton)`, `SkeletonCard`, `EmptyState`, `ErrorState`, `TelvyIconButton`, icons. |
-| `navigation-restyle` (PR #56) | S2 (Search on TV), S3 | Side menu/bottom bar look and the selected-vs-focused rule for destinations; nothing is called directly. |
-| remote-control PR-R2 (#54) | S3 (S1 for remote settings rows if merged earlier) | `:feature:remote` `RemotePairingPrompt`, `RemoteConnectionNotice`, `RemoteControlSettingsContent`, `Confirmation.ResetRemotePairing`. |
+| `designsystem-v2` (merged spec #55; its impl PR-D1 and PR-D2) | S1, S2, S3 | `TelvyColors` roles (`surfaceLow`…`surfaceActive`, `onSurfaceMuted`, `outline`, `outlineStrong`, `scrim`, `error`), `shapes.pill`, `TelvyStrokes`, `telvyElevation`, typography + `tabularNumbers()`, `TelvyMotion`/`reduced`, `TelvyStates`, `focusHighlight` v2, `focusBleed`, state matrix of `TelvyButton`/`TelvyChip`, `HardcodedColor`/`InfiniteAnimation` rules. |
+| `cards-and-rows-restyle` (merged spec #57; its impl PRs) | S1 (`SectionHeader`, icons), S2, S3 | Cards, `CardKind`, `SectionHeader`, `ContentGrid(skeleton)`, `SkeletonCard`, `EmptyState`, `ErrorState`, `TelvyIconButton`, icons. |
+| `navigation-restyle` (merged spec #56; its impl PRs) | S2 (Search on TV), S3 | Side menu/bottom bar look and the selected-vs-focused rule for destinations; nothing is called directly. |
+| remote-control PR-R2 (merged, #54) | S1 (remote settings rows), S3 | `:feature:remote` `RemotePairingPrompt`, `RemoteConnectionNotice`, `RemoteControlSettingsContent`, `Confirmation.ResetRemotePairing`. |
 
 ### 6.2 Changes to other modules and specs
 
-- `:core:ui`: new `component` package (§3.1–§3.3) and icons (§3.4). No new dependency.
+- `:core:ui`: new `component` package (§3.1–§3.3), `LocalModalOpen`, and icons (§3.4). No new dependency.
+- `:app:shared` (S1): `TelvyApp` provides `LocalModalOpen`; its root `onKeyEvent` and `VoiceSearchKeys` ignore keys
+  while it is non-zero (AC-3a). No other wiring change.
 - `:feature:settings`, `:feature:search`, `:feature:channel`, `:feature:playlist`, `:feature:library`, `:feature:auth`,
   `:feature:remote`, `:feature:update`: UI code only; view models, states, routes and tags unchanged.
 - Spec updates made by the implementation PRs: settings-feature §3.5 (building blocks now from `:core:ui`; choice
@@ -685,9 +742,9 @@ All proposals were accepted by the user.
    icon; destructive confirms are `Secondary` buttons with an `error` label. If the user wants a distinct amber
    warning colour, it is added to designsystem-v2 (with its contrast ACs), and `TelvyTone.Warning` switches to it
    without API change. If v2 renames anything before merging, S1 follows the merged names without changing any AC.
-2. **Do cards-and-rows-restyle or navigation-restyle already define a tab or list-row component?** *Decision:* if
-   either defines tabs (`TelvyTabs`) or a row/notice equivalent, S1 reuses it and drops the §3.2/§3.3 duplicate; the
-   ACs move with it.
+2. **Do cards-and-rows-restyle or navigation-restyle define a tab or list-row component?** Neither does: #57 defines
+   cards, `SectionHeader`, states and `TelvyIconButton`; #56's navigation items are internal to `:app:shared`.
+   *Decision:* §3.1–§3.3 stand; this spec owns `TelvyTabs`, the settings rows and `TelvyNotice`.
 3. **Playlist items: which P1 card?** cards-and-rows-restyle (#57) has no list-card variant. *Decision:* keep the
    current item layout with P1 `VideoCard` plus the position number; a horizontal list card, if wanted, is added to
    cards-and-rows later, not here.
@@ -702,7 +759,9 @@ All proposals were accepted by the user.
    proposes promoting them here. *Decision:* S1 builds `TelvySheet` with the same geometry (§3.1: 360 dp side panel,
    bottom sheet ≤ 60 % with handle, `telvyElevation(Level3)`, `scrim = false` option). Moving `:feature:player-ui`
    onto it is a separate small follow-up PR, done only when player AC-1 (#58) and features-public AC-32/AC-33/AC-49
-   stay green unchanged; S1 itself does not touch the player.
+   stay green unchanged; S1 itself does not touch the player. **Location:** the shared components live in `:core:ui`
+   (they need `TelvyIcon`, which `:core:designsystem` cannot see), superseding the `:core:designsystem` wording of
+   player-overlay-restyle §7 decision 4; the player follow-up targets `:core:ui`.
 7. **"Full-screen search on TV."** Search is already its own page (not a header field). navigation-restyle (#56)
    collapses the TV menu to a 72 dp drawer, which gives Search almost the full width. *Decision:* no chrome hiding:
    hiding the drawer would break navigation-restyle's "Left from content focuses the selected destination" rule.
