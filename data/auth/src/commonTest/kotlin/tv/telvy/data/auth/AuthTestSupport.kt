@@ -170,7 +170,7 @@ class FakeGoogle(private val scope: TestScope) {
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
             Reply.Io -> throw IOException("connection reset")
-            Reply.Crash -> throw IllegalStateException("client bug")
+            Reply.Crash -> error("client bug")
             Reply.Hang -> awaitCancellation()
         }
     }

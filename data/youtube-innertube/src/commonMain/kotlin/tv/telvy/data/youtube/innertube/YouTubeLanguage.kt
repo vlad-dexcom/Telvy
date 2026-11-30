@@ -7,23 +7,23 @@ package tv.telvy.data.youtube.innertube
  */
 internal fun youTubeHl(languageTag: String): String {
     val parts = languageTag.replace('_', '-').split('-').filter { it.isNotEmpty() }
-    val language = parts.firstOrNull()?.lowercase()?.takeIf { it.length in 2..3 && it.all(Char::isLetter) }
+    val language = parts.firstOrNull()?.lowercase()
+        ?.takeIf { it.length in LanguageLengths && it.all(Char::isLetter) && it != "und" }
         ?.let { LegacyCodes[it] ?: it }
-        ?.takeUnless { it == "und" }
-        ?: return DEFAULT_HL
+        ?: return DefaultHl
     // Script or region subtags after the language, e.g. "sr-Latn", "zh-Hant-TW", "es-419".
     val subtags = parts.drop(1).map {
-        if (it.length == SCRIPT_LENGTH) it.lowercase().replaceFirstChar(Char::uppercase) else it.uppercase()
+        if (it.length == ScriptLength) it.lowercase().replaceFirstChar(Char::uppercase) else it.uppercase()
     }
-    subtags.forEach { subtag -> "$language-$subtag".takeIf { it in RegionalVariants }?.let { return it } }
-    return when (language) {
-        "zh" -> if ("Hant" in subtags || subtags.any { it == "TW" || it == "MO" }) "zh-TW" else "zh-CN"
+    return subtags.map { "$language-$it" }.firstOrNull { it in RegionalVariants } ?: when (language) {
+        "zh" -> if ("Hant" in subtags || "TW" in subtags || "MO" in subtags) "zh-TW" else "zh-CN"
         else -> language
     }
 }
 
-private const val DEFAULT_HL = "en"
-private const val SCRIPT_LENGTH = 4
+private const val DefaultHl = "en"
+private const val ScriptLength = 4
+private val LanguageLengths = 2..3
 
 /** Regional `hl` values YouTube offers in its language picker. */
 private val RegionalVariants = setOf(

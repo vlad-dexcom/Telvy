@@ -37,6 +37,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per AC plus the copy/connection-hint regressions.
 class SignInScreenTest {
     private val url = "https://www.google.com/device"
     private val qr = QrEncoder.Default.encode("$url?user_code=ABCD-EFGH")

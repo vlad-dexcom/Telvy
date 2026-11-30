@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -64,7 +65,6 @@ import tv.telvy.core.resources.auth_title
 import tv.telvy.core.resources.auth_too_many_accounts
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.error_network
-import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 @Composable
