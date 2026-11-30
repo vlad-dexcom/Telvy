@@ -24,6 +24,7 @@ import tv.telvy.core.settings.SettingKey
 import tv.telvy.core.settings.Settings
 import tv.telvy.core.testing.FakeClock
 import tv.telvy.core.testing.Fixtures
+import tv.telvy.data.remote.api.RemotePlaybackHub
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
@@ -141,12 +142,17 @@ class PlayerHarness(
     playlistId: PlaylistId? = null,
     youtube: YouTubeSource = source,
     val history: PlaybackHistory = PlaybackHistory.None,
+    val remote: RemotePlaybackHub? = null,
+    remoteQueue: Boolean = false,
+    videoId: VideoId = PlayerTestData.videoId,
 ) {
     private val store = ViewModelStore()
-    val args: PlayerArgs = PlayerArgs(PlayerTestData.videoId, playlistId, startPosition)
+    val args: PlayerArgs = PlayerArgs(videoId, playlistId, startPosition, remoteQueue)
     val viewModel: PlayerViewModel = ViewModelProvider.create(
         store,
-        viewModelFactory { initializer { PlayerViewModel(args, youtube, engine, settings, segments, clock, history) } },
+        viewModelFactory {
+            initializer { PlayerViewModel(args, youtube, engine, settings, segments, clock, history, remote) }
+        },
     )[PlayerViewModel::class]
 
     val controller: FakePlayerController get() = (engine as FakeEngine).controller as FakePlayerController

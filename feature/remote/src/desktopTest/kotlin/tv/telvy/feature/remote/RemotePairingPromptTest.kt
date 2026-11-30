@@ -5,7 +5,6 @@ package tv.telvy.feature.remote
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
@@ -45,6 +44,7 @@ class RemotePairingPromptTest {
     }
 
     private val belowKeys = mutableListOf<Key>()
+    private val belowFocus = FocusRequester()
     private var belowClicks = 0
 
     /** The prompt above a focused "player" that records every key and click reaching it. */
@@ -53,7 +53,6 @@ class RemotePairingPromptTest {
         setContent {
             Device {
                 Box(Modifier.fillMaxSize()) {
-                    val below = remember { FocusRequester() }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -62,7 +61,7 @@ class RemotePairingPromptTest {
                                 belowKeys += it.key
                                 false
                             }
-                            .initialFocus(below)
+                            .initialFocus(belowFocus)
                             .focusable()
                             .then(
                                 Modifier.pointerInputCounter { belowClicks++ },
@@ -160,6 +159,13 @@ class RemotePairingPromptTest {
         assertEquals(emptyList(), belowKeys)
         assertEquals(0, belowClicks)
         assertEquals(1, count(RemoteTags.PROMPT))
+        // The screen below grabbing focus (e.g. the player overlay appearing) cannot keep it.
+        runOnIdle { belowFocus.requestFocus() }
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        onNodeWithTag(RemoteTags.DENY).assertIsFocused()
         // Gone: input reaches the screen again.
         remote.pairingRequests.value = emptyList()
         mainClock.advanceTimeByFrame()

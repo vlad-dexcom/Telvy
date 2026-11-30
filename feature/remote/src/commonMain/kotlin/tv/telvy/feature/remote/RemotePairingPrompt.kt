@@ -18,9 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -103,10 +105,20 @@ private fun PromptDialog(request: PairingRequest, remote: RemoteControl, modifie
         busy = true
         remote.dismiss(request.id)
     }
+    val deny = remember { FocusRequester() }
     Box(
         modifier
             .fillMaxSize()
             .background(TelvyTheme.colors.scrim)
+            // The screen below may request focus while the prompt is open (e.g. the player overlay): take it back.
+            .onFocusChanged { focus ->
+                if (!focus.hasFocus) {
+                    scope.launch {
+                        withFrameNanos { }
+                        runCatching { deny.requestFocus() }
+                    }
+                }
+            }
             .promptInput(onInput = { inputs++ }, onBack = { act { remote.dismiss(request.id) } })
             .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down, DpadDirection.Left, DpadDirection.Right)
             .testTag(RemoteTags.PROMPT),
@@ -114,6 +126,7 @@ private fun PromptDialog(request: PairingRequest, remote: RemoteControl, modifie
     ) {
         PromptCard(
             request = request,
+            deny = deny,
             onDeny = { act { remote.deny(request.id) } },
             onAllow = { act { remote.approve(request.id) } },
         )
@@ -121,8 +134,7 @@ private fun PromptDialog(request: PairingRequest, remote: RemoteControl, modifie
 }
 
 @Composable
-private fun PromptCard(request: PairingRequest, onDeny: () -> Unit, onAllow: () -> Unit) {
-    val deny = remember { FocusRequester() }
+private fun PromptCard(request: PairingRequest, deny: FocusRequester, onDeny: () -> Unit, onAllow: () -> Unit) {
     Column(
         Modifier
             .widthIn(max = PromptMaxWidth)

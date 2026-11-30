@@ -10,6 +10,8 @@ kotlin {
         commonMain.dependencies {
             api(projects.player.api)
             api(projects.data.youtubeApi)
+            // remote-control §3.7: the optional RemotePlaybackHub.
+            api(projects.data.remoteApi)
             api(projects.core.navigation)
             api(projects.core.settings)
             implementation(projects.core.ui)
@@ -24,6 +26,7 @@ kotlin {
             implementation(projects.core.testing)
             implementation(projects.data.youtubeTesting)
             implementation(projects.player.testing)
+            implementation(projects.data.remoteTesting)
         }
         getByName("desktopTest").dependencies {
             implementation(libs.compose.ui.test)
