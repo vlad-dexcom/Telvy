@@ -1,5 +1,7 @@
 package tv.telvy.data.remote
 
+import java.io.Closeable
+import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -7,6 +9,7 @@ import java.net.InetSocketAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketAddress
 import java.net.StandardSocketOptions
 
@@ -23,13 +26,15 @@ public enum class LanSocketKind { HttpListener, SsdpReceive, SsdpReply, TestSend
  * sockets on a LAN address.
  */
 internal class LanSockets(private val observer: LanSocketObserver?) {
-    fun httpListener(address: Inet4Address): ServerSocket {
+    fun httpListener(address: Inet4Address): LanListener {
         requireSpecific(address)
-        return ServerSocket(0, BACKLOG, address).also { observer?.created(LanSocketKind.HttpListener, it.localSocketAddress) }
+        val socket = ServerSocket(0, BACKLOG, address)
+        observer?.created(LanSocketKind.HttpListener, socket.localSocketAddress)
+        return LanListener(socket)
     }
 
     /** Bound to `239.255.255.250:1900`; joins the group only on [interfaces]; multicast loopback off. */
-    fun ssdpReceiver(interfaces: List<NetworkInterface?>): MulticastSocket {
+    fun ssdpReceiver(interfaces: List<NetworkInterface?>): LanDatagramSocket {
         val socket = MulticastSocket(InetSocketAddress(SSDP_GROUP, SSDP_PORT))
         try {
             socket.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, false)
@@ -40,22 +45,22 @@ internal class LanSockets(private val observer: LanSocketObserver?) {
             throw e
         }
         observer?.created(LanSocketKind.SsdpReceive, socket.localSocketAddress)
-        return socket
+        return LanDatagramSocket(socket)
     }
 
-    fun replySocket(address: Inet4Address): DatagramSocket {
+    fun replySocket(address: Inet4Address): LanDatagramSocket {
         requireSpecific(address)
-        return DatagramSocket(InetSocketAddress(address, 0)).also {
-            observer?.created(LanSocketKind.SsdpReply, it.localSocketAddress)
-        }
+        val socket = DatagramSocket(InetSocketAddress(address, 0))
+        observer?.created(LanSocketKind.SsdpReply, socket.localSocketAddress)
+        return LanDatagramSocket(socket)
     }
 
     /** Test harness only: a UDP socket on an explicit (loopback) address that sends M-SEARCH datagrams. */
-    fun testSender(address: Inet4Address): DatagramSocket {
+    fun testSender(address: Inet4Address): LanDatagramSocket {
         requireSpecific(address)
-        return DatagramSocket(InetSocketAddress(address, 0)).also {
-            observer?.created(LanSocketKind.TestSender, it.localSocketAddress)
-        }
+        val socket = DatagramSocket(InetSocketAddress(address, 0))
+        observer?.created(LanSocketKind.TestSender, socket.localSocketAddress)
+        return LanDatagramSocket(socket)
     }
 
     private fun requireSpecific(address: InetAddress) {
@@ -63,15 +68,51 @@ internal class LanSockets(private val observer: LanSocketObserver?) {
     }
 
     companion object {
-        val SSDP_GROUP: InetAddress = InetAddress.getByAddress(byteArrayOf(239.toByte(), 255.toByte(), 255.toByte(), 250.toByte()))
+        val SSDP_GROUP: InetAddress = InetAddress.getByName("239.255.255.250")
         const val SSDP_PORT: Int = 1900
         private const val BACKLOG = 8
     }
 }
 
-/** Tests only (§3.10): a UDP socket on a loopback address for sending M-SEARCH datagrams to the harness. */
+/** A bound TCP listener; the only handle other code gets (the socket type stays in this file, AC-41). */
+internal class LanListener(private val socket: ServerSocket) : Closeable {
+    val localPort: Int get() = socket.localPort
+    val isClosed: Boolean get() = socket.isClosed
+
+    fun accept(): Socket = socket.accept()
+
+    override fun close() {
+        socket.close()
+    }
+}
+
+/** A bound UDP socket (SSDP receive, reply or test sender). */
+public class LanDatagramSocket internal constructor(private val socket: DatagramSocket) : Closeable {
+    public val isClosed: Boolean get() = socket.isClosed
+    public val localAddress: SocketAddress get() = socket.localSocketAddress
+
+    public fun receive(packet: DatagramPacket) {
+        socket.receive(packet)
+    }
+
+    public fun send(packet: DatagramPacket) {
+        socket.send(packet)
+    }
+
+    public fun setTimeout(millis: Int) {
+        socket.soTimeout = millis
+    }
+
+    override fun close() {
+        socket.close()
+    }
+}
+
+/** Tests only (§3.10): a UDP socket on 127.0.0.1 that sends M-SEARCH datagrams to the harness. */
 @LoopbackForTestsOnly
-public fun openLoopbackTestSender(observer: LanSocketObserver? = null): DatagramSocket {
-    val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)) as Inet4Address
+public fun openLoopbackTestSender(observer: LanSocketObserver? = null): LanDatagramSocket {
+    val loopback = InetAddress.getByAddress(byteArrayOf(LoopbackFirst, 0, 0, 1)) as Inet4Address
     return LanSockets(observer).testSender(loopback)
 }
+
+private const val LoopbackFirst: Byte = 127

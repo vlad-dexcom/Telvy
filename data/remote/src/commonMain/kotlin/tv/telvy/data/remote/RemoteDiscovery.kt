@@ -2,7 +2,7 @@ package tv.telvy.data.remote
 
 import tv.telvy.data.remote.api.DiscoveryStatus
 
-/** Platform facts (§7 decisions 1 and 4): whether this device is a receiver, and its fixed, unlocalized screen name. */
+/** Platform facts (§7 decisions 1 and 4): whether this device is a receiver, and its fixed, unlocalized name. */
 public class RemotePlatform(public val isReceiver: Boolean, public val screenName: String) {
     public companion object {
         public const val ANDROID_TV: String = "Telvy (Android TV)"

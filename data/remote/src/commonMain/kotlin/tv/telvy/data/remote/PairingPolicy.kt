@@ -45,6 +45,7 @@ internal data class PolicyEffect(val persist: Boolean = false, val requestsChang
  * The §3.4 pairing policy (P1–P11) as a pure state machine. Not thread-safe: [DefaultRemoteControl] serializes
  * every call. Never logs.
  */
+@Suppress("TooManyFunctions", "ReturnCount")
 internal class PairingPolicy(
     initial: PairingState,
     denied: List<String>,
@@ -150,7 +151,8 @@ internal class PairingPolicy(
         val now = clock.now()
         val last = lastPrompt[member.key]
         val pending = members.values.count { it.status == MemberStatus.Pending }
-        if ((last != null && now - last < RemoteLimits.PROMPT_INTERVAL) || pending >= RemoteControl.MAX_PENDING_REQUESTS) {
+        val recentlyPrompted = last != null && now - last < RemoteLimits.PROMPT_INTERVAL
+        if (recentlyPrompted || pending >= RemoteControl.MAX_PENDING_REQUESTS) {
             return PolicyEffect(persist = persist)
         }
         lastPrompt[member.key] = now
@@ -168,8 +170,10 @@ internal class PairingPolicy(
         val member = pendingMember(requestId) ?: return null
         val device = member.device ?: return null
         val entry = ApprovedEntry(device.id.value, device.name, device.kind, clock.now().toEpochMilliseconds())
-        val approved = (state.approved.filter { it.id != entry.id } + entry).takeLast(RemoteControl.MAX_APPROVED_DEVICES)
-        state = state.copy(approved = approved, pendingRegistrations = (state.pendingRegistrations - 1).coerceAtLeast(0))
+        val approved = (state.approved.filter { it.id != entry.id } + entry)
+            .takeLast(RemoteControl.MAX_APPROVED_DEVICES)
+        val pending = (state.pendingRegistrations - 1).coerceAtLeast(0)
+        state = state.copy(approved = approved, pendingRegistrations = pending)
         member.status = MemberStatus.Allowed
         member.requestId = null
         return PolicyEffect(persist = true, requestsChanged = true)

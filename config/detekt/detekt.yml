@@ -68,6 +68,9 @@ telvy-security:
   active: true
   ForbiddenSecurityApi:
     active: true
+  # remote-control AC-41 (plan §3.12): sockets only in data/remote LanSockets.kt, never on the wildcard address.
+  LanSocketApi:
+    active: true
 
 # features-public AC-2: user-visible text comes from :core:resources. Main code of :feature:* and :core:ui only.
 telvy-ui:

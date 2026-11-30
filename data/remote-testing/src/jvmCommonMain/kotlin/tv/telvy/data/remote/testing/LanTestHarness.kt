@@ -55,7 +55,10 @@ public class LanTestHarness(
 
     public fun start(scope: CoroutineScope, screenName: String = "Telvy (macOS)", udn: String = UDN): Job =
         scope.launch(dispatchers.io) {
-            discovery.run(screenName, udn, { code -> launches += code; launchResult }) { statuses += it }
+            discovery.run(screenName, udn, { code ->
+                launches += code
+                launchResult
+            }) { statuses += it }
         }
 
     public companion object {

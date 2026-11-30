@@ -31,6 +31,7 @@ internal object LoungeFraming {
     const val MAX_DEPTH: Int = 16
     private const val NEWLINE: Byte = 0x0A
     private const val CR: Byte = 0x0D
+    private const val ENTRY_SIZE = 2
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -127,9 +128,8 @@ internal object LoungeFraming {
         val id = (entry?.getOrNull(0) as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
         val body = entry?.getOrNull(1) as? JsonArray
         val name = (body?.getOrNull(0) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-        if (entry == null || entry.size != 2 || id == null || id < 0 || name == null) {
-            throw LoungeProtocolException("Malformed entry")
-        }
+        val wellFormed = entry?.size == ENTRY_SIZE && id != null && id >= 0
+        if (!wellFormed || name == null) throw LoungeProtocolException("Malformed entry")
         return LoungeMessage(id, name, body.drop(1))
     }
 }

@@ -11,7 +11,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
@@ -25,7 +24,12 @@ internal class DialDevice(val friendlyName: String, val udn: String)
 /** A parsed request, after every §3.6 limit passed. */
 internal class DialRequest(val method: String, val path: String, val headers: Map<String, String>, val body: ByteArray)
 
-internal class DialResponse(val status: Int, val reason: String, val headers: List<Pair<String, String>>, val body: String)
+internal class DialResponse(
+    val status: Int,
+    val reason: String,
+    val headers: List<Pair<String, String>>,
+    val body: String,
+)
 
 /** Thrown when a request violates a §3.6 limit; the connection gets [status] (or nothing, when null) and is closed. */
 internal class DialLimitException(val status: Int?) : Exception("DIAL request rejected")
@@ -46,7 +50,8 @@ internal class DialHttpServer(
     private val perSource = WindowLimiter<String>(RemoteLimits.HTTP_PER_SOURCE, clock)
 
     /** Accepts on [server] until it is closed or the scope is cancelled. */
-    suspend fun serve(scope: CoroutineScope, server: ServerSocket, listener: LanAddress) {
+    @Suppress("LoopWithTooManyJumpStatements")
+    suspend fun serve(scope: CoroutineScope, server: LanListener, listener: LanAddress) {
         val hostHeader = "${listener.address.hostAddress}:${server.localPort}"
         while (scope.isActive && !server.isClosed) {
             val socket = try {
@@ -106,6 +111,7 @@ internal class DialHttpServer(
         }
     }
 
+    @Suppress("ReturnCount")
     private suspend fun respond(request: DialRequest, hostHeader: String): DialResponse {
         if (request.headers["host"] != hostHeader) return status(FORBIDDEN, "Forbidden")
         val origin = request.headers["origin"]
@@ -113,17 +119,18 @@ internal class DialHttpServer(
         if (request.method == "OPTIONS") return status(FORBIDDEN, "Forbidden")
         val base = "http://$hostHeader"
         return when (request.path) {
-            "/dd.xml" -> if (request.method == "GET") deviceDescription(base) else status(BAD_METHOD, "Method Not Allowed")
+            "/dd.xml" -> if (request.method == "GET") deviceDescription(base) else notAllowed()
             APP_PATH -> when (request.method) {
                 "GET" -> xml(OK, "OK", appDescription())
                 "POST" -> launch(request, base)
-                else -> status(BAD_METHOD, "Method Not Allowed")
+                else -> notAllowed()
             }
-            "$APP_PATH/run" -> if (request.method == "DELETE") status(OK, "OK") else status(BAD_METHOD, "Method Not Allowed")
+            "$APP_PATH/run" -> if (request.method == "DELETE") status(OK, "OK") else notAllowed()
             else -> status(NOT_FOUND, "Not Found")
         }
     }
 
+    @Suppress("ReturnCount")
     private suspend fun launch(request: DialRequest, base: String): DialResponse {
         val contentType = request.headers["content-type"]?.substringBefore(';')?.trim()?.lowercase()
         if (contentType != null && contentType != FORM) return status(BAD_REQUEST, "Bad Request")
@@ -170,7 +177,10 @@ internal class DialHttpServer(
     private fun xml(status: Int, reason: String, body: String, extra: List<Pair<String, String>> = emptyList()) =
         DialResponse(status, reason, extra + ("Content-Type" to "text/xml; charset=utf-8"), body)
 
-    private fun status(code: Int, reason: String) = DialResponse(code, reason, listOf("Content-Type" to "text/plain"), "")
+    private fun status(code: Int, reason: String) =
+        DialResponse(code, reason, listOf("Content-Type" to "text/plain"), "")
+
+    private fun notAllowed() = status(BAD_METHOD, "Method Not Allowed")
 
     private fun write(socket: Socket, response: DialResponse) {
         val body = response.body.encodeToByteArray()
@@ -209,6 +219,8 @@ internal class DialHttpServer(
         private const val HEADERS_TOO_LARGE = 431
         private const val LENGTH_REQUIRED = 411
         private const val VERSION = 505
+        private const val REQUEST_LINE_PARTS = 3
+        private const val MAX_LENGTH_DIGITS = 5
         private const val CR = '\r'.code
         private const val LF = '\n'.code
 
@@ -227,13 +239,15 @@ internal class DialHttpServer(
         fun readRequest(input: InputStream): DialRequest {
             val requestLine = readLine(input, MAX_REQUEST_LINE) ?: throw DialLimitException(null)
             val parts = requestLine.split(' ')
-            if (parts.size != 3 || parts[0] !in Methods || !parts[1].startsWith("/")) throw DialLimitException(BAD_REQUEST)
+            val malformed = parts.size != REQUEST_LINE_PARTS || parts[0] !in Methods || !parts[1].startsWith("/")
+            if (malformed) throw DialLimitException(BAD_REQUEST)
             if (parts[2] != "HTTP/1.1" && parts[2] != "HTTP/1.0") throw DialLimitException(VERSION)
             val headers = mutableMapOf<String, String>()
             var headerBytes = 0
             var lines = 0
             while (true) {
-                val line = readLine(input, MAX_HEADER_BYTES - headerBytes) ?: throw DialLimitException(HEADERS_TOO_LARGE)
+                val line = readLine(input, MAX_HEADER_BYTES - headerBytes)
+                    ?: throw DialLimitException(HEADERS_TOO_LARGE)
                 if (line.isEmpty()) break
                 headerBytes += line.length + 2
                 if (++lines > MAX_HEADER_LINES) throw DialLimitException(HEADERS_TOO_LARGE)
@@ -247,7 +261,8 @@ internal class DialHttpServer(
             if ("transfer-encoding" in headers) throw DialLimitException(BAD_REQUEST)
             if ("expect" in headers) throw DialLimitException(EXPECTATION_FAILED)
             val length = headers["content-length"]?.let { value ->
-                value.takeIf { v -> v.length <= 5 && v.all { it in '0'..'9' } }?.toInt() ?: throw DialLimitException(BAD_REQUEST)
+                value.takeIf { v -> v.length <= MAX_LENGTH_DIGITS && v.all { it in '0'..'9' } }?.toInt()
+                    ?: throw DialLimitException(BAD_REQUEST)
             }
             if (parts[0] == "POST" && length == null) throw DialLimitException(LENGTH_REQUIRED)
             if (length != null && length > MAX_BODY) throw DialLimitException(TOO_LARGE)
@@ -262,6 +277,7 @@ internal class DialHttpServer(
         }
 
         /** A CRLF- (or LF-) terminated ASCII line of at most [max] bytes; null if longer or the stream ends. */
+        @Suppress("ReturnCount")
         private fun readLine(input: InputStream, max: Int): String? {
             val out = ByteArrayOutputStream()
             while (true) {

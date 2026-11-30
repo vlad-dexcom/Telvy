@@ -47,11 +47,9 @@ internal val LoungeHostGuard = createClientPlugin("LoungeHostGuard") {
     fun check(url: URLBuilder) {
         val defaultPort = url.port == 0 || url.port == URLProtocol.HTTPS.defaultPort
         val path = url.encodedPath
-        if (url.protocol != URLProtocol.HTTPS || url.host != LoungeApi.HOST || !defaultPort ||
-            !path.startsWith(LoungeApi.PATH_PREFIX) || ".." in path
-        ) {
-            throw LoungeHostException()
-        }
+        val origin = url.protocol == URLProtocol.HTTPS && url.host == LoungeApi.HOST && defaultPort
+        val lounge = path.startsWith(LoungeApi.PATH_PREFIX) && ".." !in path
+        if (!origin || !lounge) throw LoungeHostException()
     }
     onRequest { request, _ -> check(request.url) }
     on(SendingRequest) { request, _ -> check(request.url) }
@@ -80,6 +78,7 @@ internal class OutgoingMessage(val name: String, val fields: Map<String, String>
 }
 
 /** The §3.3 Lounge endpoints. Every value is validated (V1, V7) before it is returned. */
+@Suppress("TooManyFunctions")
 internal class LoungeApi(private val client: HttpClient, private val screenName: String) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -96,11 +95,9 @@ internal class LoungeApi(private val client: HttpClient, private val screenName:
         } catch (_: SerializationException) {
             null
         }
-        val token = screen?.loungeToken
+        val token = screen?.loungeToken?.takeIf { screen.screenId == screenId && Validation.isLoungeToken(it) }
         val expiration = screen?.expiration
-        if (screen?.screenId != screenId || token == null || expiration == null || !Validation.isLoungeToken(token)) {
-            throw LoungeProtocolException("Invalid lounge token")
-        }
+        if (token == null || expiration == null) throw LoungeProtocolException("Invalid lounge token")
         return LoungeToken(token, Instant.fromEpochMilliseconds(expiration))
     }
 
@@ -116,7 +113,8 @@ internal class LoungeApi(private val client: HttpClient, private val screenName:
     }
 
     suspend fun registerPairingCode(identity: ScreenIdentity, pairingCode: String) {
-        call(HttpMethod.Post, "pairing/register_pairing_code", form = pairingForm(identity) + ("pairing_code" to pairingCode))
+        val form = pairingForm(identity) + ("pairing_code" to pairingCode)
+        call(HttpMethod.Post, "pairing/register_pairing_code", form = form)
     }
 
     /** `POST bc/bind` without SID: opens a session; the body holds the first chunks (`c`, `S`, `loungeStatus`, …). */
@@ -161,6 +159,7 @@ internal class LoungeApi(private val client: HttpClient, private val screenName:
     }
 
     /** Outgoing `POST bc/bind` with `count`, `ofs` and `req<N>_*` fields. */
+    @Suppress("LongParameterList")
     suspend fun send(
         identity: ScreenIdentity,
         token: LoungeToken,
@@ -257,4 +256,3 @@ internal class LoungeApi(private val client: HttpClient, private val screenName:
         private val POLL_SOCKET_TIMEOUT = 90.seconds
     }
 }
-

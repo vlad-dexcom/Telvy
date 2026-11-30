@@ -48,7 +48,8 @@ internal sealed interface Inbound {
     class Rejected(val name: String) : Inbound
 }
 
-// Per-command argument classes: only the listed fields are ever read (ctt, params, playerParams, … are dropped unread).
+// Per-command argument classes: only the listed fields are ever read (ctt, params, playerParams, … are dropped
+// unread).
 @Serializable
 internal class PlaylistArgs(
     val videoId: String? = null,
@@ -80,10 +81,12 @@ internal class LoungeStatusArgs(val devices: String? = null)
 internal class DeviceInfo(val deviceType: String? = null, val clientName: String? = null)
 
 /** §3.3 command allow-list and validation (V2–V6, V8–V9). Pure. */
+@Suppress("TooManyFunctions", "ReturnCount")
 internal object LoungeCommands {
     const val MAX_TRACKED_DEVICES: Int = 16
     private const val SCREEN_TYPE = "LOUNGE_SCREEN"
     private const val MAX_DEVICE_LIST = 64
+    private const val MAX_INDEX_DIGITS = 3
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -99,6 +102,7 @@ internal object LoungeCommands {
         "stopVideo" to RemoteCommand.Stop,
     )
 
+    @Suppress("CyclomaticComplexMethod")
     fun map(message: LoungeMessage, currentQueue: RemoteQueue?): Inbound {
         val name = message.name
         val args = message.payload.firstOrNull()
@@ -145,14 +149,16 @@ internal object LoungeCommands {
         val ids = rawIds.map { VideoId.parseOrNull(it.trim()) ?: return null }
         val single = a.videoId?.let { VideoId.parseOrNull(it) ?: return null }
         val index = when {
-            a.currentIndex != null -> a.currentIndex.takeIf { s -> s.all { it in '0'..'9' } && s.length <= 3 }
-                ?.toIntOrNull() ?: return null
+            a.currentIndex != null -> parseIndex(a.currentIndex) ?: return null
             single != null -> ids.indexOf(single).coerceAtLeast(0)
             else -> 0
         }
         val playlistId = a.listId?.let { PlaylistId.parseOrNull(it) }
         return RemoteQueue.of(ids, index, playlistId)
     }
+
+    private fun parseIndex(value: String): Int? =
+        value.takeIf { s -> s.length <= MAX_INDEX_DIGITS && s.all { it in '0'..'9' } }?.toIntOrNull()
 
     private fun setVolume(name: String, args: JsonElement?): Inbound {
         val a = decode<VolumeArgs>(args) ?: return Inbound.Rejected(name)

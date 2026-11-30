@@ -15,6 +15,7 @@ import java.net.SocketException
 public annotation class LoopbackForTestsOnly
 
 /** Facts about one network interface, as read from [NetworkInterface] (or synthesized by tests). */
+@Suppress("LongParameterList")
 internal class InterfaceInfo(
     val name: String,
     val isUp: Boolean,
@@ -40,7 +41,8 @@ internal class LanAddress(val address: Inet4Address, val prefix: Int, val nif: N
     }
 }
 
-internal fun Inet4Address.toInt(): Int = address.fold(0) { acc, b -> (acc shl Byte.SIZE_BITS) or (b.toInt() and 0xFF) }
+internal fun Inet4Address.toInt(): Int =
+    address.fold(0) { acc, b -> (acc shl Byte.SIZE_BITS) or (b.toInt() and LanInterfaces.BYTE_MASK) }
 
 /**
  * Interface selection (§3.6): up, not loopback, not virtual, not point-to-point (VPN `tun`/`ppp`/`utun`/`wg`
@@ -56,7 +58,8 @@ public class LanInterfaces internal constructor(
     internal fun select(): List<LanAddress> = try {
         source().filter(::eligibleInterface).flatMap { info ->
             info.addresses.mapNotNull { (address, prefix) ->
-                (address as? Inet4Address)?.takeIf { eligibleAddress(it, prefix) }?.let { LanAddress(it, prefix, info.nif) }
+                (address as? Inet4Address)?.takeIf { eligibleAddress(it, prefix) }
+                    ?.let { LanAddress(it, prefix, info.nif) }
             }
         }.take(MAX_ADDRESSES)
     } catch (_: SocketException) {
@@ -64,18 +67,21 @@ public class LanInterfaces internal constructor(
     }
 
     private fun eligibleInterface(info: InterfaceInfo): Boolean {
-        if (!info.isUp || info.isVirtual || info.isPointToPoint || !info.supportsMulticast) return false
-        if (VpnNames.any { info.name.lowercase().startsWith(it) }) return false
-        return info.isLoopback == loopbackOnly
+        val usable = info.isUp && !info.isVirtual && !info.isPointToPoint && info.supportsMulticast
+        val vpn = VpnNames.any { info.name.lowercase().startsWith(it) }
+        return usable && !vpn && info.isLoopback == loopbackOnly
     }
 
     private fun eligibleAddress(address: Inet4Address, prefix: Int): Boolean {
         if (prefix !in MIN_PREFIX..MAX_PREFIX) return false
-        val b = address.address.map { it.toInt() and 0xFF }
+        val b = address.address.map { it.toInt() and BYTE_MASK }
         return if (loopbackOnly) {
             b[0] == LOOPBACK_FIRST
         } else {
-            b[0] == TEN || (b[0] == ONE_SEVENTY_TWO && b[1] in PRIVATE_172) || (b[0] == ONE_NINETY_TWO && b[1] == ONE_SIXTY_EIGHT)
+            val ten = b[0] == TEN
+            val block172 = b[0] == ONE_SEVENTY_TWO && b[1] in PRIVATE_172
+            val block192 = b[0] == ONE_NINETY_TWO && b[1] == ONE_SIXTY_EIGHT
+            ten || block172 || block192
         }
     }
 
@@ -89,6 +95,7 @@ public class LanInterfaces internal constructor(
         private const val ONE_NINETY_TWO = 192
         private const val ONE_SIXTY_EIGHT = 168
         private const val LOOPBACK_FIRST = 127
+        internal const val BYTE_MASK = 0xFF
         private val VpnNames = listOf("tun", "utun", "wg", "ppp", "tap", "ipsec")
 
         /** Tests only: selects the loopback interface's 127/8 address instead of LAN addresses. */
@@ -99,15 +106,18 @@ public class LanInterfaces internal constructor(
     }
 }
 
-private fun systemInterfaces(): List<InterfaceInfo> = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map { nif ->
-    InterfaceInfo(
-        name = nif.name,
-        isUp = nif.isUp,
-        isLoopback = nif.isLoopback,
-        isVirtual = nif.isVirtual,
-        isPointToPoint = nif.isPointToPoint,
-        supportsMulticast = nif.supportsMulticast(),
-        addresses = nif.interfaceAddresses.mapNotNull { ia -> ia.address?.let { it to ia.networkPrefixLength.toInt() } },
-        nif = nif,
-    )
-}
+private fun systemInterfaces(): List<InterfaceInfo> =
+    NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map(::describe)
+
+private fun describe(nif: NetworkInterface): InterfaceInfo = InterfaceInfo(
+    name = nif.name,
+    isUp = nif.isUp,
+    isLoopback = nif.isLoopback,
+    isVirtual = nif.isVirtual,
+    isPointToPoint = nif.isPointToPoint,
+    supportsMulticast = nif.supportsMulticast(),
+    addresses = nif.interfaceAddresses.mapNotNull { ia ->
+        ia.address?.let { it to ia.networkPrefixLength.toInt() }
+    },
+    nif = nif,
+)

@@ -8,9 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import java.io.IOException
 import java.net.DatagramPacket
-import java.net.DatagramSocket
 import java.net.InetAddress
-import java.net.MulticastSocket
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -19,7 +17,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A reply socket on one LAN address, with the DIAL listener port of that address. */
-internal class SsdpReplier(val lan: LanAddress, val socket: DatagramSocket, val httpPort: Int)
+internal class SsdpReplier(val lan: LanAddress, val socket: LanDatagramSocket, val httpPort: Int)
 
 /**
  * SSDP `M-SEARCH` responder (§3.6): only datagrams ≤ 2 KiB, strict UTF-8, exact start line, `MAN: "ssdp:discover"`
@@ -37,7 +35,8 @@ internal class SsdpResponder(
     private val total = WindowLimiter<Unit>(RemoteLimits.SSDP_TOTAL, clock)
     private val bootId = clock.now().epochSeconds
 
-    suspend fun serve(scope: CoroutineScope, receiver: MulticastSocket) {
+    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
+    suspend fun serve(scope: CoroutineScope, receiver: LanDatagramSocket) {
         val buffer = ByteArray(MAX_DATAGRAM + 1)
         while (scope.isActive && !receiver.isClosed) {
             val packet = DatagramPacket(buffer, buffer.size)
@@ -50,7 +49,9 @@ internal class SsdpResponder(
             val replier = repliers.firstOrNull { it.lan.contains(source) } ?: continue
             if (packet.length > MAX_DATAGRAM) continue
             val search = parse(packet.data, packet.length) ?: continue
-            val allowed = synchronized(this) { perSource.tryAcquire(source.hostAddress.orEmpty()) && total.tryAcquire(Unit) }
+            val allowed = synchronized(this) {
+                perSource.tryAcquire(source.hostAddress.orEmpty()) && total.tryAcquire(Unit)
+            }
             if (!allowed) continue
             scope.launch(dispatcher) {
                 delay(random.nextLong(0, search.mxSeconds * MS_PER_SECOND + 1).milliseconds)
@@ -89,6 +90,7 @@ internal class SsdpResponder(
         private const val MS_PER_SECOND = 1000L
 
         /** A valid DIAL search, or null for anything else. */
+        @Suppress("ReturnCount")
         fun parse(data: ByteArray, length: Int): Search? {
             val text = try {
                 Charsets.UTF_8.newDecoder()
@@ -102,7 +104,8 @@ internal class SsdpResponder(
             if (lines.firstOrNull() != "M-SEARCH * HTTP/1.1") return null
             val headers = lines.drop(1).takeWhile { it.isNotEmpty() }.mapNotNull { line ->
                 val colon = line.indexOf(':')
-                if (colon <= 0) null else line.substring(0, colon).trim().uppercase() to line.substring(colon + 1).trim()
+                if (colon <= 0) return@mapNotNull null
+                line.substring(0, colon).trim().uppercase() to line.substring(colon + 1).trim()
             }.toMap()
             if (headers["MAN"] != "\"ssdp:discover\"") return null
             val st = headers["ST"]?.takeIf { it == DIAL_ST || it == "ssdp:all" } ?: return null

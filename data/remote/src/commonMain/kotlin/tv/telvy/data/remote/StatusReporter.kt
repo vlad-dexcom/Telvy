@@ -134,6 +134,7 @@ internal class StatusReporter(
         private val SEEK_THRESHOLD = 2.seconds
         private const val MAX_VOLUME = 100
         private const val MS_PER_SECOND = 1000
+        private const val MS_DIGITS = 3
 
         /** §3.3 state codes. */
         fun stateCode(state: RemotePlayState): String = when (state) {
@@ -147,7 +148,7 @@ internal class StatusReporter(
         /** Decimal seconds with millisecond precision, e.g. `12.345`. */
         fun seconds(duration: Duration?): String {
             val ms = duration?.inWholeMilliseconds?.coerceAtLeast(0) ?: 0
-            val fraction = (ms % MS_PER_SECOND).toString().padStart(3, '0')
+            val fraction = (ms % MS_PER_SECOND).toString().padStart(MS_DIGITS, '0')
             return "${ms / MS_PER_SECOND}.$fraction"
         }
     }

@@ -52,6 +52,7 @@ public data class OutgoingMessage(val name: String, val fields: Map<String, Stri
  * recording and fault injection. Thread-safe enough for tests (one lock around all state).
  */
 @OptIn(ExperimentalAtomicApi::class)
+@Suppress("TooManyFunctions")
 public class FakeLoungeServer(private val clock: Clock) {
     private val lockFlag = AtomicInt(0)
     private val recorded = mutableListOf<RecordedLoungeRequest>()
@@ -143,7 +144,8 @@ public class FakeLoungeServer(private val clock: Clock) {
 
     private fun deliver(name: String, args: JsonObject?) {
         val chunk = locked {
-            val entry = JsonArray(listOf(JsonPrimitive(nextArrayId++), JsonArray(listOfNotNull(JsonPrimitive(name), args))))
+            val body = JsonArray(listOfNotNull(JsonPrimitive(name), args))
+            val entry = JsonArray(listOf(JsonPrimitive(nextArrayId++), body))
             frame("[$entry]\n")
         }
         write(chunk)
@@ -297,6 +299,5 @@ public class FakeLoungeServer(private val clock: Clock) {
                 )
             }
         }
-
     }
 }

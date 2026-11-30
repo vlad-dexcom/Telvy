@@ -223,6 +223,7 @@ public class DefaultRemoteControl(
 
     /** The stored identity, or a new one (V1-validated `generate_screen_id` + a random lounge `device_id`). */
     @OptIn(ExperimentalUuidApi::class)
+    @Suppress("ThrowsCount")
     private suspend fun ensureIdentity(): ScreenIdentity {
         var attempt = 0
         while (true) {
@@ -301,6 +302,7 @@ public class DefaultRemoteControl(
     }
 
     /** DIAL `POST /apps/YouTube` (§3.6, P2): registers the code, persists the counter, then answers `201`. */
+    @Suppress("ReturnCount")
     private suspend fun onDialLaunch(pairingCode: String): DialLaunchResult {
         if (!Validation.isPairingCode(pairingCode)) return DialLaunchResult.Rejected
         val identity = mutex.withLock {

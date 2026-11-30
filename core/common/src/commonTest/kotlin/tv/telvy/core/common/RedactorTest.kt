@@ -131,4 +131,18 @@ class RedactorTest {
             .forEach { assertTrue(Redactor.isSensitiveHeader(it), it) }
         listOf("Accept", "User-Agent", "Content-Type").forEach { assertFalse(Redactor.isSensitiveHeader(it), it) }
     }
+
+    /** remote-control AC-62: Lounge/DIAL identifiers in query strings, form bodies and JSON. */
+    @Test
+    fun remoteControlAc62MasksLoungeParams() {
+        listOf(
+            "screen_id", "screenId", "screen_ids", "lounge_token", "loungeToken", "loungeIdToken", "pairing_code",
+            "pairingCode", "SID", "gsessionid", "AID", "ctt", "device_id",
+        ).forEach { name ->
+            assertRedacted("https://www.youtube.com/api/lounge/bc/bind?RID=1&$name=SECRET9&v=2", "SECRET9")
+            assertRedacted("$name=SECRET9&theme=cl", "SECRET9")
+            assertRedacted("""{"$name":"SECRET9"}""", "SECRET9")
+        }
+        assertEquals("theme=cl&said=1", Redactor.redact("theme=cl&said=1"))
+    }
 }

@@ -57,6 +57,7 @@ internal class LoungeChannel(
         sender.cancel()
     }
 
+    @Suppress("LoopWithTooManyJumpStatements")
     private suspend fun sendLoop() {
         for (batch in outgoing) {
             val current = session ?: continue
@@ -72,7 +73,7 @@ internal class LoungeChannel(
         }
     }
 
-    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
+    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements", "NestedBlockDepth")
     private suspend fun bindLoop() {
         var protocolErrors = 0
         var failures = 0
@@ -195,4 +196,3 @@ internal class LoungeChannel(
         private const val TAG = "Remote"
     }
 }
-

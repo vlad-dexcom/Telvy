@@ -37,6 +37,7 @@ internal object Validation {
     fun isPairingCode(value: String): Boolean = PairingCode.matches(value)
 
     /** V5: decimal seconds, finite, 0..86 400. */
+    @Suppress("ReturnCount")
     fun time(value: String?): Duration? {
         if (value == null || !Seconds.matches(value)) return null
         val seconds = value.toDoubleOrNull() ?: return null

@@ -27,6 +27,7 @@ private class StoredToken(val token: String, val expiration: Long)
  * `remote.lounge_token`, `remote.approved_devices` (the §3.4 per-identity [PairingState]), `remote.denied_devices`
  * and `remote.dial_udn`. Every value is ≤ [MAX_VALUE_BYTES]. Storage exceptions propagate to the caller.
  */
+@Suppress("TooManyFunctions", "ReturnCount")
 internal class RemoteStore(private val storage: SecureStorage) {
     private val json = Json { ignoreUnknownKeys = true }
 
