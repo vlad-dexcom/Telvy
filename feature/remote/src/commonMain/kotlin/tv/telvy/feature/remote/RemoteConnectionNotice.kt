@@ -38,14 +38,16 @@ internal data class ConnectionNotice(val device: RemoteDevice, val connected: Bo
 
 /**
  * Tracks the approved devices in the lounge that joined silently (§3.4 P3) and turns their arrivals and departures
- * into notices. An ID that had a pairing request at any time during its current stay in the lounge is never announced
- * (T5): after Back/timeout (dismissed) it is still connected and still on the approved list, but it may be an impostor
- * using that ID, and after Allow the user has just seen it. Leaving the Running state (stop, background, rotation)
- * resets everything without notices.
+ * into notices. An ID is never announced during its current stay in the lounge (T5) if it arrived while commands were
+ * blocked (`Running.commandsBlocked`: e.g. a rejoin inside the 60 s prompt limit or beyond the pending-request cap,
+ * which gets no request) or if it had a pairing request at any time (dismissed: still connected and still on the
+ * approved list, possibly an impostor; allowed: the user has just seen it). Leaving the Running state (stop,
+ * background, rotation) resets everything without notices.
  */
 internal class NoticeTracker {
     private var present: Map<RemoteDeviceId, RemoteDevice>? = null
-    private val prompted = mutableSetOf<RemoteDeviceId>()
+    private val seen = mutableSetOf<RemoteDeviceId>()
+    private val suspicious = mutableSetOf<RemoteDeviceId>()
     private var serial = 0
 
     @Suppress("ReturnCount")
@@ -53,14 +55,18 @@ internal class NoticeTracker {
         val running = state as? RemoteControlState.Running
         if (running == null) {
             present = null
-            prompted.clear()
+            seen.clear()
+            suspicious.clear()
             return emptyList()
         }
         val connectedIds = running.connected.map { it.id }.toSet()
-        prompted.retainAll(connectedIds)
-        prompted += pendingIds
+        seen.retainAll(connectedIds)
+        suspicious.retainAll(connectedIds)
+        if (running.commandsBlocked) suspicious += connectedIds - seen
+        seen += connectedIds
+        suspicious += pendingIds
         val approved = running.approved.map { it.id }.toSet()
-        val now = running.connected.filter { it.id in approved && it.id !in prompted }.associateBy { it.id }
+        val now = running.connected.filter { it.id in approved && it.id !in suspicious }.associateBy { it.id }
         val before = present
         present = now
         if (before == null) return emptyList()
