@@ -66,6 +66,8 @@ import tv.telvy.core.resources.auth_too_many_accounts
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.error_network
 import kotlin.time.Duration
+import tv.telvy.core.designsystem.focus.FocusBleed
+import tv.telvy.core.designsystem.focus.focusBleed
 
 @Composable
 public fun SignInScreen(
@@ -108,7 +110,9 @@ internal fun SignInContent(
             .fillMaxSize()
             .padding(adaptive.contentPadding)
             .padding(TelvyTheme.spacing.l)
-            .verticalScroll(rememberScrollState()),
+            .focusBleed(vertical = true)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

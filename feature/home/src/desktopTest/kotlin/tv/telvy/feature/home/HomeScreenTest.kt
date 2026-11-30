@@ -1,14 +1,17 @@
 package tv.telvy.feature.home
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -21,13 +24,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.TrendingCategory.Live
@@ -54,7 +60,13 @@ class HomeScreenTest {
     @AfterTest
     fun restore() = Locale.setDefault(previous)
 
-    private fun ComposeUiTest.home(deviceType: DeviceType, width: Int, height: Int, awaitCards: Boolean = true) {
+    private fun ComposeUiTest.home(
+        deviceType: DeviceType,
+        width: Int,
+        height: Int,
+        awaitCards: Boolean = true,
+        overscan: Dp = 0.dp,
+    ) {
         // AC-14: the public Home as a guest; the personal API is never called.
         val viewModel = HomeViewModel(source, auth = { TestAuthRepository() }, youtube = { error("guest") })
         setContent {
@@ -62,6 +74,7 @@ class HomeScreenTest {
                 TelvyRoot(deviceType = deviceType) {
                     HomeScreen(
                         viewModel,
+                        modifier = Modifier.padding(overscan),
                         onOpenVideo = { opened += it },
                         onOpenChannel = { error("no channels") },
                         onOpenPlaylist = { error("no playlists") },
@@ -104,6 +117,47 @@ class HomeScreenTest {
 
         press(Key.Enter)
         assertEquals(listOf(video(2, "m").id), opened)
+    }
+
+    /**
+     * designsystem-v2 AC-26 (Home layout, TV): the focused first card of the first row in the LazyColumn of
+     * ContentRows shows `focusRing` pixels on all four sides, also after moving down a row; the first row and card
+     * stay at the list's top-left (v1 positions: `focusBleed` + `contentPadding` move nothing).
+     */
+    @Test
+    fun designsystemV2Ac26HomeFirstRowRingIsNotClipped() = runComposeUiTest {
+        // Fits the test window, so the whole layout is captured; the app shell's TV overscan around the screen.
+        home(DeviceType.Tv, 960, 540, overscan = 48.dp)
+        val list = onNodeWithTag(HomeTags.LIST).getBoundsInRoot()
+        assertEquals(list.top, onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().top)
+        assertEquals(list.left, card(1, "l").getBoundsInRoot().left)
+        card(1, "l").assertIsFocused()
+        assertEquals(listOf(true, true, true, true), ringSides(HomeTags.card(video(1, "l").id)))
+        press(Key.DirectionDown)
+        card(1, "m").assertIsFocused()
+        assertEquals(listOf(true, true, true, true), ringSides(HomeTags.card(video(1, "m").id)))
+    }
+
+    /** Whether `focusRing` pixels lie within FocusBleed outside the middle of the top, bottom, left, right sides. */
+    private fun ComposeUiTest.ringSides(tag: String): List<Boolean> {
+        val ring = darkTelvyColors().focusRing
+        val map = onRoot().captureToImage().toPixelMap()
+        val root = onRoot().getBoundsInRoot()
+        val scale = map.width / (root.right - root.left).value
+        val b = onNodeWithTag(tag).getBoundsInRoot()
+        fun px(v: Dp) = (v.value * scale).toInt()
+        val (l, t, r, bo) = listOf(px(b.left), px(b.top), px(b.right), px(b.bottom))
+        val band = px(FocusBleed)
+        val cx = (l + r) / 2
+        val cy = (t + bo) / 2
+        fun any(points: List<Pair<Int, Int>>) =
+            points.any { (x, y) -> x in 0 until map.width && y in 0 until map.height && map[x, y] == ring }
+        return listOf(
+            any((1..band).map { cx to t - it }),
+            any((0 until band).map { cx to bo + it }),
+            any((1..band).map { l - it to cy }),
+            any((0 until band).map { r + it to cy }),
+        )
     }
 
     /** AC-15 / AC-49: Phone and Desktop show the same rows, without overscan padding; phones get no initial focus. */

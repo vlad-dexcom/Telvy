@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,7 +33,9 @@ import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
@@ -149,7 +152,14 @@ private fun Chips(selected: LibrarySection, onSelect: (LibrarySection) -> Unit, 
         modifier = Modifier
             .fillMaxWidth()
             .testTag(LibraryTags.CHIPS)
-            .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+            .then(
+                if (scrollable) {
+                    Modifier.focusBleed(horizontal = true).horizontalScroll(rememberScrollState())
+                        .padding(horizontal = FocusBleed)
+                } else {
+                    Modifier
+                },
+            )
             .dpadFocusGroup(restoreFocus = true),
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         verticalAlignment = Alignment.CenterVertically,

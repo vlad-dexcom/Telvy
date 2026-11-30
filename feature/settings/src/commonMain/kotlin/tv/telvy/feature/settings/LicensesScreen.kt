@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,7 +39,9 @@ import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
@@ -101,7 +104,8 @@ private fun LicenseList(entries: List<LicenseEntry>, focusIndex: Int, onOpen: (I
     val requester = remember { FocusRequester() }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxSize().testTag(LicensesTags.LIST).dpadFocusGroup(),
+        modifier = Modifier.fillMaxSize().testTag(LicensesTags.LIST).focusBleed(vertical = true).dpadFocusGroup(),
+        contentPadding = PaddingValues(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
         itemsIndexed(entries, key = { index, entry -> "$index:${entry.name}" }) { index, entry ->

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -479,7 +480,8 @@ class SettingsScreenTest {
 
     /**
      * AC-47: on TV the focused row draws the focus highlight and the layout keeps the overscan padding.
-     * designsystem-v2 AC-30: the ring is sampled in the theme's `focusRing` colour (vermilion), not white.
+     * designsystem-v2 AC-30: the ring is sampled in the theme's `focusRing` colour (vermilion), and — focus states
+     * v2 — it is drawn outside the focused row (on all four sides), not inside it.
      */
     @Test
     fun ac47TvFocusHighlightAndOverscan() = runComposeUiTest {
@@ -491,13 +493,62 @@ class SettingsScreenTest {
         val focused = onNodeWithTag(SettingsTags.section(SettingsSection.Accounts))
         focused.assertIsFocused()
         val ring = darkTelvyColors().focusRing
-        val ringPixels = focused.captureToImage().toPixelMap().let { map ->
-            (0 until map.width).count { x -> map[x, map.height / 2] == ring } +
-                (0 until map.height).count { y -> map[2, y] == ring }
-        }
-        assertTrue(ringPixels > 0, "focus ring drawn")
-        val other = onNodeWithTag(SettingsTags.section(SettingsSection.Playback)).captureToImage().toPixelMap()
-        assertEquals(0, (0 until other.height).count { y -> other[2, y] == ring })
+        val sides = ringSides(SettingsTags.section(SettingsSection.Accounts), ring)
+        assertEquals(RingSides(inside = 0, top = true, bottom = true, left = true, right = true), sides)
+        // Top/bottom bands of a neighbour reach the focused row's ring across the 8dp row gap; the sides cannot.
+        val other = ringSides(SettingsTags.section(SettingsSection.Playback), ring)
+        assertEquals(Triple(0, false, false), Triple(other.inside, other.left, other.right), "unfocused row: $other")
+    }
+
+    /**
+     * designsystem-v2 AC-26: the first section row of the TV settings list and the first row of the section pane
+     * show `focusRing` pixels on all four sides; the pane's first row stays at the pane's top (positions unchanged
+     * by `focusBleed` + padding).
+     */
+    @Test
+    fun designsystemV2Ac26TvSettingsRingsAreNotClipped() = runComposeUiTest {
+        showSettings(UiFixture(), TestDevice.Tv)
+        val ring = darkTelvyColors().focusRing
+        val first = SettingsTags.section(SettingsSection.Accounts)
+        onNodeWithTag(first).assertIsFocused()
+        assertEquals(RingSides(0, top = true, bottom = true, left = true, right = true), ringSides(first, ring))
+        press(Key.DirectionRight)
+        val paneTag = SettingsTags.pane(SettingsSection.Accounts)
+        val focusedInPane = onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(paneTag))).fetchSemanticsNodes()
+        val row = focusedInPane.single()
+        val paneTop = onNodeWithTag(paneTag).getBoundsInRoot().top
+        assertEquals(paneTop.value, row.boundsInRoot.top / row.layoutInfo.density.density, 0.5f, "first pane row top")
+        val tag = row.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
+        assertEquals(RingSides(0, top = true, bottom = true, left = true, right = true), ringSides(tag, ring))
+    }
+
+    private data class RingSides(val inside: Int, val top: Boolean, val bottom: Boolean, val left: Boolean, val right: Boolean)
+
+    /** `focusRing` pixels inside [tag]'s bounds and in the 12dp band outside each side's middle (whole window). */
+    private fun ComposeUiTest.ringSides(tag: String, ring: androidx.compose.ui.graphics.Color): RingSides {
+        val map = onRoot().captureToImage().toPixelMap()
+        val root = onRoot().getBoundsInRoot()
+        val scale = map.width / (root.right - root.left).value
+        val b = onNodeWithTag(tag).getBoundsInRoot()
+        fun px(v: androidx.compose.ui.unit.Dp) = (v.value * scale).toInt()
+        val l = px(b.left)
+        val t = px(b.top)
+        val r = px(b.right)
+        val bo = px(b.bottom)
+        val band = px(12.dp)
+        val cx = (l + r) / 2
+        val cy = (t + bo) / 2
+        var inside = 0
+        for (y in t + 1 until bo - 1) for (x in l + 1 until r - 1) if (map[x, y] == ring) inside++
+        fun any(points: List<Pair<Int, Int>>) =
+            points.any { (x, y) -> x in 0 until map.width && y in 0 until map.height && map[x, y] == ring }
+        return RingSides(
+            inside = inside,
+            top = any((1..band).map { cx to t - it }),
+            bottom = any((0 until band).map { cx to bo + it }),
+            left = any((1..band).map { l - it to cy }),
+            right = any((0 until band).map { r + it to cy }),
+        )
     }
 
     private fun stateIs(value: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)

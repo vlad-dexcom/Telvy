@@ -31,7 +31,9 @@ import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
@@ -103,7 +105,10 @@ private fun PlaylistContent(
         } else {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l)) {
                 Box(Modifier.widthIn(max = HeaderMaxWidth).fillMaxWidth(HeaderFraction).fillMaxHeight()) {
-                    Box(Modifier.verticalScroll(rememberScrollState())) { headerContent() }
+                    Box(
+                        Modifier.focusBleed(vertical = true).verticalScroll(rememberScrollState())
+                            .padding(vertical = FocusBleed),
+                    ) { headerContent() }
                 }
                 Items(items, onLoadMore, onRetry, onPlay, Modifier.weight(1f).fillMaxHeight(), header = null)
             }
