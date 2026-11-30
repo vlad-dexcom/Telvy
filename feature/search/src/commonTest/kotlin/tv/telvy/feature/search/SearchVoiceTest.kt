@@ -165,6 +165,12 @@ class SearchVoiceTest {
         vm.openMicSettings()
         assertEquals(1, voice.calls.count { it == "settings" })
         assertEquals(0, voice.listens)
+        assertEquals(VoiceUiState.PermissionBlocked, vm.state.value.voice)
+
+        // §7 decision 2: no settings activity → the blocked panel is dismissed.
+        voice.settingsResult = false
+        vm.openMicSettings()
+        assertEquals(VoiceUiState.Idle, vm.state.value.voice)
     }
 
     /** AC-4: without startVoice nothing requests the permission or listens. */

@@ -56,6 +56,7 @@ internal class FakeVoiceInput(
     var requestResult: MicPermissionResult = MicPermissionResult.Granted,
 ) : VoiceInput {
     val calls = mutableListOf<String>()
+    var settingsResult = true
     var cancellations = 0
         private set
     private val sessions = mutableListOf<Channel<VoiceEvent>>()
@@ -71,7 +72,7 @@ internal class FakeVoiceInput(
 
     override fun openAppSettings(): Boolean {
         calls += "settings"
-        return true
+        return settingsResult
     }
 
     override fun listen(languageTag: String?): Flow<VoiceEvent> = flow {

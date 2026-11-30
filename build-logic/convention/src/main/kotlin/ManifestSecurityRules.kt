@@ -22,6 +22,7 @@ object ManifestSecurityRules {
      */
     val AllowedPermissions: Map<String, String> = mapOf(
         "android.permission.INTERNET" to "YouTube and third-party APIs over HTTPS",
+        "android.permission.RECORD_AUDIO" to "voice search, requested on demand (voice-search §3.7)",
         "{applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to
             "signature permission added by AndroidX core for non-exported dynamic receivers",
     )
@@ -184,9 +185,19 @@ object ManifestSecurityRules {
         }
     }
 
+    /**
+     * Optional hardware the app must not require. The microphone (voice-search §3.7): RECORD_AUDIO would otherwise
+     * imply a required microphone and filter out TVs whose microphone is in the remote.
+     */
+    private val OptionalFeatures = listOf(
+        "android.software.leanback",
+        "android.hardware.touchscreen",
+        "android.hardware.microphone",
+    )
+
     private fun MutableList<Violation>.checkFeatures(manifest: Element) {
         val features = manifest.children("uses-feature").associateBy { it.android("name") }
-        for (feature in listOf("android.software.leanback", "android.hardware.touchscreen")) {
+        for (feature in OptionalFeatures) {
             if (features[feature]?.android("required") != "false") {
                 add(Violation("features", "uses-feature $feature with required=\"false\" is missing"))
             }

@@ -209,9 +209,9 @@ public class SearchViewModel(
         }
     }
 
-    /** "Open settings" on the PermissionBlocked panel. */
+    /** "Open settings" on the PermissionBlocked panel; dismissed if no settings activity exists (some TV builds). */
     public fun openMicSettings() {
-        voice.openAppSettings()
+        if (!voice.openAppSettings()) cancelVoice()
     }
 
     /** Search entry: availability is re-evaluated (a RecognitionService may have been installed meanwhile). */

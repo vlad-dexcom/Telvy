@@ -44,6 +44,8 @@ val robolectricSdk: Configuration by configurations.creating {
 
 dependencies {
     implementation(projects.app.shared)
+    // voice-search §3.4: MainActivity.onSearchRequested posts to SearchRequests.
+    implementation(projects.feature.search)
     implementation(projects.data.updaterApi)
     // Self-update only in `full` (updater spec §7 decision 1; foss guard: checkFossDependencies, AC-28).
     "fullImplementation"(projects.data.updater)
