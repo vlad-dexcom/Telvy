@@ -2,6 +2,7 @@ package tv.telvy.data.remote.testing
 
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
@@ -14,6 +15,7 @@ import io.ktor.http.headersOf
 import io.ktor.http.parseUrlEncodedParameters
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,11 +51,12 @@ public data class OutgoingMessage(val name: String, val fields: Map<String, Stri
 
 /**
  * In-process Lounge on a Ktor MockEngine (remote-control spec §3.10): scripted streaming bind responses, request
- * recording and fault injection. Thread-safe enough for tests (one lock around all state).
+ * recording and fault injection. Pass the test [CoroutineDispatcher] so requests run in virtual time. Thread-safe
+ * enough for tests (one lock around all state).
  */
 @OptIn(ExperimentalAtomicApi::class)
 @Suppress("TooManyFunctions")
-public class FakeLoungeServer(private val clock: Clock) {
+public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDispatcher? = null) {
     private val lockFlag = AtomicInt(0)
     private val recorded = mutableListOf<RecordedLoungeRequest>()
     private val sent = mutableListOf<OutgoingMessage>()
@@ -67,8 +70,8 @@ public class FakeLoungeServer(private val clock: Clock) {
     private var poll: Channel<String>? = null
     private val pending = mutableListOf<String>()
     private var sessionExpired = false
-    private var tokenExpired = false
-    private var validTokens = mutableSetOf<String>()
+    private val revokedTokens = mutableSetOf<String>()
+    private val seenTokens = mutableSetOf<String>()
 
     /** Body of the next link code (`get_pairing_code`). */
     public var issuedLinkCode: String = "123456789012"
@@ -89,7 +92,12 @@ public class FakeLoungeServer(private val clock: Clock) {
     /** Number of long polls currently open (a request in flight). */
     public val openPolls: Int get() = polls.load()
 
-    public val engine: HttpClientEngine = MockEngine { request -> handle(request) }
+    public val engine: HttpClientEngine = MockEngine(
+        MockEngineConfig().apply {
+            dispatcher?.let { this.dispatcher = it }
+            addHandler { request -> handle(request) }
+        },
+    )
 
     public fun connectRemote(id: String, name: String, kind: String = "REMOTE_CONTROL") {
         val device = mapOf("id" to id, "name" to name, "type" to kind, "app" to "android-phone-19.0")
@@ -128,12 +136,9 @@ public class FakeLoungeServer(private val clock: Clock) {
         endPoll()
     }
 
-    /** Next bind → `401`; the current token becomes invalid. */
+    /** Every token seen so far becomes invalid: the next bind or poll → `401`. */
     public fun expireToken() {
-        locked {
-            tokenExpired = true
-            validTokens.clear()
-        }
+        locked { revokedTokens += seenTokens }
         endPoll()
     }
 
@@ -177,7 +182,7 @@ public class FakeLoungeServer(private val clock: Clock) {
             "pairing/get_pairing_code" -> text(HttpStatusCode.OK, issuedLinkCode)
             "pairing/register_pairing_code" -> text(HttpStatusCode.OK, "")
             "bc/bind" -> when {
-                record.method == "GET" -> openPoll(record)
+                record.method == "GET" -> openPoll(record, request)
                 record.query["SID"] == null -> openSession(record)
                 else -> {
                     locked { sent += parseOutgoing(record.form) }
@@ -189,13 +194,7 @@ public class FakeLoungeServer(private val clock: Clock) {
     }
 
     private fun MockRequestHandleScope.openSession(record: RecordedLoungeRequest): HttpResponseData {
-        val token = record.query["loungeIdToken"]
-        val authorized = locked {
-            val ok = !tokenExpired && token in validTokens
-            tokenExpired = false
-            ok
-        }
-        if (!authorized) return text(HttpStatusCode.Unauthorized, "<HTML>Invalid lounge id token</HTML>")
+        if (!authorized(record)) return text(HttpStatusCode.Unauthorized, "<HTML>Invalid lounge id token</HTML>")
         val status = loungeStatusArgs()
         val body = locked {
             sessionCounter++
@@ -211,7 +210,19 @@ public class FakeLoungeServer(private val clock: Clock) {
         return text(HttpStatusCode.OK, body)
     }
 
-    private fun MockRequestHandleScope.openPoll(record: RecordedLoungeRequest): HttpResponseData {
+    private fun authorized(record: RecordedLoungeRequest): Boolean {
+        val token = record.query["loungeIdToken"] ?: return false
+        return locked {
+            seenTokens += token
+            token !in revokedTokens
+        }
+    }
+
+    private fun MockRequestHandleScope.openPoll(
+        record: RecordedLoungeRequest,
+        request: HttpRequestData,
+    ): HttpResponseData {
+        if (!authorized(record)) return text(HttpStatusCode.Unauthorized, "<HTML>Invalid lounge id token</HTML>")
         val outbox = Channel<String>(Channel.UNLIMITED)
         locked {
             if (sessionExpired || record.query["SID"] != "SIDSYNTH$sessionCounter") {
@@ -224,6 +235,8 @@ public class FakeLoungeServer(private val clock: Clock) {
         }
         val body = ByteChannel(autoFlush = true)
         polls.incrementAndFetch()
+        // The client cancelling or finishing the call ends the stream (no request stays in flight).
+        request.executionContext.invokeOnCompletion { outbox.close() }
         CoroutineScope(Dispatchers.Unconfined + Job()).launch {
             try {
                 for (chunk in outbox) body.writeStringUtf8(chunk)
@@ -237,10 +250,7 @@ public class FakeLoungeServer(private val clock: Clock) {
 
     private fun MockRequestHandleScope.tokenBatch(screenId: String): HttpResponseData {
         val token = locked {
-            (tokenOverride ?: "AGdO5pSYNTHETICLOUNGETOKEN${++tokenCounter}xxxxxxxx").also {
-                tokenOverride = null
-                validTokens += it
-            }
+            (tokenOverride ?: "AGdO5pSYNTHETICLOUNGETOKEN${++tokenCounter}xxxxxxxx").also { tokenOverride = null }
         }
         val expiration = (clock.now() + tokenLifetime).toEpochMilliseconds()
         val json = """{"screens":[{"screenId":"$screenId","loungeToken":"$token","expiration":$expiration}]}"""

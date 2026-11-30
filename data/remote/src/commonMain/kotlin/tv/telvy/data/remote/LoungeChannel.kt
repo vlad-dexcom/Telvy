@@ -106,6 +106,7 @@ internal class LoungeChannel(
                 Outcome.Backoff
             }
             session = null
+            if (outcome != Outcome.Offline) onStatus(LoungeStatus.Reconnecting)
             when (outcome) {
                 Outcome.Offline -> {
                     onStatus(LoungeStatus.Offline)
@@ -149,7 +150,8 @@ internal class LoungeChannel(
         )
         session = opened
         onStatus(LoungeStatus.Connected)
-        onHealthy()
+        // Only a successfully processed poll chunk resets the error counters, so backoff keeps growing and
+        // consecutive protocol errors are counted across reconnects (AC-11).
         while (true) {
             api.poll(identity, currentToken, opened, aid) { chunk ->
                 chunk.forEach { handle(it) }
