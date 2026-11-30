@@ -2,6 +2,8 @@
 
 Task `designsystem-v2` from [`telvy-plan.md`](../../telvy-plan.md) §7: P0 of the design-concept adoption plan,
 **tokens v2** plus **focus states v2**. Depends on `designsystem` (merged); extends [designsystem](designsystem.md).
+Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PRs must reference the
+`AC-n` IDs below (as `designsystem-v2 AC-n`) in test names or KDoc and in their descriptions.
 
 Modules: `:core:designsystem`, `:core:resources` (fonts), `:tools:detekt-rules` (two rules), and minimal call-site
 changes in `:core:ui`, `:feature:player-ui`, `:feature:settings`, `:feature:auth` tests and `:app:shared` (§8).
@@ -585,32 +587,34 @@ element on every side.
 - Module dependency rule (plan §2) unchanged: `:core:designsystem` stays a leaf depending on `:core:resources` and
   Compose only; the Android actual of `rememberReducedMotion` uses the platform `Settings` API.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
 
-1. **Static or variable fonts?** — *Proposed: static.* Variable is smaller (measured ~290 KB vs ~423 KB for the
+All proposals below were accepted by the user.
+
+1. **Static or variable fonts?** — *Decided: static.* Variable is smaller (measured ~290 KB vs ~423 KB for the
    subset) but relies on `FontVariation` support of Compose resources on Android and Skia; static weights render
    identically and fit the 512 KiB budget. Switching later is a resource swap behind `rememberTelvyFontFamilies()`.
-2. **Keep or remove `lightTelvyColors()`?** — *Proposed: remove* in PR-D1. It is unused by the apps, was never
+2. **Keep or remove `lightTelvyColors()`?** — *Decided: remove* in PR-D1. It is unused by the apps, was never
    designed, and would fail AC-2/AC-3. A light theme later = `ThemeVariant.Light` + a palette mapping that passes the
    same contrast tests.
-3. **Segment marker colour once primary is gold?** — *Proposed: `segmentMarker` = `#4ADE80`* (green, close to
+3. **Segment marker colour once primary is gold?** — *Decided: `segmentMarker` = `#4ADE80`* (green, close to
    SponsorBlock's sponsor green); the old `#FFD600` would be indistinguishable from the gold played range. Final
    per-category colours are `player-overlay-restyle`'s call.
-4. **Ring outside or inside the element?** — *Proposed: outside* (content and thumbnail edges stay uncovered, as in
+4. **Ring outside or inside the element?** — *Decided: outside* (content and thumbnail edges stay uncovered, as in
    the concept's spread shadow), with `focusBleed` handling clipping. Inside would avoid clipping but cover 5dp of
    every thumbnail.
-5. **Focus scale 1.04 (concept) or 1.05 (v1)?** — *Proposed: 1.04 default* plus the 7dp-per-side cap, so wide rows
+5. **Focus scale 1.04 (concept) or 1.05 (v1)?** — *Decided: 1.04 default* plus the 7dp-per-side cap, so wide rows
    and large tiles never overflow `FocusBleed`; call sites passing explicit scales (`1.02f`, `1f`) keep them.
-6. **Glow on phone/desktop?** — *Proposed: no glow anywhere.* Focus is not drawn for mouse/touch, and Remote mode on
+6. **Glow on phone/desktop?** — *Decided: no glow anywhere.* Focus is not drawn for mouse/touch, and Remote mode on
    desktop (keyboard) should look like TV.
-7. **Reduced motion on Desktop?** — *Proposed: not detected (false)*; there is no portable JVM API. Android uses
+7. **Reduced motion on Desktop?** — *Decided: not detected (false)*; there is no portable JVM API. Android uses
    `ANIMATOR_DURATION_SCALE`. A settings toggle can feed `TelvyMotion.reduced` later.
-8. **Third accent (cyan) for links/channel names?** — *Proposed: no.* Two accents with distinct meaning (gold =
+8. **Third accent (cyan) for links/channel names?** — *Decided: no.* Two accents with distinct meaning (gold =
    action/selection/progress, vermilion = focus) plus `live`; channel names use `onSurfaceVariant`.
-9. **TV metadata ≥ 16sp (review)?** — *Proposed: keep the uniform 1.25 TV factor* (`labelMedium` = 15sp on TV);
+9. **TV metadata ≥ 16sp (review)?** — *Decided: keep the uniform 1.25 TV factor* (`labelMedium` = 15sp on TV);
    card metadata can move to `bodySmall`/`bodyMedium` in `cards-and-rows-restyle` if 15sp reads too small on the
    device matrix.
-10. **Inter weight 500?** — *Proposed: not bundled.* 400/600/700 cover body, labels and emphasis; adding a weight is
+10. **Inter weight 500?** — *Decided: not bundled.* 400/600/700 cover body, labels and emphasis; adding a weight is
     one file + lock entry if a restyle needs it.
 
 ## 8. Migration plan and implementation PRs
