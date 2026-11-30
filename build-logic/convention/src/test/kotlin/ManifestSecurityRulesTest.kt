@@ -166,6 +166,7 @@ class ManifestSecurityRulesTest {
         assertEquals(
             setOf(
                 "android.permission.INTERNET",
+                "android.permission.RECORD_AUDIO",
                 "tv.telvy.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
                 "android.permission.ACCESS_NETWORK_STATE",
@@ -184,6 +185,27 @@ class ManifestSecurityRulesTest {
             "android:name=\"android.software.leanback\"\n        android:required=\"true\"",
         )
         assertEquals(listOf("features"), rules(xml))
+    }
+
+    /** voice-search AC-24: RECORD_AUDIO needs the microphone feature with required="false". */
+    @Test
+    fun voiceAc24MicrophoneFeatureRule() {
+        val microphone = "android:name=\"android.hardware.microphone\"\n        android:required=\"false\" />"
+        val missing = valid.replacing("<uses-feature\n        $microphone", "")
+        assertEquals(listOf("features"), rules(missing))
+        val required = valid.replacing(microphone, microphone.replace("\"false\"", "\"true\""))
+        assertEquals(listOf("features"), rules(required))
+    }
+
+    /** voice-search §3.7: RECORD_AUDIO is allowed in every flavor; any other new permission still is not. */
+    @Test
+    fun voiceRecordAudioIsAllowedEverywhere() {
+        assertEquals(true, "android.permission.RECORD_AUDIO" in ManifestSecurityRules.allowedPermissions("tv.telvy.foss"))
+        val camera = valid.replacing(
+            "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+            "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n    <uses-permission android:name=\"android.permission.CAMERA\" />",
+        )
+        assertEquals(listOf("permissions"), rules(camera))
     }
 
     @Test

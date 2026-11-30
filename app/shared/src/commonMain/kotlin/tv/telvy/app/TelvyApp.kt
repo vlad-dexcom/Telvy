@@ -147,6 +147,7 @@ internal fun TelvyAppContent(
         val showChrome = destination == null || selected != null
         val fullWindow = destination.isFullWindow()
         PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
+        VoiceSearchNavigation(navController)
         // Initial focus on the selected item only once: returning from a detail route must not steal focus from
         // the destination, whose rows restore their own focus.
         var focusNavigationOnStart by rememberSaveable { mutableStateOf(deviceType != DeviceType.Phone) }
@@ -182,7 +183,12 @@ internal fun TelvyAppContent(
         // Back keys no focused child consumed pop the back stack. Without this, Compose on Android uses an unconsumed
         // remote Back to move focus out of nested focus groups first, so leaving a detail screen took several presses.
         val backKeys = if (deviceType == DeviceType.Desktop) DesktopBackKeys else RemoteBackKeys
-        EscapeToBack(navController, backKeys, content)
+        // voice-search §3.4: remote search/voice keys; normal Desktop keyboards have none, so nothing is mapped there.
+        if (deviceType == DeviceType.Desktop) {
+            EscapeToBack(navController, backKeys, content)
+        } else {
+            SearchKeysToVoice(navController) { EscapeToBack(navController, backKeys, content) }
+        }
     }
 }
 

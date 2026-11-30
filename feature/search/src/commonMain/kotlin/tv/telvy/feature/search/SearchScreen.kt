@@ -85,6 +85,11 @@ private val EntriesWidth = 320.dp
  * right, except on compact phones where the suggestion/history list is replaced by the results after submit. On TV
  * and Desktop the field has initial focus while there are no results. Down goes field → suggestions/history →
  * filter chips → results.
+ *
+ * Voice (voice-search §3.2): a mic button at the end of the field row (Right from the field on TV) while voice input
+ * is available, and an inline panel below the field while listening or showing the rationale, the blocked state or a
+ * failure. Back on the panel cancels/dismisses it first. Requests posted to [SearchRequests] are handled while the
+ * screen is shown; leaving it cancels a running voice session.
  */
 @Composable
 public fun SearchScreen(
@@ -105,15 +110,13 @@ public fun SearchScreen(
     val showEntries = hasEntries && (!compact || !showResults)
     val showChips = !compact || showResults || !hasEntries
     val chipsTarget = if (showChips) focus.chips else FocusRequester.Default
-    Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
-        SearchField(
-            query = state.query,
-            onQueryChange = viewModel::onQueryChange,
-            onSubmit = { viewModel.submit() },
-            down = if (showEntries) focus.entries else chipsTarget,
-            initialFocus = info.deviceType != DeviceType.Phone && state.results == null,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    VoiceEffects(viewModel, state.voice, info.deviceType, focus.mic)
+    Column(
+        modifier.fillMaxSize().voicePanelBack(viewModel),
+        verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
+    ) {
+        SearchFieldRow(state, viewModel, if (showEntries) focus.entries else chipsTarget, focus.mic)
+        VoicePanel(state, viewModel)
         when {
             !compact -> Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l)) {
                 Entries(state, viewModel, focus.entries, chipsTarget, Modifier.width(EntriesWidth).fillMaxHeight())
@@ -128,6 +131,35 @@ public fun SearchScreen(
 private class SearchFocus {
     val entries = FocusRequester()
     val chips = FocusRequester()
+    val mic = FocusRequester()
+}
+
+/** The field and, while voice input is available, the mic button at the end of the row (voice-search §3.2). */
+@Composable
+private fun SearchFieldRow(
+    state: SearchUiState,
+    viewModel: SearchViewModel,
+    down: FocusRequester,
+    mic: FocusRequester,
+) {
+    val deviceType = LocalAdaptiveInfo.current.deviceType
+    val micShown = state.voice != VoiceUiState.Hidden
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+    ) {
+        SearchField(
+            query = state.query,
+            onQueryChange = viewModel::onQueryChange,
+            onSubmit = { viewModel.submit() },
+            down = down,
+            right = if (micShown && deviceType == DeviceType.Tv) mic else null,
+            initialFocus = deviceType != DeviceType.Phone && state.results == null,
+            modifier = Modifier.weight(1f),
+        )
+        if (micShown) MicButton(viewModel, mic)
+    }
 }
 
 private class ResultCallbacks(
@@ -136,13 +168,14 @@ private class ResultCallbacks(
     val onOpenPlaylist: (PlaylistId) -> Unit,
 )
 
-@Suppress("LongParameterList") // Private: the field's state, its callbacks and its Down target.
+@Suppress("LongParameterList") // Private: the field's state, its callbacks and its Down/Right targets.
 @Composable
 private fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     down: FocusRequester,
+    right: FocusRequester?,
     initialFocus: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -167,13 +200,20 @@ private fun SearchField(
             .then(if (initialFocus) Modifier.initialFocus(requester) else Modifier.focusRequester(requester))
             .onFocusChanged { focused = it.isFocused }
             // Down goes to the first suggestion/history entry, else the filter chips (§3.5), whichever is composed.
-            .focusProperties { this.down = down }
+            .focusProperties {
+                this.down = down
+                if (right != null) this.right = right
+            }
             // A single-line text field consumes Down (cursor to end) before the root dpadNavigation sees it, so the
             // field forwards it to the same moveFocus first; consumed only if focus actually moved (§3.5 exception).
+            // On TV, Right goes to the mic button the same way (voice-search §3.2; the IME edits the text there).
             .onPreviewKeyEvent { event ->
-                event.key == Key.DirectionDown &&
-                    event.type == KeyEventType.KeyDown &&
-                    focusManager.moveFocus(FocusDirection.Down)
+                val direction = when {
+                    event.key == Key.DirectionDown -> FocusDirection.Down
+                    event.key == Key.DirectionRight && right != null -> FocusDirection.Right
+                    else -> null
+                }
+                direction != null && event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)
             },
         decorationBox = { field ->
             Row(
@@ -376,6 +416,14 @@ internal object SearchTags {
     const val NO_RESULTS = "search_no_results"
     const val CORRECTION = "search_correction"
     const val CLEAR_HISTORY = "search_clear_history"
+    const val VOICE_BUTTON = "search_voice_button"
+    const val VOICE_PANEL = "search_voice_panel"
+    const val VOICE_LEVEL = "search_voice_level"
+    const val VOICE_CANCEL = "search_voice_cancel"
+    const val VOICE_CONTINUE = "search_voice_continue"
+    const val VOICE_SETTINGS = "search_voice_settings"
+    const val VOICE_RETRY = "search_voice_retry"
+    const val VOICE_DENIED = "search_voice_denied"
 
     fun suggestion(text: String): String = "search_suggestion_$text"
 

@@ -183,6 +183,19 @@
     <string name="search_did_you_mean">Возможно, вы имели в виду: %1$s?</string>
     <string name="search_showing_results_for">Показаны результаты по запросу: %1$s</string>
     <string name="search_no_results">Ничего не найдено</string>
+    <!-- voice-search PR-V1: voice input in Search -->
+    <string name="search_voice_button">Голосовой поиск</string>
+    <string name="search_voice_listening">Говорите…</string>
+    <string name="search_voice_rationale">Telvy нужен микрофон, чтобы услышать запрос. Звук передаётся системному сервису распознавания речи и используется только для этого поиска.</string>
+    <string name="search_voice_continue">Продолжить</string>
+    <string name="search_voice_permission_denied">Для голосового поиска нужен доступ к микрофону</string>
+    <string name="search_voice_permission_blocked">Доступ к микрофону для Telvy выключен. Его можно включить в системных настройках.</string>
+    <string name="search_voice_open_settings">Открыть настройки</string>
+    <string name="search_voice_no_match">Не удалось распознать. Попробуйте ещё раз.</string>
+    <string name="search_voice_error_network">Сервис распознавания недоступен. Проверьте подключение.</string>
+    <string name="search_voice_error_busy">Сервис распознавания занят. Попробуйте ещё раз.</string>
+    <string name="search_voice_error_audio">Не удалось использовать микрофон</string>
+    <string name="search_voice_error_other">Ошибка голосового поиска</string>
     <!-- features-public PR-C: video details -->
     <string name="video_play">Смотреть</string>
     <string name="video_premieres_soon">Скоро премьера</string>

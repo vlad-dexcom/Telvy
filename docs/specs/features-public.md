@@ -56,7 +56,7 @@ Cross-cutting requirements (normative for every PR):
 - Local watch progress, "Continue watching" and resume. The `watch_history` table stays unused (§7 decision 8).
 - A persistent user queue (`queue_item`, "Add to queue"). Playlist context comes only from `PlayerRoute.playlistId`
   (§7 decision 10).
-- Comments, live chat, subtitle translation, downloads, background audio, mobile PiP, casting, voice search (P2/P3).
+- Comments, live chat, subtitle translation, downloads, background audio, mobile PiP, casting, voice search (P2/P3; voice search: [voice-search](voice-search.md)).
 - Manual live quality (player-api §7 decision 6). The quality and codec menus are hidden for live items.
 - Opening external links. Description URLs are shown as text and are not clickable (§3.6, §5 row 3.7).
 - Roborazzi or golden screenshots (designsystem §7 decision 2). UI tests use semantics and focus assertions.

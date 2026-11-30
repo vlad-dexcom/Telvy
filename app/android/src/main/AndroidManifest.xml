@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- voice-search §3.5: requested only after the user presses the mic button. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Merged from Media3; Telvy never sets an ExoPlayer wake mode (the SurfaceView keeps the screen on). -->
     <uses-permission
         android:name="android.permission.WAKE_LOCK"
@@ -18,6 +20,10 @@
             <action android:name="android.intent.action.OPEN_DOCUMENT" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- voice-search §3.3: SpeechRecognizer.isRecognitionAvailable sees the system RecognitionService. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <uses-feature
@@ -25,6 +31,10 @@
         android:required="false" />
     <uses-feature
         android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <!-- RECORD_AUDIO must not imply a required microphone (TVs have it in the remote, if at all). -->
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
 
     <application

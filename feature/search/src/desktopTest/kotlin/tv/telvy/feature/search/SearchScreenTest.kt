@@ -2,6 +2,8 @@ package tv.telvy.feature.search
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -32,6 +34,12 @@ import tv.telvy.core.model.PlaylistId
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.SearchFilter
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
+import tv.telvy.feature.search.voice.MicPermission
+import tv.telvy.feature.search.voice.MicPermissionResult
+import tv.telvy.feature.search.voice.NoVoiceInput
+import tv.telvy.feature.search.voice.VoiceError
+import tv.telvy.feature.search.voice.VoiceEvent
+import tv.telvy.feature.search.voice.VoiceInput
 import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -64,17 +72,25 @@ class SearchScreenTest {
     @AfterTest
     fun restore() = Locale.setDefault(previous)
 
-    private fun ComposeUiTest.search(deviceType: DeviceType, width: Int, height: Int) {
-        val viewModel = SearchViewModel(source, history, InMemorySettings())
+    private fun ComposeUiTest.search(
+        deviceType: DeviceType,
+        width: Int,
+        height: Int,
+        voice: VoiceInput = NoVoiceInput,
+        shown: State<Boolean> = mutableStateOf(true),
+    ) {
+        val viewModel = SearchViewModel(source, history, InMemorySettings(), voice, SearchRequests())
         setContent {
             Box(Modifier.requiredSize(width.dp, height.dp)) {
                 TelvyRoot(deviceType = deviceType) {
-                    SearchScreen(
-                        viewModel,
-                        onOpenVideo = { opened += "video:${it.value}" },
-                        onOpenChannel = { opened += "channel:${it.value}" },
-                        onOpenPlaylist = { opened += "playlist:${it.value}" },
-                    )
+                    if (shown.value) {
+                        SearchScreen(
+                            viewModel,
+                            onOpenVideo = { opened += "video:${it.value}" },
+                            onOpenChannel = { opened += "channel:${it.value}" },
+                            onOpenPlaylist = { opened += "playlist:${it.value}" },
+                        )
+                    }
                 }
             }
         }
@@ -225,5 +241,107 @@ class SearchScreenTest {
         typeAndSubmit("cat", awaitResults = false)
         waitUntil { exists(SearchTags.NO_RESULTS) }
         onNode(hasText("Nothing found")).assertExists()
+    }
+
+    /** voice-search AC-1 (UI): no mic button for NoVoiceInput or an unavailable input; shown for an available one. */
+    @Test
+    fun voiceAc1MicButtonFollowsAvailability() = runComposeUiTest {
+        search(DeviceType.Tv, 1920, 1080, voice = FakeVoiceInput(available = false))
+        onNodeWithTag(SearchTags.VOICE_BUTTON).assertDoesNotExist()
+    }
+
+    /** voice-search AC-1 (UI): an available input shows the mic button with its localized description. */
+    @Test
+    fun voiceAc1MicButtonShownWhenAvailable() = runComposeUiTest {
+        search(DeviceType.Phone, 360, 640, voice = FakeVoiceInput())
+        onNodeWithTag(SearchTags.VOICE_BUTTON).assertExists()
+        onNode(hasContentDescription("Voice search")).assertExists()
+    }
+
+    /**
+     * voice-search AC-10 (TV): Right from the focused field goes to the mic, Enter starts listening, the panel's
+     * Cancel has focus, partial text shows in the field; AC-7 (UI): Back cancels, restores the text and focus
+     * returns to the mic button.
+     */
+    @Test
+    fun voiceAc10TvFocusAndAc7BackCancels() = runComposeUiTest {
+        val voice = FakeVoiceInput()
+        search(DeviceType.Tv, 1920, 1080, voice = voice)
+        onNodeWithTag(SearchTags.FIELD).assertIsFocused()
+        press(Key.DirectionRight)
+        onNodeWithTag(SearchTags.VOICE_BUTTON).assertIsFocused()
+        press(Key.Enter)
+        waitUntil { exists(SearchTags.VOICE_PANEL) }
+        onNode(hasText("Listening…")).assertExists()
+        onNodeWithTag(SearchTags.VOICE_CANCEL).assertIsFocused()
+        assertEquals(1, voice.listens)
+        voice.send(VoiceEvent.Partial("spoken"))
+        waitUntil { onAllNodes(hasText("spoken")).fetchSemanticsNodes().isNotEmpty() }
+
+        press(Key.Back)
+        waitUntil { !exists(SearchTags.VOICE_PANEL) }
+        assertEquals(1, voice.cancellations)
+        onNode(hasText("spoken")).assertDoesNotExist()
+        onNodeWithTag(SearchTags.VOICE_BUTTON).assertIsFocused()
+    }
+
+    /** voice-search AC-10 (Desktop): no mic button and no panel are composed for NoVoiceInput. */
+    @Test
+    fun voiceAc10DesktopHasNoMic() = runComposeUiTest {
+        search(DeviceType.Desktop, 1280, 800)
+        onNodeWithTag(SearchTags.VOICE_BUTTON).assertDoesNotExist()
+        onNodeWithTag(SearchTags.VOICE_PANEL).assertDoesNotExist()
+    }
+
+    /** voice-search AC-7 (UI): leaving Search cancels a running session. */
+    @Test
+    fun voiceAc7LeavingSearchCancels() = runComposeUiTest {
+        val voice = FakeVoiceInput()
+        val shown = mutableStateOf(true)
+        search(DeviceType.Desktop, 1280, 800, voice = voice, shown = shown)
+        click(SearchTags.VOICE_BUTTON)
+        waitUntil { exists(SearchTags.VOICE_PANEL) }
+        shown.value = false
+        waitForIdle()
+        waitUntil { voice.cancellations == 1 }
+    }
+
+    /**
+     * voice-search §3.2 panels (AC-2, AC-3, AC-6 UI): rationale with Continue, the blocked panel with Open settings,
+     * a failure with Retry, the denied message; Cancel dismisses a panel.
+     */
+    @Test
+    fun voicePanels() = runComposeUiTest {
+        val voice = FakeVoiceInput(permission = MicPermission.NotGrantedShowRationale)
+        search(DeviceType.Desktop, 1280, 800, voice = voice)
+        click(SearchTags.VOICE_BUTTON)
+        waitUntil { exists(SearchTags.VOICE_CONTINUE) }
+        onNode(hasText("Telvy needs the microphone", substring = true)).assertExists()
+        click(SearchTags.VOICE_CANCEL)
+        waitUntil { !exists(SearchTags.VOICE_PANEL) }
+        assertEquals(0, voice.requests)
+
+        voice.requestResult = MicPermissionResult.Denied
+        click(SearchTags.VOICE_BUTTON)
+        click(SearchTags.VOICE_CONTINUE)
+        waitUntil { exists(SearchTags.VOICE_DENIED) }
+        onNode(hasText("Voice search needs microphone access")).assertExists()
+
+        voice.requestResult = MicPermissionResult.Blocked
+        click(SearchTags.VOICE_BUTTON)
+        click(SearchTags.VOICE_CONTINUE)
+        waitUntil { exists(SearchTags.VOICE_SETTINGS) }
+        click(SearchTags.VOICE_SETTINGS)
+        assertEquals(1, voice.calls.count { it == "settings" })
+        click(SearchTags.VOICE_CANCEL)
+
+        voice.permission = MicPermission.Granted
+        click(SearchTags.VOICE_BUTTON)
+        waitUntil { exists(SearchTags.VOICE_CANCEL) }
+        voice.send(VoiceEvent.Failed(VoiceError.Network))
+        waitUntil { exists(SearchTags.VOICE_RETRY) }
+        onNode(hasText("Speech service is unreachable. Check the connection.")).assertExists()
+        click(SearchTags.VOICE_RETRY)
+        waitUntil { voice.listens == 2 }
     }
 }
