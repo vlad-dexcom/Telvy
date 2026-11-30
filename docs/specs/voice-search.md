@@ -120,12 +120,13 @@ public sealed interface VoiceUiState {
 
 public data class SearchUiState(
     /* existing fields */
-    val voice: VoiceUiState,       // toString(): Listening shows partial.length only
+    val voice: VoiceUiState = VoiceUiState.Hidden,  // toString(): Listening shows partial.length only
+    val voicePermissionDenied: Boolean = false,     // PR-V1: shows search_voice_permission_denied below the field
 )
 
 public class SearchViewModel(
     source: YouTubeSource, history: SearchHistoryRepository, settings: Settings,
-    voice: VoiceInput = NoVoiceInput, requests: SearchRequests,
+    voice: VoiceInput = NoVoiceInput, requests: SearchRequests = SearchRequests(),
 ) : ViewModel() {
     public fun startVoice()              // mic button / remote key
     public fun confirmVoiceRationale()   // "Continue" on the rationale
@@ -158,7 +159,7 @@ Voice flow (normative), driven by `startVoice()`:
 | `NotGrantedShowRationale` | `voice = Rationale`; `confirmVoiceRationale()` → `requestMicPermission()`; Cancel → `Idle` |
 
 `requestMicPermission()` result: `Granted` → `listen()`; `Denied` → `Idle` with a short message
-(`search_voice_permission_denied`); `Blocked` → `PermissionBlocked`. No "asked before" flag is stored: a blocked
+(`search_voice_permission_denied`, carried by `SearchUiState.voicePermissionDenied` until the next `startVoice()`); `Blocked` → `PermissionBlocked`. No "asked before" flag is stored: a blocked
 permission returns `Blocked` immediately on the next request, without UI.
 
 While listening: `Partial` replaces the field text (`onQueryChange` semantics, but no suggestion requests while
@@ -166,6 +167,14 @@ listening); `Final` sets the text and calls `submit()` (normalisation, history a
 `Failed` → `Failed(error)` with a Retry action (`NoMatch`, `Timeout`, `Network`, `Busy`, `Audio`, `Other`), or
 `PermissionBlocked` for `PermissionDenied` (revoked while running), or `Hidden` for `Unavailable`. A blank `Final`
 counts as `NoMatch`. Cancelling restores the text that was in the field before listening started.
+
+`openMicSettings()`: if `openAppSettings()` returns false (no settings activity), the `PermissionBlocked` panel is
+dismissed (`Idle`), so a non-working Open settings button does not stay on screen (§7 decision 2).
+
+*PR-V1 shape notes (spec updated with the implementation):* `SearchUiState.voicePermissionDenied` is added because
+`Idle` is a data object and the denied message needs a state; `voice`/`requests` have defaults so existing callers
+and tests keep compiling (Koin always passes both). `SearchScreen` consumes requests through internal ViewModel
+helpers (`handleRequests()`, collected while the screen is composed; `refreshVoiceAvailability()` on every entry).
 
 `languageTag`: `AppSettings.UiLanguage` if non-empty (`"en"`/`"ru"`), else null (system default).
 
@@ -185,9 +194,16 @@ UI (normative):
 ```kotlin
 /** SpeechRecognizer on the main thread, created per session and destroyed when the flow completes or is cancelled.
  *  Uses the activity attached by MainActivity (PlayerActivityHolder pattern) for the permission launcher. */
-internal class AndroidVoiceInput(private val context: Context, private val host: VoiceActivityHolder) : VoiceInput
-internal class VoiceActivityHolder { fun attach(activity: ComponentActivity); fun detach(activity: ComponentActivity) }
+public class AndroidVoiceInput(private val context: Context, private val host: VoiceActivityHolder) : VoiceInput
+public class VoiceActivityHolder {
+    public fun attach(activity: ComponentActivity); public fun detach(activity: ComponentActivity)
+    public fun onStop(activity: ComponentActivity)   // stops every running session
+}
 ```
+
+*PR-V1 deviation:* both classes are `public` instead of `internal`, like `PlayerActivityHolder`: `MainActivity` (which
+attaches the holder and forwards `onStop`) and the AC-13/AC-14 Robolectric tests live in `:app:android`, a different
+module, where `internal` declarations are invisible. Neither adds behaviour beyond §3.3.
 
 - `isAvailable()` = `SpeechRecognizer.isRecognitionAvailable(context)`; package visibility for API 30+ comes from a
   `<queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>` entry.
@@ -210,11 +226,14 @@ internal class VoiceActivityHolder { fun attach(activity: ComponentActivity); fu
 
 - `TelvyApp`'s root key handler (next to `EscapeToBack`) handles `Key.Search` and `Key.VoiceAssist`
   (`KEYCODE_SEARCH`, `KEYCODE_VOICE_ASSIST`) on key up when no child consumed them: it posts
-  `SearchRequest.StartVoice` and calls `navigateToTopLevel(Search)`. From the player route the player is left the same
+  `SearchRequest.StartVoice`; `TelvyApp` observes `SearchRequests.pending` and calls `navigateToTopLevel(Search)` for a
+  pending `StartVoice` unless Search is already shown (one navigation path for the key and `MainActivity`). From the player route the player is left the same
   way as with the Search menu item (playback stops as on any navigation away from `PlayerRoute`).
-- `MainActivity.onSearchRequested()` and `onSearchRequested(SearchEvent)` do the same and return `true`, so the
-  legacy system search dialog never appears.
-- On Desktop these keys do not exist on normal keyboards; nothing is mapped.
+- `MainActivity.onSearchRequested()` and `onSearchRequested(SearchEvent)` post `StartVoice` (TelvyApp navigates) and
+  return `true`, so the legacy system search dialog never appears. For this, `:app:android` depends on
+  `:feature:search` (`SearchRequests`).
+- On Desktop these keys do not exist on normal keyboards; nothing is mapped (the handler is not installed for
+  `DeviceType.Desktop`).
 
 ### 3.5 Android TV global search
 
