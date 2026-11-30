@@ -17,9 +17,11 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import tv.telvy.core.common.AppResult
 import tv.telvy.core.database.TelvyDatabase
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.model.Account
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.TopLevelDestination
@@ -27,8 +29,6 @@ import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import tv.telvy.core.security.SecureStorage
-import tv.telvy.core.common.AppResult
-import tv.telvy.core.model.Account
 import tv.telvy.core.testing.InMemorySecureStorage
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube

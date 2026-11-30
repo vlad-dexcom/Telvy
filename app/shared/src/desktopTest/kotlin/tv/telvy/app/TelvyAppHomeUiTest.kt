@@ -134,7 +134,8 @@ class TelvyAppHomeUiTest : TelvyAppUiTest() {
 
         onNodeWithTag("home_notice_action").performSemanticsAction(SemanticsActions.OnClick)
         awaitReal { signInVisited }
-        awaitReal { onAllNodes(hasContentDescription("Personal clip", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        val personalCard = hasContentDescription("Personal clip", substring = true)
+        awaitReal { onAllNodes(personalCard).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(runOnIdle { nav.currentDestination?.hasRoute<HomeRoute>() == true })
         assertTrue(onAllNodes(hasText(notice)).fetchSemanticsNodes().isEmpty())
     }

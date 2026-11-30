@@ -196,7 +196,12 @@ private fun Notice(notice: HomeNotice, onSignIn: () -> Unit, onRetry: () -> Unit
 }
 
 @Composable
-private fun PersonalContent(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Callbacks, modifier: Modifier) {
+private fun PersonalContent(
+    personal: PersonalHome,
+    viewModel: HomeViewModel,
+    callbacks: Callbacks,
+    modifier: Modifier,
+) {
     Column(
         modifier = modifier.fillMaxSize().testTag(HomeTags.PERSONAL),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),

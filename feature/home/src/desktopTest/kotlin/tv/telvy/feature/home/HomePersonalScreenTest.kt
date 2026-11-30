@@ -57,6 +57,7 @@ import kotlin.test.assertTrue
 
 /** home-personalized PR-H2: personal HomeScreen (AC-15 progress, AC-22, AC-24, AC-25, AC-27). */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per acceptance criterion, plus helpers.
 class HomePersonalScreenTest {
     private val previous = Locale.getDefault()
     private val source = TrendingSource().apply {
@@ -64,6 +65,7 @@ class HomePersonalScreenTest {
         first[Music] = page(1..5, "m")
     }
     private val auth = TestAuthRepository(accounts = listOf(accountA), active = accountA)
+    private val channelEntry = FeedEntry(ContentItem.ChannelItem(fixtureChannel, null, null))
     private val youtube = FakeAuthenticatedYouTube().apply {
         homeFeedResults = mapOf(
             HomeTopic.ForYou to feed(
@@ -72,7 +74,7 @@ class HomePersonalScreenTest {
                     listOf(entry(1, "r", progress = 0.5f)) + (2..5).map { entry(it, "r") },
                     null,
                 ),
-                FeedSection("Top channels", listOf(FeedEntry(ContentItem.ChannelItem(fixtureChannel, null, null))), null),
+                FeedSection("Top channels", listOf(channelEntry), null),
                 FeedSection("Mixes", listOf(FeedEntry(ContentItem.PlaylistItem(fixturePlaylist))), null),
             ),
             HomeTopic.Music to feed(shelf("Music shelf", 1..3, "mu")),
@@ -131,7 +133,8 @@ class HomePersonalScreenTest {
         onNode(hasTestTag("video_card_progress") and hasAnyAncestor(hasTestTag(firstVideoTag)), useUnmergedTree = true)
             .assertExists()
         val second = hasTestTag(HomeTags.card(video(2, "r").id))
-        onNode(hasTestTag("video_card_progress") and hasAnyAncestor(second), useUnmergedTree = true).assertDoesNotExist()
+        onNode(hasTestTag("video_card_progress") and hasAnyAncestor(second), useUnmergedTree = true)
+            .assertDoesNotExist()
 
         press(Key.DirectionRight)
         card(2, "r").assertIsFocused()
@@ -204,7 +207,8 @@ class HomePersonalScreenTest {
     fun ac24PhoneCompactLayouts() = runComposeUiTest {
         home(DeviceType.Phone, 360, 640, await = firstVideoTag)
         onNodeWithTag(HomeTags.CHIPS).assertExists()
-        assertTrue(onNodeWithTag(HomeTags.CHIPS).fetchSemanticsNode().config.contains(SemanticsProperties.HorizontalScrollAxisRange))
+        val chips = onNodeWithTag(HomeTags.CHIPS).fetchSemanticsNode()
+        assertTrue(chips.config.contains(SemanticsProperties.HorizontalScrollAxisRange))
     }
 
     /** AC-24 (Phone compact, fallback): full-width notice with Retry; Retry asks for the personal feed again. */

@@ -283,9 +283,8 @@ public class HomeViewModel(
         fun loadFirst() = load(null)
 
         fun loadMore() {
-            val page = next
-            if (!firstLoaded || loading || error != null || page == null) return
-            load(page)
+            val page = next ?: return
+            if (firstLoaded && !loading && error == null) load(page)
         }
 
         fun retry() {
@@ -366,19 +365,23 @@ public class HomeViewModel(
 
         private fun onFailure(failure: AppError, first: Boolean) {
             Log.w(Tag) { "home feed failed: ${failure::class.simpleName}" }
-            if (failure is AppError.AuthRequired) return onAuthRequired(failure.reason)
-            if (first && chip == HomeChipUi.ForYou) return fallBack(HomeNotice.PersonalUnavailable)
-            if (first && chip is HomeChipUi.Topic && (failure is AppError.Parsing || !failure.isRetryable)) {
-                return hideTopic(chip.topic)
+            val hidesTopic = failure is AppError.Parsing || !failure.isRetryable
+            when {
+                failure is AppError.AuthRequired -> onAuthRequired(failure.reason)
+                first && chip == HomeChipUi.ForYou -> fallBack(HomeNotice.PersonalUnavailable)
+                first && chip is HomeChipUi.Topic && hidesTopic -> hideTopic(chip.topic)
+                else -> {
+                    error = failure
+                    publish()
+                }
             }
-            error = failure
-            publish()
         }
 
         private fun onAuthRequired(reason: AuthRequiredReason) {
             // Caused by an account switch: the identity handler already reloads (AC-20).
             if (reason == AuthRequiredReason.NotSignedIn && repository?.activeAccount?.value?.id != identity) return
-            fallBack(if (reason == AuthRequiredReason.ReauthRequired) HomeNotice.SignInAgain else HomeNotice.PersonalUnavailable)
+            val reauth = reason == AuthRequiredReason.ReauthRequired
+            fallBack(if (reauth) HomeNotice.SignInAgain else HomeNotice.PersonalUnavailable)
         }
 
         private fun hideTopic(topic: HomeTopic) {
@@ -393,7 +396,8 @@ public class HomeViewModel(
                 if (section.title.isNullOrBlank() && section.next == null && previous != null) {
                     previous.add(section.items)
                 } else if (section.items.isNotEmpty()) {
-                    val row = Row("g$generation:${rowCount++}", section.title?.takeIf { it.isNotBlank() }, section.next, youtube)
+                    val title = section.title?.takeIf { it.isNotBlank() }
+                    val row = Row("g$generation:${rowCount++}", title, section.next, youtube)
                     row.add(section.items)
                     rows += row
                 }
