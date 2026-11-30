@@ -160,6 +160,10 @@
     <string name="home_category_movies_and_trailers">Фильмы и трейлеры</string>
     <string name="home_category_podcasts">Подкасты</string>
     <string name="home_empty">Сейчас здесь пусто.</string>
+    <string name="home_fallback_query_music">популярная музыка</string>
+    <string name="home_fallback_query_gaming">игры</string>
+    <string name="home_fallback_query_movies">официальные трейлеры фильмов</string>
+    <string name="home_fallback_query_podcasts">подкаст полный выпуск</string>
     <string name="action_refresh">Обновить</string>
 
     <!-- features-public: search -->

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -182,5 +183,29 @@ class HomeScreenTest {
         onNode(hasText("Refresh")).performClick()
         waitUntil { exists(HomeTags.card(video(1, "l").id)) }
         onNodeWithTag(HomeTags.EMPTY).assertDoesNotExist()
+    }
+
+    /** AC-14b (UI): an empty Music chart shows the "popular music" search videos in the Music row, in its place. */
+    @Test
+    fun ac14bMusicRowFromSearch() = runComposeUiTest {
+        source.first[Music] = page(IntRange.EMPTY)
+        source.searchFirst["popular music"] = searchPage(1..3, "s")
+        home(DeviceType.Tv, 1920, 1080)
+        waitUntil { exists(HomeTags.card(video(1, "s").id)) }
+        onNode(hasText("Music") and inRow(Music)).assertExists()
+        onNode(hasTestTag(HomeTags.card(video(1, "s").id)) and inRow(Music)).assertExists()
+        assertEquals(1, source.searchCalls.count { it == "popular music:Videos:first" })
+        press(Key.DirectionDown)
+        card(1, "s").assertIsFocused()
+    }
+
+    /** AC-14b: the default fallback queries are localized resources; Live has none. */
+    @Test
+    fun ac14bDefaultQueriesAreLocalized() = runBlocking {
+        assertEquals("popular music", localizedFallbackQuery(Music))
+        assertEquals(null, localizedFallbackQuery(Live))
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        assertEquals("популярная музыка", localizedFallbackQuery(Music))
+        assertEquals("подкаст полный выпуск", localizedFallbackQuery(TrendingCategory.Podcasts))
     }
 }

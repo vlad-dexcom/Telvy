@@ -655,6 +655,11 @@ that pin them:
    `trending_music`/`trending_movies_and_shows` and fails to parse `trending_podcasts_episodes` (`Parsing`). The
    kiosk mapping is asserted for all five categories with a fake gateway; the fixture test requires videos from
    `Live` and `Gaming` and a `Success` or `Parsing` result (never an exception) for the other three.
+   *Re-checked 2026-11-30 (Home trending fix):* a live probe still gives Live 8 videos, Gaming 50, Music 0, Movies
+   and trailers 0 and Podcasts `ParsingException: Could not get channel name`. v0.27.1 is still the latest
+   NewPipeExtractor release, and `dev` after it has no kiosk/trending fix (open upstream PR TeamNewPipe/NewPipeExtractor#1402
+   only removes the old combined Trending kiosk), so the dependency is not upgraded. Home covers the gap with a
+   search fallback per category (features-public §3.4, AC-14b); this module's behaviour is unchanged.
 5. **Deobfuscation (AC-8).** v0.27.1 returns only visionOS streaming URLs, which need no signature/`n`
    deobfuscation, and NewPipe's own n/sig function extraction does not match the current player JS (it fails the
    same way in NewPipe's default Rhino). AC-8 therefore asserts that (a) recorded player JS gives the same result in
