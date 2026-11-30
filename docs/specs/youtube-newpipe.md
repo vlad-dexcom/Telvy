@@ -384,14 +384,17 @@ Internal to `:data:youtube-newpipe`'s `jvmCommonTest` (not public API, §8.11):
 ```kotlin
 /**
  * Replays recorded HTTP exchanges (in order) for NewPipe; fails the test on any unexpected request. A request is
- * matched to the first unused exchange with the same method, scrubbed URL and scrubbed-body hash; once those are used
- * the last one is replayed again (tests sharing a scenario record each distinct exchange once).
+ * matched to the first unused exchange with the same FixtureRequestKey (method, URL reduced to significant query
+ * parameters, normalised body hash); once those are used the last one is replayed again (tests sharing a scenario
+ * record each distinct exchange once). `recordedAt` is the earliest response `Date` header of the scenario.
  */
 internal class FixtureDownloader(resourceDir: String) : Downloader
 /** Recorder used by `recordFixtures`; answers already-recorded requests from the recording. */
 internal class FixtureRecorder(delegate: Downloader, scenarioDir: File) : Downloader
-/** The scrubber applied when recording (and to request bodies before hashing on replay). */
+/** The scrubber applied when recording (and to requests before matching on replay). */
 internal object FixtureScrubber
+/** Request matching key shared by FixtureDownloader and FixtureRecorder (fixture policy below). */
+internal object FixtureRequestKey
 ```
 
 Fixtures live in `data/youtube-newpipe/src/jvmCommonTest/resources/fixtures/<scenario>/` as one gzipped JSON file
@@ -402,6 +405,19 @@ developer-only `./gradlew :data:youtube-newpipe:recordFixtures` task, which pass
 (removes `Set-Cookie`/`Cookie`, `Authorization`, `VISITOR_INFO1_LIVE`, `ip=`/`pot=` values, and visitor IDs in every
 form: keyed `visitorData`/`VISITOR_DATA`, `serviceTrackingParams` `{"key":"visitor_data","value":…}` pairs, and any
 standalone `Cgt…` base64 token, plain, JSON-escaped or URL-encoded).
+
+**Fixture policy (replay is time-independent).** Replay must give the same result on any date, so nothing in a
+fixture test may depend on the wall clock or on per-request nonces:
+- *Matching.* Requests are matched on `FixtureRequestKey`: method; scheme, host, path and only an explicit allow-list
+  of significant query parameters (`prettyPrint`, `alt`, `$fields`, `id`, `key`, `client`, `ds`, `gl`, `hl`, `q`,
+  `xhr`, `v`, `lang`, `tlang`, `kind`, `fmt`, `caps`); and the SHA-256 of the scrubbed request body with the content
+  playback nonce `cpn` normalised. Everything else (the player request's random `t`, `expire`, `signature`, `ei`,
+  `ip`, `pot`, …) is ignored. A parameter that starts selecting different content must be added to the allow-list.
+- *Clock.* On replay `FixtureSupport.source` gives the source a fixed clock at the scenario's `recordedAt` (unless a
+  test passes its own), because recorded stream URLs carry an `expire` a few hours after recording and the
+  `StreamInfoCache` compares it with the clock. Recording and live runs use `Clock.System`.
+- `FixtureReplayTest` replays a scenario with a clock 180 days after recording and asserts every request is served.
+Re-record only when NewPipe's request shape or YouTube's responses change, never because fixtures "aged".
 `./gradlew :data:youtube-newpipe:liveSmokeTest` runs the contract against real YouTube; neither task is part of
 `check`/`prePr` (plan §5 nightly smoke run is triggered manually/locally, as there is no CI).
 
@@ -683,3 +699,9 @@ that pin them:
     `FixtureScrubber`; `:data:youtube-testing` has no NewPipe dependency and is itself checked by AC-1.
 12. **`streams(refresh = true)`** wraps `PoTokenProvider.invalidate()` like every other call: a provider that throws
     yields a `Failure` (cancellation is rethrown).
+13. **Time-independent fixture replay** (fix after main broke on 2026-11-30). Fixtures recorded on 2026-11-29 stopped
+    matching once their stream URLs' `expire` passed: the fixture tests used `Clock.System`, so the cache judged the
+    first extraction stale and re-extracted, sending new random `t`/`cpn` values that were part of the match key.
+    Replay now pins the clock to the recording time and ignores nonces and other non-allow-listed parameters (fixture
+    policy, §3.5). The stored player-request body hashes were migrated to the `cpn`-normalised hash; no fixture
+    content was re-recorded.
