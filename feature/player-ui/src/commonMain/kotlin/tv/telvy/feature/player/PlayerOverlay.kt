@@ -80,7 +80,6 @@ import tv.telvy.core.resources.segment_outro
 import tv.telvy.core.resources.segment_preview
 import tv.telvy.core.resources.segment_self_promo
 import tv.telvy.core.resources.segment_sponsor
-import tv.telvy.core.resources.video_live_badge
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.isRetryable
@@ -191,18 +190,6 @@ internal fun BoxScope.Overlay(
         }
         SeekBar(state, actions)
     }
-}
-
-/** LIVE label above the controls: `live` fill, `onLive` text (designsystem-v2 AC-14). */
-@Composable
-internal fun LiveLabel() {
-    TelvyText(
-        stringResource(Res.string.video_live_badge),
-        style = TelvyTheme.typography.labelLarge,
-        color = TelvyTheme.colors.onLive,
-        modifier = Modifier.background(TelvyTheme.colors.live).padding(horizontal = TelvyTheme.spacing.s)
-            .testTag(PlayerTags.LIVE),
-    )
 }
 
 @Composable

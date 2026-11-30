@@ -49,7 +49,11 @@ class PlayerTokensTest {
     fun ac14SegmentsUseSegmentMarker() = runComposeUiTest {
         assertNotEquals(colors.primary, colors.segmentMarker)
         val state = uiState(
-            progress = PlaybackProgress(position = 20.seconds, bufferedPosition = Duration.ZERO, duration = 100.seconds),
+            progress = PlaybackProgress(
+                position = 20.seconds,
+                bufferedPosition = Duration.ZERO,
+                duration = 100.seconds,
+            ),
             segments = listOf(Segment(50.seconds, 60.seconds, SegmentCategory.Sponsor)),
         )
         setContent {
