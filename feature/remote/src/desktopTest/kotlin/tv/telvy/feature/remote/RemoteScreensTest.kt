@@ -100,6 +100,17 @@ class RemoteScreensTest {
         mainClock.advanceTimeByFrame()
         waitForIdle()
         onNodeWithTag(RemoteTags.NOTICE).assertTextEquals("Pixel disconnected")
+        mainClock.advanceTimeBy(NoticeDuration.inWholeMilliseconds + 100)
+        waitForIdle()
+        // T5: a device claiming the approved ID is prompted and dismissed: it stays connected, never "connected".
+        remote.state.value = running(connected = listOf(stranger, phone), approved = listOf(phone))
+        remote.pairingRequests.value = listOf(request("p1", "Pixel", claims = true))
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        remote.pairingRequests.value = emptyList()
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        assertEquals(0, count(RemoteTags.NOTICE))
     }
 
     /** AC-53: grouped code, refresh on change, error with retry, collection stops when left. */

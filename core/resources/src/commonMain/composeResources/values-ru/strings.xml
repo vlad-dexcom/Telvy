@@ -463,6 +463,7 @@
     <string name="remote_settings_enable_desc">Управляйте воспроизведением из приложения YouTube на телефоне. Каждый новый телефон нужно разрешить на этом экране.</string>
     <string name="remote_settings_storage_unavailable">Защищённое хранилище на этом устройстве недоступно</string>
     <string name="remote_settings_status">Состояние: %1$s</string>
+    <string name="remote_settings_status_discovery">Состояние: %1$s · %2$s</string>
     <string name="remote_status_starting">Запуск…</string>
     <string name="remote_status_paused">Приостановлено, пока Telvy в фоне</string>
     <string name="remote_status_connecting">Подключение…</string>
@@ -478,7 +479,7 @@
     <string name="remote_settings_link_code">Подключение по коду</string>
     <string name="remote_settings_connected">Подключённые устройства</string>
     <string name="remote_settings_none_connected">Нет подключённых устройств</string>
-    <string name="remote_settings_waiting">Ожидает разрешения на этом экране</string>
+    <string name="remote_settings_device_waiting">%1$s — ожидает разрешения на этом экране</string>
     <string name="remote_settings_approved">Разрешённые устройства</string>
     <string name="remote_settings_none_approved">Нет разрешённых устройств</string>
     <string name="remote_settings_forget">Забыть %1$s</string>

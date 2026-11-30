@@ -379,7 +379,9 @@ Each AC maps to at least one test named/annotated with its ID.
   - a Crashlytics mapping-id resource;
   - an enabled `processFossReleaseGoogleServices` task.
 - AC-19 `ManifestSecurityRules` permissions are flavor-aware. `ACCESS_NETWORK_STATE` passes for `full`, fails for
-  `foss` and is backed by a fixture. All four `check*ManifestSecurity` tasks still pass with Firebase merged into
+  `foss` and is backed by a fixture. *Amended by remote-control ([spec](remote-control.md) AC-57):* `ACCESS_NETWORK_STATE` is now allowed in every variant (Android
+  TV remote control re-selects its LAN interface on network changes, in both flavors); a permission outside the
+  allow-list still fails, in `full` and in `foss`. All four `check*ManifestSecurity` tasks still pass with Firebase merged into
   `full`, because Firebase components are `exported="false"` (app-shells AC-16).
 
 **build: credentials**
@@ -411,7 +413,7 @@ Each AC maps to at least one test named/annotated with its ID.
 | 3.2 Tokens | Indirect | Tokens never appear in reports: every message is passed through `Redactor` (AC-1, AC-3). No secrets are stored by this task; consent is a non-secret DataStore key. |
 | 3.3 Auth-header isolation | No | No `HttpClient` is used or created. |
 | 3.4 Backups | Yes | `allowBackup="false"` already covers Crashlytics' on-device cache and consent. Desktop logs are owner-only and not in any synced data dir; Linux logs go to `XDG_STATE_HOME`, not `~/.config` (AC-13, AC-16). |
-| 3.5 Android components | Yes | Firebase merges `FirebaseInitProvider`, `ComponentDiscoveryService` and datatransport services/receiver, all `exported="false"`. The existing `exported`/`provider` rules verify this in all variants (AC-19). The only new permission is `ACCESS_NETWORK_STATE` in `full` (AC-19). |
+| 3.5 Android components | Yes | Firebase merges `FirebaseInitProvider`, `ComponentDiscoveryService` and datatransport services/receiver, all `exported="false"`. The existing `exported`/`provider` rules verify this in all variants (AC-19). The only new permission is `ACCESS_NETWORK_STATE` in `full` (AC-19; since remote-control ([spec](remote-control.md) AC-57) it is in every variant). |
 | 3.6 Updates | No | — |
 | 3.7 Remote JS | No | — |
 | 3.8 Logs | Yes | All crash text goes through `Redactor`, which also masks emails and the home path (AC-1, AC-11). There are no breadcrumbs: `Log` is not forwarded to Crashlytics, and `log()` is forbidden (AC-9). Desktop log files contain no environment variables or settings (AC-11). |

@@ -446,6 +446,7 @@
     <string name="remote_settings_enable_desc">Control playback from the YouTube app on your phone. Every new phone has to be allowed on this screen.</string>
     <string name="remote_settings_storage_unavailable">Secure storage is unavailable on this device</string>
     <string name="remote_settings_status">Status: %1$s</string>
+    <string name="remote_settings_status_discovery">Status: %1$s · %2$s</string>
     <string name="remote_status_starting">Starting…</string>
     <string name="remote_status_paused">Paused while Telvy is in the background</string>
     <string name="remote_status_connecting">Connecting…</string>
@@ -461,7 +462,7 @@
     <string name="remote_settings_link_code">Link with TV code</string>
     <string name="remote_settings_connected">Connected devices</string>
     <string name="remote_settings_none_connected">No devices connected</string>
-    <string name="remote_settings_waiting">Waiting for approval on this screen</string>
+    <string name="remote_settings_device_waiting">%1$s — waiting for approval on this screen</string>
     <string name="remote_settings_approved">Approved devices</string>
     <string name="remote_settings_none_approved">No approved devices</string>
     <string name="remote_settings_forget">Forget %1$s</string>

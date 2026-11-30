@@ -202,15 +202,17 @@ public class PlayerViewModel(
     /** The next video of the remote queue (remote-queue routes only). */
     private var remoteNext: VideoId? = null
 
-    /** The adapter registered with the hub while the route is resumed (§3.7). Main thread only. */
+    /** The adapter registered with the hub while the route is started (§3.7). Main thread only. */
     private val remoteTarget = object : RemotePlaybackTarget {
-        override val status: StateFlow<RemotePlaybackStatus> = combine(controller.state, controller.progress) { s, p ->
-            remoteStatus(s, p)
-        }.stateIn(
-            viewModelScope,
-            SharingStarted.Eagerly,
-            remoteStatus(controller.state.value, controller.progress.value)
-        )
+        // Created on the first read (by the hub's status reporter) only: phones, which have no hub, do no remote work.
+        override val status: StateFlow<RemotePlaybackStatus> by lazy {
+            combine(controller.state, controller.progress) { s, p -> remoteStatus(s, p) }
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.Eagerly,
+                    remoteStatus(controller.state.value, controller.progress.value)
+                )
+        }
 
         override fun play() {
             if (released) return

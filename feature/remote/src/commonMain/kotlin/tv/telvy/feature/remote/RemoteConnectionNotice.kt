@@ -37,12 +37,15 @@ internal val NoticeDuration: Duration = 5.seconds
 internal data class ConnectionNotice(val device: RemoteDevice, val connected: Boolean, val serial: Int)
 
 /**
- * Tracks the approved devices in the lounge (silent joins and allowed devices; never unapproved or pending ones, which
- * get the prompt instead) and turns their arrivals and departures into notices. Leaving the Running state (stop,
- * background) resets the baseline without notices.
+ * Tracks the approved devices in the lounge that joined silently (§3.4 P3) and turns their arrivals and departures
+ * into notices. An ID that had a pairing request at any time during its current stay in the lounge is never announced
+ * (T5): after Back/timeout (dismissed) it is still connected and still on the approved list, but it may be an impostor
+ * using that ID, and after Allow the user has just seen it. Leaving the Running state (stop, background, rotation)
+ * resets everything without notices.
  */
 internal class NoticeTracker {
     private var present: Map<RemoteDeviceId, RemoteDevice>? = null
+    private val prompted = mutableSetOf<RemoteDeviceId>()
     private var serial = 0
 
     @Suppress("ReturnCount")
@@ -50,10 +53,14 @@ internal class NoticeTracker {
         val running = state as? RemoteControlState.Running
         if (running == null) {
             present = null
+            prompted.clear()
             return emptyList()
         }
+        val connectedIds = running.connected.map { it.id }.toSet()
+        prompted.retainAll(connectedIds)
+        prompted += pendingIds
         val approved = running.approved.map { it.id }.toSet()
-        val now = running.connected.filter { it.id in approved && it.id !in pendingIds }.associateBy { it.id }
+        val now = running.connected.filter { it.id in approved && it.id !in prompted }.associateBy { it.id }
         val before = present
         present = now
         if (before == null) return emptyList()

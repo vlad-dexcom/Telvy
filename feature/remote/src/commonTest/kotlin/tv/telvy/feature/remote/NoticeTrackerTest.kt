@@ -31,9 +31,14 @@ class NoticeTrackerTest {
         assertEquals(emptyList(), tracker.update(running(phone, stranger), setOf(stranger.id)).map { it.device })
         val left = tracker.update(running(stranger), setOf(stranger.id)).single()
         assertEquals(phone to false, left.device to left.connected)
-        // An approved ID that is pending again (spoofing prompt) is not "connected" until allowed.
+        // An approved ID that gets a (spoofing) prompt is never announced during this stay, whether the prompt is
+        // dismissed (Back/timeout: still connected, still approved, possibly an impostor) or allowed (T5).
         assertEquals(emptyList(), tracker.update(running(phone, stranger), setOf(phone.id, stranger.id)))
-        val joined = tracker.update(running(phone, stranger), setOf(stranger.id)).single()
+        assertEquals(emptyList(), tracker.update(running(phone, stranger), setOf(stranger.id)))
+        assertEquals(emptyList(), tracker.update(running(phone, stranger), emptySet()))
+        // It leaves (no notice, it was never announced) and rejoins silently: announced again.
+        assertEquals(emptyList(), tracker.update(running(stranger), emptySet()))
+        val joined = tracker.update(running(phone, stranger), emptySet()).single()
         assertEquals(phone to true, joined.device to joined.connected)
         // Stopping resets silently.
         assertEquals(emptyList(), tracker.update(RemoteControlState.Paused, emptySet()))

@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import tv.telvy.core.model.PlaylistId
@@ -77,10 +78,16 @@ class RemoteControlCoordinatorTest {
     private val backup = MutableStateFlow(false)
     private val clock = FakeClock()
     private var account: String? = "acc-1"
+
+    /** When set, the account lookup suspends until it completes (it runs on IO in the app). */
+    private var gate: CompletableDeferred<Unit>? = null
     private val visited = mutableListOf<String>()
 
     private fun ComposeUiTest.host() {
-        val coordinator = RemoteControlCoordinator(hub, backup, clock) { account }
+        val coordinator = RemoteControlCoordinator(hub, backup, clock) {
+            gate?.await()
+            account
+        }
         setContent {
             nav = rememberNavController()
             NavHost(nav, startDestination = HomeRoute) {
@@ -243,5 +250,62 @@ class RemoteControlCoordinatorTest {
         send(RemoteCommand.Pause)
         assertEquals(7, target.calls.size)
         assertEquals(listOf("home", "player:bbbbbbbbbbb@0:remote"), stack())
+    }
+
+    private fun ComposeUiTest.open(next: CompletableDeferred<Unit>) {
+        runOnIdle { next.complete(Unit) }
+        waitForIdle()
+    }
+
+    /** AC-43 (decision 10): a flow left while the account was being read gets the command at once, not later. */
+    @Test
+    fun remoteControlAc43FlowLeftDuringTheAccountLookupIsNotHeldForLater() = runComposeUiTest {
+        host()
+        go(SignInRoute)
+        val lookup = CompletableDeferred<Unit>().also { gate = it }
+        send(RemoteCommand.PlayQueue(queue(), Duration.ZERO))
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        open(lookup)
+        assertEquals(listOf("home", "player:aaaaaaaaaaa@0:remote"), stack())
+        // Nothing stays held: the next SignIn and its exit navigate nowhere.
+        gate = null
+        go(SignInRoute)
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        assertEquals(listOf("home", "player:aaaaaaaaaaa@0:remote"), stack())
+    }
+
+    /** AC-43 (decision 10): a secure flow entered while the release read the account is never replaced. */
+    @Test
+    fun remoteControlAc43SecureFlowEnteredDuringTheReleaseKeepsTheHold() = runComposeUiTest {
+        host()
+        go(SignInRoute)
+        send(RemoteCommand.PlayQueue(queue(), Duration.ZERO))
+        val lookup = CompletableDeferred<Unit>().also { gate = it }
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        go(UpdateRoute)
+        open(lookup)
+        assertEquals(listOf("home", "update"), stack())
+        gate = null
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        assertEquals(listOf("home", "player:aaaaaaaaaaa@0:remote"), stack())
+    }
+
+    /** AC-43: a newer command that arrives while the held one waits for the account wins; the older is dropped. */
+    @Test
+    fun remoteControlAc43NewerCommandWinsOverTheHeldOne() = runComposeUiTest {
+        host()
+        go(SignInRoute)
+        send(RemoteCommand.PlayQueue(queue(), Duration.ZERO))
+        val lookup = CompletableDeferred<Unit>().also { gate = it }
+        runOnIdle { nav.popBackStack() }
+        waitForIdle()
+        send(RemoteCommand.PlayQueue(queue(2), Duration.ZERO))
+        assertEquals(listOf("home", "player:ccccccccccc@0:remote"), stack())
+        open(lookup)
+        assertEquals(listOf("home", "player:ccccccccccc@0:remote"), stack())
     }
 }

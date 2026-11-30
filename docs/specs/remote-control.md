@@ -582,7 +582,9 @@ needs a deliberate move + confirm (on TV: D-pad), and it is not accepted within 
 (prevents a key press already in flight from approving). The prompt is shown above any screen, including the player
 (playback continues, overlay input is blocked while the dialog is open). PR-R2: keys other than D-pad moves never
 reach the screen below, focus taken by the screen below (e.g. the player overlay) returns to the prompt, and Back
-before the 1 s guard does nothing.
+before the 1 s guard does nothing. The connection notice announces only devices that joined silently (P3): an ID that had a
+pairing request at any time during its current stay in the lounge (allowed, or dismissed and possibly an impostor
+using an approved ID, T5) is never announced until it has left and rejoined silently.
 
 `:feature:remote` depends only on `:data:remote-api`, `:core:*` (incl. `:core:settings`).
 

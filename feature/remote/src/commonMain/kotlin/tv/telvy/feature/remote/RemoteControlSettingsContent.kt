@@ -36,6 +36,7 @@ import tv.telvy.core.resources.remote_discovery_no_lan
 import tv.telvy.core.resources.remote_discovery_visible
 import tv.telvy.core.resources.remote_settings_approved
 import tv.telvy.core.resources.remote_settings_connected
+import tv.telvy.core.resources.remote_settings_device_waiting
 import tv.telvy.core.resources.remote_settings_discovery
 import tv.telvy.core.resources.remote_settings_discovery_desc
 import tv.telvy.core.resources.remote_settings_enable
@@ -47,9 +48,9 @@ import tv.telvy.core.resources.remote_settings_none_connected
 import tv.telvy.core.resources.remote_settings_reset
 import tv.telvy.core.resources.remote_settings_reset_desc
 import tv.telvy.core.resources.remote_settings_status
+import tv.telvy.core.resources.remote_settings_status_discovery
 import tv.telvy.core.resources.remote_settings_storage_unavailable
 import tv.telvy.core.resources.remote_settings_tainted
-import tv.telvy.core.resources.remote_settings_waiting
 import tv.telvy.core.resources.remote_status_connected
 import tv.telvy.core.resources.remote_status_connecting
 import tv.telvy.core.resources.remote_status_offline
@@ -116,7 +117,7 @@ private fun EnabledContent(state: RemoteSettingsUiState, actions: RemoteSettings
     connected.forEach { device ->
         val waiting = device.id in state.pending
         val name = device.displayName()
-        val text = if (waiting) "$name — ${stringResource(Res.string.remote_settings_waiting)}" else name
+        val text = if (waiting) stringResource(Res.string.remote_settings_device_waiting, name) else name
         Note(text, Modifier.testTag(RemoteTags.connected(device.id.value)))
     }
     Heading(stringResource(Res.string.remote_settings_approved))
@@ -139,10 +140,13 @@ private fun EnabledContent(state: RemoteSettingsUiState, actions: RemoteSettings
 
 @Composable
 private fun statusText(control: RemoteControlState): String {
+    val lounge = stringResource(loungeText(control))
     val discovery = (control as? RemoteControlState.Running)?.discovery?.let(::discoveryText)
-    val text = listOfNotNull(stringResource(loungeText(control)), discovery?.let { stringResource(it) })
-        .joinToString(" · ")
-    return stringResource(Res.string.remote_settings_status, text)
+    return if (discovery == null) {
+        stringResource(Res.string.remote_settings_status, lounge)
+    } else {
+        stringResource(Res.string.remote_settings_status_discovery, lounge, stringResource(discovery))
+    }
 }
 
 private fun loungeText(control: RemoteControlState): StringResource = when (control) {

@@ -41,6 +41,9 @@ internal class RemoteControlCoordinator(
 
     private var held: Held? = null
 
+    /** Counts navigating commands, so one that waited for the account knows whether a newer one arrived. */
+    private var commands = 0
+
     /** The level restored by an unmute (`SetVolume(muted = false)` without a level). */
     private var lastVolume = 1f
 
@@ -87,21 +90,48 @@ internal class RemoteControlCoordinator(
         }
     }
 
+    /**
+     * A navigating command. Every newer one supersedes the held one ("latest only"). The account lookup suspends, so
+     * the secure-flow state is checked again after it, right before acting: a flow left meanwhile gets the command at
+     * once (it is never held for a later exit), a newer command that arrived meanwhile wins.
+     */
     private suspend fun navigateOrHold(nav: NavController, command: RemoteCommand) {
-        if (isSecureFlow(nav.currentBackStackEntry, backupFlow.value)) {
-            held = Held(command, clock.now(), activeAccount())
-            Log.d(TAG) { "Remote navigation held" }
+        val generation = ++commands
+        held = null
+        if (!isSecure(nav)) {
+            navigate(nav, command)
             return
         }
-        navigate(nav, command)
+        val account = activeAccount()
+        if (generation != commands) return
+        if (isSecure(nav)) {
+            held = Held(command, clock.now(), account)
+            Log.d(TAG) { "Remote navigation held" }
+        } else {
+            navigate(nav, command)
+        }
     }
 
+    /**
+     * A secure flow was left. After the account lookup (it suspends) the held command is applied only if it is still
+     * the latest command, not expired, no secure flow is on top again (it then stays held) and the account is the
+     * same; otherwise it is dropped.
+     */
+    @Suppress("ReturnCount")
     private suspend fun releaseHeld(nav: NavController) {
         val pending = held ?: return
+        if (clock.now() - pending.at > HOLD_LIMIT) {
+            held = null
+            return
+        }
+        val account = activeAccount()
+        if (held !== pending) return
+        if (isSecure(nav)) return
         held = null
-        val fresh = clock.now() - pending.at <= HOLD_LIMIT
-        if (fresh && activeAccount() == pending.account) navigate(nav, pending.command)
+        if (clock.now() - pending.at <= HOLD_LIMIT && account == pending.account) navigate(nav, pending.command)
     }
+
+    private fun isSecure(nav: NavController): Boolean = isSecureFlow(nav.currentBackStackEntry, backupFlow.value)
 
     @Suppress("ReturnCount")
     private fun navigate(nav: NavController, command: RemoteCommand) {

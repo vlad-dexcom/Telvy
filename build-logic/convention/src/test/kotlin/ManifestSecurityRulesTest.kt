@@ -270,13 +270,24 @@ class ManifestSecurityRulesTest {
     )
 
     /**
-     * crash-reporting AC-19: ACCESS_NETWORK_STATE passes for full (with Firebase merged). Since remote-control
-     * (AC-57) it is allowed in every variant.
+     * crash-reporting AC-19 as amended by remote-control AC-57: ACCESS_NETWORK_STATE passes for full (with Firebase
+     * merged) and for foss; any other new permission still fails in both.
      */
     @Test
-    fun crashAc19NetworkStatePermissionIsFullOnly() {
+    fun crashAc19NetworkStatePermissionPassesInEveryVariantOthersFail() {
         assertEquals(emptyList(), rules(full, applicationId = "tv.telvy"))
         assertEquals(emptyList(), rules(full, isRelease = false, applicationId = "tv.telvy"))
+        val fossWithPermission = valid.replacing(
+            "<uses-permission android:name=\"android.permission.INTERNET\" />",
+            "<uses-permission android:name=\"android.permission.INTERNET\" />\n" +
+                "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+        )
+        assertEquals(emptyList(), rules(fossWithPermission))
+        val fossOther = fossWithPermission.replacing(
+            "android.permission.ACCESS_NETWORK_STATE\" />",
+            "android.permission.ACCESS_NETWORK_STATE\" />\n<uses-permission android:name=\"android.permission.WAKE_LOCK\" />",
+        )
+        assertEquals(listOf("permissions"), rules(fossOther))
         // Any other new permission still fails for full.
         val other = full.replacing(
             "android.permission.ACCESS_NETWORK_STATE\" />",
