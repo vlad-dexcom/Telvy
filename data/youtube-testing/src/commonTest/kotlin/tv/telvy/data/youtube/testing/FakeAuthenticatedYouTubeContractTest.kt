@@ -1,6 +1,11 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package tv.telvy.data.youtube.testing
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
@@ -11,6 +16,8 @@ import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HomeFeed
+import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.Rating
@@ -19,6 +26,7 @@ import tv.telvy.data.youtube.api.WatchProgress
 import tv.telvy.data.youtube.api.WatchSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
@@ -32,6 +40,9 @@ class FakeAuthenticatedYouTubeContractTest : AuthenticatedYouTubeContract() {
         subscriptionsFeedResult = AppResult.Success(Page(listOf(entry), null))
         recommendationsResult = AppResult.Success(Page(listOf(FeedSection("Shelf", listOf(entry), null)), null))
         historyResult = AppResult.Success(Page(listOf(entry), null))
+        val section = FeedSection("Shelf", listOf(entry), null)
+        homeFeedResults = mapOf(HomeTopic.ForYou to AppResult.Success(HomeFeed(emptyList(), listOf(section), next)))
+        homeFeedPageResult = { AppResult.Success(HomeFeed(emptyList(), listOf(section), null)) }
         subscribedChannelsResult = AppResult.Success(Page(listOf(Fixtures.channel), null))
         myPlaylistsResult = AppResult.Success(Page(listOf(Fixtures.playlist), null))
         playlistEntriesResult = AppResult.Success(Page(listOf(entry), null))
@@ -47,6 +58,9 @@ class FakeAuthenticatedYouTubeContractTest : AuthenticatedYouTubeContract() {
                 if (page == null) fake.subscriptionsFeed(null) else malformed
 
             override suspend fun sectionItems(page: PageToken) = malformed
+
+            override suspend fun homeFeedPage(page: PageToken) =
+                if (page == next) fake.homeFeedPage(page) else malformed
         }
     }
 
@@ -67,7 +81,27 @@ class FakeAuthenticatedYouTubeContractTest : AuthenticatedYouTubeContract() {
         assertEquals(listOf("startWatchSession($video)", "setRating($video, Like)"), fake.calls)
     }
 
+    @Test
+    fun ac10HomeFeedRecordsTopicsAndCanBeGatedAcrossASignOut() = runTest {
+        val fake = configured(signedIn = true)
+        val gate = CompletableDeferred<Unit>()
+        fake.homeFeedGate = gate
+        val call = async { fake.homeFeed(HomeTopic.ForYou) }
+        runCurrent()
+        assertFalse(call.isCompleted, "not suspended at the gate")
+        fake.signedIn = false
+        gate.complete(Unit)
+        val error = assertIs<AppResult.Failure>(call.await()).error
+        assertEquals(AuthRequiredReason.NotSignedIn, assertIs<AppError.AuthRequired>(error).reason)
+        fake.homeFeedGate = null
+        fake.signedIn = true
+        assertIs<AppResult.Failure>(fake.homeFeed(HomeTopic.Music))
+        assertIs<AppResult.Success<HomeFeed>>(fake.homeFeedPage(next))
+        assertEquals(listOf("homeFeed(ForYou)", "homeFeed(Music)", "homeFeedPage()"), fake.calls)
+    }
+
     private companion object {
+        val next = PageToken("fake-next")
         val malformed = AppResult.Failure(AppError.Parsing("Malformed page token"))
     }
 }

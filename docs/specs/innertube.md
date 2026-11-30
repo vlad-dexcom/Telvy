@@ -100,6 +100,7 @@ public interface AuthenticatedYouTube {
     // Feeds
     public suspend fun subscriptionsFeed(page: PageToken? = null): AppResult<Page<FeedEntry>>
     public suspend fun recommendations(page: PageToken? = null): AppResult<Page<FeedSection>>
+    // homeFeed(topic) / homeFeedPage(page), HomeFeed, FeedChip, HomeTopic: see home-personalized §3.1.
     /** Continuation of one recommendation shelf ([FeedSection.next]). */
     public suspend fun sectionItems(page: PageToken): AppResult<Page<FeedEntry>>
     public suspend fun history(page: PageToken? = null): AppResult<Page<FeedEntry>>
@@ -255,7 +256,9 @@ YouTube needs a different browse ID.
 | Method | Endpoint | Payload |
 |---|---|---|
 | `subscriptionsFeed` | `browse` | `browseId: "FEsubscriptions"` |
-| `recommendations` | `browse` | `browseId: "default"` (TV home) |
+| `recommendations` | `browse` | `browseId: "default"` (TV home); same request and sections as `homeFeed(ForYou)` |
+| `homeFeed(ForYou)` / `homeFeed(Music…Sports)` | `browse` | `browseId: "default"` / `"FEtopics_music"`, `"FEtopics_gaming"`, `"FEtopics_news"`, `"FEtopics_sports"` ([home-personalized](home-personalized.md) §3.2) |
+| `homeFeedPage` | `browse` | `continuation: <token>` (a `HomeFeed`, `HomeChip` or `Recommendations` token) |
 | `history` | `browse` | `browseId: "FEhistory"` |
 | `subscribedChannels` | `browse` | `browseId: "FEchannels"` |
 | `myPlaylists` | `browse` | `browseId: "FEplaylist_aggregation"` |
@@ -305,11 +308,21 @@ maps them to §3.2 models:
   breadth-first order, of a `sectionListRenderer`, `gridRenderer`, `playlistVideoListRenderer` (or their
   `…Continuation`/`appendContinuationItemsAction`); per-shelf `horizontalListRenderer` continuations are only used by
   `FeedSection.next`. `WatchProgress.position` comes from the tile's `watchEndpoint.startTimeSeconds`.
+- Home feeds (`recommendations`, `homeFeed*`) follow [home-personalized](home-personalized.md) §3.2: the section list
+  of `tvSurfaceContentRenderer` or of the first `tvSecondaryNavRenderer` tab, shelf titles from `avatarLockup` /
+  `shelfHeaderRenderer` / `shelfRenderer.title`, chips from `headerRenderer.chipCloudRenderer`, and a flat chip
+  reload (`horizontalListContinuation`/`gridContinuation`) as one untitled section.
+- Shorts tiles (`TILE_CONTENT_TYPE_SHORTS` or `reelWatchEndpoint`) are dropped everywhere, and so are Shorts shelves.
+  The tile search never descends into ad subtrees (`adSlotRenderer`, `promoShelfRenderer`,
+  `adsControlFlowOpportunityReceivedCommand`, any `ad` + uppercase key).
+- A video tile's channel is the first channel-linked line run, else the `menu` "Go to channel" entry, else the
+  `onLongPressCommand` `menuNavigationItemRenderer` whose `browseId` starts with `UC` (2025 TV home).
 - `videoState` reads `videoMetadataRenderer` (channel, `subscribeButtonRenderer.subscribed`), `likeButtonRenderer`
   (`LIKE`/`DISLIKE`/other), the `toggleButtonRenderer` whose endpoint edits `WL` (`isToggled`) and the first
   `thumbnailOverlayResumePlaybackRenderer`, all outside related-video tiles.
 
-**Page tokens.** The token format is `v1.` + Base64url(JSON `{acct, kind, continuation}`). `acct` is the first
+**Page tokens.** The token format is `v1.` + Base64url(JSON `{acct, kind, continuation}`; `HomeFeed` tokens also
+carry `topic`). `acct` is the first
 16 hex characters of SHA-256(`"pt:" + accountId`). `kind` is the method that produced the token. If a token is
 malformed, has an unknown version, or comes from another method → `Failure(AppError.Parsing)`. If it comes from
 another account → `Failure(AuthRequired(NotSignedIn))`. In both cases no request is sent. The continuation string

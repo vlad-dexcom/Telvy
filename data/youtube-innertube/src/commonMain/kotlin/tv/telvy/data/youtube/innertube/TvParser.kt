@@ -26,6 +26,11 @@ internal data class RawPage<T>(val items: List<T>, val continuation: String?)
 
 internal data class RawSection(val title: String?, val items: List<FeedEntry>, val continuation: String?)
 
+internal data class RawChip(val title: String, val continuation: String)
+
+/** One page of a home/topic feed before its continuations are wrapped into page tokens. */
+internal data class RawHome(val chips: List<RawChip>, val sections: List<RawSection>, val continuation: String?)
+
 internal data class RawVideoState(
     val rating: Rating,
     val channel: ChannelId?,
@@ -61,6 +66,15 @@ internal object TvParser {
         "appendContinuationItemsAction",
     )
     private val sectionLists = setOf("sectionListRenderer", "sectionListContinuation")
+    private val flatHomeKeys = listOf("horizontalListContinuation", "gridContinuation")
+    private const val SHORTS_SHELF = "TVHTML5_SHELF_RENDERER_TYPE_SHORTS"
+    private const val SHORTS_TILE = "TILE_CONTENT_TYPE_SHORTS"
+    private val explicitAdKeys =
+        setOf("adSlotRenderer", "promoShelfRenderer", "adsControlFlowOpportunityReceivedCommand")
+    private val AdKey = Regex("^ad[A-Z]")
+
+    /** Ad subtrees are never searched for tiles (§3.2 rule 4). */
+    private fun isAdKey(key: String): Boolean = key in explicitAdKeys || AdKey.containsMatchIn(key)
 
     // ---- Browse responses
 
@@ -96,18 +110,75 @@ internal object TvParser {
         continuation(body, flatContainers),
     )
 
-    /** Recommendation shelves of the TV home; shelves without items and without a continuation are skipped. */
-    fun sections(body: JsonElement): RawPage<RawSection> {
-        val list = findShallow(body, sectionLists).firstOrNull()?.second ?: return RawPage(emptyList(), null)
-        val shelves = children(list).mapNotNull { it.obj("shelfRenderer") }.mapNotNull { shelf ->
-            val title = shelf.obj("headerRenderer")?.obj("shelfHeaderRenderer")?.obj("title").text()
-                ?: shelf.obj("title").text()
-            val content = shelf["content"]
-            RawSection(title, tiles(content).mapNotNull(::entry), continuation(content, shelfContainers))
-                .takeIf { it.items.isNotEmpty() || it.continuation != null }
-        }
-        return RawPage(shelves, containerContinuation(list))
+    /**
+     * One page of the TV home or a topic feed (home-personalized §3.2): the shelves of the page's section list in
+     * server order, the chips of the page's shelves and the vertical continuation. A chip reload answered with a flat
+     * list becomes one untitled section. An initial page without a section list throws [MalformedResponseException].
+     */
+    fun home(body: JsonElement, isContinuation: Boolean): RawHome {
+        if (isContinuation) return homeContinuation(body)
+        val list = body.obj("content")?.obj("tvSurfaceContentRenderer")?.obj("content")?.obj("sectionListRenderer")
+            ?: firstTab(body)?.let { findShallow(it, setOf("sectionListRenderer")).firstOrNull()?.second }
+            ?: findShallow(body, setOf("sectionListRenderer")).firstOrNull()?.second
+            ?: throw MalformedResponseException()
+        return homeList(list)
     }
+
+    private fun homeContinuation(body: JsonElement): RawHome {
+        val flat = flatHomeKeys.firstNotNullOfOrNull { body.obj(it) }
+        if (body.obj("sectionListContinuation") == null && flat != null) {
+            val section = RawSection(null, shelfEntries(flat).orEmpty(), containerContinuation(flat))
+            val sections = listOf(section).filter { it.items.isNotEmpty() || it.continuation != null }
+            return RawHome(emptyList(), sections, null)
+        }
+        val list = body.obj("sectionListContinuation") ?: findShallow(body, sectionLists).firstOrNull()?.second
+        return list?.let(::homeList) ?: RawHome(emptyList(), emptyList(), null)
+    }
+
+    /** First `tabRenderer` of `tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs[]`. */
+    private fun firstTab(browse: JsonElement): JsonObject? =
+        browse.obj("content")?.obj("tvSecondaryNavRenderer")?.arr("sections")?.firstOrNull()
+            .obj("tvSecondaryNavSectionRenderer")?.arr("tabs").orEmpty()
+            .firstNotNullOfOrNull { it.obj("tabRenderer") }
+
+    private fun homeList(list: JsonObject): RawHome {
+        val chips = mutableListOf<RawChip>()
+        val sections = children(list).mapNotNull { it.obj("shelfRenderer") }.mapNotNull { shelf ->
+            val header = shelf.obj("headerRenderer")
+            val shelfChips = chips(header)
+            chips += shelfChips
+            if (shelf.str("tvhtml5ShelfRendererType") == SHORTS_SHELF) return@mapNotNull null
+            val content = shelf["content"]
+            val items = shelfEntries(content) ?: return@mapNotNull null
+            val title = listOf(
+                header.obj("shelfHeaderRenderer").obj("avatarLockup").obj("avatarLockupRenderer").obj("title"),
+                header.obj("shelfHeaderRenderer").obj("title"),
+                shelf.obj("title"),
+            ).firstNotNullOfOrNull { it.text()?.takeIf(String::isNotBlank) }
+            RawSection(title, items, continuation(content, shelfContainers)).takeIf {
+                it.items.isNotEmpty() || (it.continuation != null && shelfChips.isEmpty())
+            }
+        }
+        return RawHome(chips, sections, containerContinuation(list))
+    }
+
+    /** Entries of a shelf; `null` when the shelf has tiles and all of them are Shorts (the shelf is dropped). */
+    private fun shelfEntries(content: JsonElement?): List<FeedEntry>? {
+        val all = tiles(content)
+        if (all.isNotEmpty() && all.all(::isShorts)) return null
+        return all.mapNotNull(::entry)
+    }
+
+    private fun chips(header: JsonObject?): List<RawChip> =
+        header.obj("chipCloudRenderer").arr("chips").orEmpty().mapNotNull { it.obj("chipCloudChipRenderer") }
+            .mapNotNull { chip ->
+                val title = chip.obj("text").text()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val content = chip["content"]
+                val token = findAll(content, "reloadContinuationData").firstNotNullOfOrNull { it.str("continuation") }
+                    ?: findAll(content, "nextContinuationData").firstNotNullOfOrNull { it.str("continuation") }
+                    ?: return@mapNotNull null
+                RawChip(title, token)
+            }
 
     // ---- Other endpoints
 
@@ -161,12 +232,16 @@ internal object TvParser {
 
     // ---- Tiles
 
-    private fun tiles(root: JsonElement?): List<JsonObject> = findAll(root, TILE)
+    private fun tiles(root: JsonElement?): List<JsonObject> = findAll(root, TILE, ::isAdKey)
+
+    private fun isShorts(tile: JsonObject): Boolean =
+        tile.str("contentType") == SHORTS_TILE || tile.obj("onSelectCommand").obj("reelWatchEndpoint") != null
 
     private fun entry(tile: JsonObject): FeedEntry? {
         val select = tile.obj("onSelectCommand")
         val browseId = select.obj("browseEndpoint").str("browseId")
         return when {
+            isShorts(tile) -> null
             tile.str("contentType") == "TILE_CONTENT_TYPE_VIDEO" || select.obj("watchEndpoint") != null -> video(tile)
             tile.str("contentType") == "TILE_CONTENT_TYPE_PLAYLIST" || browseId?.startsWith("VL") == true ->
                 playlist(tile)?.let { FeedEntry(ContentItem.PlaylistItem(it)) }
@@ -227,7 +302,10 @@ internal object TvParser {
 
     private fun lineTexts(tile: JsonObject): List<String> = lineItems(tile).mapNotNull { it.obj("text").text() }
 
-    /** Channel of a video/playlist tile: a metadata run linking to a channel, else the "Go to channel" menu entry. */
+    /**
+     * Channel of a video/playlist tile: a metadata run linking to a channel, else the "Go to channel" entry of the
+     * `menu`, else of the long-press menu (`onLongPressCommand`, the 2025 TV home). The name is the first line text.
+     */
     @Suppress("ReturnCount")
     private fun channelRef(tile: JsonObject): ChannelRef? {
         val runs = lineItems(tile).flatMap { it.obj("text").arr("runs").orEmpty() }
@@ -237,6 +315,9 @@ internal object TvParser {
         }?.let { return it }
         val fromMenu = findAll(tile["menu"], "browseEndpoint").firstNotNullOfOrNull {
             it.str("browseId")?.let(ChannelId::parseOrNull)
+        } ?: findAll(tile["onLongPressCommand"], "menuNavigationItemRenderer").firstNotNullOfOrNull {
+            it.obj("navigationEndpoint").obj("browseEndpoint").str("browseId")
+                ?.takeIf { id -> id.startsWith("UC") }?.let(ChannelId::parseOrNull)
         } ?: return null
         return ChannelRef(fromMenu, lineTexts(tile).firstOrNull().orEmpty())
     }

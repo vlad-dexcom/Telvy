@@ -5,7 +5,10 @@ import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.testing.AuthenticatedScenario
 import tv.telvy.data.youtube.testing.AuthenticatedYouTubeContract
 
-/** AC-32: InnerTubeAuthenticatedYouTube passes the AuthenticatedYouTubeContract on the synthetic fixtures. */
+/**
+ * AC-32 (and home-personalized AC-10): InnerTubeAuthenticatedYouTube passes the AuthenticatedYouTubeContract on the
+ * synthetic fixtures.
+ */
 class InnerTubeContractTest : AuthenticatedYouTubeContract() {
     override val scenario = AuthenticatedScenario(
         videoId = Synthetic.video(1),
@@ -26,6 +29,7 @@ class InnerTubeContractTest : AuthenticatedYouTubeContract() {
         when (test) {
             "subscriptions" -> env.load("subscriptions")
             "recommendations" -> env.load("recommendations", 1)
+            "homeFeed" -> env.load("home-2025")
             "history" -> env.load("history")
             "channels" -> env.load("channels")
             "playlists" -> env.load("playlists", "playlist-private")

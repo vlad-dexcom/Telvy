@@ -195,6 +195,125 @@ S["player-no-tracking"] = [ex("player", v(2), dict(RC, playabilityStatus={"statu
 S["player-bot-check"] = [ex("player", v(3), dict(RC, playabilityStatus={"status": "LOGIN_REQUIRED",
     "reason": "Sign in to confirm you\u2019re not a bot"}))]
 
+
+# ---- home-personalized: shapes of the 2025 TV home (§1.1), all synthetic.
+CH4 = "UCx1Synthetic0Channel004"
+
+def home_video(n, title, channel=CH3, channel_name="Synthetic Channel Three", **kw):
+    """2025 recommended tile: plain channel run, channel ID only in onLongPressCommand."""
+    t = video_tile(n, title, channel=None, channel_name=channel_name, **kw)
+    t["tileRenderer"]["onLongPressCommand"] = {"showMenuCommand": {"menu": {"menuRenderer": {"items": [
+        {"menuServiceItemRenderer": {"text": text("Not interested"), "trackingParams": "SCRUBBED"}},
+        {"menuNavigationItemRenderer": {"text": text("Go to channel"),
+                                        "navigationEndpoint": {"browseEndpoint": {"browseId": channel}}}}]}}}}
+    return t
+
+def shorts_tile(n, title):
+    return {"tileRenderer": {"contentId": v(n), "contentType": "TILE_CONTENT_TYPE_SHORTS",
+        "header": {"tileHeaderRenderer": {"thumbnail": thumbs(v(n))}},
+        "metadata": {"tileMetadataRenderer": {"title": text(title)}},
+        "onSelectCommand": {"reelWatchEndpoint": {"videoId": v(n)}}, "trackingParams": "SCRUBBED"}}
+
+def ad_slot(n):
+    return {"adSlotRenderer": {"adSlotMetadata": {"slotType": "SLOT_TYPE_IN_FEED"}, "fulfillmentContent": {
+        "fulfilledLayout": {"tileRenderer": video_tile(n, "Synthetic advert video")["tileRenderer"]}}}}
+
+def home_shelf(title, items, token=None, kind="TVHTML5_SHELF_RENDERER_TYPE_DEFAULT", lockup=True):
+    hl = {"items": items}
+    if token: hl["continuations"] = cont(token)
+    s = {"content": {"horizontalListRenderer": hl}, "tvhtml5ShelfRendererType": kind, "trackingParams": "SCRUBBED"}
+    if title is not None:
+        s["headerRenderer"] = {"shelfHeaderRenderer": {"avatarLockup": {"avatarLockupRenderer": {
+            "title": {"runs": [{"text": title}]}}}} if lockup else {"title": text(title)}}
+    return {"shelfRenderer": s}
+
+ADS = [{"adsControlFlowOpportunityReceivedCommand": {"opportunityType": "OPPORTUNITY_TYPE_ORGANIC_BROWSE_RESPONSE_RECEIVED",
+    "adSlotAndLayoutMetadata": [{"tileRenderer": video_tile(48, "Synthetic advert video")["tileRenderer"]}]}}]
+GRID = "TVHTML5_SHELF_RENDERER_TYPE_GRID_XL"
+S["home-2025"] = [
+    ex("browse", "default", dict(browse({"sectionListRenderer": {"contents": [
+        home_shelf("Synthetic recommended row", [home_video(11, "Synthetic home eleven"), ad_slot(49),
+            home_video(12, "Synthetic home twelve"), home_video(13, "Synthetic home thirteen", resume=40)],
+            "4qmFsgSyntheticHomeRecShelf"),
+        home_shelf("Synthetic shorts row", [shorts_tile(40, "Synthetic short forty"), shorts_tile(41, "Synthetic short one")],
+                   "4qmFsgSyntheticHomeShortsShelf", kind="TVHTML5_SHELF_RENDERER_TYPE_SHORTS"),
+        home_shelf(None, [home_video(14, "Synthetic home fourteen"), home_video(15, "Synthetic home fifteen")], kind=GRID),
+        home_shelf(None, [home_video(16, "Synthetic home sixteen"), shorts_tile(42, "Synthetic short two")], kind=GRID),
+        home_shelf(None, [shorts_tile(43, "Synthetic short three")], "4qmFsgSyntheticHomeOnlyShorts"),
+        home_shelf("Synthetic top channels", [channel_tile(CH3, "Synthetic Channel Three"), channel_tile(CH4, "Synthetic Channel Four")],
+                   "4qmFsgSyntheticHomeChannelsShelf"),
+        home_shelf("Synthetic mixes row", [playlist_tile(PUB, "Synthetic public playlist", 12)], lockup=False),
+        {"adSlotRenderer": {"fulfillmentContent": {"fulfilledLayout": {"shelfRenderer": home_shelf("Synthetic advert row",
+            [video_tile(47, "Synthetic advert video")])["shelfRenderer"]}}}},
+    ], "continuations": cont("4qmFsgSyntheticHomePage2")}}), onResponseReceivedActions=ADS)),
+    ex("browse", "4qmFsgSyntheticHomePage2", continuation("sectionListContinuation", {"contents": [
+        home_shelf(None, [home_video(17, "Synthetic home seventeen"), home_video(14, "Synthetic home fourteen")], kind=GRID),
+        home_shelf("Synthetic topic row", [home_video(18, "Synthetic home eighteen", channel=CH4,
+                                                      channel_name="Synthetic Channel Four")]),
+    ], "continuations": cont("4qmFsgSyntheticHomePage3")})),
+    ex("browse", "4qmFsgSyntheticHomePage3", continuation("sectionListContinuation", {"contents": [
+        home_shelf("Synthetic last row", [home_video(19, "Synthetic home nineteen")]),
+    ]})),
+]
+
+def chip(title, reload=None, nxt=None):
+    c = {"text": text(title), "trackingParams": "SCRUBBED"}
+    hl = {"items": []}
+    if reload: hl["continuations"] = [{"reloadContinuationData": {"continuation": reload, "clickTrackingParams": "SCRUBBED"}}]
+    if nxt: hl["continuations"] = cont(nxt)
+    c["content"] = {"horizontalListRenderer": hl}
+    return {"chipCloudChipRenderer": c}
+
+S["home-chips"] = [
+    ex("browse", "default", browse({"sectionListRenderer": {"contents": [
+        {"shelfRenderer": {"headerRenderer": {"chipCloudRenderer": {"chips": [
+            chip("Synthetic chip recommended", reload="4qmFsgSyntheticChipRecommended"),
+            chip("Synthetic chip live", reload="4qmFsgSyntheticChipLive"),
+            chip("Synthetic chip without token"),
+            chip(" ", reload="4qmFsgSyntheticChipBlank"),
+            chip("Synthetic chip next", nxt="4qmFsgSyntheticChipNext"),
+        ]}}, "content": {"horizontalListRenderer": {"items": [], "continuations": [
+            {"reloadContinuationData": {"continuation": "4qmFsgSyntheticChipRecommended"}}]}},
+            "trackingParams": "SCRUBBED"}},
+        home_shelf("Synthetic chips first row", [home_video(21, "Synthetic chips twentyone")], lockup=False),
+    ]}})),
+    ex("browse", "4qmFsgSyntheticChipRecommended", continuation("sectionListContinuation", {"contents": [
+        home_shelf("Synthetic chip shelf", [home_video(22, "Synthetic chips twentytwo")], "4qmFsgSyntheticChipShelfMore"),
+    ], "continuations": cont("4qmFsgSyntheticChipPage2")})),
+    ex("browse", "4qmFsgSyntheticChipLive", continuation("horizontalListContinuation", {
+        "items": [home_video(23, "Synthetic chips twentythree", live=True), home_video(24, "Synthetic chips twentyfour")],
+        "continuations": cont("4qmFsgSyntheticChipLiveMore")})),
+]
+
+def nav_tab(title, content):
+    return {"tabRenderer": {"title": title, "content": {"tvSurfaceContentRenderer": {"content": content}}}}
+S["home-nav"] = [
+    ex("browse", "default", dict(RC, contents={"tvBrowseRenderer": {"content": {"tvSecondaryNavRenderer": {"sections": [
+        {"tvSecondaryNavSectionRenderer": {"tabs": [
+            nav_tab("Home", {"sectionListRenderer": {"contents": [
+                home_shelf("Synthetic first tab", [home_video(25, "Synthetic nav twentyfive")])]}}),
+            nav_tab("Other", {"sectionListRenderer": {"contents": [
+                home_shelf("Synthetic second tab", [home_video(26, "Synthetic nav twentysix")])]}}),
+        ]}}]}}}})),
+]
+
+S["home-topics"] = [
+    ex("browse", "FEtopics_music", browse({"sectionListRenderer": {"contents": [
+        {"shelfRenderer": {"headerRenderer": {"chipCloudRenderer": {"chips": [
+            chip("Synthetic topic chip", reload="4qmFsgSyntheticTopicChip")]}}}},
+        home_shelf("Synthetic music row", [home_video(31, "Synthetic music thirtyone")]),
+    ], "continuations": cont("4qmFsgSyntheticMusicPage2")}})),
+    ex("browse", "4qmFsgSyntheticMusicPage2", continuation("sectionListContinuation", {"contents": [
+        home_shelf("Synthetic music more", [home_video(32, "Synthetic music thirtytwo")]),
+    ]})),
+    ex("browse", "FEtopics_gaming", browse({"sectionListRenderer": {"contents": [
+        home_shelf("Synthetic gaming row", [home_video(33, "Synthetic gaming thirtythree")])]}})),
+    ex("browse", "FEtopics_news", browse({"sectionListRenderer": {"contents": [
+        home_shelf("Synthetic news row", [home_video(34, "Synthetic news thirtyfour")])]}})),
+    ex("browse", "FEtopics_sports", browse({"sectionListRenderer": {"contents": [
+        home_shelf("Synthetic sports row", [home_video(35, "Synthetic sports thirtyfive")])]}})),
+]
+
 shutil.rmtree(ROOT, ignore_errors=True)
 for name, exchanges in S.items():
     d = os.path.join(ROOT, name)

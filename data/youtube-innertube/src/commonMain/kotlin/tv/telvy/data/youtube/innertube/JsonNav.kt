@@ -30,13 +30,17 @@ internal fun JsonElement?.text(): String? {
 }
 
 /** Objects stored under [key] anywhere below [root], in document order; [skip] keys are not descended into. */
-internal fun findAll(root: JsonElement?, key: String, skip: Set<String> = emptySet()): List<JsonObject> {
+internal fun findAll(root: JsonElement?, key: String, skip: Set<String> = emptySet()): List<JsonObject> =
+    findAll(root, key) { it in skip }
+
+/** Objects stored under [key] anywhere below [root], in document order; keys matching [skip] are not descended into. */
+internal fun findAll(root: JsonElement?, key: String, skip: (String) -> Boolean): List<JsonObject> {
     val found = mutableListOf<JsonObject>()
     fun visit(element: JsonElement) {
         when (element) {
             is JsonObject -> element.forEach { (name, value) ->
                 if (name == key && value is JsonObject) found += value
-                if (name != key && name !in skip) visit(value)
+                if (name != key && !skip(name)) visit(value)
             }
             is JsonArray -> element.forEach(::visit)
             is JsonPrimitive -> Unit

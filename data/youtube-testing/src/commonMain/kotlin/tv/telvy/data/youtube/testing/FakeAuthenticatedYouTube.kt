@@ -1,5 +1,6 @@
 package tv.telvy.data.youtube.testing
 
+import kotlinx.coroutines.CompletableDeferred
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.AuthRequiredReason
@@ -12,6 +13,8 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HomeFeed
+import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.PlaylistMembership
@@ -41,6 +44,10 @@ public sealed interface WatchReport {
  * `Failure(Unavailable(NotFound))` until configured; actions default to `Success`. Page tokens are ignored: each
  * method returns its one result. A successful [startWatchSession] returns a session that records into
  * [watchReports] (its `finish` is idempotent).
+ *
+ * `homeFeed(<topic>)` and `homeFeedPage()` (home-personalized §3.3) answer from [homeFeedResults] and
+ * [homeFeedPageResult]. While [homeFeedGate] is set, both calls are recorded and then suspend until the gate completes;
+ * the result (and the signed-in check) is read after the gate, so a test can race an account switch.
  */
 @OptIn(ExperimentalAtomicApi::class)
 @Suppress("TooManyFunctions")
@@ -65,6 +72,11 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
     public var videoStateResult: AppResult<VideoAccountState> = notConfigured
     public var setRatingResult: AppResult<Unit> = done
     public var subscribeResult: AppResult<Unit> = done
+    public var homeFeedResults: Map<HomeTopic, AppResult<HomeFeed>> = emptyMap()
+    public var homeFeedPageResult: (PageToken) -> AppResult<HomeFeed> = { notConfigured }
+
+    /** When non-null, `homeFeed`/`homeFeedPage` suspend after recording until it completes. */
+    public var homeFeedGate: CompletableDeferred<Unit>? = null
     public var unsubscribeResult: AppResult<Unit> = done
 
     /** `Success` → a recording [WatchSession]; a `Failure` is returned as is. */
@@ -75,6 +87,12 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
 
     override suspend fun recommendations(page: PageToken?): AppResult<Page<FeedSection>> =
         record("recommendations(${page != null})", recommendationsResult)
+
+    override suspend fun homeFeed(topic: HomeTopic): AppResult<HomeFeed> =
+        gated("homeFeed($topic)") { homeFeedResults[topic] ?: notConfigured }
+
+    override suspend fun homeFeedPage(page: PageToken): AppResult<HomeFeed> =
+        gated("homeFeedPage()") { homeFeedPageResult(page) }
 
     override suspend fun sectionItems(page: PageToken): AppResult<Page<FeedEntry>> =
         record("sectionItems()", sectionItemsResult)
@@ -120,6 +138,12 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
     private fun <T> record(call: String, result: AppResult<T>): AppResult<T> {
         recorded.update { it + call }
         return if (signedIn) result else signedOut
+    }
+
+    private suspend fun <T> gated(call: String, result: () -> AppResult<T>): AppResult<T> {
+        recorded.update { it + call }
+        homeFeedGate?.await()
+        return if (signedIn) result() else signedOut
     }
 
     private inner class RecordingSession(override val video: VideoId) : WatchSession {
