@@ -45,6 +45,8 @@ robolectric-sdk28 = "9-robolectric-4913185-2-i7"
 robolectric-sdk31 = "12-robolectric-7732740-i7"
 robolectric-sdk34 = "14-robolectric-10818077-i7"
 androidx-lifecycle-jetbrains = "2.11.0"
+# remote-control §3.9: ProcessLifecycleOwner (AppVisibility on Android); same AndroidX lifecycle release.
+androidx-lifecycle = "2.11.0"
 zxing = "3.5.4"
 newpipe-extractor = "v0.27.1"
 # Pinned to the version NewPipeExtractor is built against.
@@ -109,6 +111,7 @@ desugar-jdk-libs-nio = { module = "com.android.tools:desugar_jdk_libs_nio", vers
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 androidx-activity = { module = "androidx.activity:activity", version.ref = "androidx-activity" }
+androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "androidx-lifecycle" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }

@@ -110,7 +110,13 @@ public fun TelvyApp(
     // third-party §3.6.3: DeArrow branding for cards, the video header and the player overlay. Resolving it creates
     // no HttpClient (the DeArrow client is built on its first request).
     CompositionLocalProvider(LocalVideoBranding provides koinInject<VideoBrandingProvider>()) {
-        TelvyAppContent(modifier, deviceType, navController) { appDestinations(navController) }
+        TelvyAppContent(
+            modifier,
+            deviceType,
+            navController,
+            // remote-control §3.9: the pairing prompt and connection notice above the NavHost (receivers only).
+            overlay = { RemoteOverlays(navController) },
+        ) { appDestinations(navController) }
     }
     ExternalRequestsEffect(navController)
 }
@@ -121,6 +127,7 @@ internal fun TelvyAppContent(
     modifier: Modifier,
     deviceType: DeviceType,
     navController: NavHostController,
+    overlay: @Composable () -> Unit = {},
     destinations: NavGraphBuilder.() -> Unit,
 ) {
     // Movable: a layout switch (e.g. phone rotation across 600dp moves between AdaptiveScaffold's Column and Row)
@@ -180,7 +187,13 @@ internal fun TelvyAppContent(
                 }
             }
         }
-        val content: @Composable () -> Unit = { FallbackFocus(destination, deviceType, scaffold) }
+        // The overlay is inside FallbackFocus, so a focused prompt counts as focus in the app (no fallback steal).
+        val content: @Composable () -> Unit = {
+            FallbackFocus(destination, deviceType) {
+                scaffold()
+                overlay()
+            }
+        }
         // Back keys no focused child consumed pop the back stack. Without this, Compose on Android uses an unconsumed
         // remote Back to move focus out of nested focus groups first, so leaving a detail screen took several presses.
         val backKeys = if (deviceType == DeviceType.Desktop) DesktopBackKeys else RemoteBackKeys

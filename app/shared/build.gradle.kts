@@ -30,6 +30,10 @@ kotlin {
             implementation(projects.feature.channel)
             implementation(projects.feature.playlist)
             implementation(projects.feature.settings)
+            // remote-control §3.9.
+            implementation(projects.data.remoteApi)
+            implementation(projects.data.remote)
+            implementation(projects.feature.remote)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.compose.components.resources)
             implementation(projects.data.thirdpartyApi)
@@ -53,12 +57,14 @@ kotlin {
             implementation(libs.koin.android)
             implementation(projects.player.media3)
             implementation(libs.androidx.activity)
+            implementation(libs.androidx.lifecycle.process)
         }
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)
             implementation(projects.data.youtubeTesting)
             implementation(projects.player.testing)
             implementation(projects.data.thirdpartyTesting)
+            implementation(projects.data.remoteTesting)
             implementation(libs.koin.test)
             implementation(libs.ktor.client.mock)
             implementation(libs.sqldelight.sqlite.driver)

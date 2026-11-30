@@ -53,7 +53,7 @@ private fun PlayerWithEngine(navController: NavController, route: PlayerRoute, i
     val isTv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
     // Scoped to this PlayerRoute entry: survives configuration changes and VideoRoute pushed above it (TV).
     val viewModel = koinViewModel<PlayerViewModel> {
-        parametersOf(PlayerArgs(id, route.playlistIdOrNull(), route.startPosition))
+        parametersOf(PlayerArgs(id, route.playlistIdOrNull(), route.startPosition, route.remoteQueue))
     }
     PlayerScreen(
         viewModel = viewModel,
