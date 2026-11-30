@@ -8,4 +8,6 @@ internal object SignInTags {
     const val OPEN_BROWSER = "auth_open_browser"
     const val RETRY = "auth_retry"
     const val CLOSE = "auth_close"
+    const val COPY_CODE = "auth_copy_code"
+    const val CONNECTION_PROBLEM = "auth_connection_problem"
 }

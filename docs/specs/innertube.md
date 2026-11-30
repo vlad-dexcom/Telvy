@@ -244,6 +244,10 @@ that fails such a request instead of sending it bare; it changes the auth plugin
 
 **Requests.** Each request is a `POST {BASE_URL}{endpoint}?prettyPrint=false` with a JSON body
 `{"context":{"client":{"clientName":NAME,"clientVersion":VERSION,"hl":…,"gl":…}}, …}` and `User-Agent: USER_AGENT`.
+`hl` is `languageTag` mapped to YouTube's language list (`youTubeHl`): the plain language ("ru-US" → "ru"), except
+YouTube's regional variants (`en-GB`, `en-IN`, `es-419`, `es-US`, `fr-CA`, `pt-BR`, `pt-PT`, `sr-Latn`, `zh-CN`/`-HK`/`-TW`;
+`zh` → `zh-CN`) and its legacy codes (`he` → `iw`, `nb`/`nn` → `no`); empty/invalid → `en`. YouTube answers any other
+`<language>-<region>` with HTTP 400 INVALID_ARGUMENT.
 No API `key` parameter is sent. Endpoints and payloads are listed below. They are provisional, as used by the
 SmartTube and yt-dlp TV clients. The implementation PR confirms them by recording fixtures, and updates this table if
 YouTube needs a different browse ID.
@@ -490,7 +494,7 @@ endpoints and the InnerTube fixtures. They also use `RecordingLogSink`, `TestDis
 - AC-27 A response body larger than `maxResponseBytes` is aborted while reading → `Parsing`.
 - AC-28 Cancelling a call blocked in `MockEngine` cancels the engine request within 1 s and propagates
   `CancellationException`. All work runs on `DispatcherProvider.io`.
-- AC-29 `updateLocale` changes `hl`/`gl` in subsequent request bodies. `clientName`/`clientVersion` equal
+- AC-29 `updateLocale` changes `hl`/`gl` in subsequent request bodies (`hl` mapped by `youTubeHl`, e.g. "ru-US" → "ru"). `clientName`/`clientVersion` equal
   `TvClient` constants. No public API, constructor or config field accepts a client name, version, host or base URL.
 
 **Logs, fixtures, fakes (§3.8)**

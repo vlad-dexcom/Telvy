@@ -13,7 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -22,11 +25,13 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -44,8 +49,11 @@ import tv.telvy.core.resources.action_cancel
 import tv.telvy.core.resources.action_retry
 import tv.telvy.core.resources.auth_client_rejected
 import tv.telvy.core.resources.auth_close
+import tv.telvy.core.resources.auth_code_copied
 import tv.telvy.core.resources.auth_code_expired
 import tv.telvy.core.resources.auth_code_expires_in
+import tv.telvy.core.resources.auth_connection_problem
+import tv.telvy.core.resources.auth_copy_code
 import tv.telvy.core.resources.auth_denied
 import tv.telvy.core.resources.auth_get_new_code
 import tv.telvy.core.resources.auth_instructions
@@ -156,8 +164,16 @@ private fun ColumnScope.Instructions(state: SignInUiState.ShowCode, onCancel: ()
     )
     TelvyText(stringResource(Res.string.auth_scan_qr))
     TelvyText(stringResource(Res.string.auth_code_expires_in, formatRemaining(state.remaining)))
+    if (state.connectionProblem) {
+        TelvyText(
+            text = stringResource(Res.string.auth_connection_problem),
+            color = TelvyTheme.colors.error,
+            modifier = Modifier.testTag(SignInTags.CONNECTION_PROBLEM),
+        )
+    }
     Row(Modifier.dpadFocusGroup(), horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
         val focus = remember { FocusRequester() }
+        CopyCodeButton(state.userCode)
         TelvyButton(
             onClick = onCancel,
             style = TelvyButtonStyle.Secondary,
@@ -173,6 +189,24 @@ private fun ColumnScope.Instructions(state: SignInUiState.ShowCode, onCancel: ()
             ) { TelvyText(stringResource(Res.string.auth_open_in_browser)) }
         }
     }
+}
+
+/** Copies only the user code shown on screen; the label confirms the copy until the code changes. */
+@Composable
+private fun CopyCodeButton(userCode: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(userCode) { mutableStateOf(false) }
+    TelvyButton(
+        onClick = {
+            scope.launch {
+                clipboard.setClipEntry(plainTextClip(userCode))
+                copied = true
+            }
+        },
+        style = TelvyButtonStyle.Secondary,
+        modifier = Modifier.testTag(SignInTags.COPY_CODE),
+    ) { TelvyText(stringResource(if (copied) Res.string.auth_code_copied else Res.string.auth_copy_code)) }
 }
 
 @Composable

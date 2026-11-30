@@ -170,17 +170,21 @@ class ErrorsTest {
         signIn("a")
         load("history")
         load("channels")
+        load("history")
         val youtube = youtube()
         youtube.history().success()
         youtube.updateLocale("de-DE", "AT")
         youtube.subscribedChannels().success()
+        // The app language in the system country is not a YouTube hl (HTTP 400 for every call): plain language.
+        youtube.updateLocale("ru-US", "US")
+        youtube.history().success()
         val clients = innerTube.map {
             Json.parseToJsonElement(
                 it.body!!
             ).jsonObject["context"]!!.jsonObject["client"]!!.jsonObject
         }
         assertEquals(
-            listOf("\"en\"" to "\"US\"", "\"de-DE\"" to "\"AT\""),
+            listOf("\"en\"" to "\"US\"", "\"de\"" to "\"AT\"", "\"ru\"" to "\"US\""),
             clients.map { it["hl"].toString() to it["gl"].toString() }
         )
         clients.forEach {

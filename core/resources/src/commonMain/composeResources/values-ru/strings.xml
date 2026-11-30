@@ -31,6 +31,9 @@
     <string name="auth_too_many_accounts">Можно добавить не более 10 аккаунтов. Сначала выйдите из одного в настройках.</string>
     <string name="auth_default_account_name">Аккаунт Google</string>
     <string name="auth_close">Закрыть</string>
+    <string name="auth_copy_code">Скопировать код</string>
+    <string name="auth_code_copied">Скопировано</string>
+    <string name="auth_connection_problem">Нет соединения. Продолжаем ждать вход, проверьте сеть.</string>
 
     <string name="update_title">Обновления Telvy</string>
     <string name="update_close">Закрыть</string>

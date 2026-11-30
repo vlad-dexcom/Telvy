@@ -33,13 +33,30 @@ internal class DeviceAuthorization(private val api: OAuthApi, private val clock:
             expiresAt = clock.now() + code.expiresIn,
         )
         onAwaitingUser(awaiting)
-        return poll(code, awaiting)
+        return poll(code, awaiting, onAwaitingUser)
     }
 
+    /**
+     * Transient failures never end the flow while the code is valid: on Android the process loses network while the
+     * user is in the browser (background network restriction), and the answer must still be picked up on return.
+     * After [CONNECTION_PROBLEM_THRESHOLD] in a row the code is re-emitted with `connectionProblem = true`, and again
+     * with `false` once the token endpoint answers.
+     */
     @Suppress("CyclomaticComplexMethod", "ReturnCount") // The RFC 8628 polling state machine.
-    private suspend fun poll(code: DeviceCode, awaiting: DeviceFlowState.AwaitingUser): Outcome {
+    private suspend fun poll(
+        code: DeviceCode,
+        awaiting: DeviceFlowState.AwaitingUser,
+        onAwaitingUser: suspend (DeviceFlowState.AwaitingUser) -> Unit,
+    ): Outcome {
         var interval = code.interval
         var consecutiveFailures = 0
+        var reported = false
+        suspend fun report(problem: Boolean) {
+            if (problem != reported) {
+                reported = problem
+                onAwaitingUser(awaiting.copy(connectionProblem = problem))
+            }
+        }
         while (true) {
             if (clock.now() >= awaiting.expiresAt) return Outcome.Failed(AuthError.CodeExpired)
             // Never sleep past the expiry, so CodeExpired is reported when the countdown reaches 0:00.
@@ -49,16 +66,17 @@ internal class DeviceAuthorization(private val api: OAuthApi, private val clock:
                 is OAuthResult.Ok -> return authorized(result.value)
                 is OAuthResult.Transient -> {
                     consecutiveFailures++
-                    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                        return Outcome.Failed(AuthError.Network(result.error))
-                    }
+                    if (consecutiveFailures >= CONNECTION_PROBLEM_THRESHOLD) report(problem = true)
                 }
                 is OAuthResult.Malformed -> return Outcome.Failed(AuthError.Protocol(result.message))
                 is OAuthResult.Error -> {
                     consecutiveFailures = 0
                     when (result.code) {
-                        PENDING -> Unit
-                        SLOW_DOWN -> interval += SLOW_DOWN_STEP
+                        PENDING -> report(problem = false)
+                        SLOW_DOWN -> {
+                            interval += SLOW_DOWN_STEP
+                            report(problem = false)
+                        }
                         else -> return Outcome.Failed(errorFor(result.code))
                     }
                 }
@@ -75,7 +93,7 @@ internal class DeviceAuthorization(private val api: OAuthApi, private val clock:
     companion object {
         const val FALLBACK_VERIFICATION_URL = "https://www.google.com/device"
         const val MAX_URL_LENGTH = 512
-        private const val MAX_CONSECUTIVE_FAILURES = 3
+        private const val CONNECTION_PROBLEM_THRESHOLD = 3
         private const val HTTPS_PORT = 443
         private const val PENDING = "authorization_pending"
         private const val SLOW_DOWN = "slow_down"
