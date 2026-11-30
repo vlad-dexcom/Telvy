@@ -15,12 +15,12 @@ import tv.telvy.core.common.LogSink
 import tv.telvy.core.common.UnavailableReason
 import tv.telvy.core.testing.RecordingLogSink
 import tv.telvy.data.youtube.api.TrendingCategory
-import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.data.youtube.api.TrendingCategory.Gaming
 import tv.telvy.data.youtube.api.TrendingCategory.Live
 import tv.telvy.data.youtube.api.TrendingCategory.MoviesAndTrailers
 import tv.telvy.data.youtube.api.TrendingCategory.Music
 import tv.telvy.data.youtube.api.TrendingCategory.Podcasts
+import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
