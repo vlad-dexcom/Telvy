@@ -22,6 +22,7 @@ import tv.telvy.feature.player.SegmentSkipSource
 import tv.telvy.feature.playlist.PlaylistViewModel
 import tv.telvy.feature.search.DatabaseSearchHistoryRepository
 import tv.telvy.feature.search.SearchHistoryRepository
+import tv.telvy.feature.search.SearchRequests
 import tv.telvy.feature.search.SearchViewModel
 import tv.telvy.feature.video.VideoViewModel
 
@@ -38,7 +39,9 @@ public val featuresModule: Module = module {
     single<HttpClient>(ImageHttpClient) { createHttpClient(get<NetworkConfig>()) } onClose { it?.close() }
     single<SearchHistoryRepository> { DatabaseSearchHistoryRepository(get(), get(), get()) }
     viewModel { HomeViewModel(get()) }
-    viewModel { SearchViewModel(get(), get(), get()) }
+    // voice-search §3.8: the app-scoped request hand-off; VoiceInput comes from platformModule.
+    single { SearchRequests() }
+    viewModel { SearchViewModel(get(), get(), get(), get(), get()) }
     single<SegmentSkipSource> { SponsorBlockSegmentSkipSource(get(), get(), get(), get(AppScope)) }
     viewModel { (id: VideoId) -> VideoViewModel(id, get(), get()) }
     // library §3.8 (PR-L2): PlayerDestination waits for the loader, so this reads its result and never creates the
