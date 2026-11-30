@@ -6,7 +6,7 @@ on demand; integration with Android TV search (Assistant) through a protected pr
 `features-public` ([spec](features-public.md)), and builds on `app-shells` ([spec](app-shells.md): manifest rules
 §3.5, AC-22 intent sanitisation) and `settings-feature` ([spec](settings-feature.md): Search section, settings
 registry).
-Status: **proposed**. Open questions with proposed answers are in §7. The implementation PRs must reference the
+Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PRs must reference the
 `AC-n` IDs below in test names or KDoc and in their descriptions.
 
 ## 1. Goal
@@ -569,49 +569,51 @@ New libraries: **none** (`android.speech`, `SearchManager`, `ContentProvider` ar
 Module graph additions: none (no new module; `:feature:search` keeps depending only on `:core:*` and
 `:data:youtube-api`).
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
+
+All proposals below were accepted by the user (relayed by the coordinator).
 
 1. **In-app `SpeechRecognizer` or the system `RecognizerIntent` activity?** `ACTION_RECOGNIZE_SPEECH` needs no
    `RECORD_AUDIO` in Telvy, but on many TV builds no activity handles it, and its UI does not follow the remote/focus
-   rules. *Proposal*: `SpeechRecognizer` as the plan says, with `RECORD_AUDIO` on demand. No `RecognizerIntent`
+   rules. *Decision*: `SpeechRecognizer` as the plan says, with `RECORD_AUDIO` on demand. No `RecognizerIntent`
    fallback: when no `RecognitionService` exists the mic is hidden, and when the user denied the permission we do not
    route around that choice.
-2. **When to show the rationale.** *Proposal*: not before the first prompt (the mic press is the context); only when
+2. **When to show the rationale.** *Decision*: not before the first prompt (the mic press is the context); only when
    `shouldShowRequestPermissionRationale` is true, as an inline panel, never a modal. After a permanent denial show
    the "blocked" panel with Open settings, hidden if the settings activity does not resolve.
 3. **What a global-search result opens.** Opening the player directly would let any app that can start an exported
    activity start playback, which writes to the signed-in account's watch history (library) — an account-changing
-   action from an intent, forbidden by §3.5. *Proposal*: always `VideoRoute` (details) on every device type; playback
+   action from an intent, forbidden by §3.5. *Decision*: always `VideoRoute` (details) on every device type; playback
    requires the user to press Play. Accept only the internal `telvy://video/<id>` form, no general YouTube URLs
    (deep links stay deferred).
 4. **Do external queries (TV search, Assistant) go into search history?** Any app can launch the searchable
-   activity, so it could fill the history with arbitrary text. *Proposal*: no; the query is shown and submitted, and
+   activity, so it could fill the history with arbitrary text. *Decision*: no; the query is shown and submitted, and
    the user's own later submit of it writes history as usual. Voice queries spoken in Telvy's own Search **are**
    written (they are ordinary user submits).
 5. **Default of `TvGlobalSearchEnabled`.** Whatever is typed in the TV's system search is sent to YouTube through
-   Telvy. *Proposal*: default `true` (it is the feature the plan asks for, the data is the same as a YouTube search,
+   Telvy. *Decision*: default `true` (it is the feature the plan asks for, the data is the same as a YouTube search,
    no account is used), with the toggle and its disclosure text in Settings › Search. Exportable.
 6. **Desktop.** macOS `SFSpeechRecognizer` needs an Objective-C/Swift bridge, a usage-description entitlement and
    notarization changes; Windows needs WinRT/COM interop; Linux has no system engine. None is trivial from the JVM.
-   *Proposal*: no voice input on Desktop in this task (no mic button, `NoVoiceInput`); revisit as a separate task if
+   *Decision*: no voice input on Desktop in this task (no mic button, `NoVoiceInput`); revisit as a separate task if
    wanted.
-7. **foss vs full.** *Proposal*: identical code and manifest in both flavors. Neither bundles a speech library;
+7. **foss vs full.** *Decision*: identical code and manifest in both flavors. Neither bundles a speech library;
    availability depends on the device's `RecognitionService` (Google app on most Google TV devices; often none on
    AOSP/foss devices, where the mic is hidden). Fire TV usually has no `RecognitionService` either. `checkFossDependencies`
    is unchanged.
 8. **Google Assistant "search for X on Telvy" / GMS `SEARCH_ACTION`.** Assistant on TV routes app searches only for
    apps registered with Google's media catalog; accepting `com.google.android.gms.actions.SEARCH_ACTION` would add
-   another exported action for unclear benefit. *Proposal*: accept only `android.intent.action.SEARCH` now (the
+   another exported action for unclear benefit. *Decision*: accept only `android.intent.action.SEARCH` now (the
    standard action Assistant/system search use for searchable apps); add GMS `SEARCH_ACTION` later only if device
    testing shows Assistant sends it, with its own AC and rule update.
-9. **Provider result type: full video rows or plain query suggestions?** *Proposal*: video rows (Android TV search
+9. **Provider result type: full video rows or plain query suggestions?** *Decision*: video rows (Android TV search
    shows cards; query suggestions add nothing over the system's own). First page of `SearchFilter.Videos`, at most
    10 rows, 5 s timeout, no caching.
-10. **Remote search key while in the player.** *Proposal*: leave the player and open Search with voice (same as
+10. **Remote search key while in the player.** *Decision*: leave the player and open Search with voice (same as
     selecting Search in the menu). The player overlay gets no own mic in this task.
 11. **Trampoline activity vs adding the search filter to `MainActivity`.** Adding `ACTION_SEARCH` to `MainActivity`
-    would break the "MainActivity accepts nothing" invariant behind app-shells AC-22. *Proposal*: the separate
+    would break the "MainActivity accepts nothing" invariant behind app-shells AC-22. *Decision*: the separate
     `Theme.NoDisplay` `ExternalSearchActivity` with an in-memory hand-off, so `MainActivity` stays unchanged and the
     validation lives in one pure, unit-tested parser.
-12. **Two PRs or one?** *Proposal*: two (PR-V1 voice input, PR-V2 global search, §4.0), independent of each other;
+12. **Two PRs or one?** *Decision*: two (PR-V1 voice input, PR-V2 global search, §4.0), independent of each other;
     either may land first. Both run full `prePr`.
