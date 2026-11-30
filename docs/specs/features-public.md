@@ -337,6 +337,8 @@ public data class HomeUiState(val sections: List<HomeSection>)
 public class HomeViewModel(
     source: YouTubeSource,
     categories: List<TrendingCategory> = DefaultCategories,
+    /** Search query used when a category's chart is unusable (AC-14b); null = no fallback. Default: resources. */
+    fallbackQuery: suspend (TrendingCategory) -> String? = ::localizedFallbackQuery,
 ) : ViewModel() {
     public val state: StateFlow<HomeUiState>
     /** Called when a section becomes visible; first call loads page 1, later calls load the next page. */
@@ -359,13 +361,34 @@ shows an inline error with Retry and does not affect the other sections.
 **Hidden categories (PR-B).** The youtube-newpipe implementation found that NewPipe v0.27.1 returns no items for
 `trending_music`/`trending_movies_and_shows` and cannot parse `trending_podcasts_episodes` (youtube-newpipe §8.4).
 So that Home never shows empty or permanently broken rows, a category whose **first** page is empty, or fails with an
-error that retrying cannot fix (`AppError.Parsing`, or `Unavailable` other than `BotCheck`, i.e. `!isRetryable`), is
-removed from `HomeUiState.sections`; `loadMore` ignores it. Transient errors (`Network`, `Http`, `Unknown`, `BotCheck`,
+error that retrying cannot fix (`AppError.Parsing`, or `Unavailable` other than `BotCheck`, i.e. `!isRetryable`), and
+whose search fallback (below, AC-14b) does not help either, is removed from `HomeUiState.sections`; `loadMore` ignores it. Transient errors (`Network`, `Http`, `Unknown`, `BotCheck`,
 …) keep the row with the inline error and Retry (AC-14). `refresh()` also re-checks hidden categories, so a chart that
 YouTube fills again comes back. It is reachable at any time: a **Refresh** button (`action_refresh`) ends the row
 list, and when no section is left Home shows a localized empty state (`home_empty`) with the same action. A new app
 start (new `HomeViewModel`) checks every category again. The order stays `DefaultCategories` (Live and Music first). TV overscan comes from
 the app's content padding (`TelvyApp`), so `HomeScreen` adds none itself.
+
+**Search fallback (AC-14b, Home trending fix).** A live probe (2026-11-30, NewPipe v0.27.1, still the latest release)
+gave Live 8 videos, Gaming 50, Music 0, Movies and trailers 0 and Podcasts `Parsing`, so with hiding alone Home shows
+only two rows. Before hiding a category, the section tries a fixed, localized search instead:
+`source.search(query, SearchFilter.Videos)` with the query from `fallbackQuery(category)`. The default reads
+`core/resources` strings, resolved at load time in the app language:
+
+| Category | Resource | English | Russian |
+|---|---|---|---|
+| Music | `home_fallback_query_music` | popular music | популярная музыка |
+| Gaming | `home_fallback_query_gaming` | gaming | игры |
+| MoviesAndTrailers | `home_fallback_query_movies` | official movie trailers | официальные трейлеры фильмов |
+| Podcasts | `home_fallback_query_podcasts` | podcast full episode | подкаст полный выпуск |
+| Live | — (search cannot guarantee live streams) | | |
+
+Only `ContentItem.VideoItem`s are kept (search may mix in channels and playlists), and the row pages through
+`search(query, Videos, next)`. The row keeps its category title and position; the UI does not distinguish it. The
+fallback result is judged like a chart: a first page without videos, `Parsing` or non-retryable `Unavailable` hides
+the category (AC-14a); a transient error keeps the row with Retry, and Retry or `refresh()` start again from the
+chart, so a chart that YouTube fills again replaces the search row. A category whose chart fails transiently does
+not fall back (the chart is expected to come back with Retry). No new API, setting or dependency.
 
 ### 3.5 Search (`:feature:search`, package `tv.telvy.feature.search`)
 
@@ -873,6 +896,11 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   (absent from `sections`, not requested again by `loadMore`); a transient error keeps the row. Live and Music stay
   first. `refresh` re-checks hidden categories and shows the ones that have videos again; it is reachable from the
   Refresh action at the end of the rows while other rows are visible, and from the empty state when none is left.
+- AC-14b (Home trending fix) When a category's first chart page would hide it (AC-14a) and the category has a
+  fallback query (§3.4: all but Live), the section loads `search(query, SearchFilter.Videos)` instead, shows only its
+  videos in the same row and position, and pages through the search continuation. The category is hidden only if the
+  fallback would also hide it (empty, `Parsing`, non-retryable `Unavailable`); a transient fallback error keeps the
+  row with Retry. Retry and `refresh` re-check the chart first. The default queries come from localized resources.
 - AC-15 (UI) Home on TV: rows titled from resources, focus starts on the first card of the first row,
   Down/Right/Left move between rows/cards, and Enter on a card calls `onOpenVideo` with its ID. Phone and Desktop
   render the same rows without overscan padding.

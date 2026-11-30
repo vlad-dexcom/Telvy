@@ -50,11 +50,14 @@ class HomeViewModelTest {
 
     private fun TestScope.viewModel(): HomeViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return HomeViewModel(source)
+        return HomeViewModel(source, fallbackQuery = queries::get)
     }
 
     private fun HomeViewModel.section(category: TrendingCategory) =
         state.value.sections.single { it.category == category }.items
+
+    private val queries =
+        mapOf(Music to "qMusic", Gaming to "qGaming", MoviesAndTrailers to "qMovies", Podcasts to "qPod")
 
     private fun HomeViewModel.categories() = state.value.sections.map { it.category }
 
@@ -160,5 +163,79 @@ class HomeViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(Live, Music, Gaming, MoviesAndTrailers, Podcasts), vm.categories())
         assertEquals(3, vm.section(Music).items.size)
+    }
+
+    /**
+     * AC-14b: an empty chart is replaced by the category's search (Videos filter) in the same row and position; only
+     * videos are kept, and further pages come from the search continuation, not the chart.
+     */
+    @Test
+    fun ac14bEmptyChartFallsBackToSearch() = runTest {
+        source.first[Music] = page(IntRange.EMPTY)
+        source.searchFirst["qMusic"] = searchPage(1..4, "s", next = "sn")
+        source.searchMore["qMusic"] = searchPage(5..6, "s")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(listOf(Live, Music, Gaming, MoviesAndTrailers, Podcasts), vm.categories())
+        assertEquals((1..4).map { video(it, "s") }, vm.section(Music).items)
+        assertEquals(listOf("qMusic:Videos:first"), source.searchCalls)
+
+        vm.loadMore(Music)
+        advanceUntilIdle()
+        assertEquals(listOf("qMusic:Videos:first", "qMusic:Videos:more"), source.searchCalls)
+        assertEquals(listOf("Live:first", "Music:first"), source.trendingCalls)
+        assertEquals(6, vm.section(Music).items.size)
+    }
+
+    /**
+     * AC-14b: a category is hidden only when its fallback would hide it too; a transient fallback error keeps the row,
+     * and Retry checks the chart first. Live has no fallback; a transient chart error does not fall back.
+     */
+    @Test
+    fun ac14bHidesOnlyWhenTheFallbackFailsToo() = runTest {
+        source.first[Live] = AppResult.Failure(AppError.Parsing("cannot parse"))
+        source.first[Music] = page(IntRange.EMPTY)
+        source.first[Gaming] = AppResult.Failure(AppError.Network("offline"))
+        source.first[MoviesAndTrailers] = page(IntRange.EMPTY)
+        source.searchFirst["qMovies"] = AppResult.Failure(AppError.Network("offline"))
+        source.first[Podcasts] = AppResult.Failure(AppError.Parsing("Could not get channel name"))
+        source.searchFirst["qPod"] = AppResult.Failure(AppError.Parsing("cannot parse"))
+        val vm = viewModel()
+        advanceUntilIdle()
+        listOf(Gaming, MoviesAndTrailers, Podcasts).forEach(vm::loadMore)
+        advanceUntilIdle()
+        // Music falls back to an empty search (hidden); Live has no fallback query.
+        assertEquals(listOf(Gaming, MoviesAndTrailers), vm.categories())
+        val searches = setOf("qMusic:Videos:first", "qMovies:Videos:first", "qPod:Videos:first")
+        assertEquals(searches, source.searchCalls.toSet())
+        assertEquals(AppError.Network("offline"), vm.section(Gaming).error)
+        assertEquals(AppError.Network("offline"), vm.section(MoviesAndTrailers).error)
+
+        source.first[MoviesAndTrailers] = page(1..2, "t")
+        source.trendingCalls.clear()
+        vm.retry(MoviesAndTrailers)
+        advanceUntilIdle()
+        assertEquals(listOf("MoviesAndTrailers:first"), source.trendingCalls)
+        assertEquals(listOf(video(1, "t"), video(2, "t")), vm.section(MoviesAndTrailers).items)
+    }
+
+    /** AC-14b: refresh checks the chart again; a chart that YouTube fills again replaces the search row. */
+    @Test
+    fun ac14bRefreshPrefersARecoveredChart() = runTest {
+        source.first[Music] = page(IntRange.EMPTY)
+        source.searchFirst["qMusic"] = searchPage(1..4, "s", next = "sn")
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(4, vm.section(Music).items.size)
+
+        source.first[Music] = page(1..3, "m", next = "mn")
+        source.more[Music] = page(4..5, "m")
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals((1..3).map { video(it, "m") }, vm.section(Music).items)
+        vm.loadMore(Music)
+        advanceUntilIdle()
+        assertEquals(5, vm.section(Music).items.size)
+        assertEquals(listOf("qMusic:Videos:first"), source.searchCalls)
     }
 }

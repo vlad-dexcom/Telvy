@@ -143,6 +143,10 @@
     <string name="home_category_movies_and_trailers">Movies and trailers</string>
     <string name="home_category_podcasts">Podcasts</string>
     <string name="home_empty">Nothing to show right now.</string>
+    <string name="home_fallback_query_music">popular music</string>
+    <string name="home_fallback_query_gaming">gaming</string>
+    <string name="home_fallback_query_movies">official movie trailers</string>
+    <string name="home_fallback_query_podcasts">podcast full episode</string>
     <string name="action_refresh">Refresh</string>
 
     <!-- features-public: search -->
