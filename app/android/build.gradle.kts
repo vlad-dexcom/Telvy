@@ -81,6 +81,11 @@ dependencies {
     testImplementation(projects.core.resources)
     testImplementation(projects.feature.settings)
     testImplementation(libs.kotlin.test.junit)
+    // voice-search AC-17/AC-21: account-side types the external surface must never create.
+    testImplementation(projects.core.testing)
+    testImplementation(projects.core.security)
+    testImplementation(projects.core.database)
+    testImplementation(projects.data.authApi)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     robolectricSdk(libs.robolectric.android.all)
