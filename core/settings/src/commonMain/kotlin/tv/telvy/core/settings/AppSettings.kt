@@ -29,6 +29,12 @@ public object AppSettings {
     /** features-public §3.3: no search history is written when false; existing entries stay visible and clearable. */
     public val SearchHistoryEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("search_history_enabled", true)
 
+    /**
+     * voice-search §3.6: Telvy rows in Android TV system search. When false, GlobalSearchProvider returns no rows and
+     * sends nothing to YouTube.
+     */
+    public val TvGlobalSearchEnabled: SettingKey.BooleanKey = SettingKey.BooleanKey("tv_global_search_enabled", true)
+
     /** Maximum video height for automatic quality; 0 = no cap. */
     public val PreferredMaxHeight: SettingKey.IntKey = SettingKey.IntKey("preferred_max_height", 0)
 
@@ -84,6 +90,7 @@ public object AppSettings {
         PreferredCodec,
         SearchSuggestionsEnabled,
         SearchHistoryEnabled,
+        TvGlobalSearchEnabled,
         PreferredMaxHeight,
         PreferredAudioLanguage,
         SubtitleLanguage,

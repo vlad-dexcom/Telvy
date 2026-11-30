@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Telvy</string>
+    <!-- voice-search §3.5: hint of the searchable (Android TV system search reads Android resources only). -->
+    <string name="global_search_hint">Search videos</string>
 </resources>

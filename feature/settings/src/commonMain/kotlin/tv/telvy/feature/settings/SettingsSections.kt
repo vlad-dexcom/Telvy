@@ -60,6 +60,8 @@ import tv.telvy.core.resources.settings_search_history
 import tv.telvy.core.resources.settings_search_history_desc
 import tv.telvy.core.resources.settings_search_suggestions
 import tv.telvy.core.resources.settings_search_suggestions_desc
+import tv.telvy.core.resources.settings_search_tv_global
+import tv.telvy.core.resources.settings_search_tv_global_desc
 import tv.telvy.core.settings.AppSettings
 import tv.telvy.core.ui.TelvyImage
 
@@ -191,6 +193,15 @@ private fun SearchSection(state: SearchUiState, viewModel: SettingsViewModel, co
         },
         modifier = Modifier.paneRow(controller, "clear_search_history"),
     )
+    state.tvGlobalSearchEnabled?.let { enabled ->
+        SettingsToggleRow(
+            label = stringResource(Res.string.settings_search_tv_global),
+            description = stringResource(Res.string.settings_search_tv_global_desc),
+            checked = enabled,
+            onCheckedChange = { viewModel.set(AppSettings.TvGlobalSearchEnabled, it) },
+            modifier = Modifier.paneRow(controller, "search_tv_global"),
+        )
+    }
 }
 
 @Composable

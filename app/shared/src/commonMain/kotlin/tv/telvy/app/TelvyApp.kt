@@ -112,6 +112,7 @@ public fun TelvyApp(
     CompositionLocalProvider(LocalVideoBranding provides koinInject<VideoBrandingProvider>()) {
         TelvyAppContent(modifier, deviceType, navController) { appDestinations(navController) }
     }
+    ExternalRequestsEffect(navController)
 }
 
 /** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */

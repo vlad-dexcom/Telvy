@@ -67,10 +67,28 @@ object ManifestSecurityRules {
 
     const val NETWORK_SECURITY_CONFIG = "@xml/network_security_config"
 
+    /**
+     * voice-search §3.7: the searchable activity, a display-less trampoline. The only exported activity besides the
+     * launcher, and only with exactly one `SEARCH` + `DEFAULT` intent filter (no `<data>`, not `BROWSABLE`) and
+     * [NO_DISPLAY_THEME].
+     */
+    const val EXTERNAL_SEARCH_ACTIVITY = "tv.telvy.ExternalSearchActivity"
+    const val NO_DISPLAY_THEME = "@android:style/Theme.NoDisplay"
+
+    /**
+     * voice-search §3.7: the only exported provider, readable only by holders of [GLOBAL_SEARCH_PERMISSION]
+     * (`signature|privileged`), with authority `<applicationId>.globalsearch` and no URI grants.
+     */
+    const val GLOBAL_SEARCH_PROVIDER = "tv.telvy.GlobalSearchProvider"
+    const val GLOBAL_SEARCH_PERMISSION = "android.permission.GLOBAL_SEARCH"
+    const val GLOBAL_SEARCH_AUTHORITY_SUFFIX = ".globalsearch"
+
     private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
     private const val ACTION_MAIN = "android.intent.action.MAIN"
     private const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
     private const val CATEGORY_LEANBACK = "android.intent.category.LEANBACK_LAUNCHER"
+    private const val ACTION_SEARCH = "android.intent.action.SEARCH"
+    private const val CATEGORY_DEFAULT = "android.intent.category.DEFAULT"
     private val COMPONENTS = listOf("activity", "activity-alias", "service", "receiver", "provider")
 
     fun check(mergedManifestXml: String, applicationId: String, isRelease: Boolean): List<Violation> {
@@ -83,7 +101,7 @@ object ManifestSecurityRules {
             checkCleartext(application)
             checkLauncher(application)
             checkExported(application)
-            checkProviders(application)
+            checkProviders(application, applicationId)
             checkRemoved(application)
             checkPermissions(manifest, applicationId)
             checkFeatures(manifest)
@@ -146,21 +164,65 @@ object ManifestSecurityRules {
         }
     }
 
-    /** The launcher activity is the only allowed exception (checked by `launcher`); providers: `provider` rule. */
+    /**
+     * The launcher activity (checked by `launcher`) and a correctly shaped [EXTERNAL_SEARCH_ACTIVITY] are the only
+     * allowed exceptions; providers: `provider` rule.
+     */
     private fun MutableList<Violation>.checkExported(application: Element) {
         application.children(*COMPONENTS.toTypedArray())
             .filter { it.tagName != "provider" && !it.isLauncherActivity() && it.isExported() }
-            .forEach { add(Violation("exported", "${it.tagName} ${it.android("name")} is exported")) }
+            .forEach { component ->
+                when (component.isExternalSearchActivity()) {
+                    true -> externalSearchActivityProblem(component)?.let {
+                        add(Violation("exported", "activity $EXTERNAL_SEARCH_ACTIVITY $it"))
+                    }
+                    false -> add(Violation("exported", "${component.tagName} ${component.android("name")} is exported"))
+                }
+            }
     }
 
-    private fun MutableList<Violation>.checkProviders(application: Element) {
+    private fun externalSearchActivityProblem(activity: Element): String? {
+        val filter = activity.children("intent-filter").singleOrNull()
+            ?: return "must have exactly one intent filter"
+        return when {
+            activity.android("theme") != NO_DISPLAY_THEME -> "must use $NO_DISPLAY_THEME"
+            filter.names("action") != listOf(ACTION_SEARCH) -> "may only accept $ACTION_SEARCH"
+            filter.names("category") != listOf(CATEGORY_DEFAULT) -> "may only have category $CATEGORY_DEFAULT"
+            filter.children("data").isNotEmpty() -> "must not declare <data>"
+            filter.childElements().any { it.tagName !in setOf("action", "category") } -> "has an unexpected filter element"
+            else -> null
+        }
+    }
+
+    private fun MutableList<Violation>.checkProviders(application: Element, applicationId: String) {
+        val exported = application.children("provider").filter { it.isExported() }
         for (provider in application.children("provider")) {
             val name = provider.android("name")
-            if (provider.isExported()) add(Violation("provider", "provider $name is exported"))
             if (provider.isNotFalse("grantUriPermissions") && provider.android("exported") != "false") {
                 add(Violation("provider", "provider $name grants URI permissions without exported=\"false\""))
             }
         }
+        exported.forEachIndexed { index, provider ->
+            val name = provider.android("name")
+            val problem = when {
+                name != GLOBAL_SEARCH_PROVIDER -> "is exported"
+                index != exported.indexOfFirst { it.android("name") == GLOBAL_SEARCH_PROVIDER } -> "is declared twice"
+                else -> globalSearchProviderProblem(provider, applicationId)
+            }
+            problem?.let { add(Violation("provider", "provider $name $it")) }
+        }
+    }
+
+    private fun globalSearchProviderProblem(provider: Element, applicationId: String): String? = when {
+        provider.android("permission") != GLOBAL_SEARCH_PERMISSION -> "must require $GLOBAL_SEARCH_PERMISSION"
+        provider.android("readPermission") != null || provider.android("writePermission") != null ->
+            "must not set readPermission/writePermission (they override $GLOBAL_SEARCH_PERMISSION)"
+        // grantUriPermissions != "false" is reported by the general check above.
+        provider.children("grant-uri-permission", "path-permission").isNotEmpty() ->
+            "must not declare <grant-uri-permission> or <path-permission>"
+        provider.android("authorities") != applicationId + GLOBAL_SEARCH_AUTHORITY_SUFFIX ->
+            "authority must be $applicationId$GLOBAL_SEARCH_AUTHORITY_SUFFIX"
+        else -> null
     }
 
     private fun MutableList<Violation>.checkRemoved(application: Element) {
@@ -211,6 +273,9 @@ object ManifestSecurityRules {
 
     private fun Element.isLauncherActivity(): Boolean = tagName == "activity" && android("name") == LAUNCHER_ACTIVITY
 
+    private fun Element.isExternalSearchActivity(): Boolean =
+        tagName == "activity" && android("name") == EXTERNAL_SEARCH_ACTIVITY
+
     /**
      * Fails closed: exported unless `exported` is exactly `"false"`, or absent without an intent filter (aapt2 also
      * accepts `TRUE`/`True`/`@bool/…`, which must not slip through).
@@ -228,12 +293,13 @@ object ManifestSecurityRules {
 
     private fun Element.names(tag: String): List<String> = children(tag).mapNotNull { it.android("name") }
 
-    private fun Element.children(vararg tags: String): List<Element> {
+    private fun Element.children(vararg tags: String): List<Element> = childElements().filter { it.tagName in tags }
+
+    private fun Element.childElements(): List<Element> {
         val nodes = childNodes
         return (0 until nodes.length).map(nodes::item)
             .filter { it.nodeType == Node.ELEMENT_NODE }
             .map { it as Element }
-            .filter { it.tagName in tags }
     }
 }
 

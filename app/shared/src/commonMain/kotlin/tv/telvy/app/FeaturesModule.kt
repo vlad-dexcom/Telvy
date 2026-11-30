@@ -42,6 +42,8 @@ public val featuresModule: Module = module {
     // voice-search §3.8: the app-scoped request hand-off; VoiceInput comes from platformModule.
     single { SearchRequests() }
     viewModel { SearchViewModel(get(), get(), get(), get(), get()) }
+    // voice-search §3.8: in-memory hand-off from ExternalSearchActivity; nothing is created or read at Koin start.
+    single { ExternalNavigation() }
     single<SegmentSkipSource> { SponsorBlockSegmentSkipSource(get(), get(), get(), get(AppScope)) }
     viewModel { (id: VideoId) -> VideoViewModel(id, get(), get()) }
     // library §3.8 (PR-L2): PlayerDestination waits for the loader, so this reads its result and never creates the

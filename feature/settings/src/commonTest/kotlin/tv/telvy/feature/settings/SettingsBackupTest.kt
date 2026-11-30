@@ -28,6 +28,8 @@ class SettingsBackupTest {
         "autoplay_next" to false,
         "search_suggestions_enabled" to false,
         "search_history_enabled" to false,
+        // voice-search §3.6 / AC-26.
+        "tv_global_search_enabled" to false,
         "sponsorblock_enabled" to false,
         "sponsorblock_send_views" to true,
         "return_dislike_enabled" to true,
@@ -43,7 +45,7 @@ class SettingsBackupTest {
     @Test
     fun ac3RegistryMatchesSpecTable() {
         assertEquals(custom.keys, SettingsRegistry.exportable().map { it.key.name }.toSet())
-        assertEquals(20, SettingsRegistry.exportable().size)
+        assertEquals(21, SettingsRegistry.exportable().size)
         assertEquals(
             setOf("crash_reporting_enabled", "local_crash_logs_enabled"),
             SettingsRegistry.entries.filterNot { it.exportable }.map { it.key.name }.toSet(),

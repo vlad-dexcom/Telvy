@@ -32,6 +32,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSpeechRecognizer
 import org.robolectric.shadows.ShadowSpeechRecognizerImpl
+import tv.telvy.app.ExternalNavigation
 import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.app.voice.AndroidVoiceInput
 import tv.telvy.app.voice.VoiceActivityHolder
@@ -99,6 +100,8 @@ class VoiceInputTest {
                     single { holder }
                     single<VoiceInput> { AndroidVoiceInput(context, get()) }
                     single { requests }
+                    // voice-search §3.5: observed by TelvyApp.
+                    single { ExternalNavigation() }
                 },
             )
         }

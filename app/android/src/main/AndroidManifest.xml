@@ -64,6 +64,36 @@
             </intent-filter>
         </activity>
         <!--
+            voice-search §3.5: the searchable activity, a display-less trampoline (ManifestSecurityRules pins this
+            exact shape). Its filter accepts only ACTION_SEARCH; the ACTION_VIEW telvy://video/<id> of a
+            global-search row arrives as an explicit intent (the system search UI targets this component), so no VIEW
+            filter is declared. It validates the input, hands it to the app in memory and starts MainActivity with a
+            clean launcher intent.
+        -->
+        <activity
+            android:name=".ExternalSearchActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.searchable"
+                android:resource="@xml/searchable" />
+        </activity>
+        <!-- voice-search §3.5: public video rows for Android TV system search, readable only with GLOBAL_SEARCH. -->
+        <provider
+            android:name=".GlobalSearchProvider"
+            android:authorities="${applicationId}.globalsearch"
+            android:exported="true"
+            android:permission="android.permission.GLOBAL_SEARCH"
+            android:grantUriPermissions="false"
+            android:multiprocess="false" />
+        <!--
             Security §3.5 (app-shells §7 decision 3): AndroidX profileinstaller's receiver is exported by default.
             Baseline profiles are still installed at startup by the profileinstaller initializer; only the
             adb/benchmark broadcast triggers are lost. MissingClass: the class comes from a transitive dependency

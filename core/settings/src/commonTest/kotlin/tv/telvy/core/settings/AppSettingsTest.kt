@@ -45,6 +45,15 @@ class AppSettingsTest {
         }
     }
 
+    /** voice-search AC-26: `tv_global_search_enabled`, default true, listed in all, passes the secret-name guard. */
+    @Test
+    fun voiceSearchAc26TvGlobalSearchKey() {
+        assertEquals("tv_global_search_enabled", AppSettings.TvGlobalSearchEnabled.name)
+        assertEquals(true, AppSettings.TvGlobalSearchEnabled.default)
+        assertEquals(false, looksSecret(AppSettings.TvGlobalSearchEnabled.name))
+        assertEquals(true, AppSettings.all.any { it === AppSettings.TvGlobalSearchEnabled })
+    }
+
     /** library AC-3: `record_watch_history`, default true, passes the secret-name guard. */
     @Test
     fun libraryAc3RecordWatchHistoryKey() {

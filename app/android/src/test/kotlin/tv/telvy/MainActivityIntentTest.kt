@@ -18,6 +18,7 @@ import org.koin.dsl.module
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import tv.telvy.app.ExternalNavigation
 import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
@@ -25,6 +26,7 @@ import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.feature.home.HomeViewModel
+import tv.telvy.feature.search.SearchRequests
 import tv.telvy.feature.update.UpdateViewModel
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -37,7 +39,8 @@ import kotlin.test.assertTrue
  * Security §3.5 / app-shells §3.3: MainActivity is exported but external intents cannot drive navigation.
  * A plain Application keeps the app graph out of these tests; TelvyApp resolves only the update UI at startup
  * (updater spec §3.3 banner + auto-check), bound here to the disabled updater, and the Home screen (features-public
- * AC-23), bound to a fake YouTube source, and the video branding (third-party §3.6.3), bound to `None`.
+ * AC-23), bound to a fake YouTube source, the video branding (third-party §3.6.3), bound to `None`, and the
+ * external-search hand-offs (voice-search §3.5), empty.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -51,6 +54,9 @@ class MainActivityIntentTest {
                     viewModel { HomeViewModel(FakeYouTubeSource()) }
                     single { PlayerActivityHolder() }
                     single { VideoBrandingProvider.None }
+                    // voice-search §3.5: the in-memory hand-offs TelvyApp observes (nothing is posted here).
+                    single { ExternalNavigation() }
+                    single { SearchRequests() }
                 },
             )
         }
