@@ -17,16 +17,16 @@ states and components of the P0–P1 tasks:
   `strokes.indicator` bar + gold label/icon, focused = ring + fill, the TV side menu as a 72 dp collapsed drawer that
   expands over the content while focused;
 - `player-overlay-restyle` (PR #58, in review) is a sibling, not a dependency: it builds internal side panel / bottom
-  sheet / toast in `:feature:player-ui` and proposes promoting them in this task (its Open question 4; here §3.1 and
-  Open question 6).
+  sheet / toast in `:feature:player-ui` and proposes promoting them in this task (its §7 Q4; here §3.1 and
+  §7 decision 6).
 
 No new mockups are drawn and no new tokens are defined here. Where this spec names a token, it uses the
-`designsystem-v2` name; where it names a component, it uses the P1 name (§6, Open questions 1–3). Existing screen ACs
+`designsystem-v2` name; where it names a component, it uses the P1 name (§6, §7 decisions 1–3). Existing screen ACs
 (features-public, library, settings-feature, auth, voice-search, remote-control, updater) and every focus rule stay
 valid. Security-relevant UI (the remote pairing prompt, the sign-in code and QR, password fields, third-party
 privacy descriptions) keeps its security ACs unchanged.
 
-Status: **draft**. The implementation PRs must reference the `AC-n` IDs below in test names or KDoc and in their
+Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PRs must reference the `AC-n` IDs below in test names or KDoc and in their
 descriptions.
 
 ## 1. Goal
@@ -65,7 +65,7 @@ PR-R2 (#54) (§6).
 ## 2. Out of scope
 
 - New mockups, new tokens, new colours, new typography roles, new focus visuals. Everything comes from
-  `designsystem-v2`; if a needed role is missing there, it is added to that spec, not here (Open question 1).
+  `designsystem-v2`; if a needed role is missing there, it is added to that spec, not here (§7 decision 1).
 - Cards, badges, skeletons, `EmptyState`/`ErrorState` visuals, `TelvyIconButton`, `ContentRow`/`ContentGrid`
   (cards-and-rows-restyle); top-level navigation, the TV side menu, the phone bottom bar (navigation-restyle); Home and
   the TV hero (`tv-home-hero`); the player overlay, player menus, SponsorBlock toast, Up next
@@ -77,7 +77,7 @@ PR-R2 (#54) (§6).
   features-public §3.5), no new navigation routes, no change to what any button does.
 - Light theme (design review question 2; decided in `designsystem-v2`).
 - A platform `Dialog`/`Popup` window (Android `Dialog`, Compose `DialogWindow`): all modal layers stay in-composition
-  (§3.1, §7 decision proposal in Open question 4).
+  (§3.1, §7 decision 4).
 - Material 3 / `tv-material` (designsystem §7 decision 1 stands).
 - Strings: only the new keys listed in §3.12; no copy rewrite of existing strings.
 
@@ -110,7 +110,7 @@ Common rules for every component in §3.1–§3.3:
   semantics unchanged).
 - **Tones.** designsystem-v2 has no separate warning colour. `TelvyTone.Warning` and `Error` both use the `error` role
   for icon and text and differ by icon (`Warning` vs `Error`); `Info` uses `onSurfaceVariant` with the `Info` icon;
-  `Neutral` has no icon (Open question 1).
+  `Neutral` has no icon (§7 decision 1).
 - **Input mode.** Focus visuals appear only in `InputMode.Remote` (designsystem AC-15 rule, unchanged by v2); hover and
   press use `TelvyIndication`.
 - **Minimum targets.** Every focus target is at least 48 dp high on Phone/Desktop and 56 dp on TV (structural sizes).
@@ -316,7 +316,7 @@ Layout (settings-feature §3.5 table) is unchanged: two panes on TV/Desktop/Phon
   for Sign out, Clear search history, Clear crash logs, Reset settings, Reset categories, Reset pairing, and Neutral
   for Apply import.
 - **Segment categories:** the 8 category rows and "Reset categories" move under one `TelvyDisclosureRow` "Segment
-  categories", **expanded on entry** (state not persisted; Open question 5), so every row settings AC-52/AC-53 checks
+  categories", **expanded on entry** (state not persisted; §7 decision 5), so every row settings AC-52/AC-53 checks
   is composed without user action. The disclosure row itself stays enabled while SponsorBlock is off; the rows inside
   are shown disabled exactly as AC-52 requires.
 - **Messages:** `MessageBar` becomes `TelvyNotice(liveRegion = true)` (Info, or Error for failures), same 5 s timeout.
@@ -349,7 +349,7 @@ keeps that and the §3.9 adaptive structure of features-public:
   `EmptyState(icon = TelvyIcon.Search)`; error = `ErrorState` (cards-and-rows).
 - **Correction:** a `TelvyNotice(Info)` with the correction as its action (same tag, same behaviour).
 - **TV:** the entries column keeps `EntriesWidth = 320.dp`. With navigation-restyle's 72 dp collapsed drawer the
-  search page gets the full content width minus 72 dp; no chrome is hidden (Open question 7).
+  search page gets the full content width minus 72 dp; no chrome is hidden (§7 decision 7).
 
 ### 3.7 Channel and Playlist (`:feature:channel`, `:feature:playlist`, S2)
 
@@ -394,7 +394,7 @@ Layout rules of auth §3.3 are unchanged (QR left / instructions right on Medium
 - **User code:** a dedicated code block on `telvyElevation(Level2, shapes.large)`. The code uses
   `displayLarge.tabularNumbers()` (Manrope 800, letter spacing 0 per designsystem-v2), `onSurface`, **one line, never
   truncated or ellipsized**: if it does not fit, the style steps down to `headlineMedium.tabularNumbers()` instead of
-  clipping (Open question 8). The code's text semantics are exactly `userCode`.
+  clipping (§7 decision 8). The code's text semantics are exactly `userCode`.
 - **Copy code:** a Secondary pill button with a leading `ContentCopy` icon directly under the code; it copies exactly
   `userCode` (auth AC-39a) and its label switches to "Copied" with a `Check` icon. Nothing else is copied; the device
   code never reaches the UI.
@@ -548,7 +548,7 @@ re-implemented.
   (bounds equality) so the focused index is kept when the page loads.
 - AC-37 Unchanged and green: features-public AC-43…AC-48, AC-49 (Channel, Playlist), AC-51 (channel/playlist cards).
 - AC-38 (UI, TV) Channel and Playlist content respects the overscan `contentPadding`; the channel banner image is
-  clipped to the content area (does not draw into overscan; Open question 9).
+  clipped to the content area (does not draw into overscan; §7 decision 9).
 - AC-39 (UI) Card semantics (features-public AC-11) are unchanged on Search, Channel and Playlist results.
 - AC-40 (UI) Search, Channel and Playlist contain no hard-coded `Color(…)` (AC-60) and use only P1 cards.
 
@@ -676,46 +676,46 @@ check Deny is focused; Russian locale (long labels in rows, tabs and buttons do 
   (channel tabs select on Enter), designsystem §2 note (settings rows no longer feature-local).
 - `:core:resources`: the §3.12 keys.
 
-## 7. Open questions
+## 7. Resolved decisions
 
-Each has a proposed answer; the user's decision replaces it.
+All proposals were accepted by the user.
 
 1. **No warning role and no destructive button style in designsystem-v2 (PR #55).** This spec uses only v2 names
-   as of PR #55. *Proposal:* do not add tokens here: `Warning` and `Error` tones share the `error` role and differ by
+   as of PR #55. *Decision:* do not add tokens here: `Warning` and `Error` tones share the `error` role and differ by
    icon; destructive confirms are `Secondary` buttons with an `error` label. If the user wants a distinct amber
    warning colour, it is added to designsystem-v2 (with its contrast ACs), and `TelvyTone.Warning` switches to it
    without API change. If v2 renames anything before merging, S1 follows the merged names without changing any AC.
-2. **Do cards-and-rows-restyle or navigation-restyle already define a tab or list-row component?** *Proposal:* if
+2. **Do cards-and-rows-restyle or navigation-restyle already define a tab or list-row component?** *Decision:* if
    either defines tabs (`TelvyTabs`) or a row/notice equivalent, S1 reuses it and drops the §3.2/§3.3 duplicate; the
    ACs move with it.
-3. **Playlist items: which P1 card?** cards-and-rows-restyle (#57) has no list-card variant. *Proposal:* keep the
+3. **Playlist items: which P1 card?** cards-and-rows-restyle (#57) has no list-card variant. *Decision:* keep the
    current item layout with P1 `VideoCard` plus the position number; a horizontal list card, if wanted, is added to
    cards-and-rows later, not here.
-4. **In-composition layers vs platform dialogs.** *Proposal:* keep in-composition (`Box` layer) for all modal UI.
+4. **In-composition layers vs platform dialogs.** *Decision:* keep in-composition (`Box` layer) for all modal UI.
    Platform `Dialog` windows on Android TV change key routing and focus restore, and on Desktop open a separate
    window; current focus tests (settings AC-45, remote AC-50/51) rely on in-composition layers.
 5. **Segment categories behind a disclosure: expanded or collapsed by default?** Collapsed would shorten the Privacy
    pane on TV by nine rows, but settings AC-52 requires the category rows to be shown (disabled) while SponsorBlock is
-   off, and its tests inspect them. *Proposal:* expanded by default (no AC change), user can collapse, state not
+   off, and its tests inspect them. *Decision:* expanded by default (no AC change), user can collapse, state not
    persisted. Collapsed-by-default would need an explicit amendment of settings AC-52/AC-53.
 6. **Promote the player's internal panel/sheet (#58 Q4)?** player-overlay-restyle builds them `internal` and
-   proposes promoting them here. *Proposal:* S1 builds `TelvySheet` with the same geometry (§3.1: 360 dp side panel,
+   proposes promoting them here. *Decision:* S1 builds `TelvySheet` with the same geometry (§3.1: 360 dp side panel,
    bottom sheet ≤ 60 % with handle, `telvyElevation(Level3)`, `scrim = false` option). Moving `:feature:player-ui`
    onto it is a separate small follow-up PR, done only when player AC-1 (#58) and features-public AC-32/AC-33/AC-49
    stay green unchanged; S1 itself does not touch the player.
 7. **"Full-screen search on TV."** Search is already its own page (not a header field). navigation-restyle (#56)
-   collapses the TV menu to a 72 dp drawer, which gives Search almost the full width. *Proposal:* no chrome hiding:
+   collapses the TV menu to a 72 dp drawer, which gives Search almost the full width. *Decision:* no chrome hiding:
    hiding the drawer would break navigation-restyle's "Left from content focuses the selected destination" rule.
-8. **Sign-in code style.** *Proposal:* `displayLarge.tabularNumbers()` (Manrope 800), letter spacing 0 as v2
+8. **Sign-in code style.** *Decision:* `displayLarge.tabularNumbers()` (Manrope 800), letter spacing 0 as v2
    requires, stepping down to `headlineMedium` if it does not fit; no monospace font is added. The user code's
    hyphen already separates the two halves; extra tracking would violate the v2 "no tracking" rule.
-9. **Channel banner under overscan.** The review suggests backgrounds may bleed into overscan. *Proposal:* not in this
+9. **Channel banner under overscan.** The review suggests backgrounds may bleed into overscan. *Decision:* not in this
    task — the app's content padding applies to the whole destination; bleed needs an app-shells change and belongs to
    `tv-home-hero`, which faces the same question.
-10. **Allow button style in the pairing prompt.** *Proposal:* both buttons Secondary, Deny first and focused; the
+10. **Allow button style in the pairing prompt.** *Decision:* both buttons Secondary, Deny first and focused; the
     warning tone is shown by the notice, not by colouring Allow red (a red "Allow" reads as "dangerous but
-    expected"). Alternative: Deny as Primary.
-11. **Library clear history: in place → dialog.** Library §3.5 says "in place". *Proposal:* switch to `TelvyDialog`
+    expected").
+11. **Library clear history: in place → dialog.** Library §3.5 says "in place". *Decision:* switch to `TelvyDialog`
     for consistency with every other destructive confirmation; VM and tags unchanged.
-12. **Channel tabs select on Enter, not focus.** Today a chip click selects; focus never selected. *Proposal:* keep
+12. **Channel tabs select on Enter, not focus.** Today a chip click selects; focus never selected. *Decision:* keep
     that (no behaviour change); the AC only formalises it through `TelvyTabs`.
