@@ -49,7 +49,6 @@ class TelvyAppExternalSearchUiTest : TelvyAppUiTest() {
                     enginesCreated++
                     error("an external request must not create a player")
                 }
-                single { SearchRequests() }
             },
         )
         app(deviceType, width, height)
