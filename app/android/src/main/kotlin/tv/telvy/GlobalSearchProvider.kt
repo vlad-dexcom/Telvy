@@ -39,6 +39,7 @@ import kotlin.time.Duration
  * `android.permission.GLOBAL_SEARCH` (`signature|privileged`), read-only, fixed columns, public data only: it
  * resolves exactly [YouTubeSource] and [Settings] from Koin and never an account, token, database or search history.
  */
+@Suppress("TooManyFunctions") // Every ContentProvider entry point, overridden to reject writes and file access.
 public class GlobalSearchProvider : ContentProvider() {
     /** Resolves nothing: Koin may not be started yet (providers are created before `Application.onCreate`). */
     override fun onCreate(): Boolean = true
@@ -61,20 +62,14 @@ public class GlobalSearchProvider : ContentProvider() {
         cancellationSignal: CancellationSignal?,
     ): Cursor {
         val cursor = MatrixCursor(Columns)
-        if (!isSuggestPath(uri)) return cursor
-        val raw = selectionArgs?.firstOrNull() ?: uri.pathSegments.getOrNull(1) ?: return cursor
-        // The Search normalisation rules (trim, collapse, ≤ 200 chars), exactly as for ACTION_SEARCH.
-        val query = (ExternalSearchParser.parse(ExternalSearchInput(Intent.ACTION_SEARCH, raw, null)) as? ExternalRequest.Search)
-            ?.query ?: return cursor
-        val koin = KoinPlatform.getKoinOrNull() ?: return cursor
+        val query = queryOf(uri, selectionArgs)
+        val koin = KoinPlatform.getKoinOrNull()
+        if (query == null || koin == null) return cursor
         val search = GlobalSearchQuery(koin.get(), koin.get())
-        val rows = runBlockingCancellable(cancellationSignal) { search.rows(query, limitOf(uri)) }
-        rows.forEach { row ->
+        runBlockingCancellable(cancellationSignal) { search.rows(query, limitOf(uri)) }.forEach { row ->
+            val live = if (row.isLive) 1 else 0
             cursor.addRow(
-                arrayOf<Any?>(
-                    row.id, row.title, row.channel, row.thumbnailUrl, row.durationMs, if (row.isLive) 1 else 0,
-                    row.intentData,
-                ),
+                arrayOf<Any?>(row.id, row.title, row.channel, row.thumbnailUrl, row.durationMs, live, row.intentData),
             )
         }
         return cursor
@@ -103,6 +98,16 @@ public class GlobalSearchProvider : ContentProvider() {
 
     override fun openTypedAssetFile(uri: Uri, mimeTypeFilter: String, opts: Bundle?): AssetFileDescriptor =
         unsupported()
+
+    /**
+     * `selectionArgs[0]`, else the `<q>` path segment, normalised with the Search rules (trim, collapse, ≤ 200 chars,
+     * exactly as for `ACTION_SEARCH`); null for another path or a blank query.
+     */
+    private fun queryOf(uri: Uri, selectionArgs: Array<String>?): String? {
+        val raw = (selectionArgs?.firstOrNull() ?: uri.pathSegments.getOrNull(1))?.takeIf { isSuggestPath(uri) }
+        val request = raw?.let { ExternalSearchParser.parse(ExternalSearchInput(Intent.ACTION_SEARCH, it, null)) }
+        return (request as? ExternalRequest.Search)?.query
+    }
 
     /** `search_suggest_query` or `search_suggest_query/<q>` of this provider's authority, nothing else. */
     private fun isSuggestPath(uri: Uri): Boolean {

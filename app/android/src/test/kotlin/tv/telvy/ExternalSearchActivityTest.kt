@@ -134,7 +134,10 @@ class ExternalSearchActivityTest {
 
     @Test
     fun ac17OnNewIntentIsHandledTheSameWay() {
-        val controller = Robolectric.buildActivity(ExternalSearchActivity::class.java, Intent(Intent.ACTION_MAIN)).create()
+        val controller = Robolectric.buildActivity(
+            ExternalSearchActivity::class.java,
+            Intent(Intent.ACTION_MAIN)
+        ).create()
         shadowOf(controller.get()).nextStartedActivity
         controller.newIntent(Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, "cats"))
         assertEquals(SearchRequest.ExternalQuery("cats"), requests.pending.value)

@@ -153,7 +153,16 @@ class GlobalSearchProviderTest {
         for (path in listOf("", "videos", SearchManager.SUGGEST_URI_PATH_SHORTCUT, "search_suggest_query/a/b")) {
             assertEquals(0, provider().query(uri(path), null, null, arrayOf(QUERY), null).count, path)
         }
-        assertEquals(0, provider().query(Uri.parse("content://other.authority/search_suggest_query/x"), null, null, null, null).count)
+        assertEquals(
+            0,
+            provider().query(
+                Uri.parse("content://other.authority/search_suggest_query/x"),
+                null,
+                null,
+                null,
+                null
+            ).count
+        )
         settings.values.value = mapOf("tv_global_search_enabled" to false)
         assertEquals(0, provider().query(uri("search_suggest_query/$QUERY"), null, null, null, null).count)
         assertEquals(emptyList(), source.calls)
@@ -250,6 +259,7 @@ class GlobalSearchProviderTest {
     private companion object {
         const val QUERY = "secretcats"
         const val ID_PREFIX = "vid0000"
+        const val ALLOWED_IMAGE = "https://i.ytimg.com/vi/x/hq.jpg"
 
         val Columns = listOf(
             BaseColumns._ID,
@@ -274,8 +284,9 @@ class GlobalSearchProviderTest {
             ),
         )
 
-        val items: List<ContentItem> =
-            listOf(ContentItem.ChannelItem(Channel(ChannelId("UC" + "d".repeat(22)), "Ch", emptyList(), null), null, null)) +
-                (1..12).map { video(it, if (it == 2) "https://evil.example.com/x.jpg" else "https://i.ytimg.com/vi/x/hq.jpg") }
+        private val channel = Channel(ChannelId("UC" + "d".repeat(22)), "Ch", emptyList(), null)
+
+        val items: List<ContentItem> = listOf(ContentItem.ChannelItem(channel, null, null)) +
+            (1..12).map { video(it, if (it == 2) "https://evil.example.com/x.jpg" else ALLOWED_IMAGE) }
     }
 }
