@@ -123,14 +123,7 @@ internal fun BoxScope.Overlay(
             .testTag(PlayerTags.OVERLAY),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
-        if (state.player.isLive) {
-            TelvyText(
-                stringResource(Res.string.video_live_badge),
-                style = TelvyTheme.typography.labelLarge,
-                color = TelvyTheme.colors.onLive,
-                modifier = Modifier.background(TelvyTheme.colors.live).padding(horizontal = spacing.s).testTag(PlayerTags.LIVE),
-            )
-        }
+        if (state.player.isLive) LiveLabel()
         Row(
             modifier = Modifier.dpadFocusGroup().testTag(PlayerTags.CONTROLS),
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
@@ -198,6 +191,18 @@ internal fun BoxScope.Overlay(
         }
         SeekBar(state, actions)
     }
+}
+
+/** LIVE label above the controls: `live` fill, `onLive` text (designsystem-v2 AC-14). */
+@Composable
+internal fun LiveLabel() {
+    TelvyText(
+        stringResource(Res.string.video_live_badge),
+        style = TelvyTheme.typography.labelLarge,
+        color = TelvyTheme.colors.onLive,
+        modifier = Modifier.background(TelvyTheme.colors.live).padding(horizontal = TelvyTheme.spacing.s)
+            .testTag(PlayerTags.LIVE),
+    )
 }
 
 @Composable

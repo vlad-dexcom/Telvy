@@ -26,7 +26,7 @@ class HardcodedColor(config: Config = Config.empty) : Rule(config) {
     override val issue: Issue = Issue(
         id = "HardcodedColor",
         severity = Severity.Maintainability,
-        description = "Colours must come from TelvyTheme.colors; literals live only in tv.telvy.core.designsystem.theme.",
+        description = "Colours must come from TelvyTheme.colors; literals live only in the designsystem theme package.",
         debt = Debt.FIVE_MINS,
     )
 
@@ -48,9 +48,8 @@ class HardcodedColor(config: Config = Config.empty) : Rule(config) {
 
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
-        if (inThemePackage) return
-        val callee = expression.calleeExpression as? KtNameReferenceExpression ?: return
-        if (callee.getReferencedName() != COLOR) return
+        val callee = expression.calleeExpression as? KtNameReferenceExpression
+        if (inThemePackage || callee?.getReferencedName() != COLOR) return
         val qualified = expression.parent as? KtDotQualifiedExpression
         val isFactory = if (qualified != null && qualified.selectorExpression == expression) {
             qualified.receiverExpression.text.filterNot(Char::isWhitespace) == GRAPHICS_PACKAGE

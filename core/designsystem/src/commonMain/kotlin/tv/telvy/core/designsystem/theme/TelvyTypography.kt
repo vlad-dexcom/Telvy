@@ -36,7 +36,8 @@ public data class TelvyTypography(
 public data class TelvyFontFamilies(val heading: FontFamily, val body: FontFamily) {
     public companion object {
         /** System fonts; used by pure unit tests and as the non-composable default. */
-        public val System: TelvyFontFamilies = TelvyFontFamilies(heading = FontFamily.Default, body = FontFamily.Default)
+        public val System: TelvyFontFamilies =
+            TelvyFontFamilies(heading = FontFamily.Default, body = FontFamily.Default)
     }
 }
 

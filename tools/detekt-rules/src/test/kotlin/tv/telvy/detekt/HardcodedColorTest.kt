@@ -29,7 +29,10 @@ class HardcodedColorTest {
 
     @Test
     fun ac5ReportsStarImportsAndFullyQualifiedCalls() {
-        assertFindings(1, "package tv.telvy.feature.x\nimport androidx.compose.ui.graphics.*\nval c = Color(0xFF123456)")
+        assertFindings(
+            1,
+            "package tv.telvy.feature.x\nimport androidx.compose.ui.graphics.*\nval c = Color(0xFF123456)"
+        )
         assertFindings(1, "package tv.telvy.feature.x\nval c = androidx.compose.ui.graphics.Color(0xFF123456)")
     }
 
