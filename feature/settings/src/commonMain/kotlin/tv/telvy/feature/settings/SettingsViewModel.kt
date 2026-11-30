@@ -56,6 +56,7 @@ public class SettingsViewModel(
     private val backup: SettingsBackup,
     internal val files: BackupFileGateway,
     private val dispatchers: DispatcherProvider,
+    private val remotePairing: RemotePairingResetter? = null,
 ) : ViewModel() {
     /**
      * viewModelScope, on [DispatcherProvider.main] when that is not the platform Main (tests control propagation);
@@ -285,6 +286,11 @@ public class SettingsViewModel(
     /** A running export/import or an open confirmation blocks export, import and reset (AC-34). */
     private fun backupBlocked(): Boolean = backupJob?.isActive == true || local.value.confirmation != null
 
+    /** remote-control §3.11: asks [Confirmation.ResetRemotePairing]; a no-op where remote control is not wired. */
+    public fun requestResetRemotePairing() {
+        if (remotePairing != null) confirmWith(Confirmation.ResetRemotePairing)
+    }
+
     public fun checkForUpdates() {
         if (environment.updatesSupported) navigationChannel.trySend(UpdateRoute)
     }
@@ -314,6 +320,7 @@ public class SettingsViewModel(
             }
             Confirmation.ResetSponsorBlockCategories -> launchIo { sponsorBlockCategories.resetToDefaults() }
             Confirmation.ResetSettings -> launchIo { resetSettings() }
+            Confirmation.ResetRemotePairing -> launchIo { remotePairing?.reset() }
             is Confirmation.ApplyImport -> applyImport()
         }
     }
@@ -348,7 +355,11 @@ public class SettingsViewModel(
 
     private suspend fun resetSettings() {
         val languageBefore = settings.get(AppSettings.UiLanguage)
-        settings.edit { SettingsRegistry.exportable().forEach { reset(it.key) } }
+        settings.edit {
+            SettingsRegistry.exportable().forEach { reset(it.key) }
+            // remote-control §3.11: "Reset all settings" turns remote control off and keeps the pairing data.
+            set(AppSettings.RemoteControlEnabled, false)
+        }
         sponsorBlockCategories.resetToDefaults()
         showMessage(SettingsMessage.SettingsReset)
         if (languageBefore != AppSettings.UiLanguage.default) applyLanguage(AppSettings.UiLanguage.default)

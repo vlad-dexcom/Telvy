@@ -347,6 +347,60 @@ class SettingsViewModelTest {
         assertEquals(listOf("ru"), h.language.applied)
     }
 
+    /** remote-control AC-55: an import file that would switch remote control on is rejected and changes nothing. */
+    @Test
+    fun remoteControlAc55ImportCannotEnableRemoteControl() = runTest {
+        val h = Harness().start(this)
+        listOf(
+            """{"remote_control_enabled":true}""",
+            """{"autoplay_next":false,"remote_discovery_enabled":true}""",
+        ).forEach { content ->
+            h.vm.messageShown()
+            h.files.toOpen = FileResult.Read(fastFile(h, content))
+            h.vm.import("password1".toCharArray())
+            advanceUntilIdle()
+            assertEquals(SettingsMessage.InvalidContent, h.state.message)
+            assertNull(h.state.confirmation)
+        }
+        assertEquals(0, h.settings.writes + h.settings.edits)
+        assertTrue(h.settings.values.value.isEmpty())
+    }
+
+    /** remote-control AC-55: "Reset all settings" turns remote control off (pairing data lives elsewhere). */
+    @Test
+    fun remoteControlAc55ResetAllSettingsTurnsRemoteControlOff() = runTest {
+        val settings = FakeSettings(mapOf("remote_control_enabled" to true, "remote_discovery_enabled" to false))
+        val h = Harness(settings = settings).start(this)
+        h.vm.requestResetSettings()
+        h.vm.confirm()
+        advanceUntilIdle()
+        assertEquals(false, settings.values.value["remote_control_enabled"])
+        assertEquals(false, settings.values.value["remote_discovery_enabled"])
+    }
+
+    /** remote-control AC-54: "Reset pairing" asks Confirmation.ResetRemotePairing before anything is deleted. */
+    @Test
+    fun remoteControlAc54ResetPairingAsksFirst() = runTest {
+        var resets = 0
+        val h = Harness(remotePairing = { resets++ }).start(this)
+        h.vm.requestResetRemotePairing()
+        advanceUntilIdle()
+        assertEquals(Confirmation.ResetRemotePairing, h.state.confirmation)
+        assertEquals(0, resets)
+        h.vm.dismissConfirmation()
+        advanceUntilIdle()
+        assertEquals(0, resets)
+        h.vm.requestResetRemotePairing()
+        h.vm.confirm()
+        advanceUntilIdle()
+        assertEquals(1, resets)
+        // Not wired (phones): no confirmation at all.
+        val phone = Harness().start(this)
+        phone.vm.requestResetRemotePairing()
+        advanceUntilIdle()
+        assertNull(phone.state.confirmation)
+    }
+
     /** AC-29: an invalid file writes nothing and shows InvalidContent; other failures map to their messages. */
     @Test
     fun ac29InvalidImportWritesNothing() = runTest {
@@ -523,6 +577,7 @@ class SettingsViewModelTest {
             mapOf("autoplay_next" to false, "ui_language" to "ru", "crash_reporting_enabled" to true),
         )
         val h = Harness(settings = settings, auth = FakeAuthRepository(listOf(signedIn(alice)), alice)).start(this)
+        // remote-control AC-55: "Reset all settings" also turns remote control off (it is off here already).
         h.categories.setAction(SegmentCategory.Sponsor, SegmentAction.Off)
         h.vm.requestResetSettings()
         advanceUntilIdle()
@@ -532,7 +587,10 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertEquals(1, settings.edits)
         assertEquals(0, settings.writes)
-        assertEquals(mapOf("crash_reporting_enabled" to true), settings.values.value)
+        assertEquals(
+            mapOf("crash_reporting_enabled" to true, "remote_control_enabled" to false),
+            settings.values.value,
+        )
         assertEquals(SponsorBlockCategories.Defaults, h.categories.actions.value)
         assertEquals(listOf(""), h.language.applied)
         assertEquals(SettingsMessage.SettingsReset, h.state.message)

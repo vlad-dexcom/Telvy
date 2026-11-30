@@ -22,6 +22,8 @@ public data class PlayerRoute(
     val playlistId: String? = null,
     /** Chapter / "play from here"; negative values are clamped to 0, the player clamps to the duration. */
     val startPositionMs: Long = 0,
+    /** remote-control §3.7: "next" and autoplay follow the phone's queue (`RemotePlaybackHub.queue`). */
+    val remoteQueue: Boolean = false,
 )
 
 /** Channel (`:feature:channel`). */

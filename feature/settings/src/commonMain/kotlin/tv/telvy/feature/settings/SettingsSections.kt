@@ -1,6 +1,7 @@
 package tv.telvy.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -11,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
@@ -18,6 +20,7 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.resources.Res
@@ -72,12 +75,20 @@ internal fun SectionContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     controller: PaneController,
+    remoteControlSection: (@Composable () -> Unit)? = null,
 ) {
     when (section) {
         SettingsSection.Accounts -> AccountsSection(state.accounts, viewModel, controller)
         SettingsSection.Playback -> PlaybackSection(state.playback, viewModel, controller)
         SettingsSection.Search -> SearchSection(state.search, viewModel, controller)
         SettingsSection.Privacy -> PrivacySection(state.privacy, viewModel, controller)
+        // The app's slot (remote-control §3.11); D-pad Right from the section list enters it via controller.first.
+        SettingsSection.RemoteControl -> if (remoteControlSection != null) {
+            Column(
+                Modifier.focusRequester(controller.first).dpadFocusGroup(),
+                verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+            ) { remoteControlSection() }
+        }
         SettingsSection.Language -> LanguageSection(state.language, viewModel, controller)
         SettingsSection.Backup -> BackupSection(state.backup, viewModel, controller)
         SettingsSection.About -> AboutSection(state.about, viewModel, controller)

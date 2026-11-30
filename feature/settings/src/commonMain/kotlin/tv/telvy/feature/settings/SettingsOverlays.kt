@@ -36,6 +36,7 @@ import tv.telvy.core.designsystem.focus.dpadFocusTrap
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
+import tv.telvy.core.resources.remote_confirm_reset
 import tv.telvy.core.resources.settings_confirm_cancel
 import tv.telvy.core.resources.settings_confirm_clear_crash
 import tv.telvy.core.resources.settings_confirm_clear_search
@@ -101,6 +102,7 @@ internal fun ConfirmationPane(confirmation: Confirmation, viewModel: SettingsVie
         Confirmation.ResetSettings -> stringResource(Res.string.settings_confirm_reset)
         is Confirmation.ApplyImport -> stringResource(Res.string.settings_confirm_import, confirmation.changedCount)
         Confirmation.ResetSponsorBlockCategories -> stringResource(Res.string.settings_confirm_reset_categories)
+        Confirmation.ResetRemotePairing -> stringResource(Res.string.remote_confirm_reset)
     }
     val cancel = remember { FocusRequester() }
     TelvyText(

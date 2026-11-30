@@ -3,7 +3,8 @@ package tv.telvy.feature.settings
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.player.api.SegmentAction
 
-public enum class SettingsSection { Accounts, Playback, Search, Privacy, Language, Backup, About }
+/** [RemoteControl] (remote-control §3.11) is listed only when the app passes a `remoteControlSection` slot. */
+public enum class SettingsSection { Accounts, Playback, Search, Privacy, RemoteControl, Language, Backup, About }
 
 /** Platform and build facts that the feature cannot learn itself. Bound by :app:shared (§6). */
 public data class SettingsEnvironment(
@@ -35,6 +36,14 @@ public interface CrashLogActions {
     public suspend fun openFolder(): Boolean
 
     public suspend fun clear()
+}
+
+/**
+ * Deletes all remote-control pairing data after [Confirmation.ResetRemotePairing] (remote-control §3.11). :app:shared
+ * binds it to `RemoteControl.resetPairing()` on receivers; null elsewhere.
+ */
+public fun interface RemotePairingResetter {
+    public suspend fun reset()
 }
 
 /** Applies a UI language change. Android recreates the activity; Desktop asks for a restart (§3.7). */
@@ -152,6 +161,9 @@ public sealed interface Confirmation {
     public data class ApplyImport(val changedCount: Int) : Confirmation
 
     public data object ResetSponsorBlockCategories : Confirmation
+
+    /** remote-control §3.11: "Reset pairing" (P10). */
+    public data object ResetRemotePairing : Confirmation
 }
 
 public enum class SettingsMessage {
