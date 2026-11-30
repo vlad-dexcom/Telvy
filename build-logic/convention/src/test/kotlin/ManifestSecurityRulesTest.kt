@@ -309,4 +309,105 @@ class ManifestSecurityRulesTest {
         // foss has no such requirement (it has no Firebase at all).
         assertEquals(emptyList(), rules(valid))
     }
+
+    private val searchActivityOpen = "<activity\n            android:name=\"tv.telvy.ExternalSearchActivity\""
+    private val searchFilter = "<category android:name=\"android.intent.category.DEFAULT\" />"
+    private val provider = "android:name=\"tv.telvy.GlobalSearchProvider\""
+
+    /** voice-search AC-24: the §3.5 manifest (trampoline + GLOBAL_SEARCH provider) is valid for foss and full. */
+    @Test
+    fun voiceSearchAc24ValidFixtureHasTrampolineAndProvider() {
+        assertEquals(emptyList(), rules(valid))
+        assertEquals(emptyList(), rules(full, applicationId = "tv.telvy"))
+        assertEquals(true, "tv.telvy.globalsearch\"" in full)
+    }
+
+    /** voice-search AC-24: every other shape of the provider is a `provider` violation. */
+    @Test
+    fun voiceSearchAc24ProviderShapes() {
+        val permission = "android:permission=\"android.permission.GLOBAL_SEARCH\""
+        val cases = mapOf(
+            "no permission" to valid.replacing(permission, ""),
+            "readPermission" to valid.replacing(permission, "$permission android:readPermission=\"x.READ\""),
+            "writePermission" to valid.replacing(permission, "$permission android:writePermission=\"x.WRITE\""),
+            "other permission" to valid.replacing(permission, "android:permission=\"android.permission.INTERNET\""),
+            "grants" to valid.replacing("android:grantUriPermissions=\"false\"", "android:grantUriPermissions=\"true\""),
+            "path-permission" to valid.replacing(
+                "$permission />",
+                "$permission>\n<path-permission android:pathPrefix=\"/\" android:readPermission=\"x.READ\" />\n</provider>",
+            ),
+            "grant-uri-permission" to valid.replacing(
+                "$permission />",
+                "$permission>\n<grant-uri-permission android:pathPrefix=\"/\" />\n</provider>",
+            ),
+            "authority" to valid.replacing("tv.telvy.foss.globalsearch", "tv.telvy.search"),
+            "other variant's authority" to valid.replacing("tv.telvy.foss.globalsearch", "tv.telvy.globalsearch"),
+            "second exported provider" to valid.addToApplication(
+                "<provider android:name=\"lib.Provider\" android:authorities=\"x\" android:exported=\"true\" " +
+                    "$permission />",
+            ),
+            "provider declared twice" to valid.addToApplication(
+                "<provider $provider android:authorities=\"tv.telvy.foss.globalsearch\" android:exported=\"true\" " +
+                    "$permission />",
+            ),
+            "renamed" to valid.replacing(provider, "android:name=\"tv.telvy.OtherProvider\""),
+        )
+        cases.forEach { (case, xml) -> assertEquals(listOf("provider"), rules(xml), case) }
+        // Not exported, the provider needs no permission (general rules only).
+        val notExported = valid.replacing("android:exported=\"true\"\n            android:grantUriPermissions", "android:exported=\"false\"\n            android:grantUriPermissions")
+            .replacing(permission, "")
+        assertEquals(emptyList(), rules(notExported))
+    }
+
+    /** voice-search AC-24: every other shape of the trampoline, and any other exported activity, is `exported`. */
+    @Test
+    fun voiceSearchAc24ExternalSearchActivityShapes() {
+        val cases = mapOf(
+            "data" to valid.replacing(searchFilter, "$searchFilter\n<data android:scheme=\"telvy\" />"),
+            "browsable" to valid.replacing(
+                searchFilter,
+                "$searchFilter\n<category android:name=\"android.intent.category.BROWSABLE\" />",
+            ),
+            "extra action" to valid.replacing(
+                searchFilter,
+                "$searchFilter\n<action android:name=\"android.intent.action.VIEW\" />",
+            ),
+            "gms search action" to valid.replacing(
+                "android.intent.action.SEARCH",
+                "com.google.android.gms.actions.SEARCH_ACTION",
+            ),
+            "no category" to valid.replacing(searchFilter, ""),
+            "no theme" to valid.replacing("android:theme=\"@android:style/Theme.NoDisplay\"", ""),
+            "other theme" to valid.replacing("@android:style/Theme.NoDisplay", "@style/Theme.Telvy"),
+            "second filter" to valid.replacing(
+                "</intent-filter>\n\n            <meta-data",
+                "</intent-filter>\n<intent-filter><action android:name=\"android.intent.action.SEARCH\" />" +
+                    "$searchFilter</intent-filter>\n            <meta-data",
+            ),
+            "another exported activity" to valid.addToApplication(
+                """
+                <activity android:name="tv.telvy.OtherSearchActivity" android:exported="true"
+                    android:theme="@android:style/Theme.NoDisplay">
+                    <intent-filter>
+                        <action android:name="android.intent.action.SEARCH" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                    </intent-filter>
+                </activity>
+                """,
+            ),
+            "alias" to valid.addToApplication(
+                """
+                <activity-alias android:name="tv.telvy.ExternalSearchActivity" android:exported="true"
+                    android:targetActivity="tv.telvy.MainActivity" android:theme="@android:style/Theme.NoDisplay">
+                    <intent-filter>
+                        <action android:name="android.intent.action.SEARCH" />
+                        <category android:name="android.intent.category.DEFAULT" />
+                    </intent-filter>
+                </activity-alias>
+                """,
+            ),
+        )
+        cases.forEach { (case, xml) -> assertEquals(listOf("exported"), rules(xml), case) }
+        assertEquals(true, searchActivityOpen in valid)
+    }
 }

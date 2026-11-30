@@ -59,6 +59,31 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="tv.telvy.ExternalSearchActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" >
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.searchable"
+                android:resource="@xml/searchable" />
+        </activity>
+
+        <provider
+            android:name="tv.telvy.GlobalSearchProvider"
+            android:authorities="tv.telvy.foss.globalsearch"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:multiprocess="false"
+            android:permission="android.permission.GLOBAL_SEARCH" />
         <provider
             android:name="org.jetbrains.compose.resources.AndroidContextProvider"
             android:authorities="tv.telvy.foss.resources.AndroidContextProvider"

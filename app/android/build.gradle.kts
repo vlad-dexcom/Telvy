@@ -14,6 +14,15 @@ android {
             enableSplit = false
         }
     }
+    // voice-search §3.5: searchable.xml's suggest authority, equal to the provider's "${applicationId}.globalsearch"
+    // per flavor, so full and foss can be installed side by side.
+    buildFeatures {
+        resValues = true
+    }
+    productFlavors.configureEach {
+        val applicationId = defaultConfig.applicationId + applicationIdSuffix.orEmpty()
+        resValue("string", "global_search_authority", "$applicationId.globalsearch")
+    }
     testOptions {
         // Robolectric needs the merged manifest/resources of the variant under test.
         unitTests.isIncludeAndroidResources = true
@@ -44,8 +53,11 @@ val robolectricSdk: Configuration by configurations.creating {
 
 dependencies {
     implementation(projects.app.shared)
-    // voice-search §3.4: MainActivity.onSearchRequested posts to SearchRequests.
+    // voice-search §3.4: MainActivity.onSearchRequested posts to SearchRequests; §3.5: provider and trampoline.
     implementation(projects.feature.search)
+    implementation(projects.core.model)
+    implementation(projects.core.common)
+    implementation(projects.data.youtubeApi)
     implementation(projects.data.updaterApi)
     // Self-update only in `full` (updater spec §7 decision 1; foss guard: checkFossDependencies, AC-28).
     "fullImplementation"(projects.data.updater)
