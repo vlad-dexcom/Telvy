@@ -7,7 +7,7 @@ AC-51), `innertube` ([spec](innertube.md): `AuthenticatedYouTube.recommendations
 ([spec](auth.md): `activeAccount`, `loadState`), `library` ([spec](library.md): the `loadState` gating and
 account-switch rules, `libraryModule` binding of `AuthenticatedYouTube`) and `settings-feature`
 ([spec](settings-feature.md): account switching and sign-out UI).
-Status: **proposed**. Open questions with proposed answers are in §7. The implementation PRs must reference the
+Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PRs must reference the
 `AC-n` IDs below in test names or KDoc and in their descriptions.
 
 ## 1. Goal
@@ -67,17 +67,17 @@ SmartTube project's test resources: a signed-in `2025.07.30_home.json` + continu
 
 The design follows the real response: shelves with a title (nullable) and items, per-shelf horizontal continuation,
 vertical page continuation, optional server chips, and fixed topics. Endpoint details are **provisional** until the
-implementation records anonymised fixtures (§7 Q1).
+implementation records anonymised fixtures (§7 decision 1).
 
 ## 2. Out of scope
 
 - The WEB home (`FEwhat_to_watch`) and any non-TV client identity (innertube §7 decision 9).
 - Shorts (shelves and tiles are dropped, innertube §2), ads (never parsed or shown), "Not interested"/"Don't
   recommend channel" feedback, and the home's long-press menus.
-- A Subscriptions row on Home (§7 Q4: stays in Library).
+- A Subscriptions row on Home (§7 decision 4: stays in Library).
 - Persisting the personal feed (disk, DataStore, database) or prefetching it for other accounts.
 - Android TV Watch Next / launcher channels (plan §4 P2) and remote-control.
-- A setting to turn personalisation off (§7 Q5).
+- A setting to turn personalisation off (§7 decision 5).
 - Changing public trending behaviour: guest Home stays as specified by features-public §3.4.
 - Account actions on Home cards (`account-actions`).
 
@@ -474,28 +474,30 @@ On a TV device (Chromecast GTV or Shield), a phone and Desktop (macOS), signed i
   app-shells AC-11 note.
 - Consumers: none new. `remote-control` and `voice-search` are unaffected.
 
-## 7. Open questions (with proposed answers)
+## 7. Resolved decisions
 
-1. **Are the endpoints and shapes right?** Captures are third-party and partly from 2021. *Proposal:* implement
+The user accepted every proposal below as written.
+
+1. **Are the endpoints and shapes right?** Captures are third-party and partly from 2021. *Decision:* implement
    against synthetic fixtures modelled on the shapes in §1.1, and confirm with `recordFixtures` on a dedicated test
    account when one exists; until then, the manual checks of §4.3 on the user's account are the confirmation, and any
    difference is fixed in PR-H2 with a spec update (no personal data committed).
-2. **Chips are A/B-dependent; are fixed topics enough as "categories"?** *Proposal:* yes — always show
+2. **Chips are A/B-dependent; are fixed topics enough as "categories"?** *Decision:* yes — always show
    `For you` + topics (Music, Gaming, News, Sports), and add server chips when YouTube returns them. A topic that
    does not work for an account is hidden (AC-21), so the row never shows dead chips.
-3. **Untitled grid shelves: merge into one row, or render as a grid?** *Proposal:* merge into the previous row
+3. **Untitled grid shelves: merge into one row, or render as a grid?** *Decision:* merge into the previous row
    (AC-15). It matches the existing row-based Home and D-pad model; a grid block can be revisited after device
    testing.
-4. **Subscriptions row on Home?** *Proposal:* no; Subscriptions stay in Library. YouTube's own home already mixes in
+4. **Subscriptions row on Home?** *Decision:* no; Subscriptions stay in Library. YouTube's own home already mixes in
    subscription uploads, a second feed doubles requests on every Home open, and Library already has the full
    paged feed with the channel row. Revisit if users ask for it.
-5. **A "Personalised Home" privacy toggle (shared TVs)?** *Proposal:* not now. Signing out (or switching) already
+5. **A "Personalised Home" privacy toggle (shared TVs)?** *Decision:* not now. Signing out (or switching) already
    returns to the public Home, and the account is visible in Settings. It can be a `settings-feature` follow-up
    (`PersonalizedHomeEnabled`, default on) without API changes.
-6. **Fall back to public Home on transient errors (Network/5xx), not only on 400/401?** *Proposal:* yes, for the
+6. **Fall back to public Home on transient errors (Network/5xx), not only on 400/401?** *Decision:* yes, for the
    For-you first page — a signed-in user always sees content, with Retry in the notice. Chip/topic failures show an
    inline error instead, because the user chose that category.
-7. **Account loading timeout value.** *Proposal:* 3 s (keyring access on Desktop/Linux can be slow); after it the
+7. **Account loading timeout value.** *Decision:* 3 s (keyring access on Desktop/Linux can be slow); after it the
    public Home is shown and replaced once the account loads (AC-13).
-8. **Keep `recommendations()`?** *Proposal:* keep it (implemented on top of `homeFeed`) for API stability; it has no
+8. **Keep `recommendations()`?** *Decision:* keep it (implemented on top of `homeFeed`) for API stability; it has no
    other consumer and can be removed later.
