@@ -11,7 +11,9 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.StandardProtocolFamily
 import java.net.StandardSocketOptions
+import java.nio.channels.DatagramChannel
 
 /** Every socket [LanSockets] creates, with its local address (the test harness records them, AC-68). */
 public fun interface LanSocketObserver {
@@ -55,12 +57,22 @@ internal class LanSockets(private val observer: LanSocketObserver?) {
         return LanDatagramSocket(socket)
     }
 
-    /** Test harness only: a UDP socket on an explicit (loopback) address that sends M-SEARCH datagrams. */
-    fun testSender(address: Inet4Address): LanDatagramSocket {
+    /**
+     * Test harness only: an IPv4-only UDP socket on an explicit loopback address whose multicast goes out on
+     * [multicastInterface] (a dual-stack socket cannot send IPv4 multicast via loopback on macOS).
+     */
+    fun testSender(address: Inet4Address, multicastInterface: NetworkInterface?): LanDatagramSocket {
         requireSpecific(address)
-        val socket = DatagramSocket(InetSocketAddress(address, 0))
-        observer?.created(LanSocketKind.TestSender, socket.localSocketAddress)
-        return LanDatagramSocket(socket)
+        val channel = DatagramChannel.open(StandardProtocolFamily.INET)
+        try {
+            channel.bind(InetSocketAddress(address, 0))
+            multicastInterface?.let { channel.setOption(StandardSocketOptions.IP_MULTICAST_IF, it) }
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            channel.close()
+            throw e
+        }
+        observer?.created(LanSocketKind.TestSender, channel.localAddress)
+        return LanDatagramSocket(channel.socket())
     }
 
     private fun requireSpecific(address: InetAddress) {
@@ -108,11 +120,11 @@ public class LanDatagramSocket internal constructor(private val socket: Datagram
     }
 }
 
-/** Tests only (§3.10): a UDP socket on 127.0.0.1 that sends M-SEARCH datagrams to the harness. */
+/** Tests only (§3.10): a UDP socket on 127.0.0.1 that sends M-SEARCH datagrams (multicast via loopback). */
 @LoopbackForTestsOnly
 public fun openLoopbackTestSender(observer: LanSocketObserver? = null): LanDatagramSocket {
     val loopback = InetAddress.getByAddress(byteArrayOf(LoopbackFirst, 0, 0, 1)) as Inet4Address
-    return LanSockets(observer).testSender(loopback)
+    return LanSockets(observer).testSender(loopback, NetworkInterface.getByInetAddress(loopback))
 }
 
 private const val LoopbackFirst: Byte = 127
