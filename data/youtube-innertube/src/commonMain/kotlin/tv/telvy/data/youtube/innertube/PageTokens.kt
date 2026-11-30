@@ -17,10 +17,16 @@ internal enum class TokenKind {
     Channels,
     Playlists,
     PlaylistEntries,
+
+    /** Vertical continuation of a home or topic feed; the token also stores the topic. */
+    HomeFeed,
+
+    /** Reload continuation of a home chip. */
+    HomeChip,
 }
 
 /**
- * §3.3 "Page tokens": `v1.` + Base64url(JSON `{acct, kind, continuation}`), where `acct` is the first 16 hex
+ * §3.3 "Page tokens": `v1.` + Base64url(JSON `{acct, kind, continuation[, topic]}`), where `acct` is the first 16 hex
  * characters of SHA-256(`"pt:" + accountId`). The continuation string is never logged.
  */
 internal object PageTokens {
@@ -35,10 +41,11 @@ internal object PageTokens {
         @SerialName("acct") val account: String,
         @SerialName("kind") val kind: String,
         @SerialName("continuation") val continuation: String,
+        @SerialName("topic") val topic: String? = null,
     )
 
     sealed interface Decoded {
-        data class Ok(val continuation: String) : Decoded
+        data class Ok(val continuation: String, val kind: TokenKind, val topic: String? = null) : Decoded
 
         /** Malformed, unknown version, or produced by another method → `Parsing`. */
         data object Malformed : Decoded
@@ -47,14 +54,20 @@ internal object PageTokens {
         data object OtherAccount : Decoded
     }
 
-    fun encode(accountId: String, kind: TokenKind, continuation: String?): PageToken? {
+    fun encode(accountId: String, kind: TokenKind, continuation: String?, topic: String? = null): PageToken? {
         if (continuation.isNullOrEmpty()) return null
-        val payload = json.encodeToString(Payload.serializer(), Payload(accountTag(accountId), kind.name, continuation))
+        val payload = json.encodeToString(
+            Payload.serializer(),
+            Payload(accountTag(accountId), kind.name, continuation, topic),
+        )
         return PageToken(PREFIX + base64.encode(payload.encodeToByteArray()))
     }
 
+    fun decode(token: PageToken, accountId: String, kind: TokenKind): Decoded = decode(token, accountId, setOf(kind))
+
+    /** Accepts a token produced by any of [kinds]. */
     @Suppress("ReturnCount")
-    fun decode(token: PageToken, accountId: String, kind: TokenKind): Decoded {
+    fun decode(token: PageToken, accountId: String, kinds: Set<TokenKind>): Decoded {
         val value = token.value
         if (!value.startsWith(PREFIX) || value.length > MAX_TOKEN_LENGTH) return Decoded.Malformed
         val payload = try {
@@ -68,8 +81,8 @@ internal object PageTokens {
             return Decoded.Malformed
         }
         if (payload.account != accountTag(accountId)) return Decoded.OtherAccount
-        if (payload.kind != kind.name) return Decoded.Malformed
-        return Decoded.Ok(payload.continuation)
+        val kind = kinds.firstOrNull { it.name == payload.kind } ?: return Decoded.Malformed
+        return Decoded.Ok(payload.continuation, kind, payload.topic)
     }
 
     private fun accountTag(accountId: String): String =

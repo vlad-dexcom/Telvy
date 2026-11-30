@@ -22,7 +22,14 @@ public interface AuthenticatedYouTube {
     // Feeds
     public suspend fun subscriptionsFeed(page: PageToken? = null): AppResult<Page<FeedEntry>>
 
+    /** The sections of `homeFeed(ForYou)` / `homeFeedPage(page)` without chips; kept for API stability. */
     public suspend fun recommendations(page: PageToken? = null): AppResult<Page<FeedSection>>
+
+    /** First page of the account's home ([HomeTopic.ForYou]) or a topic feed (home-personalized §3.1). */
+    public suspend fun homeFeed(topic: HomeTopic = HomeTopic.ForYou): AppResult<HomeFeed>
+
+    /** Next vertical page ([HomeFeed.next]) or the first page of a chip ([FeedChip.page]). */
+    public suspend fun homeFeedPage(page: PageToken): AppResult<HomeFeed>
 
     /** Continuation of one recommendation shelf ([FeedSection.next]). */
     public suspend fun sectionItems(page: PageToken): AppResult<Page<FeedEntry>>
@@ -88,6 +95,18 @@ public data class FeedEntry(val item: ContentItem, val progress: WatchProgress? 
 
 /** A recommendation shelf. [title] is null for an untitled top shelf; [next] continues the shelf horizontally. */
 public data class FeedSection(val title: String?, val items: List<FeedEntry>, val next: PageToken?)
+
+/** Fixed topic feeds of the TV app's categories. ForYou is the account's home. */
+public enum class HomeTopic { ForYou, Music, Gaming, News, Sports }
+
+/** A category chip returned by YouTube with the home feed (optional, A/B dependent). [page] selects it. */
+public data class FeedChip(val title: String, val page: PageToken)
+
+/**
+ * One page of a home/topic feed. [chips] are only present on the first page of HomeTopic.ForYou (empty otherwise).
+ * [sections] keep the server order; [next] continues the feed vertically.
+ */
+public data class HomeFeed(val chips: List<FeedChip>, val sections: List<FeedSection>, val next: PageToken?)
 
 public data class PlaylistMembership(val playlist: Playlist, val containsVideo: Boolean)
 

@@ -20,8 +20,11 @@ import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HomeFeed
+import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.PlaylistMembership
@@ -63,15 +66,19 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         browse(BROWSE_SUBSCRIPTIONS, TokenKind.Subscriptions, page, parse = TvParser::entries)
 
     override suspend fun recommendations(page: PageToken?): AppResult<Page<FeedSection>> = call(Endpoint.Browse.path) {
-        browseRaw(BROWSE_HOME, TokenKind.Recommendations, page, parse = TvParser::sections).flatMap { raw ->
-            val sections = raw.items.map { section ->
-                FeedSection(
-                    section.title,
-                    section.items,
-                    PageTokens.encode(accountId, TokenKind.Section, section.continuation)
-                )
-            }
-            AppResult.Success(Page(sections, PageTokens.encode(accountId, TokenKind.Recommendations, raw.continuation)))
+        home(page, HomeTopic.ForYou).flatMap { (raw, _) ->
+            val next = PageTokens.encode(accountId, TokenKind.Recommendations, raw.continuation)
+            AppResult.Success(Page(sections(raw), next))
+        }
+    }
+
+    override suspend fun homeFeed(topic: HomeTopic): AppResult<HomeFeed> = call(Endpoint.Browse.path) {
+        home(page = null, topic).flatMap { (raw, _) -> AppResult.Success(homeFeed(raw, topic, withChips = true)) }
+    }
+
+    override suspend fun homeFeedPage(page: PageToken): AppResult<HomeFeed> = call(Endpoint.Browse.path) {
+        home(page, HomeTopic.ForYou).flatMap { (raw, topic) ->
+            AppResult.Success(homeFeed(raw, topic, withChips = false))
         }
     }
 
@@ -218,21 +225,34 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     }
 
     /** Initial page ([page] == null, [browseId] required) or a continuation; token errors send no request. */
-    @Suppress("ReturnCount")
     private suspend fun <T> AccountScope.browseRaw(
         browseId: String?,
         kind: TokenKind,
         page: PageToken?,
         forbiddenMeansPrivate: Boolean = false,
         parse: (JsonElement) -> RawPage<T>,
-    ): AppResult<RawPage<T>> {
-        val continuation = page?.let {
-            when (val decoded = PageTokens.decode(it, accountId, kind)) {
-                is PageTokens.Decoded.Ok -> decoded.continuation
+    ): AppResult<RawPage<T>> = browseRequest(browseId, setOf(kind), page, forbiddenMeansPrivate).flatMap { browsed ->
+        AppResult.Success(parse(browsed.body))
+    }
+
+    /** The response body of a browse; [token] is the decoded page token of a continuation, null for a first page. */
+    private class Browsed(val body: JsonElement, val token: PageTokens.Decoded.Ok?)
+
+    @Suppress("ReturnCount")
+    private suspend fun AccountScope.browseRequest(
+        browseId: String?,
+        accepted: Set<TokenKind>,
+        page: PageToken?,
+        forbiddenMeansPrivate: Boolean = false,
+    ): AppResult<Browsed> {
+        val token = page?.let {
+            when (val decoded = PageTokens.decode(it, accountId, accepted)) {
+                is PageTokens.Decoded.Ok -> decoded
                 PageTokens.Decoded.Malformed -> return AppResult.Failure(AppError.Parsing("browse: invalid page token"))
                 PageTokens.Decoded.OtherAccount -> return notSignedIn()
             }
         }
+        val continuation = token?.continuation
         val payload = body {
             if (continuation != null) put("continuation", continuation) else put("browseId", checkNotNull(browseId))
         }
@@ -240,9 +260,37 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
             if (continuation == null && TvParser.isErrorAlert(root)) {
                 AppResult.Failure(AppError.Unavailable(UnavailableReason.NotFound, "browse: not found"))
             } else {
-                AppResult.Success(parse(TvParser.browseBody(root, isContinuation = continuation != null)))
+                AppResult.Success(Browsed(TvParser.browseBody(root, isContinuation = continuation != null), token))
             }
         }
+    }
+
+    /**
+     * The first page of [topic] ([page] == null) or a `HomeFeed`/`HomeChip`/`Recommendations` continuation, parsed
+     * with the home rules (home-personalized §3.2), with the topic the page belongs to.
+     */
+    private suspend fun AccountScope.home(page: PageToken?, topic: HomeTopic): AppResult<Pair<RawHome, HomeTopic>> =
+        browseRequest(browseIds.getValue(topic), HomeKinds, page).flatMap { browsed ->
+            val pageTopic = browsed.token?.topic?.let { name -> HomeTopic.entries.firstOrNull { it.name == name } }
+                ?: topic
+            AppResult.Success(TvParser.home(browsed.body, browsed.token != null) to pageTopic)
+        }
+
+    private fun AccountScope.sections(raw: RawHome): List<FeedSection> = raw.sections.map { section ->
+        FeedSection(section.title, section.items, PageTokens.encode(accountId, TokenKind.Section, section.continuation))
+    }
+
+    /** Chips only on the first page of [HomeTopic.ForYou]. */
+    private fun AccountScope.homeFeed(raw: RawHome, topic: HomeTopic, withChips: Boolean): HomeFeed {
+        val chips = if (withChips && topic == HomeTopic.ForYou) {
+            raw.chips.mapNotNull { chip ->
+                PageTokens.encode(accountId, TokenKind.HomeChip, chip.continuation)?.let { FeedChip(chip.title, it) }
+            }
+        } else {
+            emptyList()
+        }
+        val next = PageTokens.encode(accountId, TokenKind.HomeFeed, raw.continuation, topic.name)
+        return HomeFeed(chips, sections(raw), next)
     }
 
     private suspend fun editPlaylist(playlist: PlaylistId, video: VideoId, add: Boolean): AppResult<Unit> =
@@ -319,6 +367,14 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     private companion object {
         const val BROWSE_SUBSCRIPTIONS = "FEsubscriptions"
         const val BROWSE_HOME = "default"
+        val browseIds = mapOf(
+            HomeTopic.ForYou to BROWSE_HOME,
+            HomeTopic.Music to "FEtopics_music",
+            HomeTopic.Gaming to "FEtopics_gaming",
+            HomeTopic.News to "FEtopics_news",
+            HomeTopic.Sports to "FEtopics_sports",
+        )
+        val HomeKinds = setOf(TokenKind.HomeFeed, TokenKind.HomeChip, TokenKind.Recommendations)
         const val BROWSE_HISTORY = "FEhistory"
         const val BROWSE_CHANNELS = "FEchannels"
         const val BROWSE_PLAYLISTS = "FEplaylist_aggregation"

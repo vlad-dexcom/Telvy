@@ -13,6 +13,7 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
+import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.Rating
@@ -86,6 +87,9 @@ public abstract class AuthenticatedYouTubeContract {
             youtube.subscribe(scenario.channelId),
             youtube.unsubscribe(scenario.channelId),
             youtube.startWatchSession(video),
+            youtube.homeFeed(),
+            youtube.homeFeed(HomeTopic.Music),
+            youtube.homeFeedPage(PageToken("not-a-token")),
         )
         results.forEach { result ->
             val error = assertIs<AppResult.Failure>(result).error
@@ -106,6 +110,22 @@ public abstract class AuthenticatedYouTubeContract {
         val page = youtube.recommendations().success("recommendations")
         assertTrue(page.items.isNotEmpty(), "no recommendation sections")
         page.items.forEach { section -> section.items.forEach(::assertValid) }
+    }
+
+    /** home-personalized §3.3 / AC-10: ≥ 1 section with valid IDs and https thumbnails; paging ends in time. */
+    @Test
+    public fun homeFeedHasSectionsAndPagingEnds(): TestResult = signedIn("homeFeed") { youtube ->
+        var page = youtube.homeFeed(HomeTopic.ForYou).success("homeFeed")
+        assertTrue(page.sections.isNotEmpty(), "no home sections")
+        var pages = 1
+        while (true) {
+            page.sections.forEach { section -> section.items.forEach(::assertValid) }
+            val next = page.next ?: break
+            assertTrue(pages < scenario.maxPages, "homeFeed pages did not end within ${scenario.maxPages}")
+            page = youtube.homeFeedPage(next).success("homeFeedPage")
+            assertTrue(page.chips.isEmpty(), "chips on a later page")
+            pages++
+        }
     }
 
     @Test

@@ -2,6 +2,7 @@ package tv.telvy.data.youtube.innertube
 
 import tv.telvy.core.network.HttpLogLevel
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Rating
 import java.io.File
 import java.net.URLDecoder
@@ -51,6 +52,46 @@ class PrivacyTest {
                 "Synthetic Channel", "Synthetic video", "synthVid", "UCx1Synthetic",
             )
         forbidden.forEach { assertFalse(it in logged, "log contains $it") }
+    }
+
+    @Test
+    fun ac8HomeFeedLogsContainNoTitlesChipsTokensOrIds() = envTest(HttpLogLevel.Headers) {
+        signIn("a")
+        load("home-2025", "home-chips", "home-nav", "home-topics")
+        val youtube = youtube()
+        var page = youtube.homeFeed().success()
+        while (page.next != null) page = youtube.homeFeedPage(page.next!!).success()
+        val chips = youtube.homeFeed().success().chips
+        chips.take(2).forEach { youtube.homeFeedPage(it.page).success() }
+        youtube.homeFeed().success()
+        val music = youtube.homeFeed(HomeTopic.Music).success()
+        youtube.homeFeedPage(music.next!!).success()
+        listOf(HomeTopic.Gaming, HomeTopic.News, HomeTopic.Sports).forEach { youtube.homeFeed(it).success() }
+        script = { if (it.isInnerTube) Reply.Status(401) else null }
+        youtube.homeFeed()
+
+        assertTrue(logs.entries.any { it.tag == "HTTP" }, "header logging was not active")
+        val logged = logs.entries.joinToString("\n") { it.message + " " + it.throwable?.message.orEmpty() }
+        val homeSecrets = fixtureSecrets().filter { "Home" in it || "Chip" in it || "home" in it || "chip" in it }
+        assertTrue(homeSecrets.size > 10, "home fixtures not scanned")
+        val forbidden = issued.values.flatten() + fixtureSecrets() + listOf(
+            "Synthetic", "synthVid", "UCx1Synthetic", "4qmFsg", "FEtopics", "avatarLockup", "chipCloud",
+        )
+        forbidden.forEach { assertFalse(it in logged, "log contains $it") }
+    }
+
+    @Test
+    fun ac9HomeFixturesAreSyntheticAndCoveredByTheScan() {
+        val home = listOf("home-2025", "home-chips", "home-nav", "home-topics")
+        val generator = File("tools/generate_synthetic_fixtures.py").readText()
+        home.forEach { scenario ->
+            assertTrue("S[\"$scenario\"]" in generator, "$scenario is not generated")
+            val files = File(FixtureFormat.root, scenario).listFiles().orEmpty().filter { it.name.endsWith(".json.gz") }
+            assertTrue(files.isNotEmpty(), scenario)
+            assertTrue(fixtureFiles.containsAll(files), "$scenario not covered by the AC-31 scan")
+            // Synthetic exchanges have no recorded request digest; a capture would have one.
+            files.forEach { assertEquals(null, FixtureFormat.read(it).requestBodySha256, it.path) }
+        }
     }
 
     private suspend fun InnerTubeEnv.exerciseEverything(youtube: AuthenticatedYouTube) {
