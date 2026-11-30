@@ -41,8 +41,15 @@ internal class Member(val key: String, val device: RemoteDevice?, var status: Me
     var sessions: Int = 1
 }
 
-/** What a policy call changed; the caller persists [persist] before it publishes [requestsChanged] (P2, P4). */
-internal data class PolicyEffect(val persist: Boolean = false, val requestsChanged: Boolean = false)
+/**
+ * What a policy call changed; the caller persists [persist] before it publishes [requestsChanged] (P2, P4). [rebind]:
+ * an unattributed message suggests a member left; only a new bind session's status may remove it (P1).
+ */
+internal data class PolicyEffect(
+    val persist: Boolean = false,
+    val requestsChanged: Boolean = false,
+    val rebind: Boolean = false,
+)
 
 /**
  * The §3.4 pairing policy (P1–P11) as a pure state machine. Not thread-safe: [DefaultRemoteControl] serializes
@@ -67,8 +74,9 @@ internal class PairingPolicy(
     private var untracked = false
     private var lastVia: PairingVia = PairingVia.Unknown
 
-    // A new bind session knows nobody until the first valid loungeStatus: commands stay blocked until then (P6).
-    private var awaitingStatus = true
+    // A new bind session knows nobody until its bind-open loungeStatus: commands stay blocked until then (P1, P6).
+    var awaitingStatus: Boolean = true
+        private set
 
     val connected: List<RemoteDevice> get() = members.values.mapNotNull { it.device }
 
@@ -159,8 +167,15 @@ internal class PairingPolicy(
         return evaluate(device, sessions = existing?.sessions ?: 1)
     }
 
-    /** A leave ends one session of the key; the member goes only when its last session left. */
-    fun onLeave(rawKey: String): PolicyEffect {
+    /**
+     * P1: `remoteDisconnected` is unattributed (a sender can relay it, PR-R2 recordings), so it removes nobody; it
+     * only asks for a new bind session, whose open response lists the members.
+     */
+    fun onLeave(): PolicyEffect =
+        PolicyEffect(rebind = members.isNotEmpty() || untracked)
+
+    /** Ends one session of the key; the member goes only when its last session left. */
+    private fun removeSession(rawKey: String): PolicyEffect {
         val member = members[rawKey] ?: return PolicyEffect()
         if (--member.sessions > 0) return PolicyEffect()
         members.remove(rawKey)
@@ -168,17 +183,34 @@ internal class PairingPolicy(
         return PolicyEffect(requestsChanged = member.status == MemberStatus.Pending)
     }
 
-    /** P1: `loungeStatus` is authoritative (members, their session counts, and the V10 overflow). */
-    fun onStatus(devices: List<LoungeDevice>): PolicyEffect {
+    /**
+     * P1: only the `loungeStatus` of a bind-open response ([authoritative]) is the member list (members, their
+     * session counts, and the V10 overflow). Any other `loungeStatus` may have been relayed by a sender: it only adds
+     * members, and asks for a re-bind when it suggests that a member left.
+     */
+    fun onStatus(devices: List<LoungeDevice>, authoritative: Boolean): PolicyEffect {
+        if (!authoritative) return onUnattributedStatus(devices)
         awaitingStatus = false
         val counts = devices.groupingBy { it.rawKey }.eachCount()
         var effect = PolicyEffect()
         members.values.filter { it.key !in counts }.forEach {
             it.sessions = 1
-            effect = effect + onLeave(it.key)
+            effect = effect + removeSession(it.key)
         }
         members.values.forEach { it.sessions = counts.getValue(it.key) }
         untracked = counts.size > MAX_MEMBERS
+        devices.distinctBy { it.rawKey }.filter { it.rawKey !in members }.forEach { device ->
+            effect = effect + onJoin(device)
+            members[device.rawKey]?.sessions = counts.getValue(device.rawKey)
+        }
+        return effect
+    }
+
+    private fun onUnattributedStatus(devices: List<LoungeDevice>): PolicyEffect {
+        val counts = devices.groupingBy { it.rawKey }.eachCount()
+        var effect = PolicyEffect(rebind = members.values.any { (counts[it.key] ?: 0) < it.sessions })
+        members.values.forEach { m -> counts[m.key]?.let { m.sessions = maxOf(m.sessions, it) } }
+        if (counts.size > MAX_MEMBERS) untracked = true
         devices.distinctBy { it.rawKey }.filter { it.rawKey !in members }.forEach { device ->
             effect = effect + onJoin(device)
             members[device.rawKey]?.sessions = counts.getValue(device.rawKey)
@@ -301,7 +333,7 @@ internal class PairingPolicy(
     }
 
     private operator fun PolicyEffect.plus(other: PolicyEffect) =
-        PolicyEffect(persist || other.persist, requestsChanged || other.requestsChanged)
+        PolicyEffect(persist || other.persist, requestsChanged || other.requestsChanged, rebind || other.rebind)
 
     companion object {
         const val MAX_DENIED: Int = 32

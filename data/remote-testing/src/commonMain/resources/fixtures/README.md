@@ -21,6 +21,22 @@ empty body even for an unknown code; a poll with an unknown `SID` answers `410`;
 logged); an outgoing `POST bc/bind` answers `8\n[0,-1,0]`. The server adds `que,mus` to the capabilities it lists for
 the screen, so Telvy sends only `capabilities=dsp` (no `mic`, no `dpa`: voice and D-pad commands are not supported).
 
+## Recorded (2026-11-30, relay check, macOS; PR-R2, spec §7 decision 16)
+
+A throw-away screen identity and a scripted sender (`device=REMOTE_CONTROL`, `app=youtube-desktop`, linked with a
+link code through `pairing/get_screen`); identifiers replaced, chunk lengths recomputed:
+
+| File | What it confirms |
+|---|---|
+| `lounge/relayed-by-sender.txt` | Screen-side long poll: the Lounge's own `remoteConnected` for the sender (fields `app`, `pairingType`, `capabilities`, `ui`, `clientName`, `name`, `id`, `type`, `device`, `receiverIdentityMatchStatus`), then the sender's forged `remoteDisconnected` (its own ID), `remoteConnected` (invented ID) and `loungeStatus` (`devices=[]` plus `queueId`, `connectionEventDetails`) — relayed verbatim, with no sender attribution |
+
+Also observed: messages relayed while the screen had no poll open were not in the next bind-open response; the
+bind-open `loungeStatus` listed the real members, including the sender (with a `localChannelEncryptionKey`, which is
+not stored). A sender sees every member in `loungeStatus`: its bind-open response listed each device with `id` and `name` (here the screen, with its
+lounge `device_id`, and the sender itself). A sender that stops polling is dropped by the
+Lounge after about 40 s (its next request gets `400 Unknown SID`), followed by a server `loungeStatus` without it and
+`remoteDisconnected`.
+
 ## Synthetic (not yet recorded from a phone)
 
 The phone side (Android/iOS YouTube app: `remoteConnected`, `loungeStatus` with remotes, `setPlaylist`, DIAL

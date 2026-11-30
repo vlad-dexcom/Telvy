@@ -252,7 +252,8 @@ public class DefaultRemoteControl(
             random = random,
             onStatus = { setLounge(current, generation, it) },
             onSessionStart = { onSessionStart(current, generation) },
-            onMessage = { onMessage(current, generation, it) },
+            onMessage = { message, authoritative -> onMessage(current, generation, message, authoritative) },
+            onSessionOpened = { onSessionOpened(current, generation) },
         )
         mutex.withLock { if (current.generation == generation) current.channel = channel }
         try {
@@ -315,15 +316,23 @@ public class DefaultRemoteControl(
         }
     }
 
+    /** P1/P6: a bind-open response without a valid `loungeStatus` keeps the session blocked; ask for another one. */
+    private suspend fun onSessionOpened(source: Session, generation: Int) {
+        mutex.withLock {
+            if (session !== source || source.generation != generation) return
+            if (source.policy.awaitingStatus) source.channel?.requestRebind()
+        }
+    }
+
     @Suppress("CyclomaticComplexMethod")
-    private suspend fun onMessage(source: Session, generation: Int, message: LoungeMessage) {
+    private suspend fun onMessage(source: Session, generation: Int, message: LoungeMessage, authoritative: Boolean) {
         mutex.withLock {
             val current = session ?: return
             // Messages of a rotated identity's channel (still draining) never reach the new policy.
             if (current !== source || current.generation != generation) return
             val inbound = LoungeCommands.map(message, hub.queue.value, current.identity?.deviceId)
             try {
-                onInbound(current, inbound)
+                onInbound(current, inbound, authoritative)
             } catch (_: SecureStorageUnavailableException) {
                 // The session is failing (commit() rolled the policy back); nothing of this message applies.
             }
@@ -331,14 +340,17 @@ public class DefaultRemoteControl(
     }
 
     /** Caller holds [mutex]. */
-    private suspend fun onInbound(current: Session, inbound: Inbound) {
+    private suspend fun onInbound(current: Session, inbound: Inbound, authoritative: Boolean) {
         when (inbound) {
             is Inbound.Command -> onCommand(current, inbound.command)
             Inbound.QueryNowPlaying -> if (allowQuery(current)) current.channel?.send(current.reporter.nowPlaying())
             Inbound.QueryVolume -> if (allowQuery(current)) current.channel?.send(current.reporter.volume())
             is Inbound.Joined -> commit(current) { it.onJoin(inbound.device) }
-            is Inbound.Left -> commit(current) { it.onLeave(inbound.rawKey) }
-            is Inbound.Status -> commit(current) { it.onStatus(inbound.devices) }
+            is Inbound.Left -> rebindIfNeeded(current, commit(current) { it.onLeave() })
+            is Inbound.Status -> {
+                val effect = commit(current) { it.onStatus(inbound.devices, authoritative) }
+                rebindIfNeeded(current, effect)
+            }
             is Inbound.Ignored -> {
                 ignoredCommands++
                 Log.d(TAG) { "Ignored remote command: ${loggableName(inbound.name)}" }
@@ -346,6 +358,10 @@ public class DefaultRemoteControl(
             is Inbound.Rejected -> droppedCommands++
             is Inbound.SessionId, is Inbound.GSessionId, Inbound.Noop -> Unit
         }
+    }
+
+    private fun rebindIfNeeded(current: Session, effect: PolicyEffect?) {
+        if (effect?.rebind == true) current.channel?.requestRebind()
     }
 
     /** Queries are answered only while unblocked, and count against the command rate limit (each is a POST). */

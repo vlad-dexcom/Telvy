@@ -43,6 +43,35 @@ class LoungeFixturesTest {
         }
     }
 
+    /**
+     * AC-28/AC-31, P1 with the recorded relay (PR-R2): a sender's forged `remoteDisconnected` and `loungeStatus`
+     * reach the screen like the Lounge's own; replayed mid-session, they remove nobody and only ask for a re-bind.
+     */
+    @Test
+    fun ac31RecordedRelayedMessagesRemoveNobody() {
+        val messages = runBlocking {
+            val channel = io.ktor.utils.io.ByteReadChannel(RemoteFixtures.lounge("relayed-by-sender.txt"))
+            generateSequence { runBlocking { LoungeFraming.readChunk(channel) } }.toList().flatten()
+        }
+        assertEquals(
+            listOf("remoteConnected", "remoteDisconnected", "remoteConnected", "loungeStatus"),
+            messages.map { it.name },
+        )
+        val policy = PairingPolicy(PairingState(), emptyList(), kotlin.time.Clock.System) { "r" }
+        policy.onStatus(emptyList(), authoritative = true)
+        val effects = messages.map { message ->
+            when (val inbound = LoungeCommands.map(message, null, "own")) {
+                is Inbound.Joined -> policy.onJoin(inbound.device)
+                is Inbound.Left -> policy.onLeave()
+                is Inbound.Status -> policy.onStatus(inbound.devices, authoritative = false)
+                else -> error("unexpected $inbound")
+            }
+        }
+        assertEquals(listOf(false, true, false, true), effects.map { it.rebind })
+        assertEquals(listOf("SENDERIDSYNTH0001", "FAKEIDSYNTH0001"), policy.connected.map { it.id.value })
+        assertTrue(policy.commandsBlocked)
+    }
+
     @Test
     fun dialFixturesMatchTheParsers() {
         val search = RemoteFixtures.dial("m-search.synthetic.txt").toByteArray()

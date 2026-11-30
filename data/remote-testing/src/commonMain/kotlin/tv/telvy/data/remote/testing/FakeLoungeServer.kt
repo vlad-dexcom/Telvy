@@ -62,14 +62,15 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     private val sent = mutableListOf<OutgoingMessage>()
 
     // Lounge members per screen ID: a new screen identity (Deny / Reset pairing) starts with an empty lounge.
-    private val lounges = HashMap<String, LinkedHashMap<String, Map<String, String>>>()
+    // One entry per remote bind session: the same ID may be in the lounge twice (P1).
+    private val lounges = HashMap<String, MutableList<Map<String, String>>>()
     private val tokenScreens = HashMap<String, String>()
     private var currentScreen = ""
 
     // The screen's own lounge `device_id` (the bind `id`), listed in every loungeStatus like the real Lounge does.
     private var screenDeviceId = "screen"
-    private val remotes: LinkedHashMap<String, Map<String, String>>
-        get() = lounges.getOrPut(currentScreen) { LinkedHashMap() }
+    private val remotes: MutableList<Map<String, String>>
+        get() = lounges.getOrPut(currentScreen) { mutableListOf() }
     private val failures = ArrayDeque<Int>()
     private val polls = AtomicInt(0)
     private var screenCounter = 0
@@ -113,12 +114,14 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     public fun connectRemote(id: String, name: String, kind: String = "REMOTE_CONTROL") {
         val device = mapOf("id" to id, "name" to name, "type" to kind, "app" to "android-phone-19.0")
-        locked { remotes[id] = device }
+        locked { remotes += device }
         deliver("remoteConnected", JsonObject(device.mapValues { JsonPrimitive(it.value) }))
     }
 
     public fun disconnectRemote(id: String) {
-        val device = locked { remotes.remove(id) } ?: mapOf("id" to id)
+        val device = locked {
+            remotes.lastOrNull { it["id"] == id }?.also { remotes.remove(it) }
+        } ?: mapOf("id" to id)
         deliver("remoteDisconnected", JsonObject(device.mapValues { JsonPrimitive(it.value) }))
     }
 
@@ -176,7 +179,7 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     }
 
     private fun loungeStatusArgs(): JsonObject {
-        val (devices, own) = locked { remotes.values.toList() to screenDeviceId }
+        val (devices, own) = locked { remotes.toList() to screenDeviceId }
         val screen = JsonObject(mapOf("type" to JsonPrimitive("LOUNGE_SCREEN"), "id" to JsonPrimitive(own)))
         val list = JsonArray(
             listOf(screen) +
