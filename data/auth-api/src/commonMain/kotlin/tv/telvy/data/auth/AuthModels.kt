@@ -48,10 +48,12 @@ public sealed interface DeviceFlowState {
         /** Encoded into the QR code: verification_uri_complete if valid, else [verificationUrl]. */
         val qrContent: String,
         val expiresAt: Instant,
+        /** The last polls failed with network errors; polling continues until the code expires. */
+        val connectionProblem: Boolean = false,
     ) : DeviceFlowState {
         // The user code is short-lived but still grants sign-in to whoever enters it first: keep it out of logs.
         override fun toString(): String = "AwaitingUser(userCode=${Redactor.MASK}, verificationUrl=$verificationUrl, " +
-            "qrContent=${Redactor.MASK}, expiresAt=$expiresAt)"
+            "qrContent=${Redactor.MASK}, expiresAt=$expiresAt, connectionProblem=$connectionProblem)"
     }
 
     public data class SignedIn(val account: Account) : DeviceFlowState

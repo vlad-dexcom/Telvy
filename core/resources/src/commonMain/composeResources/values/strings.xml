@@ -32,6 +32,9 @@
     <string name="auth_too_many_accounts">You can add at most 10 accounts. Sign out of one in Settings first.</string>
     <string name="auth_default_account_name">Google account</string>
     <string name="auth_close">Close</string>
+    <string name="auth_copy_code">Copy code</string>
+    <string name="auth_code_copied">Copied</string>
+    <string name="auth_connection_problem">No connection. Still waiting for the sign-in, check the network.</string>
 
     <string name="update_title">Telvy updates</string>
     <string name="update_close">Close</string>

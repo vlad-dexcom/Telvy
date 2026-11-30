@@ -27,8 +27,11 @@ public sealed interface SignInUiState {
         val qr: QrMatrix,
         /** Updated every second from Clock, never negative. */
         val remaining: Duration,
+        /** Polling keeps failing with network errors; it continues until the code expires. */
+        val connectionProblem: Boolean = false,
     ) : SignInUiState {
-        override fun toString(): String = "ShowCode(verificationUrl=$verificationUrl, remaining=$remaining)"
+        override fun toString(): String =
+            "ShowCode(verificationUrl=$verificationUrl, remaining=$remaining, connectionProblem=$connectionProblem)"
     }
 
     public data class Success(val account: Account) : SignInUiState
@@ -131,7 +134,13 @@ public class SignInViewModel(
             ?: error("QR encoding failed")
         while (true) {
             val remaining = (awaiting.expiresAt - clock.now()).coerceAtLeast(Duration.ZERO)
-            mutableState.value = SignInUiState.ShowCode(awaiting.userCode, awaiting.verificationUrl, qr, remaining)
+            mutableState.value = SignInUiState.ShowCode(
+                awaiting.userCode,
+                awaiting.verificationUrl,
+                qr,
+                remaining,
+                awaiting.connectionProblem,
+            )
             if (remaining == Duration.ZERO) break
             delay(TICK)
         }

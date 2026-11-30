@@ -184,7 +184,7 @@ class DeviceFlowTest {
     }
 
     @Test
-    fun ac6TransientErrorsAreToleratedUntilThreeInARow() = runTest {
+    fun ac6TransientErrorsNeverEndTheFlowWhileTheCodeIsValid() = runTest {
         val env = AuthEnv(this)
         env.google.pollReplies += listOf(
             Reply.Io,
@@ -196,11 +196,53 @@ class DeviceFlowTest {
         )
         assertIs<DeviceFlowState.SignedIn>(env.repository().signIn().last())
 
-        val failing = AuthEnv(this)
-        failing.google.pollReplies += listOf(Reply.Io, Reply.Json(502, "{}"), Reply.Io, tokens())
-        val failed = assertIs<DeviceFlowState.Failed>(failing.repository().signIn().last())
-        assertIs<AuthError.Network>(failed.error)
-        assertEquals(3, failing.google.polls.size)
+        // Android 17 blocks the network of a backgrounded app: every poll fails while the user is in the browser,
+        // and the answer must still be picked up once the app is back in the foreground.
+        val background = AuthEnv(this)
+        background.google.pollReplies += List(20) { Reply.Io } + tokens()
+        assertIs<DeviceFlowState.SignedIn>(background.repository().signIn().last())
+        assertEquals(21, background.google.polls.size)
+    }
+
+    @Test
+    fun ac6ConnectionProblemIsReportedAfterThreeFailuresAndClearedOnAnswer() = runTest {
+        val env = AuthEnv(this)
+        env.google.pollReplies += listOf(
+            Reply.Io,
+            Reply.Json(502, "{}"),
+            Reply.Io,
+            Reply.Io,
+            oauthError("authorization_pending", 428),
+            tokens(),
+        )
+        val awaiting = env.repository().signIn().toList().filterIsInstance<DeviceFlowState.AwaitingUser>()
+        assertEquals(listOf(false, true, false), awaiting.map { it.connectionProblem })
+        assertEquals(1, awaiting.map { it.copy(connectionProblem = false) }.toSet().size)
+    }
+
+    @Test
+    fun ac6OfflineUntilExpiryEndsAsCodeExpired() = runTest {
+        val env = AuthEnv(this)
+        env.google.deviceCodeReply = deviceCode(expiresIn = 60)
+        repeat(100) { env.google.pollReplies += Reply.Io }
+        assertEquals(DeviceFlowState.Failed(AuthError.CodeExpired), env.repository().signIn().last())
+    }
+
+    @Test
+    fun ac6NonNetworkClientFailuresAreNotReportedAsNetwork() = runTest {
+        val polling = AuthEnv(this)
+        polling.google.pollReplies += Reply.Crash
+        val failed = assertIs<DeviceFlowState.Failed>(polling.repository().signIn().last())
+        assertIs<AuthError.Protocol>(failed.error)
+        assertEquals(1, polling.google.polls.size)
+
+        val code = AuthEnv(this)
+        code.google.deviceCodeReply = Reply.Crash
+        assertIs<AuthError.Protocol>(assertIs<DeviceFlowState.Failed>(code.repository().signIn().last()).error)
+
+        val offline = AuthEnv(this)
+        offline.google.deviceCodeReply = Reply.Io
+        assertIs<AuthError.Network>(assertIs<DeviceFlowState.Failed>(offline.repository().signIn().last()).error)
     }
 
     @Test

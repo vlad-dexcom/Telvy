@@ -5,6 +5,7 @@ import io.ktor.client.request.forms.submitForm
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.parameters
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.Redactor
+import tv.telvy.core.network.CleartextRequestException
 import tv.telvy.core.security.Secret
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -118,7 +120,11 @@ internal class OAuthApi(private val client: HttpClient) {
         }
     }
 
-    @Suppress("TooGenericExceptionCaught") // Any engine failure is a transient network error; cancellation rethrown.
+    /**
+     * Only an IOException (incl. timeouts) is a transient network error; any other failure is a client-side bug or
+     * misconfiguration and becomes [OAuthResult.Malformed], so it is never shown as "No connection".
+     */
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> post(
         url: String,
         form: Map<String, String>,
@@ -129,9 +135,15 @@ internal class OAuthApi(private val client: HttpClient) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return OAuthResult.Transient(AppError.Network(Redactor.redact(e.message.orEmpty()), e))
+            return failure(e)
         }
         return interpret(response, parse)
+    }
+
+    private fun failure(e: Exception): OAuthResult<Nothing> = when (e) {
+        is CleartextRequestException -> OAuthResult.Malformed("Request blocked (${e::class.simpleName})")
+        is IOException -> OAuthResult.Transient(AppError.Network(Redactor.redact(e.message.orEmpty()), e))
+        else -> OAuthResult.Malformed("Request failed (${e::class.simpleName})")
     }
 
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
@@ -143,7 +155,7 @@ internal class OAuthApi(private val client: HttpClient) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            return OAuthResult.Transient(AppError.Network(Redactor.redact(e.message.orEmpty()), e))
+            return failure(e)
         }
         val body = try {
             if (text.isBlank()) JsonObject(emptyMap()) else json.parseToJsonElement(text).jsonObject

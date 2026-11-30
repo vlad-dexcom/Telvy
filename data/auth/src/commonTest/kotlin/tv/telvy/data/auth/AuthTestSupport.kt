@@ -98,6 +98,9 @@ class TestSecureStorage : SecureStorage {
 sealed interface Reply {
     data class Json(val status: Int, val body: String) : Reply
     data object Io : Reply
+
+    /** A non-IO failure inside the client (e.g. a plugin or serialization bug), not a network error. */
+    data object Crash : Reply
     data object Hang : Reply
 }
 
@@ -167,6 +170,7 @@ class FakeGoogle(private val scope: TestScope) {
                 headersOf(HttpHeaders.ContentType, "application/json"),
             )
             Reply.Io -> throw IOException("connection reset")
+            Reply.Crash -> throw IllegalStateException("client bug")
             Reply.Hang -> awaitCancellation()
         }
     }

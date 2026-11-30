@@ -226,7 +226,11 @@ public class InnerTubeAccountProfileSource(googleApiClient: HttpClient) : Accoun
 3. Poll `POST TOKEN_URL` form `client_id`, `client_secret`, `device_code`, `grant_type` every `interval`:
    `authorization_pending` → continue; `slow_down` → interval += 5 s; `access_denied` → `AccessDenied`;
    `expired_token` or `clock.now() >= expiresAt` → `CodeExpired`; `invalid_client`/`unauthorized_client` →
-   `ClientRejected`; IO error/5xx → continue, but 3 consecutive failures → `Network`; other errors → `Protocol`.
+   `ClientRejected`; IO error/5xx → continue until success, another answer or expiry (never terminal: Android 15+
+   blocks the network of a backgrounded app while the user is in the browser); after 3 consecutive ones the code is
+   re-emitted as `AwaitingUser(connectionProblem = true)`, and with `false` again once the endpoint answers
+   `authorization_pending`/`slow_down`; other errors → `Protocol`. Only `IOException`s (incl. timeouts) count as
+   network errors; any other client-side failure → `Protocol` (shown as `Unknown`, never as "No connection").
 4. Success → `profileSource.fetch(access)`; on failure the account gets a local random `externalId` and empty
    display name (UI shows a localized "Google account"). Account `id` = first 32 hex chars of
    `SHA-256("acct:" + externalId)`.
@@ -280,6 +284,7 @@ public sealed interface SignInUiState {
         val verificationUrl: String,
         val qr: QrMatrix,
         val remaining: Duration,        // updated every second from Clock, never negative
+        val connectionProblem: Boolean = false, // from AwaitingUser.connectionProblem
     ) : SignInUiState
     public data class Success(val account: Account) : SignInUiState
     public data class Error(val reason: SignInErrorReason) : SignInUiState
@@ -325,8 +330,10 @@ Screen layout and behaviour (uses `TelvyTheme`, `TelvyText`, `TelvyButton`, `Tel
 - `ShowCode`: Expanded/Medium width (TV, desktop, landscape) — QR left, instructions right; Compact — column with
   code first, then QR. Instructions: "Go to `<verificationUrl>` on your phone or computer and enter the code", the
   user code in a large `displayLarge` style, "or scan the QR code", remaining time `m:ss`. QR side ≥ 200 dp on TV,
-  ≥ 160 dp elsewhere.
-- Buttons: **Cancel** (initial focus on TV), and on `DeviceType.Phone`/`Desktop` only **Open in browser**, which opens
+  ≥ 160 dp elsewhere. With `connectionProblem` a hint "No connection. Still waiting for the sign-in, check the
+  network." is shown below the countdown; the code stays on screen.
+- Buttons: **Copy code** on every device type (copies only the user code via `LocalClipboard`, label turns into
+  "Copied"; the device code never reaches the UI), **Cancel** (initial focus on TV), and on `DeviceType.Phone`/`Desktop` only **Open in browser**, which opens
   `verificationUrl` via `LocalUriHandler` (the URL is already validated; no intent extras, no other URLs).
 - `Expired`/`Denied`/`Network`/`Unknown`: message + **Get new code**/**Retry**; `StorageUnavailable`: explanation that
   this device has no secure storage (Linux: install/unlock a Secret Service keyring) and only **Close**;
@@ -335,7 +342,7 @@ Screen layout and behaviour (uses `TelvyTheme`, `TelvyText`, `TelvyButton`, `Tel
 - Strings are added to `:core:resources` (en + ru): `auth_title`, `auth_instructions`, `auth_scan_qr`,
   `auth_qr_description`, `auth_code_expires_in`, `auth_code_expired`, `auth_get_new_code`, `auth_denied`,
   `auth_open_in_browser`, `auth_storage_unavailable`, `auth_client_rejected`, `auth_too_many_accounts`,
-  `auth_default_account_name`, `auth_close` (label of the **Close** button; added in the impl PR — no existing string
+  `auth_default_account_name`, `auth_copy_code`, `auth_code_copied`, `auth_connection_problem`, `auth_close` (label of the **Close** button; added in the impl PR — no existing string
   says "Close"). Network/unknown errors reuse `error_network`/`error_generic`, Retry/Cancel reuse `action_*`.
 
 ## 4. Acceptance criteria
@@ -359,8 +366,10 @@ tests where Java APIs are needed) with Ktor `MockEngine`, `InMemorySecureStorage
 - AC-5 `access_denied` → `AccessDenied`; `expired_token` → `CodeExpired`; reaching `expiresAt` without an answer →
   `CodeExpired` and no further polls; `invalid_client`/`unauthorized_client` → `ClientRejected`; unknown error or
   malformed JSON → `Protocol` whose message contains no response body.
-- AC-6 Transient errors (IOException, 5xx) while polling are tolerated; 3 consecutive ones → `Failed(Network)`; a
-  success in between resets the counter.
+- AC-6 Transient errors (IOException, 5xx) while polling never end the flow while the code is valid (20 failures in a
+  row, then tokens → `SignedIn`; offline until `expiresAt` → `CodeExpired`); after 3 consecutive ones `AwaitingUser`
+  is re-emitted with `connectionProblem = true`, and with `false` after the next `authorization_pending`. A non-IO
+  client failure (code request or poll) → `Failed(Protocol)`, not `Network`.
 - AC-7 Cancelling the collector during `AwaitingUser` stops polling: no request after cancellation. Starting a second
   `signIn()` collection cancels the first one's polling.
 - AC-8 With 10 `SignedIn` accounts a new `signIn()` emits `Failed(TooManyAccounts)` with zero requests. With 10
@@ -443,6 +452,8 @@ tests where Java APIs are needed) with Ktor `MockEngine`, `InMemorySecureStorage
 - AC-38 (UI) `StorageUnavailable` shows the explanation and Close only (no code, no QR); `Expired` shows
   "Get new code", which triggers `retry()` on Enter/DirectionCenter.
 - AC-39 (UI) `Success` invokes `onSignedIn` exactly once; Cancel invokes `cancel()` and `onClose()`.
+- AC-39a (UI) On every device type **Copy code** puts exactly the user code on the clipboard and shows "Copied";
+  `ShowCode(connectionProblem = true)` shows the connection hint with the code still visible.
 - AC-40 The new `auth_*` strings exist in en and ru (covered by designsystem AC-17 parity test).
 
 **Build**

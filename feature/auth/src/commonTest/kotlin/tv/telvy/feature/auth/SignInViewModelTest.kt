@@ -67,6 +67,25 @@ class SignInViewModelTest {
     }
 
     @Test
+    fun ac35ConnectionProblemKeepsTheCodeOnScreen() = runTest {
+        val vm = viewModel()
+        vm.start()
+        runCurrent()
+        val code = awaiting(90)
+        repository.emit(code)
+        runCurrent()
+        assertEquals(false, assertIs<SignInUiState.ShowCode>(vm.state.value).connectionProblem)
+        repository.emit(code.copy(connectionProblem = true))
+        runCurrent()
+        val problem = assertIs<SignInUiState.ShowCode>(vm.state.value)
+        assertEquals(true, problem.connectionProblem)
+        assertEquals("ABCD-EFGH", problem.userCode)
+        repository.emit(code)
+        runCurrent()
+        assertEquals(false, assertIs<SignInUiState.ShowCode>(vm.state.value).connectionProblem)
+    }
+
+    @Test
     fun ac35MapsEveryError() = runTest {
         val cases = mapOf(
             AuthError.SecureStorageUnavailable to SignInErrorReason.StorageUnavailable,

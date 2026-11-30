@@ -5,7 +5,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.data.auth.AuthError
 import tv.telvy.data.auth.DeviceFlowState
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -110,6 +116,39 @@ class SignInScreenTest {
         }
     }
 
+    /** Bug fix: an explicit Copy button on every device type copies exactly the user code and confirms it. */
+    @Test
+    fun copyCodeButtonCopiesOnlyTheUserCode() {
+        DeviceType.entries.forEach { type ->
+            runComposeUiTest {
+                val clipboard = RecordingClipboard()
+                setContent {
+                    CompositionLocalProvider(LocalClipboard provides clipboard) {
+                        Device(type, 1920, 1080) { SignInContent(showCode, {}, {}) }
+                    }
+                }
+                onNodeWithText("Copy code").performClick()
+                waitUntil { clipboard.texts.isNotEmpty() }
+                assertEquals(listOf("ABCD-EFGH"), clipboard.texts, type.name)
+                onNodeWithText("Copied").assertExists()
+            }
+        }
+    }
+
+    /** Bug fix: repeated network failures while polling keep the code on screen with a hint (no error screen). */
+    @Test
+    fun connectionProblemShowsHintAndKeepsTheCode() = runComposeUiTest {
+        var problem by mutableStateOf(true)
+        setContent {
+            Device(DeviceType.Phone, 360, 800) { SignInContent(showCode.copy(connectionProblem = problem), {}, {}) }
+        }
+        onNodeWithText("No connection. Still waiting for the sign-in, check the network.").assertExists()
+        onNodeWithText("ABCD-EFGH").assertExists()
+        problem = false
+        waitForIdle()
+        assertEquals(0, count(SignInTags.CONNECTION_PROBLEM))
+    }
+
     /** AC-38: StorageUnavailable shows the explanation and Close only (no code, no QR). */
     @Test
     fun ac38StorageUnavailableShowsCloseOnly() = runComposeUiTest {
@@ -182,5 +221,18 @@ class SignInScreenTest {
         onNodeWithTag(SignInTags.CANCEL).performClick()
         waitUntil { repository.cancelled == 1 }
         assertEquals(1, closed)
+    }
+}
+
+/** Records the plain text of every entry set on it. */
+@OptIn(ExperimentalComposeUiApi::class)
+private class RecordingClipboard : Clipboard {
+    val texts = mutableListOf<String>()
+
+    override suspend fun getClipEntry(): ClipEntry? = null
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        val transferable = clipEntry?.nativeClipEntry as Transferable
+        texts += transferable.getTransferData(DataFlavor.stringFlavor) as String
     }
 }
