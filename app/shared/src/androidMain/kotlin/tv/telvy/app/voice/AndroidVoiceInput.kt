@@ -46,7 +46,7 @@ public class AndroidVoiceInput(private val context: Context, private val host: V
     }
 
     override suspend fun requestMicPermission(): MicPermissionResult = withContext(Dispatchers.Main.immediate) {
-        when (host.requestPermission(RECORD_AUDIO)) {
+        when (host.requestPermission(RECORD_AUDIO)?.await()) {
             true -> MicPermissionResult.Granted
             null -> MicPermissionResult.Denied
             // The system no longer asks once the rationale flag is false after a denial ("don't ask again").

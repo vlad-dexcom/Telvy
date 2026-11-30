@@ -83,8 +83,6 @@ import tv.telvy.feature.home.HomeScreen
 import tv.telvy.feature.home.HomeViewModel
 import tv.telvy.feature.library.LibraryScreen
 import tv.telvy.feature.library.LibraryViewModel
-import tv.telvy.feature.search.SearchRequest
-import tv.telvy.feature.search.SearchRequests
 import tv.telvy.feature.search.SearchScreen
 import tv.telvy.feature.search.SearchViewModel
 import tv.telvy.feature.update.UpdateBanner
@@ -190,56 +188,6 @@ internal fun TelvyAppContent(
             EscapeToBack(navController, backKeys, content)
         } else {
             SearchKeysToVoice(navController) { EscapeToBack(navController, backKeys, content) }
-        }
-    }
-}
-
-private val SearchKeys = setOf(Key.Search, Key.VoiceAssist)
-
-/**
- * voice-search §3.4: `Key.Search`/`Key.VoiceAssist` that no focused child consumed open Search and start voice input
- * on key up (from the player route too: it is left like with the Search menu item).
- */
-@Composable
-private fun SearchKeysToVoice(navController: NavController, content: @Composable () -> Unit) {
-    val pressed = remember { mutableSetOf<Key>() }
-    Box(
-        Modifier.onKeyEvent { event ->
-            if (event.key !in SearchKeys) return@onKeyEvent false
-            when (event.type) {
-                KeyEventType.KeyDown -> pressed += event.key
-                KeyEventType.KeyUp -> if (pressed.remove(event.key)) requestVoiceSearch(navController)
-            }
-            true
-        },
-    ) {
-        content()
-    }
-}
-
-/**
- * Remote key (voice-search §3.4): posts [SearchRequest.StartVoice] (resolved on the key press, never while composing);
- * [VoiceSearchNavigation] then shows Search, whose screen starts voice input. Without the hand-off it only opens Search.
- */
-private fun requestVoiceSearch(navController: NavController) {
-    val requests = KoinPlatform.getKoinOrNull()?.getOrNull<SearchRequests>()
-    if (requests != null) {
-        requests.post(SearchRequest.StartVoice)
-    } else {
-        navController.navigateToTopLevel(TopLevelDestination.Search)
-    }
-}
-
-/** A pending [SearchRequest.StartVoice] (from the remote key or MainActivity) navigates to Search. */
-@Composable
-private fun VoiceSearchNavigation(navController: NavController) {
-    LaunchedEffect(navController) {
-        val requests = KoinPlatform.getKoinOrNull()?.getOrNull<SearchRequests>() ?: return@LaunchedEffect
-        requests.pending.collect { request ->
-            val onSearch = navController.currentDestination?.hasRoute<SearchRoute>() == true
-            if (request == SearchRequest.StartVoice && !onSearch) {
-                navController.navigateToTopLevel(TopLevelDestination.Search)
-            }
         }
     }
 }

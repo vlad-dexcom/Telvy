@@ -62,7 +62,7 @@ import kotlin.test.assertTrue
 @Implements(className = "android.speech.SpeechRecognizerImpl", isInAndroidSdk = false)
 class CancelRecordingSpeechRecognizer : ShadowSpeechRecognizerImpl() {
     @Implementation
-    protected fun cancel() {
+    fun cancel() {
         cancels++
     }
 
@@ -121,7 +121,8 @@ class VoiceInputTest {
         return job
     }
 
-    private fun recognizer(): ShadowSpeechRecognizer = Shadow.extract(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+    private fun recognizer(): ShadowSpeechRecognizer =
+        Shadow.extract(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
 
     private fun results(text: String) = Bundle().apply {
         putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(text))
@@ -154,7 +155,8 @@ class VoiceInputTest {
         val intent = recognizer().lastRecognizerIntent
         assertEquals(RecognizerIntent.ACTION_RECOGNIZE_SPEECH, intent.action)
         assertEquals(base, intent.extras!!.keySet())
-        assertEquals(RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH, intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL))
+        val model = intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL)
+        assertEquals(RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH, model)
         assertTrue(intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
         assertEquals(1, intent.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 0))
         assertEquals(context.packageName, intent.getStringExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE))

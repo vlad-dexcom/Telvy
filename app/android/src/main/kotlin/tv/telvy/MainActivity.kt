@@ -60,14 +60,9 @@ public class MainActivity : ComponentActivity() {
      * voice-search §3.4: the remote search key opens Search with voice input (TelvyApp navigates on the request);
      * returning true keeps the legacy system search dialog from appearing.
      */
-    override fun onSearchRequested(searchEvent: SearchEvent?): Boolean = requestVoiceSearch()
+    override fun onSearchRequested(searchEvent: SearchEvent?): Boolean = postStartVoice()
 
-    override fun onSearchRequested(): Boolean = requestVoiceSearch()
-
-    private fun requestVoiceSearch(): Boolean {
-        getKoin().getOrNull<SearchRequests>()?.post(SearchRequest.StartVoice)
-        return true
-    }
+    override fun onSearchRequested(): Boolean = postStartVoice()
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
@@ -85,4 +80,10 @@ public class MainActivity : ComponentActivity() {
 
     private fun launcherIntent(): Intent =
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity::class.java)
+}
+
+/** voice-search §3.4: hands the remote search key to TelvyApp (optional in test graphs); always handled. */
+private fun MainActivity.postStartVoice(): Boolean {
+    getKoin().getOrNull<SearchRequests>()?.post(SearchRequest.StartVoice)
+    return true
 }

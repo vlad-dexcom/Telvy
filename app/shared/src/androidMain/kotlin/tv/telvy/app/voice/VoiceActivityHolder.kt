@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 
 /**
  * MainActivity-scoped part of voice input (voice-search §3.3, PlayerActivityHolder pattern): the RECORD_AUDIO
@@ -48,14 +49,14 @@ public class VoiceActivityHolder {
         sessions.toList().forEach { it.stop() }
     }
 
-    /** Shows the system prompt; null when no activity is attached. */
-    internal suspend fun requestPermission(permission: String): Boolean? {
+    /** Shows the system prompt and returns its pending result; null when no activity is attached. */
+    internal fun requestPermission(permission: String): Deferred<Boolean>? {
         val launcher = launcher ?: return null
         pending?.complete(false)
         val result = CompletableDeferred<Boolean>()
         pending = result
         launcher.launch(permission)
-        return result.await()
+        return result
     }
 
     internal fun register(session: VoiceSession) {

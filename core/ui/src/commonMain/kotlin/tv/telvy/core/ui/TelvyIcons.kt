@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.theme.TelvyTheme
 
 /**
- * Player and search icons (features-public §3.2.6; Mic: voice-search §3.2). Path data from Google Material Symbols (Outlined, 24 px),
- * Apache-2.0; see NOTICE.
+ * Player and search icons (features-public §3.2.6; Mic: voice-search §3.2). Path data from Google Material Symbols
+ * (Outlined, 24 px), Apache-2.0; see NOTICE.
  */
 public enum class TelvyIcon {
     Play,
