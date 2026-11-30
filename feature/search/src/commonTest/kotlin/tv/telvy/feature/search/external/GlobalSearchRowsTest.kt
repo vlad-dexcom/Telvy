@@ -28,7 +28,8 @@ class GlobalSearchRowsTest {
             ),
         )
 
-    private val channel = ContentItem.ChannelItem(Channel(ChannelId("UC" + "d".repeat(22)), "Ch", emptyList(), null), null, null)
+    private val channel =
+        ContentItem.ChannelItem(Channel(ChannelId("UC" + "d".repeat(22)), "Ch", emptyList(), null), null, null)
 
     /** AC-20: videos only, at most MAX_ROWS, allow-listed HTTPS thumbnails, `telvy://video/<id>` intent data. */
     @Test
@@ -51,7 +52,8 @@ class GlobalSearchRowsTest {
         val small = Thumbnail("https://i.ytimg.com/vi/x/default.jpg", 120, 90)
         val foreign = Thumbnail("https://evil.example.com/big.jpg", 1920, 1080)
         val cleartext = Thumbnail("http://i.ytimg.com/vi/x/hq.jpg", 1280, 720)
-        assertEquals(allowed.url, GlobalSearchRows.from(listOf(video(1, listOf(small, allowed, foreign)))).single().thumbnailUrl)
+        val best = GlobalSearchRows.from(listOf(video(1, listOf(small, allowed, foreign)))).single()
+        assertEquals(allowed.url, best.thumbnailUrl)
         assertNull(GlobalSearchRows.from(listOf(video(1, listOf(foreign, cleartext)))).single().thumbnailUrl)
         assertNull(GlobalSearchRows.from(listOf(video(1))).single().thumbnailUrl)
     }

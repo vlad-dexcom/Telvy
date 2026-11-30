@@ -15,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import tv.telvy.app.ExternalNavigation
 import tv.telvy.app.PlayerActivityHolder
 import tv.telvy.app.UiLanguageCache
 import tv.telvy.core.resources.Res
@@ -23,6 +24,7 @@ import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.data.updater.UpdateService
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import tv.telvy.feature.home.HomeViewModel
+import tv.telvy.feature.search.SearchRequests
 import tv.telvy.feature.update.UpdateViewModel
 import java.util.Locale
 import kotlin.test.AfterTest
@@ -46,6 +48,9 @@ class UiLanguageTest {
                     viewModel { HomeViewModel(FakeYouTubeSource()) }
                     single { PlayerActivityHolder() }
                     single { VideoBrandingProvider.None }
+                    // voice-search §3.5: the in-memory hand-offs TelvyApp observes.
+                    single { ExternalNavigation() }
+                    single { SearchRequests() }
                 },
             )
         }
