@@ -25,7 +25,8 @@ Android phones/tablets and Desktop:
 
 - Navigation, back stack, Back-key handling (`core/navigation`, `app-shells`).
 - Wiring the theme into `app/android` and `app/desktop` (`app-shells`). This task does not change app modules.
-- Image loading, video thumbnails, icons as vector assets, custom fonts (system fonts only).
+- Image loading, video thumbnails, icons as vector assets. (Custom fonts — bundled Manrope + Inter — were added by
+  [designsystem-v2](designsystem-v2.md) §3.3.)
 - Screen-specific components (video card content, player overlay, settings rows) — built in `feature/*`.
 - Locale-aware number/date formatting (plan §2 lists it under `core/resources`; deferred, see Resolved decisions).
 - Material 3 / `androidx.tv:tv-material` (see Resolved decisions).

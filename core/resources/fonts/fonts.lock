@@ -1,0 +1,19 @@
+# designsystem-v2 §3.3: provenance and integrity of the bundled fonts. Produced by subset.sh; verified by
+# FontIntegrityTest (designsystem-v2 AC-10) on every prePr. Update only together with subset.sh (see README.md).
+#
+# upstream <name> <url> <tag-or-commit> <sha256>
+upstream inter https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip v4.1 9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
+upstream manrope https://raw.githubusercontent.com/google/fonts/b31870aff700ab7a1d74fa0c6887d95beb9e0037/ofl/manrope/Manrope%5Bwght%5D.ttf b31870aff700ab7a1d74fa0c6887d95beb9e0037 3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6
+upstream manrope-ofl https://raw.githubusercontent.com/google/fonts/b31870aff700ab7a1d74fa0c6887d95beb9e0037/ofl/manrope/OFL.txt b31870aff700ab7a1d74fa0c6887d95beb9e0037 58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b
+upstream fonttools https://pypi.org/project/fonttools/4.69.1/ 4.69.1 20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835
+#
+# file <name> <sha256> <size> <family> <weight> <source>
+file inter_regular.ttf 3e1667f0e557479b861136f2cd10d63d39ad326af28606c6fd1d4bb9d3758be7 62184 Inter 400 Inter-4.1.zip!extras/ttf/Inter-Regular.ttf
+file inter_semibold.ttf 7cf50b117f69a1be313b4e027945735687890c84abc8e5682eeac620eb6e3577 63256 Inter 600 Inter-4.1.zip!extras/ttf/Inter-SemiBold.ttf
+file inter_bold.ttf fd9a4837bc16320232671000f4c815abd792fd06c91f4dbe7da4956787519da3 63100 Inter 700 Inter-4.1.zip!extras/ttf/Inter-Bold.ttf
+file manrope_semibold.ttf 47bfb6b831c5bced5ce2ecc1253999156693acec76f0259b9d5614b58d77d376 57324 Manrope 600 Manrope[wght].ttf@wght=600
+file manrope_bold.ttf 101a41c4ad06ae0ffb64013bf460cb5c1753286936a8c0870c622e4b619c7a59 57212 Manrope 700 Manrope[wght].ttf@wght=700
+file manrope_extrabold.ttf 48d6166d175c3ba06ac151710b4459fc1cde144dd64e94cdf5d33e1e38162121 57688 Manrope 800 Manrope[wght].ttf@wght=800
+#
+# Every file: unicodes U+0020-017F,U+0400-045F,U+0490-0491,U+2010-2027,U+2030-203A,U+00D7,U+2116,U+20AC,U+20BD,
+# U+2122,U+2190-2193,U+2212; features kern,liga,calt,tnum,case; all name IDs kept; hinting dropped.
