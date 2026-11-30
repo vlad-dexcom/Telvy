@@ -207,6 +207,16 @@ class LoungeChannelTest {
             val idle = server.outgoing.last { it.name == "nowPlaying" }
             assertEquals("", idle.fields["videoId"])
             assertEquals("0", idle.fields["state"])
+            // Nothing is reported while an unapproved device is in the lounge (P6); the state follows on Allow.
+            server.connectRemote("stranger", "S")
+            advance(1.seconds)
+            val blocked = server.outgoing.size
+            target.update { it.copy(videoId = VideoId("jNQXAC9IVRw"), state = RemotePlayState.Playing) }
+            advance(20.seconds)
+            assertEquals(blocked, server.outgoing.size)
+            remote.approve(requests.single().id)
+            advance(1.seconds)
+            assertEquals("jNQXAC9IVRw", server.outgoing.last { it.name == "nowPlaying" }.fields["videoId"])
         }
     }
 

@@ -159,6 +159,11 @@ class PairingPolicyTest {
             assertFalse(running.tainted)
             assertEquals(0, pairingState().pendingRegistrations)
             assertTrue(running.connected.isEmpty())
+            // The new identity never reuses the old token (it was bound to the old screen ID).
+            val binds = server.requests.filter { it.path == "bc/bind" }.map { it.query["loungeIdToken"] }
+            assertNotEquals(binds.first(), binds.last())
+            val stored = assertNotNull(storage.getString(RemoteStore.TOKEN))
+            assertNotEquals(binds.first(), stored.substringAfter("\"token\":\"").substringBefore("\""))
             // The denied ID joins the new identity: no prompt, blocked while present.
             server.connectRemote("attacker", "Attacker")
             settle()
@@ -264,6 +269,68 @@ class PairingPolicyTest {
         assertTrue(policy.commandsBlocked)
         policy.onLeave("a1")
         assertFalse(policy.commandsBlocked)
+        // Beyond the hard tracking cap the extra joins are untracked: blocked until an authoritative loungeStatus,
+        // even if every tracked member leaves.
+        val capped = PairingPolicy(PairingState(), emptyList(), Clock.System) { "r" }
+        val devices = (1..PairingPolicy.MAX_MEMBERS + 1).map {
+            LoungeDevice(null, "?k$it", "", RemoteDeviceKind.Unknown)
+        }
+        devices.forEach { capped.onJoin(it) }
+        devices.dropLast(1).forEach { capped.onLeave(it.rawKey) }
+        assertTrue(capped.commandsBlocked)
+        capped.onStatus(emptyList())
+        assertFalse(capped.commandsBlocked)
+    }
+
+    /** P1/P6: two sessions under one sender-chosen ID; one leave must not hide the other. */
+    @Test
+    fun ac28SecondSessionUnderTheSameIdKeepsBlocking() = runTest {
+        withRemote {
+            server.connectRemote("x", "X")
+            settle()
+            remote.dismiss(request("x").id)
+            server.connectRemote("x", "X")
+            server.disconnectRemote("x")
+            settle()
+            assertTrue(running.commandsBlocked)
+        }
+        val storage = InMemorySecureStorage()
+        val approvedP = ApprovedEntry("phone-P", "P", RemoteDeviceKind.Phone, 0)
+        RemoteStore(storage).savePairingState(PairingState(listOf(approvedP)))
+        withRemote(RemoteEnv(this, storage = storage)) {
+            server.connectRemote("phone-P", "Phone")
+            settle()
+            assertFalse(running.commandsBlocked)
+            // An attacker joins as P (prompted: P's join is no longer silent once an unknown session exists), then the
+            // real P leaves: the attacker's session is still there and still blocks.
+            server.connectRemote("stranger", "S")
+            settle()
+            remote.dismiss(request("stranger").id)
+            server.connectRemote("phone-P", "Phone")
+            settle()
+            assertTrue(request("phone-P").claimsApprovedId)
+            server.disconnectRemote("phone-P")
+            server.disconnectRemote("stranger")
+            settle()
+            assertTrue(running.commandsBlocked)
+            assertEquals(0, playCount())
+        }
+    }
+
+    /** V8 + P4: a device without a valid ID is unapproved, so it taints the identity like any unknown join. */
+    @Test
+    fun ac26InvalidIdDevicesBlockAndTaint() = runTest {
+        withRemote {
+            server.connectRemote("bad id!", "Bad")
+            settle()
+            assertTrue(requests.isEmpty())
+            assertTrue(running.commandsBlocked)
+            assertTrue(running.tainted)
+            assertTrue(pairingState().tainted)
+            server.disconnectRemote("bad id!")
+            settle()
+            assertTrue(running.commandsBlocked)
+        }
     }
 
     @Test

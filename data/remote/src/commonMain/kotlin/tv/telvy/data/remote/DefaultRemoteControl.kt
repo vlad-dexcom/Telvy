@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.common.Log
 import tv.telvy.core.security.SecureStorage
@@ -40,6 +41,7 @@ import tv.telvy.data.remote.api.RemoteDeviceId
 import tv.telvy.data.remote.api.RemoteError
 import tv.telvy.data.remote.api.RemoteResult
 import tv.telvy.data.remote.api.UnavailableReason
+import kotlin.concurrent.Volatile
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -75,6 +77,7 @@ public class DefaultRemoteControl(
     private var session: Session? = null
     private var linkCode: Pair<String, Instant>? = null
     private val linkCodeMutex = Mutex()
+    private val channelDispatcher = dispatchers.io.limitedParallelism(1)
 
     override val state: StateFlow<RemoteControlState> = mutableState.asStateFlow()
     override val pairingRequests: StateFlow<List<PairingRequest>> = mutableRequests.asStateFlow()
@@ -89,6 +92,13 @@ public class DefaultRemoteControl(
 
     private class Session(val policy: PairingPolicy, val reporter: StatusReporter) {
         val rotations = Channel<Unit>(Channel.CONFLATED)
+
+        /** Incremented by every rotation; work of an older identity is dropped (its channel may still deliver). */
+        var generation = 0
+
+        /** Outgoing state is withheld while commands are blocked (an unapproved member would receive it). */
+        @Volatile
+        var blocked = false
         var identity: ScreenIdentity? = null
         var token: LoungeToken? = null
         var channel: LoungeChannel? = null
@@ -159,7 +169,9 @@ public class DefaultRemoteControl(
 
     private suspend fun runSession(discoveryEnabled: Boolean): Unit = coroutineScope {
         val policy = PairingPolicy(store.pairingState(), store.denied(), clock, ::newId)
-        val reporter = StatusReporter(hub, clock) { messages -> session?.channel?.send(messages) }
+        val reporter = StatusReporter(hub, clock) { messages ->
+            session?.takeIf { !it.blocked }?.channel?.send(messages)
+        }
         val current = Session(policy, reporter)
         mutex.withLock {
             session = current
@@ -183,17 +195,17 @@ public class DefaultRemoteControl(
     }
 
     private suspend fun runIdentity(current: Session) {
-        setLounge(current, LoungeStatus.Connecting)
+        val generation = mutex.withLock { current.generation }
+        setLounge(current, generation, LoungeStatus.Connecting)
         val identity = try {
-            ensureIdentity()
+            ensureIdentity(current, generation)
         } catch (_: InvalidCredentialException) {
-            setLounge(current, LoungeStatus.Offline)
+            setLounge(current, generation, LoungeStatus.Offline)
             return
         }
-        current.identity = identity
         val tokens = object : TokenSource {
             override suspend fun current(): LoungeToken {
-                val cached = current.token ?: store.token()
+                val cached = current.token ?: store.token(identity.screenId)
                 if (cached != null && clock.now() < cached.expiration - TOKEN_REFRESH_MARGIN) {
                     current.token = cached
                     return cached
@@ -207,27 +219,34 @@ public class DefaultRemoteControl(
                 } catch (_: LoungeProtocolException) {
                     throw InvalidCredentialException()
                 }
-                store.saveToken(fresh)
-                current.token = fresh
+                mutex.withLock {
+                    // A token fetched for a rotated identity must never be stored for the new one.
+                    if (current.generation != generation) throw CancellationException("Identity rotated")
+                    store.saveToken(fresh, identity.screenId)
+                    current.token = fresh
+                }
                 return fresh
             }
         }
-        val channel = LoungeChannel(api, identity, tokens, random, { setLounge(current, it) }) { onMessage(it) }
-        current.channel = channel
+        val channel = LoungeChannel(api, identity, tokens, random, { setLounge(current, generation, it) }) {
+            onMessage(current, generation, it)
+        }
+        mutex.withLock { if (current.generation == generation) current.channel = channel }
         try {
-            channel.run()
+            // One thread per channel: its send and bind loops share AID/RID/ofs/session state.
+            withContext(channelDispatcher) { channel.run() }
         } finally {
-            current.channel = null
+            mutex.withLockNonCancellable { if (current.channel === channel) current.channel = null }
         }
     }
 
     /** The stored identity, or a new one (V1-validated `generate_screen_id` + a random lounge `device_id`). */
     @OptIn(ExperimentalUuidApi::class)
     @Suppress("ThrowsCount")
-    private suspend fun ensureIdentity(): ScreenIdentity {
+    private suspend fun ensureIdentity(current: Session, generation: Int): ScreenIdentity {
         var attempt = 0
         while (true) {
-            store.identity()?.let { return it }
+            store.identity()?.let { return adopt(current, generation, it) }
             try {
                 val screenId = try {
                     api.generateScreenId()
@@ -235,8 +254,12 @@ public class DefaultRemoteControl(
                     throw InvalidCredentialException()
                 }
                 val identity = ScreenIdentity(screenId, Uuid.random().toString())
-                store.saveIdentity(identity)
-                return identity
+                return mutex.withLock {
+                    if (current.generation != generation) throw CancellationException("Identity rotated")
+                    store.saveIdentity(identity)
+                    current.identity = identity
+                    identity
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: InvalidCredentialException) {
@@ -251,9 +274,19 @@ public class DefaultRemoteControl(
         }
     }
 
-    private suspend fun onMessage(message: LoungeMessage) {
+    private suspend fun adopt(current: Session, generation: Int, identity: ScreenIdentity): ScreenIdentity =
+        mutex.withLock {
+            if (current.generation != generation) throw CancellationException("Identity rotated")
+            current.identity = identity
+            identity
+        }
+
+    @Suppress("CyclomaticComplexMethod")
+    private suspend fun onMessage(source: Session, generation: Int, message: LoungeMessage) {
         mutex.withLock {
             val current = session ?: return
+            // Messages of a rotated identity's channel (still draining) never reach the new policy.
+            if (current !== source || current.generation != generation) return
             when (val inbound = LoungeCommands.map(message, hub.queue.value)) {
                 is Inbound.Command -> onCommand(current, inbound.command)
                 Inbound.QueryNowPlaying -> if (!current.policy.commandsBlocked) {
@@ -378,6 +411,8 @@ public class DefaultRemoteControl(
 
     /** P8/P10: closes the bind channel, drops the identity; the session loop then creates a new one. */
     private suspend fun rotate(current: Session, clearDenied: Boolean) {
+        current.generation++
+        current.channel = null
         store.clearIdentity()
         current.policy.rotate(clearDenied)
         current.identity = null
@@ -434,9 +469,14 @@ public class DefaultRemoteControl(
         }
     }
 
-    private fun setLounge(current: Session, status: LoungeStatus) {
-        current.lounge = status
-        publishAsync()
+    private fun setLounge(current: Session, generation: Int, status: LoungeStatus) {
+        scope.launch {
+            mutex.withLock {
+                if (current.generation != generation) return@withLock
+                current.lounge = status
+                publish()
+            }
+        }
     }
 
     private fun publishAsync() {
@@ -447,6 +487,12 @@ public class DefaultRemoteControl(
     private fun publish() {
         val current = session ?: return
         val policy = current.policy
+        val blocked = policy.commandsBlocked
+        if (current.blocked && !blocked) {
+            // Unblocked: the remotes get the current state they were not sent while blocked.
+            current.channel?.send(current.reporter.nowPlaying() + current.reporter.volume())
+        }
+        current.blocked = blocked
         mutableRequests.value = policy.requests
         mutableState.value = RemoteControlState.Running(
             lounge = current.lounge,

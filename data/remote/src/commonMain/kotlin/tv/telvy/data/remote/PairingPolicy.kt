@@ -36,7 +36,10 @@ internal data class PairingState(
 /** How a device currently in the lounge is treated (§3.4 P3–P9). Only [Silent] and [Allowed] do not block. */
 internal enum class MemberStatus { Silent, Allowed, Pending, Dismissed, Denied, Unprompted }
 
-internal class Member(val key: String, val device: RemoteDevice?, var status: MemberStatus, var requestId: String?)
+/** One sender ID in the lounge; [sessions] counts its joins, so one leave cannot hide a second session (P1). */
+internal class Member(val key: String, val device: RemoteDevice?, var status: MemberStatus, var requestId: String?) {
+    var sessions: Int = 1
+}
 
 /** What a policy call changed; the caller persists [persist] before it publishes [requestsChanged] (P2, P4). */
 internal data class PolicyEffect(val persist: Boolean = false, val requestsChanged: Boolean = false)
@@ -59,7 +62,9 @@ internal class PairingPolicy(
 
     private val members = LinkedHashMap<String, Member>()
     private val lastPrompt = HashMap<String, Instant>()
-    private var overflow = false
+
+    // A join beyond MAX_MEMBERS that could not be tracked; blocks until an authoritative loungeStatus (V10).
+    private var untracked = false
     private var lastVia: PairingVia = PairingVia.Unknown
 
     val connected: List<RemoteDevice> get() = members.values.mapNotNull { it.device }
@@ -79,7 +84,8 @@ internal class PairingPolicy(
 
     /** P6. */
     val commandsBlocked: Boolean
-        get() = overflow || members.values.any { it.status != MemberStatus.Silent && it.status != MemberStatus.Allowed }
+        get() = untracked || members.size > LoungeCommands.MAX_TRACKED_DEVICES ||
+            members.values.any { it.status != MemberStatus.Silent && it.status != MemberStatus.Allowed }
 
     fun isApproved(id: String): Boolean = state.approved.any { it.id == id }
 
@@ -95,39 +101,50 @@ internal class PairingPolicy(
     /** P1 delta: `remoteConnected`. A join of an ID already present is evaluated again (it may be a second device). */
     fun onJoin(device: LoungeDevice): PolicyEffect {
         val existing = members[device.rawKey]
-        if (existing != null && existing.status in Sticky) return PolicyEffect()
-        if (existing == null && members.size >= LoungeCommands.MAX_TRACKED_DEVICES) {
-            overflow = true
+        if (existing != null) {
+            existing.sessions++
+            if (existing.status in Sticky) return PolicyEffect()
+        } else if (members.size >= MAX_MEMBERS) {
+            untracked = true
             return PolicyEffect()
         }
-        return evaluate(device)
+        return evaluate(device, sessions = existing?.sessions ?: 1)
     }
 
+    /** A leave ends one session of the key; the member goes only when its last session left. */
     fun onLeave(rawKey: String): PolicyEffect {
-        val removed = members.remove(rawKey) ?: return PolicyEffect()
+        val member = members[rawKey] ?: return PolicyEffect()
+        if (--member.sessions > 0) return PolicyEffect()
+        members.remove(rawKey)
         requestVia.remove(rawKey)
-        if (members.size < LoungeCommands.MAX_TRACKED_DEVICES) overflow = false
-        return PolicyEffect(requestsChanged = removed.status == MemberStatus.Pending)
+        return PolicyEffect(requestsChanged = member.status == MemberStatus.Pending)
     }
 
-    /** P1: `loungeStatus` is authoritative. */
+    /** P1: `loungeStatus` is authoritative (members, their session counts, and the V10 overflow). */
     fun onStatus(devices: List<LoungeDevice>): PolicyEffect {
-        val keys = devices.map { it.rawKey }.toSet()
+        val counts = devices.groupingBy { it.rawKey }.eachCount()
         var effect = PolicyEffect()
-        members.keys.filter { it !in keys }.forEach { effect = effect + onLeave(it) }
-        overflow = keys.size > LoungeCommands.MAX_TRACKED_DEVICES
-        devices.distinctBy { it.rawKey }.filter { it.rawKey !in members }.forEach { effect = effect + onJoin(it) }
+        members.values.filter { it.key !in counts }.forEach {
+            it.sessions = 1
+            effect = effect + onLeave(it.key)
+        }
+        members.values.forEach { it.sessions = counts.getValue(it.key) }
+        untracked = counts.size > MAX_MEMBERS
+        devices.distinctBy { it.rawKey }.filter { it.rawKey !in members }.forEach { device ->
+            effect = effect + onJoin(device)
+            members[device.rawKey]?.sessions = counts.getValue(device.rawKey)
+        }
         return effect
     }
 
-    private fun evaluate(device: LoungeDevice): PolicyEffect {
+    private fun evaluate(device: LoungeDevice, sessions: Int): PolicyEffect {
         val id = device.id
         val remote = id?.let { RemoteDevice(RemoteDeviceId(it), device.name, device.kind) }
-        val member = Member(device.rawKey, remote, MemberStatus.Unprompted, null)
+        val member = Member(device.rawKey, remote, MemberStatus.Unprompted, null).also { it.sessions = sessions }
         members[device.rawKey] = member
         return when {
-            // V8: without a valid ID the device can never be approved; it just blocks.
-            id == null -> PolicyEffect()
+            // V8: without a valid ID the device can never be approved; it blocks and, being unknown, taints (P4).
+            id == null -> taint()
             id in denied -> {
                 member.status = MemberStatus.Denied
                 PolicyEffect()
@@ -138,6 +155,12 @@ internal class PairingPolicy(
             }
             else -> prompt(member, taint = !isApproved(id))
         }
+    }
+
+    private fun taint(): PolicyEffect {
+        if (state.tainted) return PolicyEffect()
+        state = state.copy(tainted = true)
+        return PolicyEffect(persist = true)
     }
 
     /** P3. */
@@ -203,7 +226,7 @@ internal class PairingPolicy(
         if (clearDenied) denied = emptyList()
         members.clear()
         requestVia.clear()
-        overflow = false
+        untracked = false
     }
 
     /** Settings "Forget": the device leaves the approved list; if it is connected it now blocks (no silent rejoin). */
@@ -228,6 +251,9 @@ internal class PairingPolicy(
 
     companion object {
         const val MAX_DENIED: Int = 32
+
+        /** Hard cap of remembered members; more than [LoungeCommands.MAX_TRACKED_DEVICES] already blocks (V10). */
+        const val MAX_MEMBERS: Int = 64
         private val Unblocking = setOf(MemberStatus.Silent, MemberStatus.Allowed)
         private val Sticky = setOf(MemberStatus.Pending, MemberStatus.Denied)
     }

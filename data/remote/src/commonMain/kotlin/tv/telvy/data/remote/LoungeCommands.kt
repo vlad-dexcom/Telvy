@@ -14,6 +14,9 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.data.remote.api.RemoteCommand
 import tv.telvy.data.remote.api.RemoteDeviceKind
 import tv.telvy.data.remote.api.RemoteQueue
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Duration
 
 /** A device as reported by `remoteConnected` / `loungeStatus`, after V8/V9. [id] is null when it fails V8. */
@@ -81,8 +84,11 @@ internal class LoungeStatusArgs(val devices: String? = null)
 internal class DeviceInfo(val deviceType: String? = null, val clientName: String? = null)
 
 /** §3.3 command allow-list and validation (V2–V6, V8–V9). Pure. */
+@OptIn(ExperimentalAtomicApi::class)
 @Suppress("TooManyFunctions", "ReturnCount")
 internal object LoungeCommands {
+    private val invalidKeys = AtomicLong(0)
+
     const val MAX_TRACKED_DEVICES: Int = 16
     private const val SCREEN_TYPE = "LOUNGE_SCREEN"
     private const val MAX_DEVICE_LIST = 64
@@ -199,12 +205,12 @@ internal object LoungeCommands {
         )
     }
 
-    /** Tracking key: the ID itself when valid; otherwise a short hash, so that a later disconnect still matches. */
-    fun rawKey(id: String?): String = when {
-        id == null -> "?"
-        Validation.isDeviceId(id) -> id
-        else -> "?" + id.hashCode().toUInt().toString(radix = 16)
-    }
+    /**
+     * Tracking key: the ID itself when valid. A device without a valid ID (V8) gets a unique key per join that no
+     * `remoteDisconnected` can match, so it keeps blocking until an authoritative `loungeStatus` drops it.
+     */
+    fun rawKey(id: String?): String =
+        if (id != null && Validation.isDeviceId(id)) id else "?" + invalidKeys.incrementAndFetch()
 
     private fun kind(deviceType: String?, app: String?): RemoteDeviceKind {
         val hint = "${deviceType.orEmpty()} ${app.orEmpty()}".lowercase()

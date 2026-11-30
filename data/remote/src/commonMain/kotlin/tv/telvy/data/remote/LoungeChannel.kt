@@ -64,7 +64,8 @@ internal class LoungeChannel(
             val currentToken = token ?: continue
             try {
                 api.send(identity, currentToken, current, rid++, aid, ofs, batch)
-                ofs += batch.size
+                // A new session started meanwhile has its own ofs (reset in connectAndPoll).
+                if (session === current) ofs += batch.size
             } catch (e: CancellationException) {
                 throw e
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {

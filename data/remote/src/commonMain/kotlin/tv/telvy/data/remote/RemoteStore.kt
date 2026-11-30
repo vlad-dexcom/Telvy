@@ -20,7 +20,7 @@ internal class LoungeToken(val token: String, val expiration: Instant) {
 }
 
 @Serializable
-private class StoredToken(val token: String, val expiration: Long)
+private class StoredToken(val token: String, val expiration: Long, val screenId: String = "")
 
 /**
  * All remote-control secrets, only in [SecureStorage] (§3.2, AC-5): `remote.screen_id`, `remote.device_id`,
@@ -42,12 +42,13 @@ internal class RemoteStore(private val storage: SecureStorage) {
         storage.putString(DEVICE_ID, identity.deviceId)
     }
 
-    suspend fun token(): LoungeToken? = decode(TOKEN, StoredToken.serializer())
-        ?.takeIf { Validation.isLoungeToken(it.token) }
+    /** The stored token, only if it was issued for [screenId] (a token of a rotated identity is never reused). */
+    suspend fun token(screenId: String): LoungeToken? = decode(TOKEN, StoredToken.serializer())
+        ?.takeIf { it.screenId == screenId && Validation.isLoungeToken(it.token) }
         ?.let { LoungeToken(it.token, Instant.fromEpochMilliseconds(it.expiration)) }
 
-    suspend fun saveToken(token: LoungeToken) {
-        put(TOKEN, json.encodeToString(StoredToken(token.token, token.expiration.toEpochMilliseconds())))
+    suspend fun saveToken(token: LoungeToken, screenId: String) {
+        put(TOKEN, json.encodeToString(StoredToken(token.token, token.expiration.toEpochMilliseconds(), screenId)))
     }
 
     suspend fun pairingState(): PairingState = decode(APPROVED, PairingState.serializer()) ?: PairingState()
