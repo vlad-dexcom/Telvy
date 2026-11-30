@@ -49,6 +49,6 @@ without the user. These files follow the publicly known message shapes and are m
 | `dial/m-search.synthetic.txt` | DIAL `M-SEARCH` |
 | `dial/launch-body.synthetic.txt` | `POST /apps/YouTube` body (`pairingCode`, `theme`, `v`, `t`, `dialLaunch`) |
 
-Open item for the PR-R2 manual checks (§4.8): record the phone side, document which device fields lounge members see
+**PENDING** (spec §4.8; PR-R2 merged without it by user decision), the open item for the manual checks: record the phone side, document which device fields lounge members see
 in `loungeStatus`, and confirm the DIAL `Origin` allow-list (§7 decision 5). The pairing policy (§3.4) assumes the
 worst case (IDs and names visible to every member) and does not depend on the answer.

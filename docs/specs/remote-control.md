@@ -899,6 +899,13 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
 
 ### 4.8 Manual checks (PR-R2 description)
 
+> **Status: PENDING** (user decision, 2026-11-30: PR-R2 is merged without them; they follow in a separate change).
+> Still open: (1) recording the phone side with the official YouTube app on Android (and iOS where available):
+> `remoteConnected`/`loungeStatus` fields, the commands it sends, DIAL `M-SEARCH`/`POST /apps/YouTube` and their real
+> `Origin` values (§7 decision 5; the allow-list in §3.6 stays exactly as specified until then, and any change needs a
+> spec update), and replacing the `.synthetic` fixtures; (2) every manual check below. The relay question of P1 is
+> already settled by a recording with a scripted sender (§7 decision 16). Remote control stays off by default.
+
 On the plan §5 device matrix where available (at least one Android TV device and one Desktop OS), with the official
 YouTube app on Android and iOS: Cast-button discovery on the same Wi-Fi; "Link with TV code"; first connection shows the
 prompt and nothing plays before Allow; play, pause, seek, volume, next/previous, adding to queue; Deny removes
