@@ -4,9 +4,11 @@ import com.sun.jna.Memory
 import com.sun.jna.Pointer
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
+import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.thread
+import kotlin.concurrent.withLock
 import kotlin.concurrent.write
 
 /**
@@ -33,6 +35,18 @@ internal class MpvHandle(
     @Volatile
     var logListener: ((level: String, prefix: String, text: String) -> Unit)? = null
 
+    /**
+     * Every client call holds the read lock and is a no-op once [destroy] started, so a late caller (ticker, event
+     * handler, test) can never touch a freed `mpv_handle`. [destroy] takes the write lock for `mpv_terminate_destroy`.
+     */
+    private val guard = ReentrantReadWriteLock()
+
+    // Live render contexts and how to ask their owner to free them. libmpv aborts in mpv_terminate_destroy() if a
+    // render context still exists ("Broken API use: mpv_render_context_free() not called"), so [destroy] waits here.
+    private val renderLock = ReentrantLock()
+    private val renderFreed = renderLock.newCondition()
+    private val renderContexts = HashMap<Pointer, () -> Unit>()
+
     private val eventThread: Thread
 
     init {
@@ -47,7 +61,8 @@ internal class MpvHandle(
 
     private fun eventLoop() {
         while (!destroyed) {
-            val event = MpvEvent(lib.mpv_wait_event(ctx, -1.0))
+            // Under the guard: [destroy] wakes this call and then waits for it before it may free the handle.
+            val event = MpvEvent(alive(null) { lib.mpv_wait_event(ctx, -1.0) } ?: return)
             when (event.eventId) {
                 MpvLib.EVENT_SHUTDOWN -> return
                 MpvLib.EVENT_LOG_MESSAGE -> event.data?.let { forwardLog(MpvEventLogMessage(it)) }
@@ -70,12 +85,6 @@ internal class MpvHandle(
             else -> Log.d(LogTag) { "[$prefix] $text" }
         }
     }
-
-    /**
-     * Every client call holds the read lock and is a no-op once [destroy] started, so a late caller (ticker, event
-     * handler, test) can never touch a freed `mpv_handle`. [destroy] takes the write lock for `mpv_terminate_destroy`.
-     */
-    private val guard = ReentrantReadWriteLock()
 
     private inline fun <T> alive(dead: T, block: () -> T): T = guard.read { if (destroyed) dead else block() }
 
@@ -116,18 +125,45 @@ internal class MpvHandle(
         alive(Unit) { lib.mpv_observe_property(ctx, id, name, format) }
     }
 
-    /** Raw handle for calls that must happen while alive (stream callback registration, render contexts). */
-    fun <T> withCtx(dead: T, block: (Pointer) -> T): T = alive(dead) { block(ctx) }
+    /**
+     * Creates a render context with [create] while the handle is alive and registers it; null once [destroy] started.
+     * [requestClose] must make the owner free it soon (without blocking): [destroy] calls it and waits for the free.
+     */
+    fun createRenderContext(requestClose: () -> Unit, create: (Pointer) -> Pointer?): Pointer? = alive(null) {
+        create(ctx)?.also { renderContext -> renderLock.withLock { renderContexts[renderContext] = requestClose } }
+    }
 
+    /** Frees a context from [createRenderContext] with [free] (also allowed while [destroy] waits for it). */
+    fun freeRenderContext(renderContext: Pointer, free: (Pointer) -> Unit) {
+        try {
+            free(renderContext)
+        } finally {
+            renderLock.withLock {
+                renderContexts.remove(renderContext)
+                renderFreed.signalAll()
+            }
+        }
+    }
+
+    val liveRenderContexts: Int get() = renderLock.withLock { renderContexts.size }
+
+    /**
+     * Strict teardown order (spec §3.5 lifecycle): (1) reject every later client call and render-context creation,
+     * (2) wake the event thread, (3) wait for in-flight client calls, (4) ask every render context owner to free its
+     * context and wait until all are freed, (5) join the event thread, (6) `mpv_terminate_destroy`. No timeouts:
+     * destroying the core earlier aborts the process. Must not be called on a render thread.
+     */
     fun destroy() {
         synchronized(this) {
             if (destroyed) return
             destroyed = true
         }
-        // The handle must not be used by the event thread while it is destroyed: stop the loop first.
         lib.mpv_wakeup(ctx)
-        if (Thread.currentThread() != eventThread) eventThread.join(JOIN_TIMEOUT_MS)
-        // Waits for in-flight client calls (read lock holders) before the handle is freed.
+        val owners = guard.write { renderLock.withLock { renderContexts.values.toList() } }
+        owners.forEach { it() }
+        renderLock.withLock { while (renderContexts.isNotEmpty()) renderFreed.await() }
+        // The last event's data stays valid only until the next mpv call on this handle: let its handler finish.
+        if (Thread.currentThread() != eventThread) eventThread.join()
         guard.write { lib.mpv_terminate_destroy(ctx) }
     }
 
@@ -138,7 +174,6 @@ internal class MpvHandle(
     private companion object {
         const val DOUBLE_SIZE = 8L
         const val LONG_SIZE = 8L
-        const val JOIN_TIMEOUT_MS = 5_000L
         const val MPV_ERROR_UNINITIALIZED = -3
     }
 }

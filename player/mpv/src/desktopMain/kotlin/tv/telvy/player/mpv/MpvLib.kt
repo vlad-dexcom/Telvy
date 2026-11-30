@@ -127,6 +127,7 @@ internal interface MpvLib : Library {
         const val RENDER_PARAM_OPENGL_FBO = 3
         const val RENDER_PARAM_FLIP_Y = 4
         const val RENDER_PARAM_ADVANCED_CONTROL = 10
+        const val RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 12
         const val RENDER_PARAM_SW_SIZE = 17
         const val RENDER_PARAM_SW_FORMAT = 18
         const val RENDER_PARAM_SW_STRIDE = 19
