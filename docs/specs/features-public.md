@@ -710,7 +710,7 @@ so other keys still reach the FocusSystem.
 
 - **Overlay** (look: [player-overlay-restyle](player-overlay-restyle.md) §3.3): one warm gradient scrim
   (`colors.scrim` at the top and bottom edges, clear between the panels; no blur). Top: title (`LocalVideoBranding`
-  title once it arrives, third-party §3.6.3) and channel. Bottom: a large gold circular play/pause, Start over,
+  title once it arrives, third-party §3.6.3) and channel. Bottom: a large gold circular play/pause, Start over (skip-to-start icon),
   −10 s, +10 s, next (when available), **Details** (when `onOpenDetails` is non-null, i.e. TV: pauses, then opens
   `VideoRoute` with description, chapters and related), then at the end settings, subtitles, PiP and fullscreen
   when the hooks are non-null (round icon buttons). Under it the chapter/time line (current chapter title, LIVE

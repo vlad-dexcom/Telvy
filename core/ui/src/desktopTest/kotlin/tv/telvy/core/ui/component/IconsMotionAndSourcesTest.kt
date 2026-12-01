@@ -71,7 +71,8 @@ class IconsMotionAndSourcesTest {
             "SearchFilled", "LibraryFilled", "SettingsFilled", "Check", "ArrowBack",
         )
         val added = listOf("Warning", "ContentCopy", "SystemUpdate", "Refresh")
-        assertEquals(before + added, TelvyIcon.entries.map { it.name })
+        // SkipPrevious: the player's Start over (library §3.7, after screens-restyle).
+        assertEquals(before + added + "SkipPrevious", TelvyIcon.entries.map { it.name })
         // Reused by the restyled screens, not redefined (Check: player-overlay-restyle).
         listOf("Play", "History", "Close", "Check", "ChevronRight", "Info", "Error", "Login").forEach {
             assertTrue(it in before, it)

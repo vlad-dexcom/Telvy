@@ -11,9 +11,13 @@ import tv.telvy.data.youtube.api.WatchProgress
  * The account's watch progress last seen on feed tiles, per account and video, in memory only (innertube §8). The TV
  * `next` response carries no resume overlay for the requested video itself, so `videoState` falls back to this. Tiles
  * without progress change nothing (not every shelf draws the overlay); the oldest entries are dropped beyond
- * [capacity].
+ * [capacity]. Entries of an account are dropped when it is signed out or removed ([retainAccounts]); [isListed] is
+ * checked under the same lock, so a feed answered for an account that was just signed out is not remembered.
  */
-internal class ProgressMemo(private val capacity: Int = DEFAULT_CAPACITY) {
+internal class ProgressMemo(
+    private val isListed: (accountId: String) -> Boolean = { true },
+    private val capacity: Int = DEFAULT_CAPACITY,
+) {
     private val mutex = Mutex()
     private val entries = LinkedHashMap<Pair<String, VideoId>, WatchProgress>()
 
@@ -26,6 +30,7 @@ internal class ProgressMemo(private val capacity: Int = DEFAULT_CAPACITY) {
         }
         if (videos.isEmpty()) return
         mutex.withLock {
+            if (!isListed(accountId)) return
             for ((video, progress) in videos) {
                 val key = accountId to video
                 entries.remove(key)
@@ -33,6 +38,11 @@ internal class ProgressMemo(private val capacity: Int = DEFAULT_CAPACITY) {
             }
             while (entries.size > capacity) entries.remove(entries.keys.first())
         }
+    }
+
+    /** Drops the entries of every account not in [accountIds] (library §3.3: nothing outlives a sign-out). */
+    suspend fun retainAccounts(accountIds: Set<String>) {
+        mutex.withLock { entries.keys.removeAll { it.first !in accountIds } }
     }
 
     suspend fun get(accountId: String, video: VideoId): WatchProgress? = mutex.withLock { entries[accountId to video] }

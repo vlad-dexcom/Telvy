@@ -248,9 +248,11 @@ private fun PlayPause(state: PlayerUiState, actions: PlayerActions, playPauseFoc
     )
 }
 
+/** Start over (library §3.7): a skip-to-start icon button; seeks to 0. */
 @Composable
 private fun StartOverButton(actions: PlayerActions) {
-    TextAction(
+    IconAction(
+        TelvyIcon.SkipPrevious,
         stringResource(Res.string.player_start_over),
         PlayerTags.START_OVER,
         actions.withActivity(actions.viewModel::startOver),
@@ -318,7 +320,7 @@ private fun IconAction(icon: TelvyIcon, description: String, tag: String, onClic
     TelvyIconButton(icon = icon, contentDescription = description, onClick = onClick, modifier = Modifier.testTag(tag))
 }
 
-/** Start over / Details (§3.3.1): pill `TelvyButton(Secondary)` as tall as the standard icon button. */
+/** Details (§3.3.1): pill `TelvyButton(Secondary)` as tall as the standard icon button. */
 @Composable
 private fun TextAction(label: String, tag: String, onClick: () -> Unit) {
     TelvyButton(

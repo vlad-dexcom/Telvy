@@ -33,7 +33,8 @@ This task also implements features-public §7 decision 8 ("`library` owns histor
   watched fraction × duration is used (innertube §7 decision 10). A local entry before `MinResume` (a playback
   stopped right at its start) does not count, so it never hides the account's progress.
 - **Local rows** are owned by an identity (guest, or a hash of the account ID). One identity never sees or resumes
-  another identity's rows. Rows of an account are deleted when that account is signed out (§3.3).
+  another identity's rows. Rows of an account are deleted when that account is signed out (§3.3), and so is the
+  account's in-memory feed-tile progress in InnerTube (innertube §8 note 6).
 
 Cross-cutting requirements are the same as features-public §1, and they are normative here:
 
@@ -416,8 +417,8 @@ flow changes as follows. `features-public.md` is updated in the same PR.
    - On `ItemEnded` it calls `finish(duration)`. In `onCleared` it calls `finish(lastPosition)`; that is a no-op if
      the item already ended. Autoplay replacement clears the VM, so it also calls `finish`.
    - A `SourceExpired` reload keeps the same recording.
-3. **Start over**: while `resumedFrom != null`, the overlay shows a **Start over** button (`player_start_over`)
-   after play/pause. `startOver()` seeks to 0, forwards `onSeek` and clears `resumedFrom`. A transient localized
+3. **Start over**: while `resumedFrom != null`, the overlay shows a **Start over** icon button after play/pause
+   (`TelvyIcon.SkipPrevious`, content description `player_start_over`, player-overlay-restyle §3.3.1 and decision 12). `startOver()` seeks to 0, forwards `onSeek` and clears `resumedFrom`. A transient localized
    message "Resumed at m:ss" (`player_resumed_at`) is shown once when playback starts from a resume position.
 
 ### 3.8 Koin wiring (`:app:shared`)
@@ -425,7 +426,7 @@ flow changes as follows. `features-public.md` is updated in the same PR.
 A new `libraryModule`, included by `appModules()` after `authModule`, binds:
 
 - `single<AuthenticatedYouTube>`: `InnerTubeFactory.create(null, get<NetworkConfig>(),
-  InnerTubeConfig(languageTag, country), authRepository, authRepository)` with the single `DefaultAuthRepository`
+  InnerTubeConfig(languageTag, country), authRepository, authRepository, …, scope = appScope)` with the single `DefaultAuthRepository`
   (innertube §6). Locale and country use the same rule as `youtubeModule`. The instance owns its client, which is
   never bound or shared.
 - `single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }`
@@ -604,8 +605,9 @@ features-public TV/Phone/Desktop window sizes. Code that triggers `Log.w`/`Log.e
   forwarded at most once per second. `seekBy`, `seekTo`, `skipSegment` and `startOver` each produce one `Seek`.
   `ItemEnded` produces `Finish(duration)`. Clearing the VM after the end produces no second `Finish`, and clearing it
   mid-playback produces `Finish(lastPosition)`. A `SourceExpired` reload produces no second `Started`.
-- AC-31 (UI, TV and Desktop) **Start over** is shown in the overlay only while `resumedFrom != null`. Activating it
-  seeks to 0 (asserted on `FakePlayerController.commands`) and hides the button. The "Resumed at 2:05" message is
+- AC-31 (UI, TV, Desktop and Phone) **Start over** is shown in the overlay only while `resumedFrom != null`, as a
+  round icon button with the localized `player_start_over` description and no text, focusable with D-pad on TV
+  (focus ring). Activating it seeks to 0 (asserted on `FakePlayerController.commands`) and hides the button. The "Resumed at 2:05" message is
   shown once.
 - AC-32 End to end (`TelvyApp` with fakes, Desktop): play a video to 2:05, go back, and open it again from the
   Library History card (guest). The second `load` uses 125 s, and History lists the video first with progress.

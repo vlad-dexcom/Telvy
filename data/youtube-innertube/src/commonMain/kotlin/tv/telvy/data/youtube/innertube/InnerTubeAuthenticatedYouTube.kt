@@ -1,5 +1,7 @@
 package tv.telvy.data.youtube.innertube
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +49,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     private val dispatchers: DispatcherProvider,
     private val clock: Clock,
     initialConfig: InnerTubeConfig,
+    scope: CoroutineScope?,
 ) : AuthenticatedYouTube {
     private class Locale(val language: String, val country: String)
 
@@ -54,7 +57,12 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     private var locale = Locale(initialConfig.languageTag, initialConfig.country)
     private val watchtimeInterval: Duration = initialConfig.watchtimeInterval
     private val locks = KeyedMutex()
-    private val progressMemo = ProgressMemo()
+    private val progressMemo = ProgressMemo(isListed = accounts::isListed)
+
+    init {
+        // Forget the progress of signed-out or removed accounts at once (innertube §8 note 6, library §3.3).
+        scope?.launch { accounts.listedAccountIds().collect { progressMemo.retainAccounts(it) } }
+    }
 
     /** Changes hl/gl for subsequent requests. */
     public fun updateLocale(languageTag: String, country: String) {

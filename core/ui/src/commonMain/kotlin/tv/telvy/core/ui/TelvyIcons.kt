@@ -22,7 +22,7 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
  * Player and search icons (features-public §3.2.6; Mic: voice-search §3.2), card, header and state icons
  * (cards-and-rows-restyle §3.6), navigation: navigation-restyle §3.6 (outlined `FILL 0` and `*Filled` `FILL 1`
  * variants), menu icons Check and ArrowBack (player-overlay-restyle §3.1), dialogs/notices/sign-in/update/library
- * (screens-restyle §3.4). Path data from Google Material Symbols
+ * (screens-restyle §3.4), Start over SkipPrevious (library §3.7). Path data from Google Material Symbols
  * (Outlined, 24 px), Apache-2.0; see NOTICE.
  */
 public enum class TelvyIcon {
@@ -62,6 +62,7 @@ public enum class TelvyIcon {
     ContentCopy,
     SystemUpdate,
     Refresh,
+    SkipPrevious,
 }
 
 /** Icon tinted with [tint] (default `onSurface`). Decorative when [contentDescription] is null. */
@@ -176,5 +177,7 @@ internal object TelvyIcons {
         TelvyIcon.SystemUpdate -> "M280-40q-33 0-56.5-23.5T200-120v-720q0-33 23.5-56.5T280-920h400q33 0 56.5 23.5T760-840v720q0 33-23.5 56.5T680-40H280Zm0-120v40h400v-40H280Zm0-80h400v-480H280v480Zm200-80L320-480l56-56 64 62v-166h80v166l64-62 56 56-160 160ZM280-800h400v-40H280v40Zm0 0v-40 40Zm0 640v40-40Z"
         // refresh
         TelvyIcon.Refresh -> "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"
+        // skip_previous
+        TelvyIcon.SkipPrevious -> "M220-240v-480h80v480h-80Zm520 0L380-480l360-240v480Zm-80-240Zm0 90v-180l-136 90 136 90Z"
     }
 }
