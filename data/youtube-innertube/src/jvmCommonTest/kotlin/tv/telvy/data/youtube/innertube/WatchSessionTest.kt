@@ -2,11 +2,15 @@
 
 package tv.telvy.data.youtube.innertube
 
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.common.UnavailableReason
@@ -62,6 +66,41 @@ class WatchSessionTest {
         )
     }
 
+    /**
+     * Regression: YouTube answers the Cobalt identity's `player` with `UNPLAYABLE` and no `playbackTracking`, so no
+     * watch session ever started. `player` goes out as the TV player identity (body and User-Agent) with the UTC day
+     * number as `signatureTimestamp`; other endpoints keep the Cobalt identity.
+     */
+    @Test
+    fun ac22PlayerIsSentAsTheTvPlayerIdentityWithASignatureTimestamp() = envTest {
+        signIn("a")
+        load("player", "history")
+        val youtube = youtube()
+        youtube.startWatchSession(Synthetic.video(1)).success()
+        youtube.history().success()
+
+        val (player, browse) = innerTube
+        val body = Json.parseToJsonElement(player.body!!).jsonObject
+        val client = body.getValue("context").jsonObject.getValue("client").jsonObject
+        assertEquals(
+            mapOf(
+                "clientName" to "TVHTML5",
+                "clientVersion" to "5.20260707",
+                "deviceMake" to "Samsung",
+                "deviceModel" to "UKS9800",
+                "osName" to "Tizen",
+                "osVersion" to "2.4.0",
+                "userAgent" to SAMSUNG_UA,
+            ),
+            client.filterKeys { it != "hl" && it != "gl" }.mapValues { it.value.jsonPrimitive.content },
+        )
+        val sts = body.getValue("playbackContext").jsonObject.getValue("contentPlaybackContext").jsonObject
+            .getValue("signatureTimestamp").jsonPrimitive.content
+        assertEquals("20833", sts, "UTC day of the test clock (1_800_000_000 s)")
+        assertEquals(listOf(SAMSUNG_UA), player.headers.getAll(HttpHeaders.UserAgent))
+        assertEquals(listOf(TvClient.USER_AGENT), browse.headers.getAll(HttpHeaders.UserAgent))
+    }
+
     @Test
     fun ac22StartSendsOnlyThePlayerRequest() = envTest {
         signIn("a")
@@ -105,7 +144,7 @@ class WatchSessionTest {
             assertEquals(cpn, q["cpn"])
             assertEquals("2", q["ver"])
             assertEquals("TVHTML5", q["c"])
-            assertEquals(TvClient.VERSION, q["cver"])
+            assertEquals("5.20260707", q["cver"])
             assertEquals("213.000", q["len"])
             assertEquals("synthVid001", q["docid"])
         }
@@ -264,5 +303,10 @@ class WatchSessionTest {
 
     private fun assertNotSignedIn(error: AppError) {
         assertEquals(AuthRequiredReason.NotSignedIn, assertIs<AppError.AuthRequired>(error).reason)
+    }
+
+    private companion object {
+        const val SAMSUNG_UA = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) " +
+            "Version/2.4.0 TV Safari/538.1"
     }
 }

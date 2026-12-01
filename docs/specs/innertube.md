@@ -182,6 +182,18 @@ internal object TvClient {
     const val USER_AGENT: String = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold " +
         "(unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
     const val BASE_URL: String = "https://www.youtube.com/youtubei/v1/"
+
+    /** Identity of the `player` call only (the yt-dlp `tv_samsung` client, Nov 2026); also `cver` of pings. */
+    object Player {
+        const val VERSION: String = "5.20260707"
+        const val DEVICE_MAKE: String = "Samsung"
+        const val DEVICE_MODEL: String = "UKS9800"
+        const val OS_NAME: String = "Tizen"
+        const val OS_VERSION: String = "2.4.0"
+        const val USER_AGENT: String = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 " +
+            "(KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+        fun signatureTimestamp(now: Instant): Long  // UTC day number of `now`
+    }
 }
 
 public data class InnerTubeConfig(
@@ -246,6 +258,15 @@ that fails such a request instead of sending it bare; it changes the auth plugin
 
 **Requests.** Each request is a `POST {BASE_URL}{endpoint}?prettyPrint=false` with a JSON body
 `{"context":{"client":{"clientName":NAME,"clientVersion":VERSION,"hl":…,"gl":…}}, …}` and `User-Agent: USER_AGENT`.
+`player` is the exception: it goes out as `TvClient.Player`, with `clientVersion`, `deviceMake`, `deviceModel`,
+`osName`, `osVersion` and `userAgent` from `TvClient.Player` in `context.client`, `User-Agent: TvClient.Player.USER_AGENT`,
+and `playbackContext.contentPlaybackContext.signatureTimestamp`. Since mid-2026 YouTube answers the Cobalt identity's
+authenticated `player` (and any `player` without a recent `signatureTimestamp`) with `UNPLAYABLE` "The page needs to be
+reloaded" and no `playbackTracking` (yt-dlp issue 17389, fixed there by the `tv_samsung` client); this was the reason
+Telvy's watch progress never reached the account's YouTube history. `signatureTimestamp` is the UTC day number of
+the current time: the player JS carries the day number of its build, and YouTube rejects stale values (one 2 years
+old was refused) but accepts recent and slightly future ones (checked: 48 days old to 32 days ahead, Dec 2026). The
+value is computed rather than read from the TV player JS, so nothing is fetched at runtime (§7 decision 9).
 `hl` is `languageTag` mapped to YouTube's language list (`youTubeHl`): the plain language ("ru-US" → "ru"), except
 YouTube's regional variants (`en-GB`, `en-IN`, `es-419`, `es-US`, `fr-CA`, `pt-BR`, `pt-PT`, `sr-Latn`, `zh-CN`/`-HK`/`-TW`;
 `zh` → `zh-CN`) and its legacy codes (`he` → `iw`, `nb`/`nn` → `no`); empty/invalid → `en`. YouTube answers any other
@@ -270,7 +291,7 @@ YouTube needs a different browse ID.
 | `videoState` | `next` | `videoId` |
 | `setRating` | `like/like`, `like/dislike`, `like/removelike` | `target: {videoId}` |
 | `subscribe` / `unsubscribe` | `subscription/subscribe`, `subscription/unsubscribe` | `channelIds: [id]` |
-| `startWatchSession` | `player` | `videoId`; only `playbackTracking` is read |
+| `startWatchSession` | `player` | `videoId`, `playbackContext.contentPlaybackContext.signatureTimestamp`, as `TvClient.Player` (see above); only `playbackTracking` is read |
 
 Read endpoints (`browse`, `next`, `player`, `get_add_to_playlist`) are marked with `retryNonIdempotent()` (core
 network retry policy). Mutations are never retried automatically. Playback-stats pings are `GET`s, which the core
@@ -335,12 +356,13 @@ is never logged.
 
 **Watch history writes (`startWatchSession`).**
 
-1. The module calls `player` as the account and reads `playbackTracking.videostatsPlaybackUrl.baseUrl` and
+1. The module calls `player` as the account (as `TvClient.Player`, see "Requests") and reads `playbackTracking.videostatsPlaybackUrl.baseUrl` and
    `playbackTracking.videostatsWatchtimeUrl.baseUrl`. Missing → `Failure(Unavailable(Unsupported))`. If a URL fails
    validation (below) → `Failure(AppError.Security)`. Neither case sends any further request.
 2. It generates `cpn` as 16 characters from `[A-Za-z0-9_-]`, from `Crypto.randomBytes` (one per session).
 3. On the first `onProgress(isPlaying = true)` it sends one GET to the playback URL with `ver=2`, `cpn`, `cmt`
-   (seconds) and the client name/version parameters the TV client sends.
+   (seconds) and the client name/version parameters the TV client sends (`c=TVHTML5`, `cver=TvClient.Player.VERSION`,
+   the client the tracking URLs were issued to).
 4. While playing, it sends a GET to the watch-time URL with `ver=2`, `cpn`, `cmt`, `st`/`et` (the watched segment
    since the last ping), `state=playing`, and `len` when known. Pings go at most every `watchtimeInterval` of virtual
    time. There is also an immediate ping on a pause transition, on `onSeek`, and from `finish` (`final=1`). Nothing
@@ -383,7 +405,8 @@ a call cancels its in-flight request.
 **Logging.** The module logs only endpoint names, HTTP status codes, durations and renderer types. It never logs
 bodies, continuation tokens, `cpn`, tracking URLs, video titles, channel names, or account identifiers. Ping requests
 (marked by a request attribute, and any `/api/stats/` path on either allowed host) are excluded from core-network
-HTTP logging (a filter added to its `Logging` plugin), because their URLs carry `cpn` and tracking parameters. The client's `User-Agent` is always `TvClient.USER_AGENT`.
+HTTP logging (a filter added to its `Logging` plugin), because their URLs carry `cpn` and tracking parameters. The client's `User-Agent` is `TvClient.USER_AGENT`, except `player`
+(`TvClient.Player.USER_AGENT`).
 
 ### 3.4 `:data:youtube-testing` additions (package `tv.telvy.data.youtube.testing`)
 
@@ -497,7 +520,9 @@ endpoints and the InnerTube fixtures. They also use `RecordingLogSink`, `TestDis
 
 **Watch history writes**
 - AC-22 `startWatchSession` sends one `player` request (as the account) and nothing else until the first
-  `onProgress`. Missing `playbackTracking` → `Unavailable(Unsupported)`.
+  `onProgress`. Missing `playbackTracking` → `Unavailable(Unsupported)`. The `player` request carries the
+  `TvClient.Player` client fields and User-Agent and the UTC day number as `signatureTimestamp`; other endpoints keep
+  the Cobalt identity.
 - AC-23 With virtual time: `onProgress` every second for 35 s of playing sends one playback ping and watch-time pings
   no more often than `watchtimeInterval`. Pause, then `onSeek`, then `finish`, each sends one immediate ping.
   `finish` carries `final=1`, and a second `finish` sends nothing. All pings share one 16-character `cpn` of the
@@ -514,7 +539,7 @@ endpoints and the InnerTube fixtures. They also use `RecordingLogSink`, `TestDis
 - AC-28 Cancelling a call blocked in `MockEngine` cancels the engine request within 1 s and propagates
   `CancellationException`. All work runs on `DispatcherProvider.io`.
 - AC-29 `updateLocale` changes `hl`/`gl` in subsequent request bodies (`hl` mapped by `youTubeHl`, e.g. "ru-US" → "ru"). `clientName`/`clientVersion` equal
-  `TvClient` constants. No public API, constructor or config field accepts a client name, version, host or base URL.
+  `TvClient` constants (`TvClient.Player` for `player`). No public API, constructor or config field accepts a client name, version, host or base URL.
 
 **Logs, fixtures, fakes (§3.8)**
 - AC-30 Running the whole suite with `Log.minLevel = Verbose` and network `HttpLogLevel.Headers`, `RecordingLogSink`
@@ -626,7 +651,7 @@ All proposals below were accepted by the coordinator on behalf of the user.
    `player` work without BotGuard tokens (SmartTube does this), and `player` is used only for `playbackTracking`. If
    recording shows `player` refusing without a PoToken, `startWatchSession` returns `Unavailable(BotCheck)`, and
    integrating `PoTokenProvider` is raised as a follow-up instead of being added silently.
-9. **TV client version and browse IDs drift.** *Decision:* pin `TvClient.VERSION`/`USER_AGENT` and the browse IDs as
+9. **TV client version and browse IDs drift.** *Decision:* pin `TvClient.VERSION`/`USER_AGENT`, `TvClient.Player` and the browse IDs as
    source constants (like the OAuth client in auth §7.1). Update them only by release, after `liveSmokeTest` with the
    test account detects breakage. There is no remote configuration.
 10. **Read progress as seconds.** TV responses expose a watched percentage, not a resume position. *Decision:*

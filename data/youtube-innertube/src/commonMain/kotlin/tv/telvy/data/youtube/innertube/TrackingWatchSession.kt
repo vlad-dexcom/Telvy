@@ -129,7 +129,7 @@ internal class TrackingWatchSession(
             parameters["ver"] = "2"
             parameters["cpn"] = cpn
             parameters["c"] = TvClient.NAME
-            parameters["cver"] = TvClient.VERSION
+            parameters["cver"] = TvClient.Player.VERSION
             length?.let { parameters["len"] = seconds(it) }
             params.forEach { (key, value) -> parameters[key] = value }
         }.build()

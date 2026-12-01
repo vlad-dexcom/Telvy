@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
 import tv.telvy.core.model.Account
@@ -181,7 +182,8 @@ public class DefaultPlaybackHistory(
             when (val result = quietly("watch session") { youtube.startWatchSession(subject.video) }) {
                 is AppResult.Success -> result.value
                 is AppResult.Failure -> {
-                    Log.w(TAG) { "Watch session failed: ${result.error::class.simpleName}" }
+                    val reason = (result.error as? AppError.Unavailable)?.let { " (${it.reason})" }.orEmpty()
+                    Log.w(TAG) { "Watch session failed: ${result.error::class.simpleName}$reason" }
                     null
                 }
                 null -> null
