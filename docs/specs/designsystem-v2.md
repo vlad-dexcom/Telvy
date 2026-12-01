@@ -401,7 +401,8 @@ Clipping: `LazyRow` / `LazyColumn` / `LazyVerticalGrid` clip their **main axis**
 `clipScrollableContainer`) and allow only 15dp on the cross axis; v1 already clips the scaled first/last card of a
 `ContentRow`. In v2 every scrollable container that hosts `focusHighlight` items applies `focusBleed` on its main
 axis plus the matching `contentPadding`, so edge items show the full ring and **item positions do not change**.
-Item spacing in those containers must be ≥ `FocusBleed` so the ring never overlaps a neighbour (`spacing.m` = 16dp ✓).
+In rows and grids of focusable items (`ContentRow`, `ContentGrid`) the item spacing must be ≥ `FocusBleed` so the
+ring never overlaps a neighbour (`AdaptiveInfo.gutter` ≥ 12dp ✓; cards-and-rows-restyle R1). The rule is scoped to rows and grids.
 
 State matrix (components: `TelvyButton`, `TelvyChip`, `TelvyCard`; same rules for `focusHighlight` users in features):
 

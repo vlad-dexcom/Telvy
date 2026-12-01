@@ -211,6 +211,11 @@ Rules (normative):
     icon: (@Composable () -> Unit)? = null,   // new: drawn above the text
 )
 
+// :core:designsystem, .component — visibility internal → public (added by the implementation PR): the "All" action
+// and TelvyIconButton live in :core:ui and must use the same hover/press overlays as TelvyButton/TelvyCard
+// (designsystem-v2 §3.7 state matrix); exposing the existing class is smaller than a second implementation.
+public data class TelvyIndication(val overlay: Color, val states: TelvyStates) : IndicationNodeFactory
+
 // :core:ui
 /** TelvyMessage with a decorative icon (default `TelvyIcon.Info`, tint `onSurfaceMuted`) above [text]. */
 @Composable public fun EmptyState(
