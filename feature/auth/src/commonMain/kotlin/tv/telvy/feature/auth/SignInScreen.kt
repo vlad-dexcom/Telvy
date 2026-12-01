@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -68,6 +69,20 @@ import tv.telvy.core.resources.auth_too_many_accounts
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.error_network
 import kotlin.time.Duration
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import tv.telvy.core.designsystem.theme.ElevationLevel
+import tv.telvy.core.designsystem.theme.tabularNumbers
+import tv.telvy.core.designsystem.theme.telvyElevation
+import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.component.TelvyNotice
+import tv.telvy.core.ui.component.TelvyTone
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 public fun SignInScreen(
@@ -130,11 +145,15 @@ private fun ShowCode(state: SignInUiState.ShowCode, onCancel: () -> Unit) {
     val adaptive = LocalAdaptiveInfo.current
     val qrSide = if (adaptive.deviceType == DeviceType.Tv) TvQrSide else QrSide
     val qr = @Composable {
-        QrCodeImage(
-            matrix = state.qr,
-            contentDescription = stringResource(Res.string.auth_qr_description),
-            modifier = Modifier.size(qrSide).testTag(SignInTags.QR),
-        )
+        // screens-restyle §3.9: the white plate only adds margin outside the QR's own quiet zone; the QR canvas
+        // itself is unchanged (black on white, not clipped, tinted, overlaid or focusable).
+        QrPlate {
+            QrCodeImage(
+                matrix = state.qr,
+                contentDescription = stringResource(Res.string.auth_qr_description),
+                modifier = Modifier.size(qrSide).testTag(SignInTags.QR),
+            )
+        }
     }
     if (adaptive.windowSizeClass.width == WindowWidthSizeClass.Compact) {
         Column(
@@ -160,24 +179,26 @@ private fun ShowCode(state: SignInUiState.ShowCode, onCancel: () -> Unit) {
 @Composable
 private fun ColumnScope.Instructions(state: SignInUiState.ShowCode, onCancel: () -> Unit) {
     val deviceType = LocalAdaptiveInfo.current.deviceType
-    TelvyText(stringResource(Res.string.auth_instructions, state.verificationUrl))
+    val colors = TelvyTheme.colors
+    val typography = TelvyTheme.typography
+    BasicText(instructionsText(state.verificationUrl), style = typography.bodyLarge.copy(color = colors.onBackground))
+    CodeBlock(state.userCode)
+    TelvyText(stringResource(Res.string.auth_scan_qr), style = typography.bodyLarge)
     TelvyText(
-        text = state.userCode,
-        style = TelvyTheme.typography.displayLarge,
-        modifier = Modifier.testTag(SignInTags.CODE),
+        stringResource(Res.string.auth_code_expires_in, formatRemaining(state.remaining)),
+        style = typography.labelLarge.tabularNumbers(),
+        color = if (state.remaining < CountdownWarning) colors.error else colors.onSurfaceVariant,
+        modifier = Modifier.testTag(SignInTags.COUNTDOWN),
     )
-    TelvyText(stringResource(Res.string.auth_scan_qr))
-    TelvyText(stringResource(Res.string.auth_code_expires_in, formatRemaining(state.remaining)))
     if (state.connectionProblem) {
-        TelvyText(
+        TelvyNotice(
             text = stringResource(Res.string.auth_connection_problem),
-            color = TelvyTheme.colors.error,
             modifier = Modifier.testTag(SignInTags.CONNECTION_PROBLEM),
+            tone = TelvyTone.Warning,
         )
     }
     Row(Modifier.dpadFocusGroup(), horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
         val focus = remember { FocusRequester() }
-        CopyCodeButton(state.userCode)
         TelvyButton(
             onClick = onCancel,
             style = TelvyButtonStyle.Secondary,
@@ -195,7 +216,63 @@ private fun ColumnScope.Instructions(state: SignInUiState.ShowCode, onCancel: ()
     }
 }
 
-/** Copies only the user code shown on screen; the label confirms the copy until the code changes. */
+/** The instructions with the verification URL in `primary`: plain text, not a link (screens-restyle §3.9). */
+@Composable
+private fun instructionsText(url: String): AnnotatedString {
+    val text = stringResource(Res.string.auth_instructions, url)
+    val start = text.indexOf(url)
+    val primary = TelvyTheme.colors.primary
+    return buildAnnotatedString {
+        append(text)
+        if (start >= 0) addStyle(SpanStyle(color = primary), start, start + url.length)
+    }
+}
+
+/**
+ * screens-restyle §3.9: the user code on a Level2 block, one line in `displayLarge.tabularNumbers()`, stepping down to
+ * `headlineMedium.tabularNumbers()` when it does not fit (never truncated, ellipsized or wrapped), and **Copy code**
+ * directly under it.
+ */
+@Composable
+private fun CodeBlock(userCode: String) {
+    val spacing = TelvyTheme.spacing
+    Column(
+        Modifier
+            .telvyElevation(ElevationLevel.Level2, TelvyTheme.shapes.large)
+            .padding(spacing.l),
+        verticalArrangement = Arrangement.spacedBy(spacing.m),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints {
+            val typography = TelvyTheme.typography
+            val measurer = rememberTextMeasurer()
+            val style = codeStyles(typography.displayLarge, typography.headlineMedium).firstOrNull { style ->
+                !measurer.measure(
+                    userCode,
+                    style,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = constraints.maxWidth),
+                ).hasVisualOverflow
+            } ?: typography.headlineMedium.tabularNumbers()
+            // An AnnotatedString: its semantics TextLayoutResult is the real layout (AC-45 checks it).
+            BasicText(
+                text = AnnotatedString(userCode),
+                style = style.copy(color = TelvyTheme.colors.onSurface),
+                maxLines = 1,
+                modifier = Modifier.testTag(SignInTags.CODE),
+            )
+        }
+        CopyCodeButton(userCode)
+    }
+}
+
+private fun codeStyles(large: TextStyle, small: TextStyle): List<TextStyle> =
+    listOf(large.tabularNumbers(), small.tabularNumbers())
+
+/**
+ * Copies only the user code shown on screen (never the device code, which never reaches the UI); nothing is logged.
+ * The label and icon confirm the copy ("Copied", Check) until the code changes.
+ */
 @Composable
 private fun CopyCodeButton(userCode: String) {
     val clipboard = LocalClipboard.current
@@ -210,7 +287,19 @@ private fun CopyCodeButton(userCode: String) {
         },
         style = TelvyButtonStyle.Secondary,
         modifier = Modifier.testTag(SignInTags.COPY_CODE),
-    ) { TelvyText(stringResource(if (copied) Res.string.auth_code_copied else Res.string.auth_copy_code)) }
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TelvyIcon(
+                if (copied) TelvyIcon.Check else TelvyIcon.ContentCopy,
+                contentDescription = null,
+                modifier = Modifier.testTag(if (copied) SignInTags.COPY_ICON_DONE else SignInTags.COPY_ICON),
+            )
+            TelvyText(stringResource(if (copied) Res.string.auth_code_copied else Res.string.auth_copy_code))
+        }
+    }
 }
 
 @Composable
@@ -230,6 +319,13 @@ private fun ErrorContent(reason: SignInErrorReason, onRetry: () -> Unit, onClose
         else -> null
     }
     val isTv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+    // The cards-and-rows state style (icon above a centred titleMedium text), with this screen's own buttons.
+    TelvyIcon(
+        reason.icon,
+        contentDescription = null,
+        size = if (isTv) TvStateIconSize else StateIconSize,
+        tint = if (reason.isFailure) TelvyTheme.colors.error else TelvyTheme.colors.onSurfaceMuted,
+    )
     TelvyText(
         text = stringResource(message),
         style = TelvyTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
@@ -254,6 +350,19 @@ private fun ErrorContent(reason: SignInErrorReason, onRetry: () -> Unit, onClose
     }
 }
 
+/** Failures use the error state's look; conditions the user cannot fix here use the empty state's. */
+private val SignInErrorReason.isFailure: Boolean
+    get() = this == SignInErrorReason.Network || this == SignInErrorReason.Unknown || this == SignInErrorReason.Denied
+
+private val SignInErrorReason.icon: TelvyIcon
+    get() = when (this) {
+        SignInErrorReason.Network -> TelvyIcon.WifiOff
+        SignInErrorReason.Denied, SignInErrorReason.Unknown -> TelvyIcon.Error
+        SignInErrorReason.Expired -> TelvyIcon.History
+        SignInErrorReason.StorageUnavailable, SignInErrorReason.TooManyAccounts,
+        SignInErrorReason.ClientRejected -> TelvyIcon.Info
+    }
+
 /** `m:ss`. */
 internal fun formatRemaining(remaining: Duration): String {
     val total = remaining.inWholeSeconds.coerceAtLeast(0)
@@ -264,3 +373,8 @@ private const val SecondsPerMinute = 60
 private val TvQrSide: Dp = 240.dp
 private val QrSide: Dp = 180.dp
 private val LoadingSize: Dp = 160.dp
+private val StateIconSize: Dp = 48.dp
+private val TvStateIconSize: Dp = 64.dp
+
+/** Under this, the countdown turns to the error colour (screens-restyle §3.9). */
+private val CountdownWarning: Duration = 60.seconds
