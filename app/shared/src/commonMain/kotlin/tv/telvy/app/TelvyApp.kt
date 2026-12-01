@@ -192,7 +192,7 @@ internal fun TelvyAppContent(
  * key while the root itself is focused enters the content ([content] requester, in the key's direction). Not used on
  * phones (touch first).
  *
- * The root is focusable only while it takes focus here (navigation-restyle §3.8): an unconsumed Back at the start
+ * The root is focusable only while it takes focus here (navigation-restyle §3.7): an unconsumed Back at the start
  * destination, which Compose on Android turns into `moveFocus(Exit)`, must not park focus on it, but reach the platform
  * (app-shells §7 decision 5).
  */

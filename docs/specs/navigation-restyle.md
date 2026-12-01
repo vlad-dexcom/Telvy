@@ -235,6 +235,34 @@ Mapping: `icon` = Home→`Home`, Search→`Search`, Library→`Library`, Setting
 other states draw `icon` (§3.3). The `TelvyIcon` KDoc gains "navigation: navigation-restyle §3.6".
 `NOTICE` already attributes Material Symbols; no new attribution.
 
+### 3.7 App root focus (D-pad focus-loss fix, amendment)
+
+Bug: on TV, sometimes the D-pad stopped working on Home while Back still worked. Reproduced on an API 34 TV emulator
+with random adb key sequences: Back at the start destination with focus in the drawer or the content.
+
+Root cause: Compose turns a key that no node consumed into a focus move. On Android (and Desktop) an unconsumed
+`Back` becomes `moveFocus(Exit)`, which focuses the nearest **focusable** ancestor. At the start destination
+`EscapeToBack` does not consume `Back`, so focus moved to `FallbackFocus`'s root `focusTarget` (app-shells §3.2),
+which draws nothing. From a focused root a 2D focus search only looks at the root's siblings (there are none), so every
+D-pad key found no target; `Back` still reached its handlers, and only D-pad Center (`Enter`) or a navigation
+recovered. The same dead state followed every `FallbackFocus` fallback (a destination change that left nothing
+focused, e.g. a removed card whose restore failed, an account switch reloading Home): the earlier claim that "the first
+D-pad key enters the content" did not hold.
+
+Rules (`FallbackFocus`, `:app:shared`):
+- The root `focusTarget` is focusable (`focusProperties { canFocus }`) only while `FallbackFocus` takes focus and
+  while it holds focus itself; once a child is focused it is not focusable again. `moveFocus(Exit)` therefore never
+  lands on it: an unconsumed `Back` at the start destination is left to the platform, which finishes the activity
+  (app-shells §7 decision 5), and focus stays where it was.
+- Safety net: while the root itself holds focus, a D-pad/arrow KeyDown requests the content's focus requester (the
+  NavHost container, §3.5) with the key's direction (Right/Left restore the last focused content element, Home's
+  `onEnter` picks its entry target); if that fails, `moveFocus(Enter)`. The key is consumed when focus moved.
+- Not used on Phone (touch first), unchanged.
+
+Audited and not changed: modal layers (`ModalStack` push/remove follow composition), `ItemMenuKeys` (per
+`ModalStack` since account-switcher; only the held OK/Enter key), the hidden player overlay (the player root consumes
+D-pad while hidden), Home's restore after removal/menu/playback (falls back to the root and so to the safety net).
+
 ## 4. Acceptance criteria
 
 UI tests use `runComposeUiTest` in `:app:shared` `desktopTest` (designsystem decision 6). Pixel checks use
@@ -322,6 +350,16 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 
 **Build**
 - AC-24 `./gradlew prePr` passes; no new dependencies; detekt clean.
+
+**App root focus (§3.7 amendment)**
+- AC-25 (Android, Robolectric `RootFocusBackTest`, TV) At the start destination with a content element focused, a
+  `Back` key press does not move focus (the element stays focused, the root is not), and the platform handles it:
+  the activity finishes.
+- AC-26 (TV) A destination that focuses nothing leaves focus on the app root; the first D-pad Down focuses the
+  destination's first element and the next Down moves on from it.
+- AC-27 (TV, seeded fuzz, guest and signed in with two accounts) 6 × 60 random steps each of D-pad, Back, D-pad
+  Center, long OK, Menu, Continue watching row changes (and, signed in, account switches) on the real Home: after
+  every step the app holds focus, a focused node is placed, and with no focused node a D-pad Down focuses one.
 
 ## 5. §3 security checklist
 

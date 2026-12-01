@@ -234,6 +234,9 @@ there), so it stays above every dialog or sheet whenever it appeared (§3.10 lay
 `EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
 additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
 stack is open (defence in depth, AC-3a).
+When a layer closes, focus goes back to the screen below by its own rules; if it is left on nothing, the app root's
+fallback and its D-pad safety net apply (navigation-restyle §3.7). The modal key rules never consume D-pad moves, so
+the safety net is reachable whenever no layer is shown.
 
 **Platform Back (S3, review of #69).** On Android 16+ an app with targetSdk ≥ 36 no longer receives `KEYCODE_BACK`
 as a key event: the TV remote's Back, like the gesture, goes only to `OnBackPressedDispatcher`; on phones in touch mode

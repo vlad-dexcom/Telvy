@@ -28,9 +28,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import org.koin.dsl.module
 import tv.telvy.core.designsystem.adaptive.DeviceType
-import tv.telvy.data.auth.AuthRepository
-import tv.telvy.data.youtube.api.AuthenticatedYouTube
-import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.ChannelRef
@@ -38,10 +35,13 @@ import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.VideoRoute
+import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.ContinueWatchingState
 import tv.telvy.data.youtube.api.WatchProgress
+import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.data.youtube.testing.FakeContinueWatchingSource
 import kotlin.random.Random
 import kotlin.test.Test
@@ -51,10 +51,11 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * navigation-restyle §3.8: the TV app always has a focused node the D-pad can move from (AC-31), also under random
- * D-pad, OK, long OK, Menu, Back and Continue watching changes (AC-32).
+ * navigation-restyle §3.7: the TV app always has a focused node the D-pad can move from (AC-26), also under random
+ * D-pad, OK, long OK, Menu, Back and Continue watching changes (AC-27).
  */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // Three tests plus the fuzz steps and checks.
 class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
     private val rows = FakeContinueWatchingSource()
     private var appHasFocus = false
@@ -121,9 +122,9 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
 
     private fun ComposeUiTest.focusedNodes() = onAllNodes(isFocused()).fetchSemanticsNodes()
 
-    /** AC-31: the app root holds focus (the destination focused nothing); the first D-pad key enters the content. */
+    /** AC-26: the app root holds focus (the destination focused nothing); the first D-pad key enters the content. */
     @Test
-    fun ac31DpadEntersTheContentWhileTheAppRootHoldsFocus() = runDesktopComposeUiTest(1280, 720) {
+    fun ac26DpadEntersTheContentWhileTheAppRootHoldsFocus() = runDesktopComposeUiTest(1280, 720) {
         launch()
         runOnIdle { nav.navigate(VideoRoute("v")) }
         waitForIdle()
@@ -209,19 +210,19 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
         }
     }
 
-    /** AC-32: seeded random sequences on Home (drawer, rows, item menu, player and back, row changes). */
+    /** AC-27: seeded random sequences on Home (drawer, rows, item menu, player and back, row changes). */
     @Test
-    fun ac32RandomInputNeverLeavesTheDpadWithoutATarget() = runDesktopComposeUiTest(1280, 720) {
+    fun ac27RandomInputNeverLeavesTheDpadWithoutATarget() = runDesktopComposeUiTest(1280, 720) {
         launch()
-        (1..SEEDS).forEach { fuzz(it) }
+        for (seed in 1..SEEDS) fuzz(seed)
     }
 
-    /** AC-32 signed in: the drawer's account entry and its picker (a modal layer), account switches. */
+    /** AC-27 signed in: the drawer's account entry and its picker (a modal layer), account switches. */
     @Test
-    fun ac32SignedInRandomInputNeverLeavesTheDpadWithoutATarget() = runDesktopComposeUiTest(1280, 720) {
+    fun ac27SignedInRandomInputNeverLeavesTheDpadWithoutATarget() = runDesktopComposeUiTest(1280, 720) {
         val auth = SwitchingAuth()
         launch(auth)
-        (1..SEEDS).forEach { fuzz(it + SEEDS, auth) }
+        for (seed in 1..SEEDS) fuzz(seed + SEEDS, auth)
     }
 
     private companion object {

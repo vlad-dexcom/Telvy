@@ -35,7 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * navigation-restyle AC-30 with Android's key dispatch: Compose on Android turns an unconsumed Back key into
+ * navigation-restyle §3.7 (AC-25) with Android's key dispatch: Compose on Android turns an unconsumed Back key into
  * `moveFocus(Exit)`, which focuses the nearest focusable ancestor. At the start destination that must not be the
  * (invisible) app root: the D-pad would then find no target. The Back reaches the platform instead (app-shells §7
  * decision 5: the activity finishes).
@@ -78,7 +78,7 @@ class RootFocusBackTest {
     }
 
     @Test
-    fun ac30BackAtTheStartDestinationFinishesInsteadOfFocusingTheAppRoot() {
+    fun ac25BackAtTheStartDestinationFinishesInsteadOfFocusingTheAppRoot() {
         assertEquals(setOf("home-a"), focused)
         key(KeyEvent.KEYCODE_BACK, KeyEvent.ACTION_DOWN)
         assertEquals(setOf("home-a"), focused, "focus did not move to the invisible app root")
