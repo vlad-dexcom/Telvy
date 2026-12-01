@@ -85,7 +85,7 @@ class DefaultPlaybackHistoryTest {
     private fun localPositions(owner: HistoryOwner) =
         local.writes.filter { it.first == owner }.map { it.second.position }
 
-    /** AC-8: a local row decides alone, within [10 s, duration − 20 s] and not completed. */
+    /** AC-8: a local row from MinResume on, or completed, decides alone, within [10 s, duration − 20 s]. */
     @Test
     fun ac8ResumeFromLocal() = runTest {
         val history = history(signedIn())
@@ -94,7 +94,6 @@ class DefaultPlaybackHistoryTest {
             return history.resumePosition(v, 600.seconds)
         }
         assertEquals(125.seconds, resumeWith(125.seconds))
-        assertNull(resumeWith(5.seconds))
         assertNull(resumeWith(590.seconds))
         assertNull(resumeWith(600.seconds)) // completed
         assertTrue(fake.calls.none { it.startsWith("videoState") }, "${fake.calls}")
@@ -102,6 +101,19 @@ class DefaultPlaybackHistoryTest {
         assertNull(history.resumePosition(v, null))
         assertNull(history.resumePosition(v, Duration.ZERO))
         assertTrue(history.startRecording(subject.copy(isLive = true)) === PlaybackRecording.None)
+    }
+
+    /**
+     * AC-8: a local row before MinResume (a playback stopped right at its start, e.g. one that started at 0 before the
+     * account's progress was known) does not hide the account's progress; as a guest it still gives null.
+     */
+    @Test
+    fun ac8ShortLocalRowFallsBackToAccount() = runTest {
+        local.put(ownerA, localEntry(1, 5.seconds))
+        local.put(HistoryOwner.Guest, localEntry(1, 5.seconds))
+        fake.videoStateResult = progress(0.45f, 270.seconds)
+        assertEquals(270.seconds, history(signedIn()).resumePosition(v, 600.seconds))
+        assertNull(history(guest()).resumePosition(v, 600.seconds))
     }
 
     /** AC-9: no local row and signed in → the account's progress, with the same window and timeout. */

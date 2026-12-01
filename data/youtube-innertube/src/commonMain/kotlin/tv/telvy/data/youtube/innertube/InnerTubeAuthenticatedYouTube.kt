@@ -54,6 +54,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     private var locale = Locale(initialConfig.languageTag, initialConfig.country)
     private val watchtimeInterval: Duration = initialConfig.watchtimeInterval
     private val locks = KeyedMutex()
+    private val progressMemo = ProgressMemo()
 
     /** Changes hl/gl for subsequent requests. */
     public fun updateLocale(languageTag: String, country: String) {
@@ -132,6 +133,8 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         post(Endpoint.Next, body { put("videoId", video.value) }, forbiddenMeansPrivate = true).flatMap { root ->
             val state = TvParser.videoState(root)
                 ?: return@flatMap AppResult.Failure(AppError.Unavailable(UnavailableReason.NotFound, "next: not found"))
+            // The TV `next` has no resume overlay for the requested video itself: use the one its feed tile showed.
+            val progress = state.progress ?: progressMemo.get(accountId, video)
             AppResult.Success(
                 VideoAccountState(
                     video,
@@ -139,7 +142,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
                     state.channel,
                     state.isSubscribed,
                     state.isInWatchLater,
-                    state.progress
+                    progress,
                 ),
             )
         }
@@ -220,6 +223,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         parse: (JsonElement) -> RawPage<T>,
     ): AppResult<Page<T>> = call(Endpoint.Browse.path) {
         browseRaw(browseId, kind, page, forbiddenMeansPrivate, parse).flatMap { raw ->
+            progressMemo.remember(accountId, raw.items)
             AppResult.Success(Page(raw.items, PageTokens.encode(accountId, kind, raw.continuation)))
         }
     }
@@ -277,7 +281,9 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         browseRequest(browseIds.getValue(topic), accepted, page).flatMap { browsed ->
             val pageTopic = browsed.token?.topic?.let { name -> HomeTopic.entries.firstOrNull { it.name == name } }
                 ?: topic
-            AppResult.Success(TvParser.home(browsed.body, browsed.token != null) to pageTopic)
+            val raw = TvParser.home(browsed.body, browsed.token != null)
+            progressMemo.remember(accountId, raw.sections.flatMap { it.items })
+            AppResult.Success(raw to pageTopic)
         }
 
     private fun AccountScope.sections(raw: RawHome): List<FeedSection> = raw.sections.map { section ->

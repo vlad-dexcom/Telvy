@@ -321,7 +321,9 @@ maps them to §3.2 models:
   `onLongPressCommand` `menuNavigationItemRenderer` whose `browseId` starts with `UC` (2025 TV home).
 - `videoState` reads `videoMetadataRenderer` (channel, `subscribeButtonRenderer.subscribed`), `likeButtonRenderer`
   (`LIKE`/`DISLIKE`/other), the `toggleButtonRenderer` whose endpoint edits `WL` (`isToggled`) and the first
-  `thumbnailOverlayResumePlaybackRenderer`, all outside related-video tiles.
+  `thumbnailOverlayResumePlaybackRenderer`, all outside related-video tiles. When the response has no such overlay
+  (the real TV `next` never has one for the requested video), `progress` is the one remembered from that video's
+  feed tile (§8 note 6).
 
 **Page tokens.** The token format is `v1.` + Base64url(JSON `{acct, kind, continuation}`; `HomeFeed` tokens also
 carry `topic`). `acct` is the first
@@ -663,3 +665,11 @@ Changes and clarifications made by the implementation PR (allowed by §3 "minor 
    has an `else` and needs no change.
 5. **Contract shape.** `createSignedIn`/`createSignedOut` are `suspend` extensions on `TestScope` (§3.4), and
    `FakeAuthenticatedYouTube` records watch-session calls as `WatchReport`s.
+6. **Progress from feed tiles.** A live TV `next` response (checked on a device, 2026-12) carries
+   `thumbnailOverlayResumePlaybackRenderer` only on related-video tiles, never for the requested video, so
+   `videoState(video).progress` was always null and library resume never used the account's progress although Home
+   and History cards showed it. `InnerTubeAuthenticatedYouTube` now remembers, in memory only, the `WatchProgress` of
+   every video tile with progress returned by a feed (`browse` pages, home and recommendations), keyed by (account ID,
+   video), at most 1 000 entries, oldest dropped first. A tile without progress changes nothing. `videoState` uses the
+   response's own overlay when present, else the remembered progress of the same account. Nothing is persisted or
+   logged.

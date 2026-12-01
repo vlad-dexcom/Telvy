@@ -83,10 +83,13 @@ public class DefaultPlaybackHistory(
         return auth.activeAccount.value
     }
 
-    /** A local row decides alone; otherwise the signed-in account's progress (step 3). */
+    /**
+     * A completed local row, or one at [MinResume] or later, decides alone; otherwise (no row, or a row of a playback
+     * stopped right at its start) the signed-in account's progress (step 3).
+     */
     private suspend fun lookup(video: VideoId, total: Duration): Duration? {
         val account = identity()
-        val row = local.get(owner(account), video)
+        val row = local.get(owner(account), video)?.takeIf { it.isCompleted || it.position >= MinResume }
         return when {
             row != null -> row.position.takeUnless { row.isCompleted }?.inResumeWindow(total)
             account != null -> accountResume(video, total)

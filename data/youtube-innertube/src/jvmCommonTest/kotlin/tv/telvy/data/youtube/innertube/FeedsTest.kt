@@ -160,6 +160,27 @@ class FeedsTest {
         assertNull(unrated.isSubscribed)
     }
 
+    /**
+     * The TV `next` has no resume overlay for the requested video itself; the progress its feed tile showed to the
+     * same account is used instead (the History card shows a progress bar, so playback must resume there too).
+     */
+    @Test
+    fun videoStateFallsBackToTheProgressOfTheAccountsFeedTile() = envTest {
+        signIn("a")
+        load("history")
+        load("video-state", 2)
+        val youtube = youtube()
+        youtube.history().success()
+        // The response's own progress still wins over the tile's (30 % here, 45 % on the History tile).
+        assertEquals(WatchProgress(0.3f), youtube.videoState(Synthetic.video(1)).success().progress)
+        assertEquals(WatchProgress(1f), youtube.videoState(Synthetic.video(2)).success().progress)
+
+        signIn("b")
+        load("video-state", 2)
+        youtube.videoState(Synthetic.video(1)).success()
+        assertNull(youtube.videoState(Synthetic.video(2)).success().progress, "another account's tile")
+    }
+
     @Test
     fun ac17InvalidItemsAreDroppedAndAMissingRootIsParsing() = envTest {
         signIn("a")
