@@ -52,6 +52,11 @@ drawer reveal (draw phase), Compose stability (0 non-skippable restartable compo
 home, search, player-ui, app:shared), Coil (sized decodes, hardware bitmaps, bounded caches), fonts (six ~60 KB static
 TTFs).
 
+*Amended by [designsystem-v2](designsystem-v2.md) §3.7.1 (user, 2026-12-01):* focused TV cards now draw an
+unblurred radial-gradient glow in the draw phase (no offscreen pass). Its gate is designsystem-v2 AC-40: on a TV
+emulator, `focus`, `focusfast`, `rows` and `rowsfast` jank rises by ≤ 1 point and p90 by ≤ 2 ms versus `main`; AC-8
+and AC-31 below are re-checked on the TA1 only if the user allows it.
+
 ## 2. Out of scope
 
 - Visual changes to Home, cards, focus or the hero. PR 2 changes only the player scrim (§7 decision 3).

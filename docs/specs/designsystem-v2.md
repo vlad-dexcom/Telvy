@@ -4,6 +4,9 @@ Task `designsystem-v2` from [`telvy-plan.md`](../../telvy-plan.md) §7: P0 of th
 **tokens v2** plus **focus states v2**. Depends on `designsystem` (merged); extends [designsystem](designsystem.md).
 Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PRs must reference the
 `AC-n` IDs below (as `designsystem-v2 AC-n`) in test names or KDoc and in their descriptions.
+*Amended (user, 2026-12-01): "давай попробуем вариант 1"* — a cheap **focus glow** (radial gradient drawn behind
+focused cards, TV only) is added as §3.7.1, PR-D3 and AC-31…AC-41; it reverses the "no glow anywhere" decision of
+§7 Q6. Open questions on the glow are in §7.1.
 
 Modules: `:core:designsystem`, `:core:resources` (fonts), `:tools:detekt-rules` (two rules), and minimal call-site
 changes in `:core:ui`, `:feature:player-ui`, `:feature:settings`, `:feature:auth` tests and `:app:shared` (§8).
@@ -37,7 +40,8 @@ regressions**, by changing the foundation every screen already uses:
   primary button, a capped focus scale, a short interruptible animation, explicit default / hovered / focused /
   pressed / selected / focused+selected / disabled states for TV (D-pad), keyboard, mouse and touch, and no ring
   clipping inside `LazyRow` / `LazyColumn` / `LazyVerticalGrid`;
-- web-only effects of the concept replaced by cheap equivalents (warm scrim instead of backdrop blur, no glow shadows);
+- web-only effects of the concept replaced by cheap equivalents (warm scrim instead of backdrop blur, a radial-gradient
+  focus glow on TV cards instead of a blurred glow shadow, §3.7.1);
 - a migration path in two implementation PRs (§8) that keeps the FocusSystem and its ACs green.
 
 ## 2. Out of scope
@@ -54,7 +58,8 @@ regressions**, by changing the foundation every screen already uses:
   focus order and restore are unchanged. Only how focus is **drawn** changes.
 - Overscan and window classes: TV overscan stays 48dp × 27dp (designsystem AC-3), not the concept's 56px; size class
   breakpoints stay 600/840dp, not the concept's 768/1200px.
-- Backdrop blur, `Modifier.blur`, haze-style libraries, coloured glow shadows, network fonts (Google Fonts CSS),
+- Backdrop blur, `Modifier.blur`, haze-style libraries, coloured glow **shadows** (blurred / `Modifier.shadow` /
+  offscreen; the §3.7.1 glow is a plain gradient fill), network fonts (Google Fonts CSS),
   Material Symbols as a variable font.
 - Roborazzi / golden screenshots (designsystem decision 2 stands). Visual checks remain in-test pixel assertions plus
   manual before/after screenshots in the PR description.
@@ -111,7 +116,7 @@ Layering rules (normative):
 | Error | not described | `#FFB4AB` / on `#690005` | YAML values (the only YAML-sourced roles) |
 | Tertiary cyan | not described | `#34DAFF` | not introduced |
 | Glass | `rgba(20,18,16,.76)` + `blur(16px)` | — | warm scrim `#141210` @ 80 %, no blur (§3.8) |
-| Focus glow | `0 0 0 2px #FF5722, 0 8px 28px …` | `hover:` only | double ring, no glow (§3.7) |
+| Focus glow | `0 0 0 2px #FF5722, 0 8px 28px …` | `hover:` only | double ring (§3.7) + radial-gradient glow on TV cards, no blur (§3.7.1) |
 
 #### 3.2.2 Primitive palette (internal)
 
@@ -150,6 +155,7 @@ appended. `TelvyColors` stays an `@Immutable data class`; its constructor gains 
 | `onError` | `Rose950` `#690005` | `#3B0A06` | text on `error` |
 | `focusRing` | `Vermilion500` `#FF5722` | `#FFFFFF` | outer focus ring (§3.7) |
 | `focusRingInner` 🆕 | `Amber950` `#141210` | — | inner focus contour between element and ring |
+| `focusGlow` 🆕 | `Vermilion500` @ 35 % | — | peak colour of the focus glow behind focused TV cards (§3.7.1); decorative |
 | `outline` 🆕 | `Stone50` @ 10 % | — | hairline borders (chips, secondary button, level 3) |
 | `outlineStrong` 🆕 | `Stone50` @ 16 % | — | borders that must stay visible over images |
 | `scrim` | `Amber950` @ 80 % | `#000000` @ 60 % | overlays over video and images (replaces blur) |
@@ -185,6 +191,14 @@ over white and over black) **max(contrast(`focusRing`, fill), contrast(`focusRin
 **backdrop** the element may sit on (the five surfaces and `scrim` over white/black) **contrast(`focusRing`,
 backdrop) ≥ 3**; and **contrast(`focusRing`, `focusRingInner`) ≥ 3**. So the indicator is a 3:1 change against
 both the element and its surroundings on every surface — including the gold primary button.
+
+Glow amendment (§3.7.1): the glow tints the backdrop just outside the ring, so for every **glow backdrop**
+(`background`, `surfaceLow`, `surface`) **contrast(`focusRing`, backdrop ⊕ `focusGlow`) ≥ 3**, where ⊕ composites
+`focusGlow` at its full alpha (the glow's maximum; next to the ring it is lower). Measured: `background` 3.5,
+`surfaceLow` 3.3, `surface` 3.2. On `surfaceVariant` (2.9) and `surfaceActive` (2.6) it fails, so glow items must
+not sit on those (cards sit on `background`). The glow itself is decorative and carries no contrast requirement; the
+ring stays the normative indicator. A future `ThemeVariant.Light` supplies its own `focusGlow` value that passes the
+same rule (AC-31).
 
 ### 3.3 Fonts (`:core:resources`)
 
@@ -298,6 +312,7 @@ public data class TelvyStrokes(
     val focusGap: Dp = 2.dp,       // inner focus contour (focusRingInner)
     val focusRing: Dp = 3.dp,      // outer focus ring (focusRing)
     val indicator: Dp = 3.dp,      // selected indicator bar (navigation-restyle)
+    val focusGlow: Dp = 20.dp,     // glow extent beyond the scaled outline (§3.7.1, amendment)
 )
 
 public enum class ElevationLevel { Level0, Level1, Level2, Level3 }
@@ -395,7 +410,8 @@ Geometry (drawn by `FocusHighlightNode`, draw phase only):
 - Effective scale = `min(focusedScale, 1 + 2 × FocusMaxScaleGrowth / max(width, height))`: a 240dp TV card scales
   1.04 (4.8dp per side); a 900dp settings row is capped at ~1.0156. Total overflow ≤ `FocusBleed` (12dp).
 - Ring alpha 0 → 1 and scale 1 → effective animate per §3.6 M2–M4.
-- Not drawn in Touch/Mouse; no glow in any mode (§7 Q6).
+- Not drawn in Touch/Mouse. Focused **cards on TV** also draw the focus glow of §3.7.1 (amended §7 Q6); nothing
+  else glows.
 
 Clipping: `LazyRow` / `LazyColumn` / `LazyVerticalGrid` clip their **main axis** at their bounds (Compose's
 `clipScrollableContainer`) and allow only 15dp on the cross axis; v1 already clips the scaled first/last card of a
@@ -410,7 +426,7 @@ State matrix (components: `TelvyButton`, `TelvyChip`, `TelvyCard`; same rules fo
 |---|---|---|---|
 | default | fill per style | same | same |
 | hovered | — | `states.hoveredAlpha` overlay of the content colour | — |
-| focused | double ring + scale (§3.7) | not drawn | not drawn |
+| focused | double ring + scale (§3.7); `TelvyCard` on TV also glow (§3.7.1) | not drawn | not drawn |
 | pressed | `states.pressedAlpha` overlay (Center/Enter held, `PressInteraction` from `clickable`) + ring | overlay | overlay |
 | selected | selected fill (`primary` / `onPrimary`) | same | same |
 | focused + selected | selected fill + double ring + scale | selected fill | selected fill |
@@ -426,12 +442,114 @@ review's "where am I vs what is selected" conflict). Component styles in PR-D2:
 | `TelvyChip` | `pill` | `surface` / `onSurfaceVariant`, `outline` hairline | `primary` / `onPrimary`, no border |
 | `TelvyCard` | `medium` | `surface` (Level1) | — |
 
+### 3.7.1 Focus glow (amendment, PR-D3)
+
+User decision (2026-12-01): "давай попробуем вариант 1" — the Android TV focus system's **glow indication**
+([guide](https://developer.android.com/design/ui/tv/guides/styles/focus-system#glow-indication): "a diffused glow or
+shadow around the element … commonly used on cards", glow colour "according to image or brand color"), made cheap: a
+**radial gradient in the accent colour drawn behind the focused element**. No blur, no `Modifier.shadow`, no
+`graphicsLayer` / offscreen pass, no `RenderEffect`.
+
+```kotlin
+/** Adds `glow`: when true, the element also draws the focus glow while focused, in Remote mode, on TV. */
+public fun Modifier.focusHighlight(
+    shape: Shape = RectangleShape,
+    focusedScale: Float = 1.04f,
+    glow: Boolean = false,
+): Modifier
+
+/** Maximum distance a glowing focused element may draw outside its bounds: maxScaleGrowth + strokes.focusGlow. */
+public val FocusGlowBleed: Dp        // = 27.dp  (7 + 20)
+
+/** focusBleed gains the bleed amount; the default keeps today's behaviour. */
+public fun Modifier.focusBleed(horizontal: Boolean = false, vertical: Boolean = false, bleed: Dp = FocusBleed): Modifier
+
+/** Bleed for containers that host glow items: FocusGlowBleed on TV, FocusBleed elsewhere (no glow there). */
+public val containerFocusBleed: Dp @Composable @ReadOnlyComposable get
+```
+
+**Tokens.** Colour role `colors.focusGlow` (§3.2: `Vermilion500` @ 35 %, the concept's `rgba(255,87,34,.35)`; it is
+a semantic role, so a light theme supplies its own value through `ThemeVariant`) and stroke token
+`strokes.focusGlow` = 20dp (glow extent, written `G` below). Components read only these tokens.
+
+**Geometry** (in the element's draw scope; `S` = the effective scale of §3.7, `W × H` = the element's size,
+`w = S·W/2`, `h = S·H/2`):
+
+```
+           ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   ← alpha 0 at the ellipse (semi-axes w+G, h+G)
+        ░░▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░
+       ░▒▒▓▓┏━━━━━━━━━ focusRing ━━━━━━━━━━━┓▓▓▒▒░   (ring and inner contour drawn on top, §3.7)
+       ░▒▒▓▓┃  element (opaque fill, scaled)┃▓▓▒▒░
+       ░▒▒▓▓┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛▓▓▒▒░
+        ░░▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░░
+           ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+```
+
+- **G1 Shape**: one elliptical radial gradient centred on the element, semi-axes `w + G` and `h + G` (so it never
+  extends more than `G` beyond the scaled bounds, nor more than `FocusGlowBleed` beyond the unscaled bounds). Drawn
+  as a circle with a cached `Brush.radialGradient` under a non-uniform `scale` transform of the draw scope; its
+  corners fade naturally (the "diffused" look of the guide, not a hard rounded-rect band).
+- **G2 Falloff**: with normalised radius `r` (0 at the centre, 1 at the ellipse) and `r₀ = min(w/(w+G), h/(h+G))`,
+  alpha = `focusGlow.alpha` for `r ≤ r₀`, then `focusGlow.alpha × (1 − t)²` with `t = (r − r₀)/(1 − r₀)` (five colour
+  stops at t = 0, ¼, ½, ¾, 1 → 1, 0.5625, 0.25, 0.0625, 0 × peak). Along the shorter-relative axis this is exactly
+  `peak × (1 − d/G)²` at distance `d` outside the scaled outline; along the other axis it starts slightly lower.
+  Just outside the ring (d = 5dp) the glow is ≈ 0.56 × peak ≈ 20 % alpha.
+- **G3 Layering**: order inside the node is glow → scaled content → inner contour → ring. The element's own opaque
+  fill hides the glow's inner part; content is never tinted. The glow is decorative; the ring stays the normative
+  indicator (§3.2.3 glow amendment).
+- **G4 Colour**: exactly `colors.focusGlow` (hue of the brand accent), not derived from the thumbnail (the guide
+  allows "image" colour; rejected: palette extraction per focus = CPU work and allocation, §7.1 Q-G5).
+
+**Which elements** (recommendation following the guide, which shows glow on cards and ring/colour on buttons and
+chips): only **`TelvyCard`** passes `glow = true` — i.e. `VideoCard`, `ChannelCard`, `PlaylistCard` and the TV "All"
+tile of `ContentRow`. Buttons, chips, navigation items, settings/list rows, tabs, the section-header action and player
+controls keep ring + scale only: they are small or sit on `surfaceVariant`/`scrim` (glow backdrop rule fails, §3.2.3),
+are packed closer than `FocusGlowBleed`, or sit over video. Features using `focusHighlight` directly do not glow.
+
+**Mode.** The glow is drawn only while focused **and** `LocalInputMode == Remote` **and**
+`LocalAdaptiveInfo.deviceType == Tv`. Never in Touch or Mouse mode; not on phone or desktop even with a keyboard
+(Remote mode there keeps the §3.7 ring; phone's 12dp gutter is smaller than `FocusGlowBleed`; §7.1 Q-G3).
+
+**Animation.** Glow alpha = `peak × progress`, using the **same** `progress` `Animatable` as the ring and scale
+(§3.6 M2–M4: `fastMillis` + `standard`, retargeted, snapped when `motion.reduced`). No separate animation, no delay,
+no pulsing (M1).
+
+**Draw phase only.** Drawn by `FocusHighlightNode` in `ContentDrawScope.draw()` (a `DrawModifierNode`, equivalent to
+`drawWithCache` + `drawBehind`). The gradient brush and its geometry are cached in the node and rebuilt only when the
+size, shape, density, `colors.focusGlow` or `strokes.focusGlow` change — never per frame and never per animation step
+(the animation changes only `alpha` and the scale transform). Toggling focus causes no recomposition and no
+relayout (extends AC-20); no extra modifier, layer or composable per card.
+
+**Clipping and overlap.**
+
+- Containers that host glow items use `containerFocusBleed` instead of `FocusBleed`, with the matching
+  `contentPadding`, on **both axes** where the glow would otherwise be cut: `ContentRow` (`LazyRow`: horizontal as
+  today **plus vertical** — `focusBleed(horizontal = true, vertical = true, bleed)` with `contentPadding(all = bleed)`
+  keeps the row's measured height and item positions unchanged, and stops the 15dp cross-axis clip of
+  `clipScrollableContainer` from cutting the top/bottom of the glow), `ContentGrid` (both axes), and every vertical
+  scroller that stacks rows/grids of cards (Home, Library, Channel, Search results, Playlist; the PR lists them from
+  `grep -rn "TelvyCard\|VideoCard\|ChannelCard\|PlaylistCard\|ContentRow\|ContentGrid"`). Item positions do not change
+  (AC-26 still holds).
+- Bring-into-view requests of glow nodes grow by `FocusGlowBleed` (instead of `FocusBleed`) in Remote mode on TV, so
+  scrolling reveals the whole glow.
+- **No overlap with focusable neighbours, no z-order change**: in rows and grids of glow items the item spacing must
+  be ≥ `FocusGlowBleed` (TV `gutter` = 40dp ≥ 27dp ✓). Lazy items draw in index order, so a later neighbour would
+  cover the glow; with that spacing nothing covers it, and no `zIndex` is applied to the focused item. The glow may
+  extend over non-focusable neighbours (a section header, the gap to the next row); it is drawn at ≤ 35 % alpha over
+  them and never over another card's bounds (AC-37).
+- Consequence (accepted): an item scrolled partly out of a row may now show up to `FocusGlowBleed` (27dp, was 12dp)
+  beyond the row's edge on TV; on TV that area is inside the 48dp overscan padding.
+
+**Cost.** At most two cards draw a glow at once (the one gaining focus and the one losing it). Each adds one
+gradient-filled ellipse with semi-axes `w + G` and `h + G` with alpha blending — a single draw op, no offscreen buffer;
+for a 240dp TV video card (≈ 240 × 195dp) its area is ≈ 1.1× the card's, most of it under the opaque card.
+
 ### 3.8 Web-only effects and their replacements
 
 | Concept | Why not | Telvy v2 |
 |---|---|---|
 | `backdrop-filter: blur(16px)` glass | no backdrop blur in Compose; `Modifier.blur` needs API 31 (minSdk 28) and blurs own content; video is a `SurfaceView` / mpv surface Compose cannot sample | `colors.scrim` (`#141210` @ 80 %) + at most one vertical gradient per screen (`player-overlay-restyle`) |
-| Focus glow `0 8px 28px rgba(255,87,34,.35)` | coloured blurred shadow per focused card = offscreen pass; frame drops on weak TV SoCs | double ring (§3.7); no glow anywhere |
+| Focus glow `0 8px 28px rgba(255,87,34,.35)` | coloured blurred shadow per focused card = offscreen pass; frame drops on weak TV SoCs | double ring (§3.7) + an unblurred radial-gradient glow behind focused TV cards, drawn in the draw phase (§3.7.1) |
 | `transition-all` | animates everything | M2: scale/alpha/colour only |
 | `animate-ping` / `animate-pulse` | infinite → continuous redraw, TV never idles | M1 |
 | `hover:` as the only state | no hover on TV | state matrix §3.7 |
@@ -556,6 +674,54 @@ element on every side.
     (expects `focusRing` pixels outside the focused row instead of white pixels inside it). `./gradlew prePr` passes
     on each PR.
 
+**PR-D3 — focus glow (amendment, §3.7.1)**
+
+31. **AC-31** Glow token and contrast: `telvyColors(Dark).focusGlow` = `#FF5722` at alpha 0.35 and
+    `TelvyStrokes().focusGlow` = 20dp; for each glow backdrop (`background`, `surfaceLow`, `surface`)
+    contrast(`focusRing`, backdrop ⊕ `focusGlow`) ≥ 3 (unit test with the AC-2 helper, run for every `ThemeVariant`);
+    the AC-4 synthetic-palette test also changes `focusGlow` and sees it in a focused card's glow pixels (no hard-coded
+    glow colour).
+32. **AC-32** Glow geometry (UI, Remote, TV, `focusedScale = 1f`, motion settled): a focused `TelvyCard` on
+    `background` has, at the middle of its top and bottom sides, pixels just outside the ring (6dp) that are tinted
+    towards `focusRing` (differ from `background`), whose tint decreases monotonically with distance, and that equal
+    `background` from `strokes.focusGlow` + 1dp outward; at the middle of the left/right sides the tint is present at
+    6dp and gone at `strokes.focusGlow` + 1dp. No pixel beyond `FocusGlowBleed` of the unscaled bounds changes (default
+    scale). Pixels inside the card's bounds equal the focused rendering without glow (content not tinted), and the
+    ring/inner-contour bands of AC-16 are unchanged.
+33. **AC-33** Peak bound: no glow pixel outside the ring is more tinted than `background` ⊕ `focusGlow` at full alpha
+    (per-channel bound on a `background` canvas).
+34. **AC-34** Who glows (UI, Remote, TV): focused `TelvyCard` (and `VideoCard`, `ChannelCard`, `PlaylistCard`, the TV
+    "All" tile) glow; focused `TelvyButton` (both styles), `TelvyChip`, a navigation item, a `TelvyRow`/settings row,
+    a tab, a section-header action and a player control show no glow pixels (renderings outside the ring band equal the
+    unfocused rendering).
+35. **AC-35** Mode gating: the same focused `TelvyCard` draws no glow in Touch and Mouse modes on TV, and none in any
+    mode with `deviceType` Phone or Desktop (pixels outside the AC-16 ring band equal the unfocused rendering; in
+    Touch/Mouse nothing changes at all, AC-16).
+36. **AC-36** Animation (UI, `autoAdvance = false`): at +50ms after focusing, the glow pixel at 6dp above the top
+    middle is between its unfocused and final values, and it reaches the final value at the same frame as the ring
+    (AC-19); A → B → A within 50ms leaves A glowing fully and B without glow after `fastMillis`; with
+    `motion.reduced = true` the full glow appears on the first frame.
+37. **AC-37** No clipping, no overlap (UI, TV, Remote): in a `ContentRow` with ≥ 4 cards inside the Home `LazyColumn`
+    (first row and a middle row), the first and the last reachable card, when focused, show glow pixels at
+    `strokes.focusGlow` − 4dp outside all four sides (not cut by the row or the column); the same for the first item
+    of a `ContentGrid`. The focused card's glow extent (unscaled bounds + `FocusGlowBleed`) intersects no other card's
+    bounds, i.e. TV item spacing ≥ `FocusGlowBleed`; item x/y positions are unchanged versus `main` (AC-26) and no
+    `zIndex` is set on items.
+38. **AC-38** Draw phase only: AC-20 holds with the glow on (no recomposition of the card's content, unchanged
+    `getBoundsInRoot()` of every item); the node allocates the glow brush only when size/shape/density/token values
+    change — a test counts brush creations across a focus animation (≥ 10 frames) and gets 0 after the first draw.
+39. **AC-39** No offscreen work: `FocusHighlight.kt` uses no `graphicsLayer`, `Modifier.shadow`, `blur`,
+    `RenderEffect`, `drawIntoCanvas { … saveLayer … }` or `CompositingStrategy.Offscreen` (source check in the
+    designsystem tests); AC-21 (idle after focus change) still holds.
+40. **AC-40** Performance gate (manual, PR description; §3.3 of [tv-performance](tv-performance.md)): on an Android TV
+    emulator (API 33+, never a physical device unless the user allows it), `fossBenchmarkRelease` in the measured
+    state, `perf.sh … focus focusfast rows rowsfast` with 3 runs each for `main` and the PR on the same emulator:
+    jank % of each scenario rises by ≤ 1 point and p90 by ≤ 2 ms. If the user allows a TA1 run, tv-performance AC-8
+    (focus ≤ 2 %, focusfast ≤ 3 %) and AC-31 (rows ≤ 4 %, rowsfast ≤ 6 %) still hold.
+41. **AC-41** No regressions: AC-16…AC-30 and the tests of AC-29 stay green unchanged, except tests listed in the PR
+    description that sample pixels within `FocusGlowBleed` outside a focused card on TV (each updated with its reason,
+    none deleted). `./gradlew prePr` passes.
+
 ## 5. §3 security checklist
 
 | §3 item | Applies? | How |
@@ -607,7 +773,8 @@ All proposals below were accepted by the user.
 5. **Focus scale 1.04 (concept) or 1.05 (v1)?** — *Decided: 1.04 default* plus the 7dp-per-side cap, so wide rows
    and large tiles never overflow `FocusBleed`; call sites passing explicit scales (`1.02f`, `1f`) keep them.
 6. **Glow on phone/desktop?** — *Decided: no glow anywhere.* Focus is not drawn for mouse/touch, and Remote mode on
-   desktop (keyboard) should look like TV.
+   desktop (keyboard) should look like TV. *Amended (user, 2026-12-01, "давай попробуем вариант 1"):* focused cards on
+   **TV** get a cheap radial-gradient glow (§3.7.1, PR-D3); phone and desktop still have no glow (§7.1 Q-G3).
 7. **Reduced motion on Desktop?** — *Decided: not detected (false)*; there is no portable JVM API. Android uses
    `ANIMATOR_DURATION_SCALE`. A settings toggle can feed `TelvyMotion.reduced` later.
 8. **Third accent (cyan) for links/channel names?** — *Decided: no.* Two accents with distinct meaning (gold =
@@ -617,6 +784,25 @@ All proposals below were accepted by the user.
    device matrix.
 10. **Inter weight 500?** — *Decided: not bundled.* 400/600/700 cover body, labels and emphasis; adding a weight is
     one file + lock entry if a restyle needs it.
+
+### 7.1 Open questions — focus glow (amendment; recommendations in bold)
+
+- **Q-G1 Intensity**: peak alpha of `focusGlow`. **35 %** (the concept's value; the ring-vs-tinted-backdrop rule
+  holds on `background` at 3.5:1). Alternatives: 25 % (subtler, 4.2:1) or 45 % (stronger, fails the 3:1 rule already on
+  `background`, 2.8:1). Final tuning on the TV emulator screenshots in PR-D3, within the AC-31 rule.
+- **Q-G2 Extent**: `strokes.focusGlow`. **20dp** (inside the guide's 2–32dp "glow level"; `FocusGlowBleed` 27dp fits
+  the 40dp TV gutter with 13dp to spare). 16dp is tighter; 28dp+ would need a larger gutter.
+- **Q-G3 Where**: **cards only, TV only** (guide: glow is "commonly used on cards"; buttons/chips/nav items keep ring +
+  scale — they sit on `surfaceVariant`/`scrim` or closer than 27dp). Alternatives: also primary buttons on the
+  channel/video screens; also desktop in Remote (keyboard) mode — desktop gutter is 24dp < 27dp, so it would need
+  `FocusGlowBleed` ≤ 24dp or a bigger desktop gutter.
+- **Q-G4 Row edges**: **grow the bleed to 27dp on TV** (a partly scrolled-out card may show up to 27dp beyond a row's
+  edge, inside the overscan). Alternative: keep 12dp bleed and let the containers clip the glow (cheaper diff, but a
+  visible hard cut on edge cards and above the first row).
+- **Q-G5 Colour source**: **fixed brand accent** `focusGlow`. The guide also allows an image-derived colour; that
+  needs per-thumbnail palette extraction (CPU + allocation on focus) — rejected for TV performance.
+- **Q-G6 Pressed state**: **keep the glow while pressed** (the pressed overlay of §3.7 already differs); the guide's
+  pressed card drops the elevation, which we can add later by animating the glow to ~50 % while pressed.
 
 ## 8. Migration plan and implementation PRs
 
@@ -648,6 +834,17 @@ gold); leave everything else to the restyle tasks.
 - State matrix on `TelvyButton`, `TelvyChip`, `TelvyCard` (pill shapes, outline, selected vs focused).
 - `InfiniteAnimation` detekt rule.
 - Test updates of AC-30.
+
+**PR-D3 — focus glow** (AC-31…AC-41; amendment §3.7.1, after this spec amendment is merged)
+
+- `.theme`: `TelvyColors.focusGlow` (appended, defaulted), `TelvyStrokes.focusGlow`.
+- `FocusHighlightNode`: optional glow (cached brush, same `progress`), Remote + TV gating; `focusHighlight(glow)`,
+  `FocusGlowBleed`, `focusBleed(bleed)`, `containerFocusBleed`; bring-into-view growth for glow nodes.
+- `TelvyCard` passes `glow = true`; `ContentRow`/`ContentGrid` and the vertical scrollers that stack them switch to
+  `containerFocusBleed` (both axes for `ContentRow`), listed in the PR.
+- Tests of AC-31…AC-39 and AC-41; AC-40 measured on a TV emulator (TA1 only with the user's permission), with the
+  before/after table, and TV-emulator before/after screenshots of Home (first row, a middle row, the "All" tile), a
+  channel grid and search results in the PR description.
 
 Each PR description includes before/after screenshots of Home, a channel, settings and the player overlay on the
 Android TV emulator, a phone emulator and Desktop, the release APK size delta (expected ≈ +0.2 MB compressed), and
