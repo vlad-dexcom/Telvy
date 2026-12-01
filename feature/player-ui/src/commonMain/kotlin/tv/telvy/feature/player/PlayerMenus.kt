@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -169,15 +170,17 @@ private fun MainMenuRow(item: PlayerMenu, entry: MenuEntry, modifier: Modifier) 
     ) {
         TelvyIcon(item.icon(), contentDescription = null, size = rowIconSize(), tint = colors.onSurfaceVariant)
         TelvyText(entry.label, style = TelvyTheme.typography.labelLarge, color = colors.onSurface, maxLines = 1)
-        Spacer(Modifier.weight(1f))
-        if (value.isNotEmpty()) {
+        // The value takes the rest, end-aligned against the chevron, and is the part that ellipsizes.
+        if (value.isEmpty()) {
+            Spacer(Modifier.weight(1f))
+        } else {
             TelvyText(
                 value,
-                style = TelvyTheme.typography.labelLarge,
+                style = TelvyTheme.typography.labelLarge.copy(textAlign = TextAlign.End),
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
         }
         TelvyIcon(
