@@ -179,10 +179,24 @@ Design: player-overlay-restyle §3.3 (scrim) and §3.9.1 (progress, overlay kept
 
 ### 4.3 PR 3: Home rows (targets; details in cards-and-rows-restyle)
 
-- **AC-30** No `BoxWithConstraints` per thumbnail (`TelvyImage`) or per row (`ContentRow`). Card descriptions are
-  built in `semantics {}`. Lazy items have a `contentType`, and Home uses nested prefetch.
+Design: cards-and-rows-restyle §3.3 R6.
+
+- **AC-30** No `BoxWithConstraints` per thumbnail (`TelvyImage`) or per row (`ContentRow`): a card composes its
+  image in its own composition, without a measure pass, and the image loader requests `bestFor(resolved width)`
+  (`ThumbnailSizeInterceptor`, before the URL policy). Card descriptions are built in `semantics {}` with unchanged
+  texts. Lazy items of rows, grids and Home have a `contentType` (Home rows share one type; notice, paging and
+  Refresh have their own), and a row's `LazyListState` (`rememberContentRowState`) prefetches as many nested cards
+  as fit the window (`RowsPerformanceTest`).
 - **AC-31** TA1, measured state of §3.3: rowsfast jank ≤ 6%, rows ≤ 4%. Other scenarios do not regress by more than
-  1 point.
+  1 point. Until the TA1 may be used again (user, 2026-12-01), PR 3 reports the same scenarios before/after on a TV
+  emulator; the TA1 table follows.
+- **AC-32** Re-created but equal rows and cards do not recompose. Home rebuilds every row on each feed update;
+  `PersonalRow`, `HomeSection` and `ContinueWatchingRow` are `@Immutable`, `RowContext` is a `@Stable` data class,
+  Home's callbacks are remembered, and `compose-stability.conf` (applied by `telvy.compose`) declares the immutable
+  `core:model` and YouTube API models stable. Verified with `LocalRowProbe`: when row 2 loads its next page, row 1
+  recomposes neither its body nor any card (only the first card once, when its initial-focus modifier is dropped),
+  and a `VideoCard` given an equal re-created `Video` does not recompose (`HomePerformanceTest`,
+  `RowsPerformanceTest`).
 
 ### 4.4 Manual checks (PR 1 description)
 
