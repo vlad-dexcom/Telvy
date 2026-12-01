@@ -48,6 +48,14 @@ What it does **not** protect against:
 - The tool never takes the private key or the passphrase from command-line arguments or environment variables and
   never prints them. The passphrase is typed into the terminal (`System.console()`); without an interactive terminal
   the tool refuses to run key operations.
+- **Single-machine variant (accepted for Telvy 0.x, [packaging spec](specs/packaging.md) §7 decision 2).** Instead
+  of an air-gapped machine, the encrypted key file lives in `~/Workspace/Keystores/telvy-update.key` (folder mode
+  `700`, file mode `600`, outside the repository and any cloud sync) on the maintainer's dev Mac, and `keygen`/`sign`
+  run there. Everything else stays: the passphrase is only on paper or in memory (never in the Keychain, a password
+  manager or any file), two offline encrypted USB backups, the public-key fingerprint on paper and compared on every
+  `sign`. Residual risk: malware on that Mac could capture the passphrase while it is typed and then use the key file.
+  Revisit (move to an offline machine) before 1.0, and treat any sign of compromise of the Mac as a key compromise
+  (§7). Step-by-step (Russian): [release-keys.ru.md](release-keys.ru.md).
 - The repository contains no private key. `./gradlew checkNoPrivateKeys` (part of `prePr`) fails if any tracked file
   contains an update-signer key file or a PEM/OpenSSH/PGP private key. If it ever fires, treat the key as
   compromised (§7).
@@ -77,7 +85,9 @@ On a trusted, networked machine with JDK 21, build the tool's distribution and r
 `./gradlew :tools:update-signer:run` is fine for `manifest` and `verify --public-key` but cannot read a passphrase
 (Gradle provides no terminal), so key operations use the installed script.
 
-Copy the `update-signer` directory to removable media and move it to the **offline machine** (disconnected from every
+(Single-machine variant, §2: skip the transfer and run `keygen` from the installed directory on the dev Mac with
+`--out ~/Workspace/Keystores/telvy-update.key`.) Otherwise, copy the `update-signer` directory to removable media and
+move it to the **offline machine** (disconnected from every
 network, full-disk encryption, JDK 21 installed from verified media). There:
 
 ```sh
@@ -127,7 +137,7 @@ PR is merged the updater is `NotConfigured` (no network access) and `packaging` 
    `https://github.com/vlad-dexcom/Telvy/releases/download/v1.2.3/<file name>`. The output is deterministic (sorted
    artifacts, fixed key order, `\n` line endings); `--released-at <ISO-8601 UTC>` pins the timestamp. Release notes
    are plain text (no markup, ≤ 4000 characters, `en` required). The tool refuses a manifest the app would reject.
-4. **Transfer** only `telvy-update.json` to the offline machine (read it there before signing: version and file
+4. **Transfer** (skipped in the single-machine variant) only `telvy-update.json` to the offline machine (read it there before signing: version and file
    names must be what you expect).
 5. **Sign** on the offline machine:
 

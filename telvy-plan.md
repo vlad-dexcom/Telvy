@@ -187,7 +187,7 @@ app/
 | third-party | SponsorBlock, RYD, DeArrow | Запросы по хеш-префиксу, кеш, переключатели, пропуск сегментов в плеере | features-public |
 | updater | Безопасное самообновление | Манифест с подписью Ed25519, SHA-256, проверка сертификата APK, запрет даунгрейда, PackageInstaller; аналог для Desktop | app-shells |
 | crash-reporting | Крэш-репорты | Crashlytics по согласию, только во flavor full; локальные крэш-логи на Desktop | app-shells |
-| packaging | Упаковка и подпись релизов | APK full/foss, MSI, DMG с notarization, DEB/RPM/AppImage, воспроизводимые сборки; публикация в GitHub Releases | updater |
+| packaging | Упаковка и подпись релизов | APK full/foss, MSI, DMG с notarization, DEB/RPM/AppImage, воспроизводимые сборки; публикация в GitHub Releases. Первый релиз 0.1.0 — APK `full` и DMG arm64 без нотаризации, процедура релиза и ключи пользователя ([spec](docs/specs/packaging.md), [ключи](docs/release-keys.ru.md)) | updater |
 | settings-feature | Настройки и шифрованный экспорт | feature/settings, переключатели приватности, экспорт настроек с паролем и без токенов | features-public |
 | security-tests | Тесты безопасности | Запрет cleartext, редактирование логов, allow-list auth-заголовков, отказ updater при подмене/даунгрейде, контрактные и ночные smoke-тесты | innertube, updater |
 | remote-control | Управление с телефона (P2) | DIAL + YouTube Lounge pairing, только LAN, подтверждение на устройстве, выключено по умолчанию | library |
