@@ -209,19 +209,24 @@ public fun TelvyLoading(modifier: Modifier = Modifier) {
     }
 }
 
-/** Full-area message (e.g. empty state) with an optional action button. */
+/**
+ * Full-area message (e.g. empty state) with an optional action button and an optional [icon] drawn above the text
+ * (cards-and-rows-restyle §3.5; the slot keeps `:core:designsystem` free of an icon set).
+ */
 @Composable
 public fun TelvyMessage(
     text: String,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxSize().padding(TelvyTheme.spacing.l),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        icon?.invoke()
         TelvyText(text = text, style = TelvyTheme.typography.titleMedium.copy(textAlign = TextAlign.Center))
         if (actionLabel != null && onAction != null) {
             TelvyButton(onClick = onAction) { TelvyText(actionLabel, style = TelvyTheme.typography.labelLarge) }

@@ -104,10 +104,16 @@ class FocusBleedTest {
     fun ac26RowEdgeCardsShowWholeRing() = runComposeUiTest {
         row(6)
         val rowLeft = bounds("row").left
-        val width = AdaptiveInfo.of(DeviceType.Tv, 1000.dp, 500.dp).minCardWidth
-        // v1 positions: card i at the row's left + i × (card width + spacing.m).
+        val info = AdaptiveInfo.of(DeviceType.Tv, 1000.dp, 500.dp)
+        // Positions without focusBleed: card i at the row's left + i × (card width + gutter); the gutter replaced
+        // v1's spacing.m in cards-and-rows-restyle (R1, AC-13).
         for (i in 0 until 3) {
-            assertEquals((rowLeft + (width + 16.dp) * i).value, bounds("c$i").left.value, 0.5f, "c$i x")
+            assertEquals(
+                (rowLeft + (info.minCardWidth + info.gutter) * i).value,
+                bounds("c$i").left.value,
+                0.5f,
+                "c$i x"
+            )
         }
         val top = bounds("c0").top
         onNodeWithTag("c0").requestFocus()

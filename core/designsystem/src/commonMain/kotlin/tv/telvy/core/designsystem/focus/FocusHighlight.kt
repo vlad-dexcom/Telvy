@@ -172,6 +172,10 @@ private class FocusHighlightNode(
         )
     }
 
+    /**
+     * Grows the request by [FocusBleed] on every side in Remote mode (no growth for Touch/Mouse), so the parent
+     * scroller brings the whole ring into view; containers provide that room with `focusBleed` + `contentPadding`.
+     */
     override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
         val grow = if (currentValueOf(LocalInputMode) == InputMode.Remote) {
             with(requireDensity()) { FocusBleed.toPx() }

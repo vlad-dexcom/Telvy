@@ -15,10 +15,11 @@ import kotlinx.coroutines.launch
 import tv.telvy.core.designsystem.theme.TelvyStates
 
 /**
- * Hover and press feedback for mouse/touch. Focus is deliberately not drawn here: it is drawn by
- * `focusHighlight`, only in Remote mode.
+ * Hover and press feedback for mouse/touch: an [overlay] rectangle at `states.hoveredAlpha` / `states.pressedAlpha`
+ * (clip the element to its shape first). Focus is deliberately not drawn here: it is drawn by `focusHighlight`, only
+ * in Remote mode. Public so `:core:ui` focusables follow the same state matrix (cards-and-rows-restyle §3.5).
  */
-internal data class TelvyIndication(val overlay: Color, val states: TelvyStates) : IndicationNodeFactory {
+public data class TelvyIndication(val overlay: Color, val states: TelvyStates) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         TelvyIndicationNode(interactionSource, overlay, states)
 }

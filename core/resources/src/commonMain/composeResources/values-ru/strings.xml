@@ -5,6 +5,7 @@
     <string name="action_ok">ОК</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_retry">Повторить</string>
+    <string name="action_show_all">Все</string>
     <string name="action_back">Назад</string>
 
     <string name="state_loading">Загрузка…</string>

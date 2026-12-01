@@ -37,7 +37,6 @@ import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
-import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
@@ -50,6 +49,7 @@ import tv.telvy.core.resources.licenses_no_text
 import tv.telvy.core.resources.licenses_title
 import tv.telvy.core.resources.licenses_version
 import tv.telvy.core.resources.settings_back
+import tv.telvy.core.ui.EmptyState
 
 private val LicenseBackKeys = setOf(Key.Back, Key.Escape)
 
@@ -84,7 +84,7 @@ public fun LicensesScreen(catalog: LicenseCatalog, onBack: () -> Unit) {
         }
         when {
             list == null -> TelvyLoading()
-            list.isEmpty() -> TelvyMessage(stringResource(Res.string.licenses_empty))
+            list.isEmpty() -> EmptyState(stringResource(Res.string.licenses_empty))
             openIndex in list.indices -> LicenseText(list[openIndex]) {
                 lastOpened = openIndex
                 openIndex = -1

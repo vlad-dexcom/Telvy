@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -202,7 +203,8 @@ class HomeScreenTest {
         home(DeviceType.Tv, 1920, 1080)
         waitUntil { onAllNodes(hasText("Retry") and inRow(Live)).fetchSemanticsNodes().isNotEmpty() }
         onNode(hasText("No connection. Check your network and try again.") and inRow(Live)).assertExists()
-        onNode(hasText("Loading…") and inRow(Music)).assertExists()
+        // cards-and-rows-restyle AC-15: the loading item is a skeleton (progress node), not a "Loading…" text.
+        onNode(hasContentDescription("Loading…") and inRow(Music)).assertExists()
 
         source.more[Live] = page(6..7, "l")
         // The status item is small at test density; trigger the button's click action directly.
