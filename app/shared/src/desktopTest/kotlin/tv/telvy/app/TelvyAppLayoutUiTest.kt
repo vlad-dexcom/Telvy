@@ -118,7 +118,12 @@ class TelvyAppLayoutUiTest : TelvyAppUiTest() {
         item(TopLevelDestination.Search).assertIsFocused()
         press(Key.DirectionUp)
         item(TopLevelDestination.Home).assertIsFocused()
+        // account-switcher AC-17: the account entry sits above Home; Up at the entry keeps focus.
         press(Key.DirectionUp)
+        onNodeWithTag(NavigationAccountTestTag).assertIsFocused()
+        press(Key.DirectionUp)
+        onNodeWithTag(NavigationAccountTestTag).assertIsFocused()
+        press(Key.DirectionDown)
         item(TopLevelDestination.Home).assertIsFocused()
         press(Key.DirectionDown)
         press(Key.Enter)

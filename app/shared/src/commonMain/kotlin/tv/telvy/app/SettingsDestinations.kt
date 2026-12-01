@@ -37,10 +37,13 @@ internal fun NavGraphBuilder.settingsDestinations(navController: NavController) 
     }
     composable<SettingsRoute> {
         val viewModel = koinViewModel<SettingsViewModel>()
+        val requests = LocalSettingsRequests.current
         SettingsScreen(
             viewModel = viewModel,
             onNavigate = onNavigate,
             remoteControlSection = remoteControlSection(viewModel, navController),
+            requestedSection = requests.section,
+            onRequestedSectionShown = { requests.section = null },
         )
     }
     composable<SettingsSectionRoute> { entry ->

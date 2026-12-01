@@ -30,6 +30,7 @@ import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.ui.component.LocalModalOpen
 
 // The parts of TelvyAppContent (TelvyApp.kt): NavHost, chrome and root key handlers.
 
@@ -77,8 +78,11 @@ internal fun AppChrome(
     navController: NavHostController,
     contentFocus: ContentFocus,
     navHost: @Composable (PaddingValues) -> Unit,
+    accounts: AccountSwitcherUi? = null,
 ) {
     val selected by navController.currentTopLevelDestinationAsState()
+    val modals = LocalModalOpen.current
+    val account = accounts.entryState()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
     // Chrome only on top-level destinations (and before the first entry exists).
@@ -102,6 +106,10 @@ internal fun AppChrome(
                     },
                     collapsible = deviceType == DeviceType.Tv,
                     contentFocusRequester = contentFocus.requester,
+                    account = account,
+                    onAccountClick = { accounts?.onEntryClick(modals) },
+                    onAccountMenu = { accounts?.onEntryMenu(modals) },
+                    accountFocusRequester = accounts?.entryFocus,
                 )
             },
             // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.

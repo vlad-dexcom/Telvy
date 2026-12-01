@@ -59,6 +59,7 @@ import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.UpdateRoute
 import tv.telvy.core.navigation.VideoRoute
+import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.openPlayer
 import tv.telvy.core.navigation.openVideo
 import tv.telvy.core.navigation.videoIdOrNull
@@ -69,6 +70,7 @@ import tv.telvy.core.ui.component.LocalModalOpen
 import tv.telvy.core.ui.component.LocalScreenBack
 import tv.telvy.core.ui.component.ModalStack
 import tv.telvy.core.ui.component.ScreenBackHandlers
+import tv.telvy.feature.auth.AccountSwitcherViewModel
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
@@ -95,6 +97,8 @@ public fun TelvyApp(
     navController: NavHostController = rememberNavController(),
 ) {
     val updates = koinViewModel<UpdateViewModel>()
+    // account-switcher §3.2: one switcher per window, on TV and Desktop only (§7 decision 1: none on the phone).
+    val accountSwitcher = if (deviceType == DeviceType.Phone) null else koinViewModel<AccountSwitcherViewModel>()
     LaunchedEffect(updates) { updates.checkAutomatically() }
     // Coil singleton (features-public §3.10): YouTube-host allow-list on a dedicated plain client. Resolved lazily
     // on the first image request (no Koin lookup while composing).
@@ -108,18 +112,24 @@ public fun TelvyApp(
             navController,
             // remote-control §3.9: the pairing prompt and connection notice above the NavHost (receivers only).
             overlay = { RemoteOverlays(navController) },
+            accountSwitcher = accountSwitcher,
         ) { appDestinations(navController) }
     }
     ExternalRequestsEffect(navController)
 }
 
-/** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
+/**
+ * [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). A non-null
+ * [accountSwitcher] adds the account entry, picker and switch notice (account-switcher §3.2).
+ */
+@Suppress("LongParameterList") // The app shell's inputs; tests set each of them.
 @Composable
 internal fun TelvyAppContent(
     modifier: Modifier,
     deviceType: DeviceType,
     navController: NavHostController,
     overlay: @Composable () -> Unit = {},
+    accountSwitcher: AccountSwitcherViewModel? = null,
     destinations: NavGraphBuilder.() -> Unit,
 ) {
     // Updated synchronously by focus events (no snapshot): the side menu's start focus reads it in the same frame.
@@ -136,17 +146,27 @@ internal fun TelvyAppContent(
         navController.addOnDestinationChangedListener(listener)
         onDispose { navController.removeOnDestinationChangedListener(listener) }
     }
-    CompositionLocalProvider(LocalModalOpen provides modals, LocalScreenBack provides screenBack) {
+    val settingsRequests = remember { SettingsRequests() }
+    CompositionLocalProvider(
+        LocalModalOpen provides modals,
+        LocalScreenBack provides screenBack,
+        LocalSettingsRequests provides settingsRequests,
+    ) {
         TelvyRoot(deviceType = deviceType) {
             val entry by navController.currentBackStackEntryAsState()
             val destination = entry?.destination
+            val accounts = rememberAccountSwitcherUi(accountSwitcher, navController, settingsRequests)
+            val topLevel by navController.currentTopLevelDestinationAsState()
             PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
             VoiceSearchNavigation(navController)
             val content: @Composable () -> Unit = {
                 // Outermost key observer: sees every Back key press first (BackPressTracker).
                 Box(Modifier.fillMaxSize().onPreviewKeyEvent(backPress::onKeyEvent)) {
                     FallbackFocus(destination, deviceType) {
-                        AppChrome(modifier, deviceType, navController, contentFocus, navHost)
+                        AppChrome(modifier, deviceType, navController, contentFocus, navHost, accounts)
+                        accounts?.let {
+                            AccountSwitcherLayers(it, deviceType, chromeShown = destination == null || topLevel != null)
+                        }
                         // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
                         overlay()
                     }

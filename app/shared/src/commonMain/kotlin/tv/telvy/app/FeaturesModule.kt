@@ -20,6 +20,7 @@ import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.channel.ChannelViewModel
+import tv.telvy.feature.auth.AccountSwitcherViewModel
 import tv.telvy.feature.home.HomeViewModel
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
@@ -55,6 +56,11 @@ public val featuresModule: Module = module {
             youtube = { withContext(io) { koin.get<AuthenticatedYouTube>() } },
             continueWatching = { withContext(io) { koin.get<ContinueWatchingSource>() } },
         )
+    }
+    // account-switcher §3.2: one per window (TelvyApp's root); the repository is resolved on io on its first use.
+    viewModel {
+        val koin = getKoin()
+        AccountSwitcherViewModel(auth = { koin.get<AuthRepository>() }, dispatchers = get())
     }
     // voice-search §3.8: the app-scoped request hand-off; VoiceInput comes from platformModule.
     single { SearchRequests() }
