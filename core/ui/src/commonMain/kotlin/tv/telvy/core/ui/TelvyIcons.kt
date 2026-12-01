@@ -20,7 +20,8 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
 
 /**
  * Player and search icons (features-public §3.2.6; Mic: voice-search §3.2), card, header and state icons
- * (cards-and-rows-restyle §3.6). Path data from Google Material Symbols (Outlined, 24 px), Apache-2.0; see NOTICE.
+ * (cards-and-rows-restyle §3.6), navigation: navigation-restyle §3.6 (outlined `FILL 0` and `*Filled` `FILL 1`
+ * variants). Path data from Google Material Symbols (Outlined, 24 px), Apache-2.0; see NOTICE.
  */
 public enum class TelvyIcon {
     Play,
@@ -47,6 +48,12 @@ public enum class TelvyIcon {
     Error,
     WifiOff,
     Login,
+    Home,
+    Library,
+    HomeFilled,
+    SearchFilled,
+    LibraryFilled,
+    SettingsFilled,
 }
 
 /** Icon tinted with [tint] (default `onSurface`). Decorative when [contentDescription] is null. */
@@ -137,5 +144,17 @@ internal object TelvyIcons {
         TelvyIcon.WifiOff -> "M790-56 414-434q-47 11-87.5 33T254-346l-84-86q32-32 69-56t79-42l-90-90q-41 21-76.5 46.5T84-516L0-602q32-32 66.5-57.5T140-708l-84-84 56-56 736 736-58 56Zm-381-93.5Q380-179 380-220q0-42 29-71t71-29q42 0 71 29t29 71q0 41-29 70.5T480-120q-42 0-71-29.5ZM716-358l-29-29-29-29-144-144q81 8 151.5 41T790-432l-74 74Zm160-158q-77-77-178.5-120.5T480-680q-21 0-40.5 1.5T400-674L298-776q44-12 89.5-18t92.5-6q142 0 265 53t215 145l-84 86Z"
         // login
         TelvyIcon.Login -> "M480-120v-80h280v-560H480v-80h280q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H480Zm-80-160-55-58 102-102H120v-80h327L345-622l55-58 200 200-200 200Z"
+        // home, FILL 0
+        TelvyIcon.Home -> "M240-200h120v-240h240v240h120v-360L480-740 240-560v360Zm-80 80v-480l320-240 320 240v480H520v-240h-80v240H160Zm320-350Z"
+        // video_library, FILL 0
+        TelvyIcon.Library -> "m460-380 280-180-280-180v360ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-560h80v560h560v80H160Zm160-720v480-480Z"
+        // home, FILL 1
+        TelvyIcon.HomeFilled -> "M160-120v-480l320-240 320 240v480H560v-280H400v280H160Z"
+        // search, FILL 1 (same glyph as FILL 0)
+        TelvyIcon.SearchFilled -> "M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"
+        // video_library, FILL 1
+        TelvyIcon.LibraryFilled -> "m460-380 280-180-280-180v360ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320ZM160-80q-33 0-56.5-23.5T80-160v-560h80v560h560v80H160Z"
+        // settings, FILL 1
+        TelvyIcon.SettingsFilled -> "m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm112-260q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Z"
     }
 }
