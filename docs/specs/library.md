@@ -64,8 +64,8 @@ Cross-cutting requirements are the same as features-public §1, and they are nor
 - **Recommendations on Home when signed in** (`recommendations`). Home stays on `trending`; the personal Home is
   task `home-personalized` ([spec](home-personalized.md)).
 - **The settings UI for `RecordWatchHistory`** (`settings-feature`). This task adds the key and honours it.
-- **Account switching UI and the account menu** (`settings-feature`/`auth`). Library only reacts to
-  `AuthRepository.activeAccount`.
+- **Account switching UI and the account menu** (`settings-feature`/`auth`, and the navigation account picker of
+  `account-switcher`, [spec](account-switcher.md)). Library only reacts to `AuthRepository.activeAccount`.
 - **Android TV Watch Next and home-screen channels** (plan §4, P2), and the remote-control "continue on TV" feature.
 - **Shorts and live tabs**, comment history and the notifications inbox.
 - Roborazzi/golden screenshots (designsystem §7 decision 2).

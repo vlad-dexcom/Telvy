@@ -6,7 +6,8 @@ recommendations and categories). It builds on `features-public` ([spec](features
 AC-51), `innertube` ([spec](innertube.md): `AuthenticatedYouTube.recommendations`, TV parser, page tokens), `auth`
 ([spec](auth.md): `activeAccount`, `loadState`), `library` ([spec](library.md): the `loadState` gating and
 account-switch rules, `libraryModule` binding of `AuthenticatedYouTube`) and `settings-feature`
-([spec](settings-feature.md): account switching and sign-out UI).
+([spec](settings-feature.md): account switching and sign-out UI; the quick switcher in the navigation is
+`account-switcher`, [spec](account-switcher.md), which relies on the identity rules here unchanged).
 Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PRs must reference the
 `AC-n` IDs below in test names or KDoc and in their descriptions.
 

@@ -18,7 +18,7 @@ Sections, in this order:
 
 | Section | Contents | Deferred by |
 |---|---|---|
-| **Accounts** | Account list with the active marker; switch account; use as guest; sign out (with confirmation); "Add account" and "Sign in again" (both open `SignInRoute`); messages for "secure storage unavailable" and "account limit reached" | auth §2, §6; app-shells §3 (`SignInRoute` entry point) |
+| **Accounts** | Account list with the active marker; switch account; use as guest; sign out (with confirmation); "Add account" and "Sign in again" (both open `SignInRoute`); messages for "secure storage unavailable" and "account limit reached" | auth §2, §6; app-shells §3 (`SignInRoute` entry point). Since `account-switcher` ([spec](account-switcher.md)) the TV/Desktop navigation entry also switches (press = next account, hold = picker) and links here ("Manage accounts"); this section stays the place for sign-out and "Sign in again", and the only switcher on the phone |
 | **Playback** | Quality cap, preferred codec, default speed, preferred audio language, subtitle language, software decoding (not on TV), AFR on/off and pause (only where AFR is supported), autoplay next | player-api §2; features-public §2, §3.3, §7 decision 7 |
 | **Search** | Search suggestions on/off, record search history on/off, "Clear search history" (with confirmation) | features-public §3.3 |
 | **Privacy** | SponsorBlock (with its sub-options "send views" and the 8 per-category actions), Return YouTube Dislike, DeArrow (with its sub-option "thumbnails"), all exactly as fixed by third-party §3.7; BotGuard/PoToken on/off; record watch history on/off (local and account); crash reporting consent (Android `full`) or local crash logs with "Open folder" and "Clear" (Desktop) | plan §3.9; third-party §3.7; potoken §2, §6; library §2, §3.2 (innertube §7 decision 7); crash-reporting §2, §6, §7 decisions 2, 3, 6 |
@@ -318,7 +318,9 @@ appear immediately.
 ### 3.5 `:feature:settings` — UI (`commonMain`)
 
 ```kotlin
-@Composable public fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (Any) -> Unit, modifier: Modifier = Modifier)
+@Composable public fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (Any) -> Unit, modifier: Modifier = Modifier,
+    // account-switcher §3.3 (additive): selects this section once ("Manage accounts", TV/Desktop)
+    requestedSection: SettingsSection? = null, onRequestedSectionShown: () -> Unit = {})
 @Composable public fun SettingsSectionScreen(section: SettingsSection, viewModel: SettingsViewModel, onNavigate: (Any) -> Unit, onBack: () -> Unit)
 @Composable public fun LicensesScreen(catalog: LicenseCatalog, onBack: () -> Unit)
 ```
