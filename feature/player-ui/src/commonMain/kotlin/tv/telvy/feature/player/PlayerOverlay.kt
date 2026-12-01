@@ -1,5 +1,6 @@
 package tv.telvy.feature.player
 
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -178,7 +179,7 @@ internal fun BoxScope.SeekFlash(
     Row(
         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(band)
-            .padding(LocalAdaptiveInfo.current.contentPadding).padding(TelvyTheme.spacing.m)
+            .padding(LocalAdaptiveInfo.current.contentPadding).padding(overlayInset())
             .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.Bottom) else Modifier)
             .testTag(PlayerTags.SEEK_FLASH),
         verticalAlignment = Alignment.CenterVertically,
@@ -248,13 +249,13 @@ internal fun BoxScope.SidePrompts(state: PlayerUiState, actions: PlayerActions, 
         PlayerToast(
             text = stringResource(Res.string.player_skipped, segmentCategoryLabel(segment.category)),
             icon = TelvyIcon.Check,
-            modifier = Modifier.align(Alignment.TopCenter).padding(padding).padding(spacing.m)
+            modifier = Modifier.align(Alignment.TopCenter).padding(padding).padding(overlayInset())
                 .testTag(PlayerTags.SKIPPED),
         )
     }
     val shown = state.segmentPrompt != null || state.upNext != null
     Column(
-        modifier = Modifier.align(Alignment.CenterEnd).padding(padding).padding(spacing.m)
+        modifier = Modifier.align(Alignment.CenterEnd).padding(padding).padding(overlayInset())
             .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.End) else Modifier)
             .dpadFocusGroup(),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
@@ -398,3 +399,12 @@ private fun SegmentCategory.resource(): StringResource = when (this) {
     SegmentCategory.MusicOfftopic -> Res.string.segment_music_offtopic
     SegmentCategory.Filler -> Res.string.segment_filler
 }
+
+/**
+ * Inset of the overlay panels inside the safe area (player-overlay-restyle §3.3): none on TV, so the panels sit
+ * exactly on the 48/27dp safe area; `spacing.m` on phone/desktop (unchanged).
+ */
+@Composable
+@ReadOnlyComposable
+internal fun overlayInset(): Dp =
+    if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) 0.dp else TelvyTheme.spacing.m

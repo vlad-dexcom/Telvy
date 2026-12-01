@@ -1,5 +1,9 @@
 package tv.telvy.feature.channel
 
+import androidx.compose.foundation.layout.PaddingValues
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
+import tv.telvy.core.designsystem.adaptive.withoutTop
+import tv.telvy.core.designsystem.adaptive.horizontalOnly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -136,26 +140,37 @@ private fun ChannelContent(
     // One saveable scope per tab: switching tabs keeps each tab's scroll position (AC-44).
     val holder = rememberSaveableStateHolder()
     val selected = state.selectedTab
-    Box(modifier.fillMaxSize().padding(info.contentPadding)) {
+    // Safe area once (designsystem-v2 §3.5a): the grid scrolls up to the screen edges with it as contentPadding; the
+    // header above a non-compact grid is padded.
+    val safe = safeContentPadding
+    val below = safe.withoutTop()
+    Box(modifier.fillMaxSize()) {
         if (selected == null) {
-            Column {
+            Column(Modifier.padding(safe)) {
                 header()
                 EmptyState(stringResource(Res.string.channel_no_tabs))
             }
             return@Box
         }
         val paged = state.tabs[selected] ?: PagedList.initial()
-        val grid: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { gridModifier, gridHeader ->
-            holder.SaveableStateProvider(selected.name) {
-                TabGrid(selected, paged, onLoadMore, onRetry, onOpenVideo, onOpenPlaylist, gridModifier, gridHeader)
+        val grid: @Composable (Modifier, (@Composable () -> Unit)?, PaddingValues) -> Unit =
+            { gridModifier, gridHeader, gridPadding ->
+                holder.SaveableStateProvider(selected.name) {
+                    TabGrid(
+                        selected, paged, onLoadMore, onRetry, onOpenVideo, onOpenPlaylist, gridModifier, gridHeader,
+                        gridPadding,
+                    )
+                }
             }
-        }
         if (compact) {
-            grid(Modifier.fillMaxSize(), header)
+            grid(Modifier.fillMaxSize(), header, safe)
         } else {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
-                header()
-                grid(Modifier.fillMaxWidth().weight(1f), null)
+            Column(
+                Modifier.fillMaxSize().padding(top = safe.calculateTopPadding()),
+                verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
+            ) {
+                Box(Modifier.padding(safe.horizontalOnly())) { header() }
+                grid(Modifier.fillMaxWidth().weight(1f), null, below)
             }
         }
     }
@@ -247,11 +262,12 @@ private fun Banner(details: ChannelDetails, compact: Boolean) {
 private fun ChannelLoading(modifier: Modifier) {
     val info = LocalAdaptiveInfo.current
     val compact = info.deviceType == DeviceType.Phone && info.windowSizeClass.width == WindowWidthSizeClass.Compact
+    val safe = safeContentPadding
     Column(
-        modifier.fillMaxSize().padding(info.contentPadding),
+        modifier.fillMaxSize().padding(top = safe.calculateTopPadding()),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        HeaderPlaceholder(compact)
+        Box(Modifier.padding(safe.horizontalOnly())) { HeaderPlaceholder(compact) }
         ContentGrid(
             state = PagedList(items = emptyList<ContentItem>(), isLoading = true, error = null, endReached = false),
             key = ContentItem::key,
@@ -259,6 +275,7 @@ private fun ChannelLoading(modifier: Modifier) {
             onRetry = {},
             modifier = Modifier.fillMaxWidth().weight(1f),
             skeleton = CardKind.Video,
+            contentPadding = safe.withoutTop(),
         ) {}
     }
 }
@@ -300,11 +317,12 @@ private fun TabGrid(
     onOpenPlaylist: (PlaylistId) -> Unit,
     modifier: Modifier,
     header: (@Composable () -> Unit)?,
+    contentPadding: PaddingValues,
 ) {
     // Channel items cannot be opened from a channel tab (no onOpenChannel), so they are not shown.
     val shown = remember(paged) { paged.copy(items = paged.items.filterNot { it is ContentItem.ChannelItem }) }
     if (shown.items.isEmpty() && paged.endReached && paged.error == null) {
-        Column(modifier) {
+        Column(modifier.padding(contentPadding)) {
             header?.invoke()
             EmptyState(stringResource(Res.string.channel_tab_empty))
         }
@@ -318,6 +336,7 @@ private fun TabGrid(
         modifier = modifier.testTag(ChannelTags.grid(tab)),
         header = header,
         skeleton = if (tab == ChannelTab.Playlists) CardKind.Playlist else CardKind.Video,
+        contentPadding = contentPadding,
     ) { item ->
         when (item) {
             is ContentItem.VideoItem -> VideoCard(item.video, onClick = { onOpenVideo(item.video.id) })

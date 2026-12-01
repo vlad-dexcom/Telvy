@@ -1,5 +1,6 @@
 package tv.telvy.feature.settings
 
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,7 +80,7 @@ internal fun LicensesContent(list: List<LicenseEntry>?, onBack: () -> Unit, init
     // Back from the text, for a Back that never arrives as a key event (Android 16+): back to the list, not out.
     ScreenBackHandler(enabled = list != null && openIndex in list.indices, onBack = closeText)
     Column(
-        Modifier.fillMaxSize().padding(LocalAdaptiveInfo.current.contentPadding).testTag(LicensesTags.SCREEN),
+        Modifier.fillMaxSize().padding(safeContentPadding).testTag(LicensesTags.SCREEN),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         Row(

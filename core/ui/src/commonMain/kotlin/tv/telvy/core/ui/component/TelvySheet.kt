@@ -1,5 +1,9 @@
 package tv.telvy.core.ui.component
 
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.ui.unit.max
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -51,7 +55,9 @@ private val SlideDistance = 24.dp
 
 /**
  * Non-full-screen modal panel inside a [BoxScope] (screens-restyle §3.1), geometry of the player menu: a side panel
- * at the end edge (width 360 dp, full height inside [contentPadding], `shapes.large`) or a bottom sheet (full width,
+ * flush with the end edge at full height (width 360 dp plus the end inset of [contentPadding], `shapes.large`; on TV
+ * only its start corners are rounded, like the Google TV system panels), whose content is inset by [contentPadding]
+ * (TV: 27dp top/bottom, 48dp end, `spacing.l` start; screens-restyle §3.1a) or a bottom sheet (full width,
  * top corners `shapes.large`, max 60 % of the height, a non-interactive 32×4 dp handle in `outlineStrong`); both
  * `telvyElevation(Level3)`. [scrim] draws `colors.scrim` over the rest of the parent (off for panels over video; the
  * parent still gets no pointer input). Same focus, key-blocking, focus-retention and Back rules as [TelvyDialog]
@@ -80,6 +86,7 @@ public fun BoxScope.TelvySheet(
         if (!motion.reduced) slide.animateTo(0f, tween(motion.mediumMillis, easing = motion.decelerate))
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val tv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
     ModalLayer(
         paneTitle = title,
         defaultFocus = defaultFocus,
@@ -90,15 +97,17 @@ public fun BoxScope.TelvySheet(
         scrim = scrim,
         modifier = Modifier.matchParentSize(),
     ) {
+        val direction = LocalLayoutDirection.current
+        val side = placement == TelvySheetPlacement.SidePanel
+        val end = contentPadding.calculateEndPadding(direction)
         val panel = when (placement) {
             TelvySheetPlacement.SidePanel ->
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(contentPadding)
                     .fillMaxHeight()
-                    .width(SidePanelWidth)
+                    .width(SidePanelWidth + end)
                     .graphicsLayer { translationX = slide.value * SlideDistance.toPx() * if (rtl) -1 else 1 }
-                    .telvyElevation(ElevationLevel.Level3, large)
+                    .telvyElevation(ElevationLevel.Level3, if (tv) large.startOnly() else large)
             TelvySheetPlacement.BottomSheet ->
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -118,12 +127,21 @@ public fun BoxScope.TelvySheet(
                         .background(TelvyTheme.colors.outlineStrong, TelvyTheme.shapes.pill),
                 )
             }
+            // Side panel: the safe area is inside the panel (top/bottom and end); the bottom sheet keeps it outside.
+            val inner = if (side) {
+                PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())
+            } else {
+                PaddingValues()
+            }
             Column(
                 Modifier
-                    .focusBleed(vertical = true)
+                    .focusBleed(inner, FocusBleed)
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = FocusBleed)
-                    .padding(horizontal = spacing.m),
+                    .padding(inner.withFocusBleed(FocusBleed))
+                    .padding(
+                        start = if (side && tv) spacing.l else spacing.m,
+                        end = if (side) max(spacing.m, end) else spacing.m,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 if (title != null) {
@@ -142,6 +160,9 @@ public fun BoxScope.TelvySheet(
 
 private fun Shape.topOnly(): Shape =
     (this as? CornerBasedShape)?.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)) ?: this
+
+private fun Shape.startOnly(): Shape =
+    (this as? CornerBasedShape)?.copy(topEnd = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)) ?: this
 
 /** Caps the height at [fraction] of the incoming max height (layout only; the content keeps its own size). */
 private fun Modifier.maxHeightFraction(fraction: Float): Modifier = layout { measurable, constraints ->

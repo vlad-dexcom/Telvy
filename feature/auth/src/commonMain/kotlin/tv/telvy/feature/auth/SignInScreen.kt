@@ -1,5 +1,6 @@
 package tv.telvy.feature.auth
 
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -121,11 +122,11 @@ internal fun SignInContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val adaptive = LocalAdaptiveInfo.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(adaptive.contentPadding)
+            // Once: the shell no longer pads destinations (designsystem-v2 §3.5a).
+            .padding(safeContentPadding)
             .padding(TelvyTheme.spacing.l)
             .focusBleed(vertical = true)
             .verticalScroll(rememberScrollState())

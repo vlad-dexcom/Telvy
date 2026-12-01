@@ -87,7 +87,7 @@ internal fun BoxScope.Overlay(
     var seekBarFocused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().background(topBand)
-            .padding(padding).padding(spacing.m).testTag(PlayerTags.OVERLAY_TOP),
+            .padding(padding).padding(overlayInset()).testTag(PlayerTags.OVERLAY_TOP),
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
@@ -107,7 +107,7 @@ internal fun BoxScope.Overlay(
     }
     Column(
         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(bottomBand)
-            .padding(padding).padding(spacing.m).testTag(PlayerTags.OVERLAY),
+            .padding(padding).padding(overlayInset()).testTag(PlayerTags.OVERLAY),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
         val obstacle = Modifier.cueObstacle(obstacles, CueObstacle.Bottom, inOverlay = true)

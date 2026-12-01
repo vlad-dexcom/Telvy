@@ -1,5 +1,12 @@
 package tv.telvy.feature.playlist
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
+import tv.telvy.core.designsystem.focus.withFocusBleed
+import tv.telvy.core.ui.paneGap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,19 +146,38 @@ private fun PlaylistLayout(
 ) {
     val info = LocalAdaptiveInfo.current
     val compact = info.deviceType == DeviceType.Phone && info.windowSizeClass.width == WindowWidthSizeClass.Compact
-    Box(modifier.fillMaxSize().padding(info.contentPadding)) {
+    // Safe area once (designsystem-v2 §3.5a): both panes scroll up to the top/bottom (and the items to the end) screen
+    // edges with the safe area as their content padding.
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    Box(modifier.fillMaxSize()) {
         if (compact) {
             // Phone compact: header, then items (the header scrolls with the list).
-            Items(slots, onLoadMore, onRetry, Modifier.fillMaxSize(), header)
+            Items(slots, onLoadMore, onRetry, Modifier.fillMaxSize(), header, safe)
         } else {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l)) {
+            val vertical = PaddingValues(top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding())
+            Row(
+                Modifier.fillMaxSize().padding(start = safe.calculateStartPadding(direction)),
+                horizontalArrangement = Arrangement.spacedBy(paneGap()),
+            ) {
                 Box(Modifier.widthIn(max = HeaderMaxWidth).fillMaxWidth(HeaderFraction).fillMaxHeight()) {
                     Box(
-                        Modifier.focusBleed(vertical = true).verticalScroll(rememberScrollState())
-                            .padding(vertical = FocusBleed),
+                        Modifier.focusBleed(vertical, FocusBleed).verticalScroll(rememberScrollState())
+                            .padding(vertical.withFocusBleed(FocusBleed)),
                     ) { header() }
                 }
-                Items(slots, onLoadMore, onRetry, Modifier.weight(1f).fillMaxHeight(), header = null)
+                Items(
+                    slots,
+                    onLoadMore,
+                    onRetry,
+                    Modifier.weight(1f).fillMaxHeight(),
+                    header = null,
+                    contentPadding = PaddingValues(
+                        top = safe.calculateTopPadding(),
+                        end = safe.calculateEndPadding(direction),
+                        bottom = safe.calculateBottomPadding(),
+                    ),
+                )
             }
         }
     }
@@ -252,9 +278,10 @@ private fun Items(
     onRetry: () -> Unit,
     modifier: Modifier,
     header: (@Composable () -> Unit)?,
+    contentPadding: PaddingValues,
 ) {
     if (slots.items.isEmpty() && slots.endReached && slots.error == null) {
-        Column(modifier) {
+        Column(modifier.padding(contentPadding)) {
             header?.invoke()
             EmptyState(stringResource(Res.string.playlist_empty))
         }
@@ -269,6 +296,7 @@ private fun Items(
         modifier = modifier.testTag(PlaylistTags.Items),
         header = header,
         skeleton = CardKind.Video,
+        contentPadding = contentPadding,
     ) { slot ->
         Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
             Position(slot, numberWidth)

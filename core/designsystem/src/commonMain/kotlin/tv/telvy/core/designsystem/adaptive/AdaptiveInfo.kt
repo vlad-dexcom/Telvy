@@ -16,9 +16,16 @@ public data class AdaptiveInfo(
     val deviceType: DeviceType,
     val windowSizeClass: WindowSizeClass,
     val navigationLayout: NavigationLayout,
-    /** Safe content padding; on TV includes overscan (48dp horizontal, 27dp vertical). */
+    /**
+     * Safe content padding; on TV includes overscan (48dp horizontal, 27dp vertical). Scrolling content applies it as
+     * `contentPadding`, never as an outer padding, so it scrolls up to the screen edge (designsystem-v2 §3.5a); inside
+     * the NavHost read [safeContentPadding].
+     */
     val contentPadding: PaddingValues,
-    /** Minimum width of a grid/row card for this device. */
+    /**
+     * Minimum width of a grid/row card for this device. TV 224dp: with the 72dp rail and 48dp safe area, three cards
+     * and a 48dp peek of the fourth fit a row (designsystem-v2 §3.5, cards-and-rows-restyle R1).
+     */
     val minCardWidth: Dp,
     /** Gutter between cards in rows and grids (designsystem-v2 §3.5): Phone 12dp, Desktop 24dp, Tv 40dp. */
     val gutter: Dp,
@@ -39,7 +46,7 @@ public data class AdaptiveInfo(
                 navigationLayout = navigationLayout(deviceType, sizeClass.width),
                 contentPadding = if (deviceType == DeviceType.Tv) TvOverscan else NoPadding,
                 minCardWidth = when (deviceType) {
-                    DeviceType.Tv -> 240.dp
+                    DeviceType.Tv -> 224.dp
                     DeviceType.Phone -> 160.dp
                     DeviceType.Desktop -> 220.dp
                 },

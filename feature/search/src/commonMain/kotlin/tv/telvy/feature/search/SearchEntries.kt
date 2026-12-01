@@ -1,5 +1,8 @@
 package tv.telvy.feature.search
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,12 +46,15 @@ internal fun Entries(
     first: FocusRequester,
     chips: FocusRequester,
     modifier: Modifier,
+    bottomPadding: Dp = 0.dp,
 ) {
     val lastDown = Modifier.focusProperties { down = chips }
+    // Edge to edge (designsystem-v2 §3.5a): the list runs to the screen bottom with the safe area as padding.
+    val padding = PaddingValues(bottom = bottomPadding)
     LazyColumn(
-        modifier = modifier.testTag(SearchTags.ENTRIES).focusBleed(horizontal = true, vertical = true)
+        modifier = modifier.testTag(SearchTags.ENTRIES).focusBleed(padding, FocusBleed)
             .dpadFocusGroup(),
-        contentPadding = PaddingValues(FocusBleed),
+        contentPadding = padding.withFocusBleed(FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
         var firstPending = true

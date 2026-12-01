@@ -282,7 +282,6 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenChannel = { navController.openChannel(it) },
             onOpenPlaylist = { navController.openPlaylist(it) },
             onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
-            contentPadding = LocalHomeContentPadding.current,
         )
     }
     composable<SearchRoute> {

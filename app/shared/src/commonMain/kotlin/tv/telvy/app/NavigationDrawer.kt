@@ -1,5 +1,7 @@
 package tv.telvy.app
 
+import androidx.compose.ui.unit.max
+import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -152,6 +154,7 @@ internal fun Modifier.drawerScrim(state: DrawerState, scrim: Color, modals: Moda
 @Composable
 internal fun DrawerPanel(state: DrawerState, items: @Composable () -> Unit) {
     val spacing = TelvyTheme.spacing
+    val safe = LocalAdaptiveInfo.current.contentPadding
     Column(
         modifier = Modifier
             .wrapContentWidth(Alignment.Start, unbounded = true)
@@ -169,7 +172,8 @@ internal fun DrawerPanel(state: DrawerState, items: @Composable () -> Unit) {
                     this@drawWithContent.drawContent()
                 }
             }
-            .padding(spacing.s),
+            // The items start inside the 27dp top/bottom safe area (navigation-restyle §3.8).
+            .padding(horizontal = spacing.s, vertical = max(spacing.s, safe.calculateTopPadding())),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
         items()

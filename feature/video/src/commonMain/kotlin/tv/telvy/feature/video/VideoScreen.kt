@@ -1,5 +1,9 @@
 package tv.telvy.feature.video
 
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,7 +118,8 @@ internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, mo
         title = branding?.title ?: video.title,
         dislikes = state.votes?.let { rememberCountFormatter().compact(it.dislikes) },
     )
-    val padding = adaptive.contentPadding
+    val padding = safeContentPadding
+    val direction = LocalLayoutDirection.current
     val spacing = TelvyTheme.spacing
     if (adaptive.windowSizeClass.width == WindowWidthSizeClass.Compact) {
         LazyColumn(
@@ -136,17 +141,26 @@ internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, mo
         }
     } else {
         Row(
-            modifier = modifier.fillMaxSize().padding(padding).testTag(VideoTags.TWO_COLUMNS),
+            // The columns scroll up to the top/bottom screen edges with the safe area as content padding (§3.5a).
+            modifier = modifier.fillMaxSize()
+                .padding(start = padding.calculateStartPadding(direction), end = padding.calculateEndPadding(direction))
+                .testTag(VideoTags.TWO_COLUMNS),
             horizontalArrangement = Arrangement.spacedBy(spacing.l),
         ) {
+            val columnPadding = PaddingValues(
+                start = spacing.m,
+                end = spacing.m,
+                top = padding.calculateTopPadding() + spacing.m,
+                bottom = padding.calculateBottomPadding() + spacing.m,
+            )
             LazyColumn(
                 modifier = Modifier.weight(DetailsWeight).fillMaxHeight().dpadFocusGroup(),
-                contentPadding = PaddingValues(spacing.m),
+                contentPadding = columnPadding,
                 verticalArrangement = Arrangement.spacedBy(spacing.m),
             ) { details(state, header, actions) }
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxHeight().dpadFocusGroup().testTag(VideoTags.RELATED),
-                contentPadding = PaddingValues(spacing.m),
+                contentPadding = columnPadding,
                 verticalArrangement = Arrangement.spacedBy(spacing.m),
             ) { related(state, actions) }
         }

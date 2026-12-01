@@ -1,5 +1,12 @@
 package tv.telvy.feature.settings
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
+import tv.telvy.core.designsystem.focus.withFocusBleed
+import tv.telvy.core.ui.paneGap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -189,13 +196,20 @@ private fun TwoPanes(
     val requesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     val selected = state.selectedSection.takeIf { it in sections } ?: SettingsSection.Accounts
     val controller = remember(selected) { PaneController() }
-    val padding = if (info.deviceType == DeviceType.Tv) Modifier.padding(info.contentPadding) else Modifier
+    // Safe area once (designsystem-v2 §3.5a): the section list is padded, the pane scrolls up to the top, bottom and
+    // end screen edges with the safe area as its content padding.
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    val top = safe.calculateTopPadding()
+    val bottom = safe.calculateBottomPadding()
     Row(
-        Modifier.fillMaxSize().then(padding).testTag(SettingsTags.TWO_PANES),
-        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l),
+        Modifier.fillMaxSize().padding(start = safe.calculateStartPadding(direction))
+            .testTag(SettingsTags.TWO_PANES),
+        horizontalArrangement = Arrangement.spacedBy(paneGap()),
     ) {
         Column(
-            Modifier.width(SectionListWidth).fillMaxHeight().testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
+            Modifier.padding(top = top, bottom = bottom).width(SectionListWidth).fillMaxHeight()
+                .testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
             sections.forEach { section ->
@@ -227,6 +241,7 @@ private fun TwoPanes(
             controller = controller,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             remoteControlSection = remoteControlSection,
+            contentPadding = PaddingValues(top = top, end = safe.calculateEndPadding(direction), bottom = bottom),
         )
     }
 }
@@ -245,6 +260,7 @@ private fun Pane(
     modifier: Modifier = Modifier,
     controller: PaneController = remember(section) { PaneController() },
     remoteControlSection: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val choice = controller.choice
     val confirmation = state.confirmation
@@ -266,9 +282,9 @@ private fun Pane(
         Column(
             Modifier
                 .fillMaxSize()
-                .focusBleed(vertical = true)
+                .focusBleed(contentPadding, FocusBleed)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = FocusBleed)
+                .padding(contentPadding.withFocusBleed(FocusBleed))
                 .then(
                     if (sectionRequester != null) {
                         Modifier

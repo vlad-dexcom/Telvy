@@ -1,5 +1,12 @@
 package tv.telvy.feature.search
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
+import tv.telvy.core.ui.paneGap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +85,8 @@ import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.SearchFilter
 
-private val EntriesWidth = 320.dp
+/** TV: 280dp leaves 472dp for the results, two 216dp columns (screens-restyle §3.5 Search, TV spacing audit). */
+private val EntriesWidth = 280.dp
 private val FieldHeight = 48.dp
 private val FieldHeightTv = 56.dp
 
@@ -113,19 +121,41 @@ public fun SearchScreen(
     val showChips = !compact || showResults || !hasEntries
     val chipsTarget = if (showChips) focus.chips else FocusRequester.Default
     VoiceEffects(viewModel, state.voice, info.deviceType, focus.mic)
+    // Edge to edge (designsystem-v2 §3.5a): nothing scrolls at the start, so the start and top safe area pad the
+    // screen; the lists and the results grid run to the end and bottom screen edges with the rest as contentPadding.
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    val end = safe.calculateEndPadding(direction)
+    val bottom = safe.calculateBottomPadding()
     Column(
-        modifier.fillMaxSize().voicePanelBack(viewModel),
+        modifier.fillMaxSize().voicePanelBack(viewModel)
+            .padding(start = safe.calculateStartPadding(direction), top = safe.calculateTopPadding()),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        SearchFieldRow(state, viewModel, if (showEntries) focus.entries else chipsTarget, focus.mic)
-        VoicePanel(state, viewModel)
+        SearchFieldRow(state, viewModel, if (showEntries) focus.entries else chipsTarget, focus.mic, end)
+        VoicePanel(state, viewModel, Modifier.padding(end = end))
+        val resultsPadding = PaddingValues(end = end, bottom = bottom)
         when {
-            !compact -> Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l)) {
-                Entries(state, viewModel, focus.entries, chipsTarget, Modifier.width(EntriesWidth).fillMaxHeight())
-                Results(state, viewModel, focus, callbacks, Modifier.weight(1f))
+            !compact -> Row(horizontalArrangement = Arrangement.spacedBy(paneGap())) {
+                Entries(
+                    state,
+                    viewModel,
+                    focus.entries,
+                    chipsTarget,
+                    Modifier.width(EntriesWidth).fillMaxHeight(),
+                    bottomPadding = bottom,
+                )
+                Results(state, viewModel, focus, callbacks, Modifier.weight(1f), resultsPadding)
             }
-            showChips -> Results(state, viewModel, focus, callbacks, Modifier.fillMaxSize())
-            else -> Entries(state, viewModel, focus.entries, chipsTarget, Modifier.fillMaxSize())
+            showChips -> Results(state, viewModel, focus, callbacks, Modifier.fillMaxSize(), resultsPadding)
+            else -> Entries(
+                state,
+                viewModel,
+                focus.entries,
+                chipsTarget,
+                Modifier.fillMaxSize().padding(end = end),
+                bottomPadding = bottom,
+            )
         }
     }
 }
@@ -143,11 +173,12 @@ private fun SearchFieldRow(
     viewModel: SearchViewModel,
     down: FocusRequester,
     mic: FocusRequester,
+    endPadding: Dp,
 ) {
     val deviceType = LocalAdaptiveInfo.current.deviceType
     val micShown = state.voice != VoiceUiState.Hidden
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(end = endPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
@@ -263,10 +294,12 @@ private fun Results(
     focus: SearchFocus,
     callbacks: ResultCallbacks,
     modifier: Modifier,
+    padding: PaddingValues,
 ) {
+    val end = padding.calculateEndPadding(LocalLayoutDirection.current)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
         Row(
-            modifier = Modifier.testTag(SearchTags.FILTERS).dpadFocusGroup(),
+            modifier = Modifier.padding(end = end).testTag(SearchTags.FILTERS).dpadFocusGroup(),
             horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
             SearchFilter.entries.forEach { filter ->
@@ -284,7 +317,7 @@ private fun Results(
         if (results.items.isEmpty() && results.endReached && results.error == null) {
             EmptyState(
                 stringResource(Res.string.search_no_results),
-                Modifier.testTag(SearchTags.NO_RESULTS),
+                Modifier.padding(padding).testTag(SearchTags.NO_RESULTS),
                 icon = TelvyIcon.Search,
             )
             return@Column
@@ -298,6 +331,7 @@ private fun Results(
             modifier = Modifier.fillMaxSize().testTag(SearchTags.RESULTS),
             header = correction?.let { { Correction(it) { viewModel.submit(it.text) } } },
             skeleton = CardKind.Video,
+            contentPadding = padding,
         ) { item ->
             ResultCard(item, callbacks)
         }

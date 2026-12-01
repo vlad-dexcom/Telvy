@@ -1,5 +1,6 @@
 package tv.telvy.feature.update
 
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -82,11 +83,11 @@ import tv.telvy.data.updater.UpdateState
 @Composable
 public fun UpdateScreen(viewModel: UpdateViewModel, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsState()
-    val adaptive = LocalAdaptiveInfo.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(adaptive.contentPadding)
+            // Once: the shell no longer pads destinations (designsystem-v2 §3.5a).
+            .padding(safeContentPadding)
             .padding(TelvyTheme.spacing.l),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
