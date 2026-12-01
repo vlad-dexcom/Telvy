@@ -36,9 +36,9 @@ internal object TvClient {
 
         /**
          * `signatureTimestamp` sent with `player`: the UTC day number of [now]. The player JS carries the day number
-         * of its build; YouTube rejects stale values (one 2 years old was refused) but accepts recent and slightly future
-         * ones (checked: 48 days old to 32 days ahead), so the day number is used instead of fetching the TV player JS
-         * (§7 decision 9: nothing is fetched at runtime).
+         * of its build; YouTube rejects stale values (one 2 years old was refused) but accepts recent and slightly
+         * future ones (checked: 48 days old to 32 days ahead), so the day number is used instead of fetching the TV
+         * player JS (§7 decision 9: nothing is fetched at runtime).
          */
         fun signatureTimestamp(now: Instant): Long = now.epochSeconds.floorDiv(SECONDS_PER_DAY)
     }
