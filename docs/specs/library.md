@@ -56,7 +56,8 @@ Cross-cutting requirements are the same as features-public §1, and they are nor
   removing single account-history items, clearing account history or pausing it (innertube §7 decisions 5–6).
   Library lists are read-only, except **Clear history** for the guest's local history. (Single-item removal from
   history was added for Home's Continue watching row by [continue-watching](continue-watching.md); Library History
-  stays read-only.)
+  stays read-only Library video cards get an item menu with **Go to channel** only, by
+  [video-card-menu](video-card-menu.md).)
 - **User playlists** (`myPlaylists`). The public `PlaylistRoute` screen reads through `YouTubeSource` and cannot open
   private playlists, `WL` or `LL`, so account playlists need their own screen (§7 decision 2).
 - **Playlist context for `WL`/`LL`**: there is no "Play all". Playing an item opens it without `playlistId`, because
