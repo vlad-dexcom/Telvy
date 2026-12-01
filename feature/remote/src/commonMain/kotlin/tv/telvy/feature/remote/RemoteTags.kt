@@ -3,7 +3,6 @@ package tv.telvy.feature.remote
 /** Test tags of the remote-control UI. */
 internal object RemoteTags {
     const val PROMPT = "remote_prompt"
-    const val PROMPT_TITLE = "remote_prompt_title"
     const val PROMPT_WARNING = "remote_prompt_warning"
     const val ALLOW = "remote_prompt_allow"
     const val DENY = "remote_prompt_deny"

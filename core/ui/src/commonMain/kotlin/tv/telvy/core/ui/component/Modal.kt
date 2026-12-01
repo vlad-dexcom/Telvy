@@ -85,8 +85,8 @@ public class ModalLayerToken internal constructor(internal val alwaysOnTop: Bool
 
 /**
  * Registers the calling composable as a modal layer of [LocalModalOpen] while it is composed and returns its token;
- * use [ModalStack.isTop] to act only while it is the top layer. Modal layers outside `:core:ui` (the remote pairing
- * prompt until it moves onto [TelvyDialog]) must register, so the dialogs and sheets below them yield focus.
+ * use [ModalStack.isTop] to act only while it is the top layer. Modal layers built outside [TelvyDialog]/[TelvySheet]
+ * must register, so the dialogs and sheets below them yield focus.
  */
 @Composable
 public fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken {
@@ -142,10 +142,11 @@ internal fun ModalLayer(
     onUserInput: (() -> Unit)?,
     scrim: Boolean,
     modifier: Modifier,
+    alwaysOnTop: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val stack = LocalModalOpen.current
-    val layer = rememberModalLayer()
+    val layer = rememberModalLayer(alwaysOnTop)
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismissRequest)
     val dismissable by rememberUpdatedState(dismissOnBack)

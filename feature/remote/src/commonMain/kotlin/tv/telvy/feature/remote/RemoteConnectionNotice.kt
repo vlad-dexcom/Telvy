@@ -1,7 +1,6 @@
 package tv.telvy.feature.remote
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,18 +10,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import org.jetbrains.compose.resources.stringResource
-import tv.telvy.core.designsystem.component.TelvyText
-import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.remote_notice_connected
 import tv.telvy.core.resources.remote_notice_disconnected
+import tv.telvy.core.ui.component.TelvyNotice
+import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.data.remote.api.RemoteControl
 import tv.telvy.data.remote.api.RemoteControlState
 import tv.telvy.data.remote.api.RemoteDevice
@@ -75,9 +71,13 @@ internal class NoticeTracker {
     }
 }
 
+/** The connection notice is a toast, not a full-width bar: at most the dialog width (screens-restyle §3.1). */
+private val NoticeMaxWidth = 560.dp
+
 /**
- * Non-modal, auto-hiding (5 s) notice "‹name› connected" / "‹name› disconnected" (remote-control §3.8); never takes
- * focus. Only approved devices produce notices.
+ * Non-modal, auto-hiding (5 s) notice "‹name› connected" / "‹name› disconnected" (remote-control §3.8), rendered as a
+ * `TelvyNotice(Info)` polite live region (screens-restyle §3.10); never takes focus. Only approved devices produce
+ * notices.
  */
 @Composable
 public fun RemoteConnectionNotice(remote: RemoteControl, modifier: Modifier = Modifier) {
@@ -94,20 +94,16 @@ public fun RemoteConnectionNotice(remote: RemoteControl, modifier: Modifier = Mo
         if (notice == current) notice = null
     }
     val name = current.device.displayName()
-    TelvyText(
-        stringResource(
+    TelvyNotice(
+        text = stringResource(
             if (current.connected) Res.string.remote_notice_connected else Res.string.remote_notice_disconnected,
             name,
         ),
-        style = TelvyTheme.typography.bodyLarge,
-        color = TelvyTheme.colors.onSurface,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
+        tone = TelvyTone.Info,
+        liveRegion = true,
         modifier = modifier
+            .widthIn(max = NoticeMaxWidth)
             .focusProperties { canFocus = false }
-            .background(TelvyTheme.colors.surfaceVariant, TelvyTheme.shapes.medium)
-            .padding(horizontal = TelvyTheme.spacing.m, vertical = TelvyTheme.spacing.s)
-            .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(RemoteTags.NOTICE),
     )
 }
