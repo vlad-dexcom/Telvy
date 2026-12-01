@@ -49,7 +49,9 @@ Home goes back to plain rows, with Continue watching as the first row.
 - **Clearing** or **pausing** the account's watch history, and removing items from Library → History, Watch later
   or Liked (Library stays read-only apart from the guest's Clear history; §7 decision 8).
 - Other card menu actions (Add to Watch later, Go to channel, Not interested, Share). `ItemMenu` is built so they
-  can be added later; this task adds only Remove.
+  can be added later; this task adds only Remove. *Amended by [video-card-menu](video-card-menu.md):* every Home
+  video card (and those of Search, Playlist and Library), including this row's, gets the menu with **Go to channel**
+  as its first entry.
 - **Undo** after removal (the confirmation replaces it, §7 decision 4).
 - Paging the account history to fill the row beyond the first `history()` page (§7 decision 7).
 - Showing videos the account watched on other devices that are not in the first history page, or merging this
@@ -459,6 +461,8 @@ caller passes it through `modifier`). The menu is a modal layer (`LocalModalOpen
 keys while it is open (Modal rule). On Android 16 Back reaches it through `ModalStack.handleBack()` (not
 `ScreenBackHandler`), once per press, as for every modal layer; the same holds for the removal dialog. The custom
 actions are "More options" (`item_menu_more_options`, opens the menu) and one per entry of `actions`.
+*Amended by [video-card-menu](video-card-menu.md) §3.1:* `ItemMenuAction` gains `busy` and `keepsMenuOpen`, and
+`ItemMenu` gains an optional `notice`; existing callers are unchanged.
 `ContentRow` gains an optional `listState` (cards-and-rows-restyle §3.3, PR-C2) so Home can scroll a card of the row
 into view before focusing it (focus after removal or playback).
 
@@ -583,6 +587,8 @@ virtual time; Home tests with `FakeContinueWatchingSource`, `FakeYouTubeSource`,
 - AC-17 (UI, TV) Long press: holding OK on a Continue watching card for the long-press timeout opens `ItemMenu` with
   focus on "Remove from watch history" and does **not** navigate; a short OK opens the player (AC-51); the KeyUp of the
   long press does not activate the menu entry; the Menu key opens the menu too. Other Home cards open no menu.
+  *Amended by [video-card-menu](video-card-menu.md) AC-8:* focus opens on "Go to channel" (the first entry) and every
+  Home video card has a menu; the rest of AC-17 stands.
 - AC-18 (UI, Phone) Long tap opens the menu as a bottom sheet (no navigation); a tap opens `VideoRoute`.
 - AC-19 (UI, Desktop) Right-click opens the menu; a mouse long press and Shift+F10 on a focused card open it; a click
   opens `VideoRoute`.
@@ -677,7 +683,8 @@ Further decisions (proposals accepted, and the open questions of the spec PR ans
 7. **Item limit and paging** (user). At most 20 items (`DEFAULT_LIMIT`), from the first `history()` page only: one
    request per Home open, refresh or finished playback, never further pages.
 8. **Library History** (user). No removal menu there in this task; Library stays read-only. Adding `itemMenu` to
-   Library History is a follow-up.
+   Library History is a follow-up. *Amended by [video-card-menu](video-card-menu.md) §7 decision 1:* Library video
+   cards get the item menu with Go to channel only; removal there stays a follow-up.
 9. **Just-played videos for a signed-in user** (user). A video just played on this device is shown first (pending),
    even before YouTube's history lists it; the row is de-duplicated by video ID; the local position wins until the
    server's is newer (§3.4 step 3).
