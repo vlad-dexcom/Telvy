@@ -16,9 +16,11 @@ parse_version "$@"
 TAG="v$VERSION"
 REPO="vlad-dexcom/Telvy"
 
-# Prints the command; runs it unless --dry-run.
+# Prints the command shell-quoted (copy-pasteable); runs it unless --dry-run.
 change() {
-  echo "+ $*"
+  printf '+'
+  printf ' %q' "$@"
+  printf '\n'
   if [[ "$dry_run" == false ]]; then
     "$@"
   fi

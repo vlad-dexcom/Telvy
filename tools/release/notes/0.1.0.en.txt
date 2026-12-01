@@ -23,6 +23,7 @@ Install on Android TV (no computer needed)
 - Downloader app: enter the direct link to telvy-0.1.0.apk from the release page (github.com/vlad-dexcom/Telvy/releases), then choose Install.
 - Send Files to TV: download the APK on your phone, send it to the TV and open it there.
 - USB stick: copy the APK and open it with a file manager on the TV.
+
 Android asks once to allow "Install unknown apps" for the app that opens the APK (Downloader, Send Files to TV, the file manager). On Google TV it is under Settings > Privacy > Security & Restrictions > Unknown sources.
 
 Install on a phone: open the APK link in the browser, download it and tap the file.
