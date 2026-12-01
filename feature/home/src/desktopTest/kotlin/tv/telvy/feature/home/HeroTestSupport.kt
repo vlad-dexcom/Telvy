@@ -41,7 +41,8 @@ internal class FakeImages {
         .components { add(Factory()) }
         .memoryCache(null)
         .diskCache(null)
-        .coroutineContext(Dispatchers.Unconfined)
+        // Loads complete inside the composition's frames (deterministic tests); no production code path.
+        .coroutineContext(@Suppress("InjectDispatcher") Dispatchers.Unconfined)
         .build()
 
     private inner class Factory : Fetcher.Factory<Uri> {

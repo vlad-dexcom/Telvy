@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // The hero block, its placeholder and backdrop with their private helpers.
+
 package tv.telvy.feature.home
 
 import androidx.compose.animation.core.Animatable
@@ -146,7 +148,8 @@ internal fun AdaptiveInfo.showsHero(): Boolean = deviceType == DeviceType.Tv ||
 
 /** Fixed hero height for a Home viewport of [viewport] (§3.3.2). */
 internal fun heroHeight(deviceType: DeviceType, viewport: Dp): Dp {
-    val fraction = if (deviceType == DeviceType.Tv) HeroDefaults.TV_HEIGHT_FRACTION else HeroDefaults.DESKTOP_HEIGHT_FRACTION
+    val fraction =
+        if (deviceType == DeviceType.Tv) HeroDefaults.TV_HEIGHT_FRACTION else HeroDefaults.DESKTOP_HEIGHT_FRACTION
     return (viewport * fraction).coerceIn(HeroDefaults.MinHeight, HeroDefaults.MaxHeight)
 }
 
@@ -200,6 +203,7 @@ internal class HeroState {
 }
 
 /** Everything the content needs to place the hero (§3.3.2, §3.3.4). */
+@Suppress("LongParameterList")
 internal class HeroUi(
     val hero: HeroItem?,
     val height: Dp,
@@ -219,7 +223,7 @@ internal class HeroUi(
  * Details buttons, bottom-anchored in a fixed-height block. The buttons form one restoring focus group that joins
  * the Home focus memory (§3.4).
  */
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 internal fun HomeHero(
     ui: HeroUi,
@@ -350,19 +354,30 @@ internal fun HeroPlaceholder(height: Dp, modifier: Modifier = Modifier) {
             Modifier.align(Alignment.BottomStart).padding(start = spacing.xl, bottom = spacing.m),
             verticalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
-            listOf(PlaceholderLabel, PlaceholderTitle, PlaceholderTitle * 0.6f, PlaceholderMeta).forEach { (w, h) ->
+            listOf(
+                PlaceholderLabel,
+                PlaceholderTitle,
+                PlaceholderTitle * PlaceholderSecondLine,
+                PlaceholderMeta
+            ).forEach { (w, h) ->
                 Box(Modifier.size(w, h).background(colors.surfaceVariant, TelvyTheme.shapes.small))
             }
             Spacer(Modifier.height(spacing.s))
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
                 repeat(2) {
-                    Box(Modifier.size(PlaceholderButton.first, PlaceholderButton.second).background(colors.surfaceVariant, TelvyTheme.shapes.pill))
+                    Box(
+                        Modifier.size(
+                            PlaceholderButton.first,
+                            PlaceholderButton.second
+                        ).background(colors.surfaceVariant, TelvyTheme.shapes.pill)
+                    )
                 }
             }
         }
     }
 }
 
+private const val PlaceholderSecondLine = 0.6f
 private val PlaceholderLabel = 120.dp to 12.dp
 private val PlaceholderTitle = 420.dp to 40.dp
 private val PlaceholderMeta = 260.dp to 16.dp
@@ -374,7 +389,9 @@ private operator fun Pair<Dp, Dp>.times(f: Float): Pair<Dp, Dp> = first * f to s
 @Composable
 private fun HeroProgress(fraction: Float) {
     val colors = TelvyTheme.colors
-    Box(Modifier.fillMaxWidth().height(ProgressHeight).background(colors.outlineStrong).testTag(HomeTags.HERO_PROGRESS)) {
+    Box(
+        Modifier.fillMaxWidth().height(ProgressHeight).background(colors.outlineStrong).testTag(HomeTags.HERO_PROGRESS)
+    ) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(colors.primary))
     }
 }
@@ -397,7 +414,6 @@ private fun rememberBranding(video: Video) = LocalVideoBranding.current.let { pr
     produceState<VideoBranding?>(initialValue = null, video.id, provider) { value = provider.branding(video.id) }
 }
 
-
 /**
  * Non-focusable backdrop behind the Home list (§3.3.3): the featured video's image, or the focused card's after a
  * 300 ms debounce, crossfaded (alpha only), with one gradient scrim layer and the dimming when rows overlap it. Draws
@@ -417,7 +433,11 @@ internal fun HeroBackdrop(
     LaunchedEffect(state, motion) {
         androidx.compose.runtime.snapshotFlow { state.dimmed }.collectLatest { dimmed ->
             val target = if (dimmed) 1f else 0f
-            if (motion.reduced) dim.snapTo(target) else dim.animateTo(target, tween(motion.fastMillis, easing = motion.standard))
+            if (motion.reduced) {
+                dim.snapTo(target)
+            } else {
+                dim.animateTo(target, tween(motion.fastMillis, easing = motion.standard))
+            }
         }
     }
     BoxWithConstraints(
@@ -437,7 +457,11 @@ internal fun HeroBackdrop(
                     val bottom = state.regionBottomPx.coerceIn(0f, size.height)
                     drawScrim(background, bottom, state.textEndPx)
                     if (bottom < size.height) {
-                        drawRect(background, topLeft = Offset(0f, bottom), size = Size(size.width, size.height - bottom))
+                        drawRect(
+                            background,
+                            topLeft = Offset(0f, bottom),
+                            size = Size(size.width, size.height - bottom)
+                        )
                     }
                     drawRect(background.copy(alpha = HeroDefaults.BACKDROP_DIMMED_ALPHA * dim.value))
                 }

@@ -281,12 +281,13 @@ public class HomeViewModel(
      * states, not the combined (possibly older) ones, so a new epoch never locks a hero of the replaced content.
      */
     private fun publicHero(core: Core): HeroItem? {
-        if (core.accountLoading || core.personal != null) return null
-        publicHero?.let { (epoch, hero) -> if (epoch == core.publicEpoch) return hero }
-        val current = PublicData(sections.map { it.pager.state.value }, hidden.value)
-        val hero = scanPublicHero(current) ?: return null
-        publicHero = core.publicEpoch to hero
-        return hero
+        val locked = publicHero?.takeIf { (epoch, _) -> epoch == core.publicEpoch }?.second
+        return when {
+            core.accountLoading || core.personal != null -> null
+            locked != null -> locked
+            else -> scanPublicHero(PublicData(sections.map { it.pager.state.value }, hidden.value))
+                ?.also { publicHero = core.publicEpoch to it }
+        }
     }
 
     /**
@@ -295,17 +296,14 @@ public class HomeViewModel(
      * first video of the first section that has one (live fallback).
      */
     private fun scanPublicHero(public: PublicData): HeroItem? {
-        var fallback: Video? = null
-        sections.zip(public.states).forEach { (section, list) ->
-            if (section.category in public.hidden) return@forEach
-            if (list.items.isEmpty()) {
-                if (list.isLoading) return null
-                return@forEach
-            }
-            list.items.firstOrNull { !it.isLive }?.let { return HeroItem(it, HeroKind.Trending) }
-            if (fallback == null) fallback = list.items.first()
-        }
-        return fallback?.let { HeroItem(it, HeroKind.Trending) }
+        val visible = sections.zip(public.states).filter { (section, _) -> section.category !in public.hidden }
+            .map { (_, list) -> list }
+        val pending = visible.indexOfFirst { it.items.isEmpty() && it.isLoading }
+        val deciding = if (pending < 0) visible else visible.take(pending)
+        val nonLive = deciding.firstNotNullOfOrNull { list -> list.items.firstOrNull { !it.isLive } }
+        // The live fallback only once every section has settled: a loading one may still bring a non-live video.
+        val fallback = deciding.firstNotNullOfOrNull { it.items.firstOrNull() }.takeIf { pending < 0 }
+        return (nonLive ?: fallback)?.let { HeroItem(it, HeroKind.Trending) }
     }
 
     private class PublicData(val states: List<PagedList<Video>>, val hidden: Set<TrendingCategory>)
@@ -579,11 +577,13 @@ public class HomeViewModel(
  */
 private fun personalHero(chip: HomeChipUi, entries: List<FeedEntry>): HeroItem? {
     val videos = entries.mapNotNull { entry -> (entry.item as? ContentItem.VideoItem)?.let { it.video to entry } }
-    videos.firstOrNull { (video, entry) -> !video.isLive && isResumable(video, entry.progress) }?.let { (video, entry) ->
-        return HeroItem(video, HeroKind.ContinueWatching, entry.progress)
+    val resumable = videos.firstOrNull { (video, entry) -> !video.isLive && isResumable(video, entry.progress) }
+    val first = videos.firstOrNull()?.first
+    return when {
+        resumable != null -> HeroItem(resumable.first, HeroKind.ContinueWatching, resumable.second.progress)
+        first != null -> HeroItem(first, if (chip == HomeChipUi.ForYou) HeroKind.ForYou else HeroKind.Chip)
+        else -> null
     }
-    val (first, _) = videos.firstOrNull() ?: return null
-    return HeroItem(first, if (chip == HomeChipUi.ForYou) HeroKind.ForYou else HeroKind.Chip)
 }
 
 /**
@@ -592,10 +592,10 @@ private fun personalHero(chip: HomeChipUi, entries: List<FeedEntry>): HeroItem? 
  * a known duration and `10 s ≤ position ≤ duration − 20 s`, position defaulting to `fraction × duration`.
  */
 internal fun isResumable(video: Video, progress: WatchProgress?): Boolean {
-    val total = video.duration ?: return false
-    if (progress == null || progress.fraction >= CompletedFraction) return false
-    val position = progress.position ?: (total * progress.fraction.toDouble())
-    return position >= MinResume && position <= total - CompletedMargin
+    val total = video.duration
+    val position = progress?.position ?: total?.times(progress?.fraction?.toDouble() ?: 0.0)
+    return total != null && progress != null && position != null && progress.fraction < CompletedFraction &&
+        position >= MinResume && position <= total - CompletedMargin
 }
 
 private val MinResume = 10.seconds

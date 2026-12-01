@@ -86,6 +86,7 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
         )
     }
     private val featured = videos.first()
+    private val videoEntries = videos.map { FeedEntry(ContentItem.VideoItem(it)) }
 
     /** Every category answers the same page (two rows of [videos] on Home). */
     private val source = FakeYouTubeSource().apply {
@@ -137,7 +138,8 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
         nav.currentBackStack.value.mapNotNull { entry ->
             val d = entry.destination
             when {
-                d.hasRoute<PlayerRoute>() -> entry.toRoute<PlayerRoute>().let { "player:${it.videoId}@${it.startPositionMs}" }
+                d.hasRoute<PlayerRoute>() ->
+                    entry.toRoute<PlayerRoute>().let { "player:${it.videoId}@${it.startPositionMs}" }
                 d.hasRoute<VideoRoute>() -> "video:" + entry.toRoute<VideoRoute>().videoId
                 d.hasRoute<HomeRoute>() -> "home"
                 else -> null
@@ -203,7 +205,9 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
             module {
                 single<AuthRepository> { LoadedAuth(account) }
                 single<AuthenticatedYouTube> {
-                    FakeAuthenticatedYouTube().apply { homeFeedResults = mapOf(HomeTopic.ForYou to AppResult.Success(feed)) }
+                    FakeAuthenticatedYouTube().apply {
+                        homeFeedResults = mapOf(HomeTopic.ForYou to AppResult.Success(feed))
+                    }
                 }
                 single<PlaybackHistory> { FakePlaybackHistory(resume = mapOf(featured.id to 125.seconds)) }
                 single { PlaybackHistoryLoader(null) { get<PlaybackHistory>() } }
@@ -234,7 +238,10 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
         press(Key.Back)
         assertEquals(listOf("home"), stack())
         val focused = onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().map { it.config }
-        assertTrue(onAllNodes(hasTestTag(DETAILS) and androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().isNotEmpty(), "$focused")
+        assertTrue(
+            onAllNodes(hasTestTag(DETAILS) and androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().isNotEmpty(),
+            "$focused"
+        )
 
         press(Key.DirectionDown)
         press(Key.DirectionDown)
@@ -288,7 +295,7 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
                         HomeTopic.ForYou to AppResult.Success(
                             HomeFeed(
                                 emptyList(),
-                                listOf(FeedSection("Recommended", videos.map { FeedEntry(ContentItem.VideoItem(it)) }, null)),
+                                listOf(FeedSection("Recommended", videoEntries, null)),
                                 null,
                             ),
                         ),
@@ -301,7 +308,8 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
             single<AuthenticatedYouTube> {
                 FakeAuthenticatedYouTube().apply {
                     homeFeedResults = mapOf(
-                        HomeTopic.ForYou to AppResult.Failure(AppError.AuthRequired(AuthRequiredReason.ReauthRequired, "401")),
+                        HomeTopic.ForYou to
+                            AppResult.Failure(AppError.AuthRequired(AuthRequiredReason.ReauthRequired, "401")),
                     )
                 }
             }

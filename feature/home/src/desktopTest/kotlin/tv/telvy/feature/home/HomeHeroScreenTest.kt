@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -31,7 +32,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -180,9 +180,11 @@ class HomeHeroScreenTest {
     }
 
     private fun Color.near(other: Color, tolerance: Float = 4f / 255f) =
-        abs(red - other.red) <= tolerance && abs(green - other.green) <= tolerance && abs(blue - other.blue) <= tolerance
+        abs(red - other.red) <= tolerance && abs(green - other.green) <= tolerance &&
+            abs(blue - other.blue) <= tolerance
 
     private val inHero = hasAnyAncestor(hasTestTag(HomeTags.HERO))
+    private val channelItem = ContentItem.ChannelItem(fixtureChannel, null, null)
 
     private fun backdropRequests() = images.requests.filter { "maxresdefault" in it.url }
 
@@ -191,7 +193,10 @@ class HomeHeroScreenTest {
     /** AC-7 (TV, Desktop 1280×800): label, title, metadata, Play and Details of the featured (first non-live) video. */
     @Test
     fun ac7HeroShowsOnTvAndDesktop() {
-        listOf(DeviceType.Tv to (1920.dp to 1080.dp), DeviceType.Desktop to (1280.dp to 800.dp)).forEach { (type, size) ->
+        listOf(
+            DeviceType.Tv to (1920.dp to 1080.dp),
+            DeviceType.Desktop to (1280.dp to 800.dp)
+        ).forEach { (type, size) ->
             runComposeUiTest {
                 home(type, size.first, size.second)
                 onNode(hasText("Trending now") and inHero, useUnmergedTree = true).assertExists()
@@ -238,7 +243,12 @@ class HomeHeroScreenTest {
     fun ac7NoHeroOnPhoneOrCompactDesktop() {
         listOf(DeviceType.Phone to 360.dp, DeviceType.Desktop to 500.dp).forEach { (type, width) ->
             runComposeUiTest {
-                home(type, width, if (type == DeviceType.Phone) 640.dp else 800.dp, await = HomeTags.card(liveVideos[0].id))
+                home(
+                    type,
+                    width,
+                    if (type == DeviceType.Phone) 640.dp else 800.dp,
+                    await = HomeTags.card(liveVideos[0].id)
+                )
                 onNodeWithTag(HomeTags.HERO).assertDoesNotExist()
                 onNodeWithTag(HomeTags.HERO_PLACEHOLDER).assertDoesNotExist()
                 assertEquals(emptyList(), images.requests)
@@ -259,7 +269,7 @@ class HomeHeroScreenTest {
             val youtube = FakeAuthenticatedYouTube().apply {
                 homeFeedResults = mapOf(
                     HomeTopic.ForYou to feed(
-                        FeedSection("Channels", listOf(FeedEntry(ContentItem.ChannelItem(fixtureChannel, null, null))), null),
+                        FeedSection("Channels", listOf(FeedEntry(channelItem)), null),
                     ),
                 )
             }
@@ -388,7 +398,7 @@ class HomeHeroScreenTest {
                 HomeTopic.ForYou to feed(
                     FeedSection(
                         "Mixed",
-                        listOf(FeedEntry(ContentItem.VideoItem(featured)), FeedEntry(ContentItem.ChannelItem(fixtureChannel, null, null))),
+                        listOf(FeedEntry(ContentItem.VideoItem(featured)), FeedEntry(channelItem)),
                         null,
                     ),
                 ),
@@ -421,7 +431,10 @@ class HomeHeroScreenTest {
         onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
         mainClock.advanceTimeBy(1_000)
         waitForIdle()
-        assertTrue(pixel(corner.first, corner.second).near(Color.White), "undimmed: ${pixel(corner.first, corner.second)}")
+        assertTrue(
+            pixel(corner.first, corner.second).near(Color.White),
+            "undimmed: ${pixel(corner.first, corner.second)}"
+        )
     }
 
     /** AC-14: alpha-only crossfade (both images mid-way), instant with reduced motion; size cap; no blur in code. */
@@ -468,7 +481,11 @@ class HomeHeroScreenTest {
         val sources = File("src/commonMain").walkTopDown().filter { it.extension == "kt" }.toList()
         assertTrue(sources.isNotEmpty())
         sources.forEach { file ->
-            listOf("blur(", "RenderEffect", "BlurEffect").forEach { assertFalse(it in file.readText(), "${file.name}: $it") }
+            listOf(
+                "blur(",
+                "RenderEffect",
+                "BlurEffect"
+            ).forEach { assertFalse(it in file.readText(), "${file.name}: $it") }
         }
     }
 
@@ -489,7 +506,10 @@ class HomeHeroScreenTest {
         card(liveVideos[6]).assertIsFocused()
         mainClock.advanceTimeBy(400)
         waitForIdle()
-        assertTrue(images.cancelled.containsAll(listOf(liveVideos[1].maxres(), liveVideos[3].maxres())), "${images.cancelled}")
+        assertTrue(
+            images.cancelled.containsAll(listOf(liveVideos[1].maxres(), liveVideos[3].maxres())),
+            "${images.cancelled}"
+        )
         assertTrue(images.urls.contains(liveVideos[6].maxres()))
     }
 
@@ -557,7 +577,12 @@ class HomeHeroScreenTest {
             if (id == liveVideos[0].id) VideoBranding("Branded title", Thumbnail(branded, 1280, 720)) else null
         }
         home(branding = provider)
-        waitUntil { onAllNodes(hasText("Branded title") and inHero, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil {
+            onAllNodes(
+                hasText("Branded title") and inHero,
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(branded, images.urls.first())
     }
 
@@ -586,7 +611,12 @@ class HomeHeroScreenTest {
             assertEquals(Role.Button, config[SemanticsProperties.Role])
             assertEquals(listOf(text), config[SemanticsProperties.ContentDescription])
         }
-        assertTrue(onNodeWithTag(HomeTags.HERO_TITLE, useUnmergedTree = true).fetchSemanticsNode().config.contains(SemanticsProperties.Heading))
+        assertTrue(
+            onNodeWithTag(
+                HomeTags.HERO_TITLE,
+                useUnmergedTree = true
+            ).fetchSemanticsNode().config.contains(SemanticsProperties.Heading)
+        )
     }
 
     /** AC-19: the backdrop alone (with an image drawn) has no semantics node. */

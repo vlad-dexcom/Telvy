@@ -239,10 +239,13 @@ Hero block (key `"tv.telvy.feature.home:hero"`):
   notice or Refresh keeps the current backdrop. Focus back on a hero button returns it to the featured video. The
   hero's text and buttons always describe the featured video (§7 decision 4).
 - **Debounce.** A focus change starts a 300 ms timer (`BackdropDebounce`); only a target that is still focused when
-  it fires is loaded. Rapid D-pad traversal therefore loads nothing until it stops.
-- **Crossfade only.** Old and new images crossfade (alpha only, `graphicsLayer`, designsystem-v2 M2) over
+  it fires is loaded. Rapid D-pad traversal therefore loads nothing until it stops. The featured image loads at once
+  (no debounce) unless Home is restoring a previous focus, where the first load also waits the debounce so a restored
+  card's image is shown without a flash of the featured one.
+- **Crossfade only.** Old and new images crossfade (alpha only, applied in the draw phase, designsystem-v2 M2) over
   `TelvyTheme.motion.slowMillis` (300 ms) with `motion.standard`, once the new image is **decoded**; until then the
-  old one stays. With `motion.reduced` the swap is instant (M4). At most two backdrop images are composed at any
+  old one stays. The old image stays opaque under the new one fading in, so the visible mix is (1 − p) old + p new
+  without a dip towards the canvas (§8 note 2). With `motion.reduced` the swap is instant (M4). At most two backdrop images are composed at any
   time; a newer target cancels a pending load and an unfinished crossfade jumps to its end (M3: retarget, never
   queue). No infinite animation anywhere in the hero, including the placeholder (M1, `InfiniteAnimation` rule).
 - **Size cap.** The request uses `thumbnails.bestFor(targetPx)` with `targetPx = min(areaWidthPx, 1280)` and an
@@ -310,9 +313,10 @@ not change their signatures.
   position: the player resumes through `PlaybackHistory` (library §3.7), so "Continue watching" resumes without a new
   argument.
 - **Overscan.** For `HomeRoute` only, `TelvyApp` does not apply `LocalAdaptiveInfo.contentPadding` around the
-  destination; it passes it to `HomeScreen(contentPadding = …)`, which applies it to the foreground (and the
-  `LazyColumn`'s `contentPadding`) while the backdrop fills the whole area. The update banner and every other
-  destination keep today's padding (§7 decision 5).
+  destination; it passes it to `HomeScreen(contentPadding = …)`, which pads its foreground (chips, notice, hero
+  text/buttons and rows, as `Modifier.padding`) while the backdrop fills the whole area. The update banner keeps its
+  start/top/end padding; when it is shown above Home it takes the top inset and Home's top padding is 0. Every other
+  destination keeps today's padding (§7 decision 5).
 - `backdropFollowsFocus = !isLowRamDevice` on Android (`ActivityManager.isLowRamDevice()`), `true` on Desktop
   (§7 decision 7).
 
@@ -416,8 +420,8 @@ unless stated. Image loading in UI tests uses a test `ImageLoader` with a record
   Moving focus down to row 3 (the hero scrolls) dims the backdrop: with a white test image, a pixel of the image
   region not covered by a row equals `background` composited at `BackdropDimmedAlpha` over white after
   `motion.fastMillis`; Up back to the hero restores the undimmed pixel.
-- AC-14 (UI) **Crossfade, no blur, size**: the transition changes only alpha (both images present mid-transition with
-  alphas summing to ~1; final from `motion.slowMillis` + one frame, `mainClock.autoAdvance = false`); with
+- AC-14 (UI) **Crossfade, no blur, size**: the transition changes only alpha (both images visible mid-transition,
+  mixed (1 − p) old + p new; final from `motion.slowMillis` + one frame, `mainClock.autoAdvance = false`); with
   `TelvyMotion(reduced = true)` no intermediate frame exists. At most
   two backdrop image nodes exist at any time. Every backdrop request has `size ≤ 1280 × 720` and uses
   `bestFor(min(widthPx, 1280))`. A source scan of `:feature:home` main code finds no `blur(`, `RenderEffect` or
@@ -555,3 +559,36 @@ The user accepted every proposal below as written, except decision 2, which the 
    (no conflict: neither touches its API). A missing piece is reported back, not defined here.
 10. **Hero height and debounce values** (TV 0.60 / Desktop 0.50 of the viewport, [280, 640] dp; 300 ms).
     *Decision:* use them as written and tune after the manual check on a real TV; changes are spec updates.
+
+## 8. Implementation notes (implementation PR)
+
+Decisions taken while implementing, within the spec; none adds public API beyond §3.
+
+1. **Constants.** `HeroDefaults` (internal): heights TV 0.60 / Desktop 0.50 of the Home viewport, clamped to
+   [280, 640] dp; text column 50 % (TV) / 55 % (Desktop) of the block; `SCRIM_TEXT_ALPHA = 0.90` (horizontal
+   gradient under the whole text column), transparent at 65 % of the width (later if the column ends later);
+   vertical gradient from 35 % of the image region to opaque `background` at the hero's bottom edge;
+   `BACKDROP_DIMMED_ALPHA = 0.85` (≥ `scrim`'s 0.80). AC-15 checks these constants.
+2. **Crossfade drawing.** Alpha is applied when drawing the painter (`Painter.draw(alpha)`), not with
+   `graphicsLayer`, because `graphicsLayer` adds a semantics node and the backdrop must have none (AC-19). The old
+   image stays opaque under the fading-in new one (no dip to the canvas colour mid-way).
+3. **Prefetch** runs `ImageLoader.execute` in the backdrop's own coroutine scope (cancelled on the next settle and when
+   the backdrop leaves), instead of `enqueue`, so cancellation is structured and needs no main dispatcher.
+4. **Failure of a card's image** shows the canvas colour (and scrim) for that target, as for the featured video.
+5. **Image loader.** The backdrop resolves Coil's singleton (the app's allow-listed loader) lazily, on its first real
+   request; tests provide a recording loader through an internal composition local.
+6. **Focus.** The hero buttons join `FocusMemory` (§3.4). D-pad entry into Home (a focus change with a direction, not
+   a programmatic request) goes to the last focused hero button group or card, else to Play, through
+   `focusProperties { onEnter }` on Home's root group; `focusRestorer` is not used there because it also redirects
+   programmatic restores. Up from a first-row card goes to the buttons group (restoring the last focused button);
+   if the hero is scrolled out of composition, the list's beyond-bounds search composes it. Focusing a hero button
+   scrolls the hero back to offset 0 after the button's own bring-into-view.
+7. **Initial focus flag.** One saveable `initialFocusDone` for the whole Home (set when anything on Home gains
+   focus), so a chip change no longer moves focus to the new feed's first card.
+8. **AC-20a.** Without navigation-restyle merged, Left from Play reaches the side menu and Right enters Home again
+   on Play or on the remembered card (tested in `TelvyAppHeroUiTest`); "Left lands on the selected item" stays with
+   navigation-restyle (§6).
+9. **AC-15 helper.** The WCAG formula of designsystem-v2 AC-2 is test-internal to `:core:designsystem`; the hero test
+   uses the same formula locally.
+10. **Low-RAM.** `rememberBackdropFollowsFocus()` (internal expect/actual in `:app:shared`): Android
+    `!ActivityManager.isLowRamDevice`, Desktop `true`.

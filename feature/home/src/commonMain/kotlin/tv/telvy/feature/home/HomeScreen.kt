@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Home content, hero placement and focus helpers.
+
 package tv.telvy.feature.home
 
 import androidx.compose.foundation.focusGroup
@@ -32,10 +34,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -106,7 +108,7 @@ import tv.telvy.data.youtube.api.TrendingCategory
  * ([backdropFollowsFocus]). Initial focus (TV/Desktop, once): the hero's Play, or the first card of the first row when
  * there is no hero; returning from another route restores the last focused element instead.
  */
-@Suppress("LongParameterList", "LongMethod") // Signature fixed by the spec (tv-home-hero §3.3).
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Signature fixed by the spec (§3.3).
 @Composable
 public fun HomeScreen(
     viewModel: HomeViewModel,
@@ -490,6 +492,7 @@ private fun Chips(personal: PersonalHome, onSelect: (HomeChipUi) -> Unit) {
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Callbacks, focus: HomeFocus) {
     val firstCard = remember { FocusRequester() }
