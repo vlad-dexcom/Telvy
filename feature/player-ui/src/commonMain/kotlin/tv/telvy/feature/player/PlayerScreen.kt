@@ -204,9 +204,9 @@ private fun BoxScope.PlayingLayers(
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
     val obstacles = remember { CueObstacles() }
     if (loading) TelvyLoading(Modifier.testTag(PlayerTags.LOADING))
-    // tv-performance F4 (AC-21): the seek flash and the overlay stay composed. Hidden, it is neither measured, placed nor drawn, has
-    // no semantics and so no focusable node; its state ignores the visibility flag, so showing and hiding it relayouts
-    // the host only and recomposes nothing inside it.
+    // tv-performance F4 (AC-21): the seek flash and the overlay stay composed. Hidden, each is neither measured,
+    // placed nor drawn and has no semantics (so no focusable node). The overlay's state ignores the visibility flag,
+    // so showing and hiding it relayouts its host only and recomposes nothing inside it.
     val visible = state.overlayVisible
     SideEffect { obstacles.overlayShown = visible }
     val overlayState = rememberEqual(state.copy(overlayVisible = true))
