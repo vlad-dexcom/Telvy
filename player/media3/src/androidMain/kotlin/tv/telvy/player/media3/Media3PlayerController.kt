@@ -66,6 +66,7 @@ internal class Media3Hooks(
     val recorder: RequestRecorder? = null,
     val onManifest: ((String) -> Unit)? = null,
     val codecInfos: () -> List<MediaCodecInfo> = ::platformDecoders,
+    val selector: (PlaybackItem, PlaybackPreferences, DecoderCapabilities) -> SelectionResult = StreamSelector::select,
 )
 
 /**
@@ -347,7 +348,7 @@ public class Media3PlayerController internal constructor(
         val item = checkNotNull(item)
         val prefs = checkNotNull(preferences)
         cancelProbe()
-        when (val result = StreamSelector.select(item, prefs, recovery.decoders(decoders))) {
+        when (val result = hooks.selector(item, prefs, recovery.decoders(decoders))) {
             is SelectionResult.Success -> {
                 val selection = result.selection
                 this.selection = selection
@@ -412,17 +413,18 @@ public class Media3PlayerController internal constructor(
 
     /**
      * Spec §3.1 "Decoder recovery": a failed video decoder is retried once per codec at the current position, then
-     * the codec is excluded and the selection runs again. False (→ [PlayerError.Decoder]) when nothing is left.
+     * the codec is excluded and the selection runs again. Live items are never recovered. False
+     * (→ [PlayerError.Decoder]) when nothing is left.
      */
     private fun recoverFromDecoderFailure(error: PlaybackException): Boolean {
-        val item = item.takeIf { error.isVideoDecoderFailure() }
+        val item = item?.takeIf { !it.isLive && error.isVideoDecoderFailure() }
         val prefs = preferences
         val codec = selection?.codec
         if (item == null || prefs == null || codec == null) return false
         val action = recovery.onFailure(codec)
         val playable = action == DecoderRecovery.Action.Retry ||
             action == DecoderRecovery.Action.Exclude &&
-            StreamSelector.select(item, prefs, recovery.decoders(decoders)) is SelectionResult.Success
+            hooks.selector(item, prefs, recovery.decoders(decoders)) is SelectionResult.Success
         if (playable) {
             Log.w(TAG, "Video decoder failed (${error.errorCodeName}, $codec): $action")
             prepare(positionNow())

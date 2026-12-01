@@ -9,14 +9,20 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowMediaCodec
+import tv.telvy.core.model.StreamInfo
 import tv.telvy.core.model.VideoCodec
 import tv.telvy.player.api.CodecPreference
 import tv.telvy.player.api.DecoderCapabilities
 import tv.telvy.player.api.DecoderSupport
+import tv.telvy.player.api.PlaybackItem
 import tv.telvy.player.api.PlaybackPreferences
 import tv.telvy.player.api.PlaybackStatus
+import tv.telvy.player.api.PlayerError
+import tv.telvy.player.api.SelectionResult
+import tv.telvy.player.api.StreamSelector
 import java.nio.ByteBuffer
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -98,6 +104,53 @@ class DecoderRecoveryTest {
     }
 
     @Test
+    fun aLiveItemIsNotRecoveredAndReportsDecoder() = runWithPlayer { h ->
+        val avc = FlakyCodec(failures = Int.MAX_VALUE)
+        ShadowMediaCodec.addDecoder(
+            ShadowMediaCodecConfig.CODEC_INFO_AVC.codecName,
+            ShadowMediaCodec.CodecConfig(BUFFER_SIZE, BUFFER_SIZE, avc),
+        )
+        h.upstream.routes[LIVE_PLAYLIST] = Route.Bytes(livePlaylist().toByteArray())
+        var selections = 0
+        // StreamSelector leaves a live selection without a codec; give it one so only the isLive guard stops recovery.
+        val controller = h.newController { item, prefs, decoders ->
+            selections++
+            val result = assertIs<SelectionResult.Success>(StreamSelector.select(item, prefs, decoders))
+            SelectionResult.Success(result.selection.copy(codec = VideoCodec.H264))
+        }
+        val live = PlaybackItem(
+            videoId = Media3Fixtures.videoId,
+            streams = StreamInfo(Media3Fixtures.videoId, emptyList(), emptyList(), emptyList(), LIVE_PLAYLIST, null),
+            isLive = true,
+            metadata = Media3Fixtures.metadata,
+        )
+        controller.load(live, vp9First, playWhenReady = false)
+        val error = controller.awaitStatus(PlaybackStatus.Error).error!!
+        assertIs<PlayerError.Decoder>(error, error.detail)
+        assertEquals(1, selections, "no re-selection")
+        assertEquals(1, avc.configured, "no retry")
+    }
+
+    /** A live (no ENDLIST) HLS media playlist with the fMP4 H.264 fixture as its only segment. */
+    private fun livePlaylist(): String {
+        val file = Media3Fixtures.videoFiles.first { it.codec == VideoCodec.H264 }
+        val url = Media3Fixtures.url(file.file)
+        val size = Media3Fixtures.resource(file.file).size
+        val init = Media3Fixtures.video(file).initRange!!
+        val segment = size - init.last - 1
+        return """
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-TARGETDURATION:12
+            #EXT-X-MEDIA-SEQUENCE:0
+            #EXT-X-MAP:URI="$url",BYTERANGE="${init.last + 1}@0"
+            #EXTINF:12.0,
+            #EXT-X-BYTERANGE:$segment@${init.last + 1}
+            $url
+        """.trimIndent() + "\n"
+    }
+
+    @Test
     fun policyRetriesThenExcludesThenGivesUp() {
         val recovery = DecoderRecovery()
         val all = object : DecoderCapabilities {
@@ -122,5 +175,6 @@ class DecoderRecoveryTest {
 
     private companion object {
         const val BUFFER_SIZE = 150_000
+        val LIVE_PLAYLIST = "https://${Media3Fixtures.STREAM_HOST}/api/manifest/hls_playlist/live.m3u8"
     }
 }

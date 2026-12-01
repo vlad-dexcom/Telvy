@@ -12,6 +12,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import org.robolectric.Shadows.shadowOf
 import tv.telvy.player.api.DecoderCapabilities
+import tv.telvy.player.api.PlaybackItem
+import tv.telvy.player.api.PlaybackPreferences
+import tv.telvy.player.api.SelectionResult
+import tv.telvy.player.api.StreamSelector
 import tv.telvy.player.testing.FakeDecoderCapabilities
 import tv.telvy.player.testing.RecordedRequest
 import java.io.IOException
@@ -40,6 +44,7 @@ internal class PlayerHarness(
 
     fun newController(
         context: android.content.Context = ApplicationProvider.getApplicationContext(),
+        selector: (PlaybackItem, PlaybackPreferences, DecoderCapabilities) -> SelectionResult = StreamSelector::select,
     ): Media3PlayerController {
         val controller = Media3PlayerController(
             context = context,
@@ -51,6 +56,7 @@ internal class PlayerHarness(
                 playbackLooper = playbackLooper,
                 recorder = { url, headers -> requests += RecordedRequest(url, headers) },
                 onManifest = { manifests += it },
+                selector = selector,
             ),
         )
         controller.exoPlayer.addAnalyticsListener(LoadCounter())

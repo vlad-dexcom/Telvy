@@ -407,8 +407,9 @@ results stated in the implementation PR.
   `Zoom` covers the container (full height, cropped width); a 0×0 video size returns the container.
 - AC-30 Decoder recovery (§3.1, `DecoderRecoveryTest`, Robolectric `ShadowMediaCodec`): a VP9 decoder whose
   `configure` fails once plays VP9 at the start position with no error; one that always fails ends `Ready` on H.264
-  at the start position with VP9 gone from `tracks.codecs`; the next `load()` tries VP9 again. With every video
-  decoder failing, AC-20's decoder row still reports `Decoder`.
+  at the start position with VP9 gone from `tracks.codecs`; the next `load()` tries VP9 again. A live item whose video
+  decoder fails reports `Decoder` with no retry and no re-selection, even when its selection names a codec. With every
+  video decoder failing, AC-20's decoder row still reports `Decoder`.
 - AC-28 `./gradlew prePr` passes with dependency verification metadata updated for every new artifact, including the
   Robolectric `android-all-instrumented` jar resolved through Gradle (§6.1).
 
