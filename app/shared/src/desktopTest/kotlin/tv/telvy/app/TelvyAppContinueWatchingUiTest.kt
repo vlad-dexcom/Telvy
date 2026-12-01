@@ -1,6 +1,13 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
+import kotlin.test.assertFalse
+import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.ui.component.ScreenBackHandlers
+import tv.telvy.core.ui.component.LocalScreenBack
+import androidx.compose.ui.unit.width
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isFocused
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
@@ -121,5 +128,113 @@ class TelvyAppContinueWatchingUiTest : TelvyAppUiTest() {
         assertTrue(onAllNodes(hasText("Remove from watch history")).fetchSemanticsNodes().isEmpty())
         assertEquals(TopLevelDestination.Home, currentDestination())
         onNodeWithTag(tag(1)).assertIsFocused()
+    }
+
+    // navigation-restyle §3.8 (modal TV drawer)
+
+    private lateinit var screenBack: ScreenBackHandlers
+
+    private fun ComposeUiTest.tvHome() {
+        start(module { single<ContinueWatchingSource> { rows } })
+        setContent {
+            nav = rememberNavController()
+            Box(Modifier.requiredSize(960.dp, 540.dp)) {
+                TelvyAppContent(Modifier, DeviceType.Tv, nav, overlay = { screenBack = LocalScreenBack.current }) {
+                    appDestinations(nav)
+                }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.anyNavigationItemFocused(): Boolean = TopLevelDestination.entries.any {
+        onAllNodes(hasTestTag(navigationItemTestTag(it)) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun ComposeUiTest.panelWidth() = onNodeWithTag(NavigationDrawerPanelTestTag).getBoundsInRoot().width
+
+    /** Frame by frame (real time for the view model) until [done]: the drawer never takes focus or expands. */
+    private fun ComposeUiTest.framesUntil(done: () -> Boolean) {
+        mainClock.autoAdvance = false
+        repeat(LaunchFrames) {
+            mainClock.advanceTimeByFrame()
+            assertFalse(anyNavigationItemFocused(), "a navigation item was focused at frame $it")
+            assertEquals(72.dp, panelWidth(), "the drawer expanded at frame $it")
+            if (done()) {
+                mainClock.autoAdvance = true
+                return
+            }
+            Thread.sleep(2)
+        }
+        mainClock.autoAdvance = true
+        assertTrue(done(), "condition not met")
+    }
+
+    private fun ComposeUiTest.focused(tag: String): Boolean =
+        onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
+
+    /** AC-42: with the row Ready before the feed, launch focus lands on its first card; the drawer stays collapsed. */
+    @Test
+    fun ac42LaunchFocusOnTheReadyRow() = runDesktopComposeUiTest(960, 540) {
+        rows.state.value = ready(1, 2)
+        tvHome()
+        framesUntil { focused(tag(1)) }
+        onNodeWithTag(tag(1)).assertIsFocused()
+    }
+
+    /** AC-42: a row arriving after the feed still gets the launch focus; no navigation item is focused meanwhile. */
+    @Test
+    fun ac42LaunchFocusWaitsForALateRow() = runDesktopComposeUiTest(960, 540) {
+        tvHome()
+        framesUntil { onAllNodes(hasTestTag("home_root")).fetchSemanticsNodes().isNotEmpty() }
+        rows.state.value = ready(1, 2)
+        framesUntil { focused(tag(1)) }
+    }
+
+    /** AC-42: Left while the row settles opens the drawer; the row arriving then never steals focus; Right enters. */
+    @Test
+    fun ac42LeftWhileSettlingKeepsTheDrawer() = runDesktopComposeUiTest(960, 540) {
+        tvHome()
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag("home_root")).fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        press(Key.DirectionLeft)
+        item(TopLevelDestination.Home).assertIsFocused()
+        assertEquals(240.dp, panelWidth(), "expanded")
+        rows.state.value = ready(1, 2)
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag(tag(1))).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(300)
+        waitForIdle()
+        item(TopLevelDestination.Home).assertIsFocused()
+        press(Key.DirectionRight)
+        onNodeWithTag(tag(1)).assertIsFocused()
+    }
+
+    /**
+     * §3.8 "Back" (review): on every top-level destination of the real app, the open drawer is the only active screen
+     * Back step. One platform Back closes it (focus back in the content) and leaves no step for a second one.
+     */
+    @Test
+    fun drawerIsTheOnlyActiveScreenBackStep() = runDesktopComposeUiTest(960, 540) {
+        rows.state.value = ready(1, 2)
+        tvHome()
+        waitUntil(timeoutMillis = 5_000) { focused(tag(1)) }
+        for (destination in TopLevelDestination.entries) {
+            runOnIdle { nav.navigateToTopLevel(destination) }
+            waitForIdle()
+            // Into the content (Settings: its pane, whose own Back step needs pane focus), then Left to the drawer.
+            press(Key.DirectionDown)
+            press(Key.DirectionRight)
+            repeat(DrawerLefts) { if (!focused(navigationItemTestTag(destination))) press(Key.DirectionLeft) }
+            item(destination).assertIsFocused()
+            assertTrue(runOnIdle { screenBack.isActive }, "$destination: the drawer's step is active")
+            assertTrue(runOnIdle { screenBack.handleBack() }, "$destination: the drawer took the platform Back")
+            waitForIdle()
+            assertEquals(72.dp, panelWidth(), "$destination: closed")
+            assertFalse(runOnIdle { screenBack.isActive }, "$destination: another screen step was active")
+        }
+    }
+
+    private companion object {
+        const val LaunchFrames = 600
+        const val DrawerLefts = 4
     }
 }

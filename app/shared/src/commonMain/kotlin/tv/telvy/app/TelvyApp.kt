@@ -168,7 +168,7 @@ internal fun TelvyAppContent(
             val content: @Composable () -> Unit = {
                 // Outermost key observer: sees every Back key press first (BackPressTracker).
                 Box(Modifier.fillMaxSize().onPreviewKeyEvent(backPress::onKeyEvent)) {
-                    FallbackFocus(destination, deviceType, contentFocus.requester) {
+                    FallbackFocus(destination, deviceType, contentFocus) {
                         AppChrome(modifier, deviceType, navController, contentFocus, navHost, accounts)
                         accounts?.let {
                             AccountSwitcherLayers(it, chromeShown = destination == null || topLevel != null)
@@ -200,12 +200,12 @@ internal fun TelvyAppContent(
 private fun FallbackFocus(
     destination: NavDestination?,
     deviceType: DeviceType,
-    contentRequester: FocusRequester,
+    contentFocus: ContentFocus,
     content: @Composable () -> Unit,
 ) {
     val requester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
-    val root = remember { RootFocus() }
+    val root = remember(deviceType) { RootFocus(leftToNavigation = deviceType == DeviceType.Tv) }
     if (deviceType != DeviceType.Phone) {
         LaunchedEffect(destination, hasFocus) {
             if (destination == null || hasFocus) return@LaunchedEffect
@@ -220,9 +220,10 @@ private fun FallbackFocus(
             .focusRequester(requester)
             .onFocusChanged {
                 hasFocus = it.hasFocus
+                contentFocus.appHasFocus = it.hasFocus
                 root.onFocusChanged(it.isFocused)
             }
-            .onKeyEvent { event -> root.onKeyEvent(event, contentRequester, focusManager) }
+            .onKeyEvent { event -> root.onKeyEvent(event, contentFocus, focusManager) }
             .focusProperties { canFocus = root.focusable }
             .focusTarget(),
     ) {
@@ -231,7 +232,7 @@ private fun FallbackFocus(
 }
 
 /** UI-thread state of [FallbackFocus]'s root focus target; plain fields, read by focus searches only. */
-internal class RootFocus {
+internal class RootFocus(private val leftToNavigation: Boolean = false) {
     /** True only while the root takes focus or holds it itself. */
     var focusable = false
         private set
@@ -249,17 +250,25 @@ internal class RootFocus {
 
     /**
      * While the root itself is focused, a D-pad KeyDown can find no target (a focus search from a focused node only
-     * looks at its siblings), so it enters the content in the key's direction, else any focusable child.
+     * looks at its siblings), so it enters the content in the key's direction, else any focusable child. On TV
+     * ([leftToNavigation]) Left goes to the drawer first, as from any element at the content's start edge (its
+     * `onEnter` picks the selected item, navigation-restyle §3.8 / AC-16), and only then into the content.
      */
-    fun onKeyEvent(event: KeyEvent, content: FocusRequester, focusManager: FocusManager): Boolean {
+    fun onKeyEvent(event: KeyEvent, content: ContentFocus, focusManager: FocusManager): Boolean {
         val direction = DpadDirection.fromKey(event.key)
         if (!focused || direction == null || event.type != KeyEventType.KeyDown) return false
-        return runCatching { content.requestFocus(direction.toFocusDirection()) }.getOrDefault(false) ||
+        val focusDirection = direction.toFocusDirection()
+        val toNavigation = leftToNavigation && direction == DpadDirection.Left
+        return (toNavigation && content.navigation.tryFocus(focusDirection)) ||
+            content.requester.tryFocus(focusDirection) ||
             focusManager.moveFocus(FocusDirection.Enter)
     }
+
+    private fun FocusRequester.tryFocus(direction: FocusDirection): Boolean =
+        runCatching { requestFocus(direction) }.getOrDefault(false)
 }
 
-private const val FallbackFocusFrames = 2
+internal const val FallbackFocusFrames = 2
 
 internal val DesktopBackKeys = setOf(Key.Escape, Key.Back)
 internal val RemoteBackKeys = setOf(Key.Back)

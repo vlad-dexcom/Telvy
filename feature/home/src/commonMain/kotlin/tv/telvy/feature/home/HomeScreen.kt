@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.ui.component.LocalNavigationFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -123,14 +125,20 @@ public fun HomeScreen(
     focus.phone = phone
     val row = state.continueWatching
     val settleWaitOver = rememberSettleWait(focus)
+    // navigation-restyle §3.8: the user's move wins; once focus is in the TV drawer, the initial focus is skipped.
+    val navigationFocus = LocalNavigationFocus.current
+    // Read only while pending: afterwards drawer focus changes never recompose Home.
+    val skipInitial = !initialFocusDone && navigationFocus.value
+    if (skipInitial) SideEffect { initialFocusDone = true }
+    val initialPending = !initialFocusDone && !skipInitial
     val ctx = RowContext(
         row = row,
         viewModel = viewModel,
         ui = ui,
         focus = focus,
         guest = personal == null && state.notice == null,
-        cwInitial = !initialFocusDone && row != null,
-        feedInitial = !initialFocusDone && row == null && (state.continueWatchingSettled || settleWaitOver),
+        cwInitial = initialPending && row != null,
+        feedInitial = initialPending && row == null && (state.continueWatchingSettled || settleWaitOver),
         onOpenVideo = onOpenVideo,
     )
     ContinueWatchingFocusEffects(ctx, state)

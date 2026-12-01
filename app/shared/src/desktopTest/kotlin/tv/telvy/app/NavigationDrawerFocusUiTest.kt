@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
@@ -181,13 +182,29 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         assertTrue(pixels[60.dp, panelY].near(NavColors.surfaceLow), "the 72dp panel stays")
     }
 
-    /** AC-16: start focus on the selected Home item expands the drawer; a destination's own start focus does not. */
+    /**
+     * AC-16 (amended by §3.8): a start destination that focuses nothing leaves the root focused and the drawer
+     * collapsed; the first Left opens the drawer on the selected item, the first Down enters the content instead.
+     */
     @Test
-    fun ac16StartFocus() = runDesktopComposeUiTest(960, 540) {
+    fun ac16StartFocusStaysInTheContent() = runDesktopComposeUiTest(960, 540) {
         start()
         shell(DeviceType.Tv)
+        TopLevelDestination.entries.forEach { item(it).assertIsNotFocused() }
+        assertCollapsed()
+        keys(listOf(Key.DirectionLeft))
         item(TopLevelDestination.Home).assertIsFocused()
         assertExpandedLayout()
+    }
+
+    /** AC-16: from the root, the first Down focuses the destination's first element; the drawer stays collapsed. */
+    @Test
+    fun ac16FirstDownFromTheRootEntersTheContent() = runDesktopComposeUiTest(960, 540) {
+        start()
+        shell(DeviceType.Tv)
+        keys(listOf(Key.DirectionDown))
+        onNodeWithTag("home-0").assertIsFocused()
+        assertCollapsed()
     }
 
     /** AC-16: the `ac7StartFocusDoesNotStealDestinationInitialFocus` setup keeps the drawer collapsed. */
@@ -330,10 +347,16 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         item(TopLevelDestination.Settings).requestFocus()
         item(TopLevelDestination.Settings).assertIsFocused()
         onNodeWithTag("home-0").requestFocus()
-        item(TopLevelDestination.Library).performClick()
         waitForIdle()
+        mainClock.autoAdvance = false
+        item(TopLevelDestination.Library).performClick()
+        mainClock.advanceTimeByFrame()
         item(TopLevelDestination.Library).assertIsSelected()
         item(TopLevelDestination.Library).assertIsFocused()
+        // §3.8 (AC-35): once Library is shown, the select moves focus into it.
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithTag("library-0").assertIsFocused()
     }
 
     /** AC-21: phone bottom bar with a keyboard: Left/Right stay inside at its ends, Up enters the content. */

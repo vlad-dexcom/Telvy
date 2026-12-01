@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import tv.telvy.core.navigation.navigateToTopLevel
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -511,6 +514,138 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
         assertFalse(pickerOpen())
     }
 
+    // navigation-restyle §3.8 (modal TV drawer)
+
+    /** navigation-restyle AC-31: Back from the account entry closes the drawer to the content, popping nothing. */
+    @Test
+    fun drawerAc31BackFromTheAccountEntry() = runDesktopComposeUiTest(960, 540) {
+        start()
+        accountShell(DeviceType.Tv)
+        runOnIdle { nav.navigateToTopLevel(TopLevelDestination.Search) }
+        waitForIdle()
+        onNodeWithTag("search-0").requestFocus()
+        waitForIdle()
+        val entryBefore = runOnIdle { nav.currentBackStackEntry }
+        key(Key.DirectionLeft) // The selected Search item, then Home, then the entry.
+        key(Key.DirectionUp)
+        key(Key.DirectionUp)
+        entry().assertIsFocused()
+        key(Key.Back)
+        onNodeWithTag("search-0").assertIsFocused()
+        assertNear(72.dp, panel().bounds().width, "drawer collapsed")
+        assertTrue(runOnIdle { nav.currentBackStackEntry } === entryBefore, "nothing popped")
+    }
+
+    /** Pixels of [rect] in the window. */
+    private fun ComposeUiTest.pixels(rect: DpRect): List<Color> = WindowPixels(this).all(rect)
+
+    /**
+     * Frame-by-frame capture of [rect] right after [show] made a layer appear, in two runs: with the drawer expanded
+     * and with focus in the content. Equal pixels: no scrim inside the layer's bounds while it appears.
+     */
+    private fun ComposeUiTest.firstFrames(rect: () -> DpRect, show: () -> Unit): List<List<Color>> {
+        mainClock.autoAdvance = false
+        show()
+        val frames = (0 until 4).map {
+            mainClock.advanceTimeByFrame()
+            pixels(rect())
+        }
+        mainClock.autoAdvance = true
+        return frames
+    }
+
+    /** navigation-restyle AC-37: the pairing prompt (alwaysOnTop) appearing over an open drawer has no scrim in it. */
+    @Test
+    fun drawerAc37PairingPromptAboveTheScrim() = runDesktopComposeUiTest(960, 540) {
+        start()
+        accountShell(DeviceType.Tv)
+        // Right half of the prompt's button: clear of the collapsing panel (x < 240dp).
+        val rect = {
+            val b = onNode(hasText("OK Pairing")).bounds()
+            DpRect(maxOf(b.left, 300.dp), b.top, b.right, b.bottom)
+        }
+        key(Key.DirectionLeft)
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertNear(240.dp, panel().bounds().width, "expanded")
+        val overDrawer = firstFrames(rect) { topDialog = true }
+        key(Key.Enter)
+        assertFalse(topDialog)
+        onNodeWithTag("home-0").requestFocus()
+        waitForIdle()
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertNear(72.dp, panel().bounds().width, "collapsed")
+        val overContent = firstFrames(rect) { topDialog = true }
+        overDrawer.zip(overContent).forEachIndexed { frame, (a, b) ->
+            assertTrue(a.zip(b).all { (x, y) -> x.near(y) }, "scrim inside the prompt at frame $frame")
+        }
+    }
+
+    /**
+     * navigation-restyle AC-37: the account picker is drawn without scrim pixels, and when it closes focus is back on
+     * the entry with the drawer expanded.
+     */
+    @Test
+    fun drawerAc37PickerAboveTheScrimAndBackToTheEntry() = runDesktopComposeUiTest(960, 540) {
+        start()
+        accountShell(DeviceType.Tv)
+        focusEntry()
+        key(Key.Menu)
+        awaitReal { pickerOpen() }
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        // The sheet's area right of the panel: the sheet's own pixels only, no drawer scrim over them.
+        val sheet = onNodeWithTag(AccountSwitcherTags.SHEET, useUnmergedTree = true).bounds()
+        val inside = DpRect(maxOf(sheet.left, 300.dp), sheet.top, sheet.right, sheet.bottom)
+        val shown = pixels(inside)
+        key(Key.Back)
+        awaitReal { runCatching { entry().assertIsFocused() }.isSuccess }
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertNear(240.dp, panel().bounds().width, "drawer expanded on the entry again")
+        key(Key.Menu)
+        awaitReal { pickerOpen() }
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertTrue(shown.zip(pixels(inside)).all { (a, b) -> a.near(b) }, "the picker looks the same each time")
+    }
+
+    /** navigation-restyle AC-37: the switch notice shown while the drawer is open is drawn above the scrim. */
+    @Test
+    fun drawerAc37SwitchNoticeAboveTheScrim() = runDesktopComposeUiTest(960, 540) {
+        start()
+        accountShell(DeviceType.Tv)
+        focusEntry()
+        key(Key.DirectionCenter)
+        awaitReal { exists(AccountSwitcherTags.NOTICE) }
+        entry().assertIsFocused()
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        val rect = onNodeWithTag(AccountSwitcherTags.NOTICE).bounds()
+        val overDrawer = pixels(rect)
+        key(Key.DirectionRight)
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertNear(72.dp, panel().bounds().width, "collapsed")
+        assertTrue(exists(AccountSwitcherTags.NOTICE), "notice still shown")
+        val overContent = pixels(rect)
+        assertTrue(overDrawer.zip(overContent).all { (a, b) -> a.near(b) }, "scrim pixels inside the notice")
+    }
+
+    /**
+     * navigation-restyle AC-38: OK on the entry cycles while the drawer is expanded (no modal open), and a
+     * directional entry from the content still lands on the selected destination.
+     */
+    @Test
+    fun drawerAc38EntryCyclesInTheOpenDrawer() = runDesktopComposeUiTest(960, 540) {
+        start()
+        accountShell(DeviceType.Tv)
+        focusEntry()
+        assertNear(240.dp, panel().bounds().width, "expanded")
+        key(Key.DirectionCenter)
+        awaitReal { auth.calls.isNotEmpty() }
+        entry().assertIsFocused()
+        assertNear(240.dp, panel().bounds().width, "still expanded")
+        key(Key.DirectionRight)
+        onNodeWithTag("home-0").assertIsFocused()
+        key(Key.DirectionLeft)
+        item(TopLevelDestination.Home).assertIsFocused()
+    }
+
     private fun ComposeUiTest.signInShown() = runOnIdle { nav.currentDestination?.hasRoute<SignInRoute>() == true }
 
     @Suppress("InjectDispatcher") // The test double that keeps the switcher on the caller's thread.
@@ -522,6 +657,7 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
 
     private companion object {
         const val LongPressMillis = 1_000L
+        const val DrawerMediumMillis = 232L
         const val RealWaitSteps = 100
         const val RealWaitStepMs = 50L
     }

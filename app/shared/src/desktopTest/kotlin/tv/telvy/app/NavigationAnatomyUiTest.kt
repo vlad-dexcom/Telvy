@@ -268,7 +268,8 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
             press(Key.DirectionDown)
             press(Key.DirectionDown)
             press(Key.Enter)
-            assertNear(240.dp, panel().bounds().width, "expanded")
+            // §3.8 (AC-35): selecting closes the drawer and focuses Library.
+            assertNear(72.dp, panel().bounds().width, "collapsed after select")
             assertIndicator(TopLevelDestination.Library, topEdge = false)
         }
     }
@@ -304,6 +305,7 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
     fun ac8TvFourStatesAreDistinct() = runDesktopComposeUiTest(960, 540) {
         start()
         shell(DeviceType.Tv)
+        press(Key.DirectionLeft) // §3.8: launch focus is not in the drawer.
         item(TopLevelDestination.Home).assertIsFocused() // Expanded, Search neither focused nor selected.
         val search = TopLevelDestination.Search
         val bounds = item(search).bounds()
@@ -323,6 +325,8 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
         assertTrue(ringAt().near(NavColors.focusRing), "focused ring")
 
         press(Key.Enter)
+        item(search).requestFocus() // §3.8 (AC-35): the select moved focus into Search.
+        waitForIdle()
         item(search).assertIsFocused()
         val focusedSelected = region(search)
         assertTrue(fillAt().near(NavColors.surfaceActive) && ringAt().near(NavColors.focusRing), "focused+selected")

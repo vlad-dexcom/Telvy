@@ -16,6 +16,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavController
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import tv.telvy.core.navigation.topLevelDestination
+import tv.telvy.core.ui.component.LocalNavigationFocus
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
@@ -93,12 +103,22 @@ internal fun AppChrome(
     val showChrome = destination == null || selected != null
     // Initial focus on the selected item only once: returning from a detail route must not steal focus from
     // the destination, whose rows restore their own focus.
-    var focusNavigationOnStart by rememberSaveable { mutableStateOf(deviceType != DeviceType.Phone) }
+    // TV (navigation-restyle §3.8, §7 decision 13): launch focus is in the content, the drawer stays collapsed.
+    var focusNavigationOnStart by rememberSaveable { mutableStateOf(deviceType == DeviceType.Desktop) }
+    val tv = deviceType == DeviceType.Tv
+    // TV only: Home skips its initial focus once the user moved into the drawer (LocalNavigationFocus).
+    val navigationFocus = remember { mutableStateOf(false) }
+    val awaitShown: suspend (TopLevelDestination) -> Unit = remember(navController) {
+        { destination -> navController.awaitShown(destination) }
+    }
     LaunchedEffect(showChrome) { if (!showChrome) focusNavigationOnStart = false }
     when {
         showChrome -> AdaptiveScaffold(
             navigation = { layout ->
                 TopLevelNavigation(
+                    modifier = Modifier
+                        .focusRequester(contentFocus.navigation)
+                        .onFocusChanged { navigationFocus.value = it.hasFocus },
                     layout = layout,
                     selected = selected,
                     onSelect = navController::navigateToTopLevel,
@@ -108,17 +128,23 @@ internal fun AppChrome(
                     } else {
                         null
                     },
-                    collapsible = deviceType == DeviceType.Tv,
+                    collapsible = tv,
                     contentFocusRequester = contentFocus.requester,
                     account = account,
                     onAccountClick = { accounts?.onEntryClick(modals) },
                     onAccountMenu = { accounts?.onEntryMenu(modals) },
                     accountFocusRequester = accounts?.entryFocus,
+                    awaitShown = awaitShown,
+                    appHasFocus = { contentFocus.appHasFocus },
                 )
             },
             // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
             modifier = modifier.fillMaxSize().safeDrawingPadding(),
-            content = navHost,
+            content = if (tv) {
+                { padding -> CompositionLocalProvider(LocalNavigationFocus provides navigationFocus) { navHost(padding) } }
+            } else {
+                navHost
+            },
         )
         // Video runs edge to edge: no insets and no TV overscan padding.
         destination.isFullWindow() -> Box(modifier.fillMaxSize()) { navHost(PaddingValues(0.dp)) }
@@ -148,4 +174,22 @@ internal fun RootKeys(navController: NavHostController, deviceType: DeviceType, 
 internal class ContentFocus {
     var hasFocus = false
     val requester = FocusRequester()
+
+    /** Whether anything in the app (the [FallbackFocus] root or below) holds focus; plain field. */
+    var appHasFocus = false
+
+    /** The top-level navigation's focus group: the root's Left fallback (navigation-restyle §3.8). */
+    val navigation = FocusRequester()
+}
+
+/**
+ * Suspends until [destination] is the current entry and its NavHost transition has finished (the entry is RESUMED
+ * only then), so the destination that was left is no longer composed (navigation-restyle §3.8 select).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+private suspend fun NavController.awaitShown(destination: TopLevelDestination) {
+    currentBackStackEntryFlow
+        .filter { it.destination.topLevelDestination() == destination }
+        .flatMapLatest { it.lifecycle.currentStateFlow }
+        .first { it.isAtLeast(Lifecycle.State.RESUMED) }
 }
