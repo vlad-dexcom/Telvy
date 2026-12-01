@@ -48,6 +48,7 @@ internal val Colors = darkTelvyColors()
 /** Fixed for the test run, so "3 days ago" never crosses a bucket while a test runs. */
 private val FixturePublished = Clock.System.now() - 3.days - 1.hours
 
+@Suppress("LongParameterList") // Every data shape of AC-6 / AC-14.
 internal fun restyleVideo(
     n: Int = 0,
     title: String = "Big Buck Bunny",

@@ -97,6 +97,7 @@ class StatesRestyleTest {
      * cards-and-rows-restyle AC-21: ErrorState shows its stateIcon tinted `error`, EmptyState its icon tinted
      * `onSurfaceMuted`; icons have no semantics node, the semantics equal v1's TelvyMessage; icon 48dp Phone / 64dp TV.
      */
+    @Suppress("LongMethod") // Phone and TV for both states.
     @Test
     fun ac21StatesWithIcons() {
         for ((device, size) in listOf(DeviceType.Phone to 48.dp, DeviceType.Tv to 64.dp)) {
@@ -118,7 +119,10 @@ class StatesRestyleTest {
                     }
                 }
                 assertEquals(semanticsUnder("v1"), semanticsUnder("error"), "$device ErrorState semantics = v1")
-                val text = onNode(hasText("No connection.", substring = true) and hasAnyAncestor(hasTestTag("error")), true).bounds()
+                val text = onNode(
+                    hasText("No connection.", substring = true) and hasAnyAncestor(hasTestTag("error")),
+                    true
+                ).bounds()
                 val above = DpRect(0.dp, text.top - 120.dp, 1000.dp, text.top)
                 val icon = Pixels(this).extent(above, Colors.error)
                 assertTrue(icon != null, "$device error icon")
@@ -131,7 +135,13 @@ class StatesRestyleTest {
                 screen(device, 1000.dp, 1000.dp) {
                     Column {
                         Box(Modifier.size(1000.dp, 400.dp)) {
-                            EmptyState("Nothing", Modifier.testTag("empty"), TelvyIcon.History, "Refresh", onAction = {})
+                            EmptyState(
+                                "Nothing",
+                                Modifier.testTag("empty"),
+                                TelvyIcon.History,
+                                "Refresh",
+                                onAction = {}
+                            )
                         }
                         Box(Modifier.size(1000.dp, 400.dp)) {
                             TelvyMessage("Nothing", Modifier.testTag("v1"), actionLabel = "Refresh", onAction = {})
@@ -140,7 +150,9 @@ class StatesRestyleTest {
                 }
                 assertEquals(semanticsUnder("v1"), semanticsUnder("empty"), "$device EmptyState semantics = v1")
                 val text = onNode(hasText("Nothing") and hasAnyAncestor(hasTestTag("empty")), true).bounds()
-                val icon = Pixels(this).extent(DpRect(0.dp, text.top - 120.dp, 1000.dp, text.top), Colors.onSurfaceMuted)
+                val icon = Pixels(
+                    this
+                ).extent(DpRect(0.dp, text.top - 120.dp, 1000.dp, text.top), Colors.onSurfaceMuted)
                 assertTrue(icon != null, "$device empty icon")
                 val height = (icon.bottom - icon.top).value
                 assertTrue(height <= size.value + 1 && height >= size.value * 0.75f, "$device icon height $height")
@@ -161,13 +173,23 @@ class StatesRestyleTest {
      */
     @Test
     fun ac22IconButton() {
-        for ((device, circle) in listOf(DeviceType.Phone to 40.dp, DeviceType.Desktop to 40.dp, DeviceType.Tv to 48.dp)) {
+        for ((device, circle) in listOf(
+            DeviceType.Phone to 40.dp,
+            DeviceType.Desktop to 40.dp,
+            DeviceType.Tv to 48.dp
+        )) {
             runComposeUiTest {
                 var clicks = 0
                 var enabled by mutableStateOf(true)
                 screen(device) {
                     Box(Modifier.padding(40.dp)) {
-                        TelvyIconButton(TelvyIcon.Close, "Close", { clicks++ }, Modifier.testTag("b"), enabled = enabled)
+                        TelvyIconButton(
+                            TelvyIcon.Close,
+                            "Close",
+                            { clicks++ },
+                            Modifier.testTag("b"),
+                            enabled = enabled
+                        )
                     }
                 }
                 val button = onNodeWithTag("b")
@@ -192,7 +214,6 @@ class StatesRestyleTest {
                 button.performTouchInput { click(Offset(2f, height / 2f)) }
                 waitForIdle()
                 assertEquals(4, clicks, "$device clicks")
-
 
                 enabled = false
                 waitForIdle()

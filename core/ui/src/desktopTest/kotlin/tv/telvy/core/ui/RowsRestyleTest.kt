@@ -173,10 +173,16 @@ class RowsRestyleTest {
                 screen(device, 1000.dp, 900.dp) {
                     Column {
                         ContentRow("Row", items, key = { it }, onLoadMore = {}, onRetry = {}) {
-                            TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(80.dp).testTag("row-$it")) { BasicText(it) }
+                            TelvyCard(
+                                onClick = {},
+                                modifier = Modifier.fillMaxWidth().height(80.dp).testTag("row-$it")
+                            ) { BasicText(it) }
                         }
                         ContentGrid(items, key = { it }, onLoadMore = {}, onRetry = {}) {
-                            TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(80.dp).testTag("grid-$it")) {
+                            TelvyCard(
+                                onClick = {},
+                                modifier = Modifier.fillMaxWidth().height(80.dp).testTag("grid-$it")
+                            ) {
                                 BasicText(it)
                             }
                         }
@@ -207,7 +213,12 @@ class RowsRestyleTest {
         runComposeUiTest {
             screen(DeviceType.Phone) { SkeletonCard(modifier = Modifier.width(160.dp).testTag("skeleton")) }
             onNodeWithTag("skeleton")
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate))
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.ProgressBarRangeInfo,
+                        ProgressBarRangeInfo.Indeterminate
+                    )
+                )
                 .assert(hasContentDescription("Loading…"))
                 .assert(!isFocusable)
         }
@@ -266,7 +277,14 @@ class RowsRestyleTest {
     fun ac17FirstLoadSkeletonsBecomeCards() = runComposeUiTest {
         var state by mutableStateOf(pagedOf(0, loading = true))
         screen(DeviceType.Phone, 360.dp, 800.dp) {
-            ContentRow("Row", state, key = { it.id }, onLoadMore = {}, onRetry = {}, modifier = Modifier.testTag("row")) {
+            ContentRow(
+                "Row",
+                state,
+                key = { it.id },
+                onLoadMore = {},
+                onRetry = {},
+                modifier = Modifier.testTag("row")
+            ) {
                 VideoCard(it, onClick = {}, modifier = Modifier.testTag("v${it.id.value.last()}"))
             }
         }
@@ -306,7 +324,13 @@ class RowsRestyleTest {
         var loadMore = 0
         runComposeUiTest {
             screen(DeviceType.Desktop, 1400.dp, 800.dp) {
-                ContentRow("Row", pagedOf(3, loading = true), key = { it.id }, onLoadMore = { loadMore++ }, onRetry = {}) {
+                ContentRow(
+                    "Row",
+                    pagedOf(3, loading = true),
+                    key = { it.id },
+                    onLoadMore = { loadMore++ },
+                    onRetry = {}
+                ) {
                     VideoCard(it, onClick = {}, modifier = Modifier.testTag("v${it.id.value.last()}"))
                 }
             }
@@ -324,7 +348,12 @@ class RowsRestyleTest {
                     key = { it },
                     onLoadMore = { loadMore++ },
                     onRetry = {},
-                ) { TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(80.dp).testTag(it)) { BasicText(it) } }
+                ) {
+                    TelvyCard(
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().height(80.dp).testTag(it)
+                    ) { BasicText(it) }
+                }
             }
             val columns = info(DeviceType.Desktop).gridColumns(1000.dp)
             assertEquals(4, columns)
@@ -332,7 +361,7 @@ class RowsRestyleTest {
             val item0 = onNodeWithTag("c0").bounds()
             assertEquals(item0.left.value, first.left.value, 0.5f, "skeleton line starts a new line")
             val px = Pixels(this)
-            (0 until columns).forEach { c ->
+            for (c in 0 until columns) {
                 val cell = onNodeWithTag("c$c").bounds()
                 assertTrue(px[cell.left + 20.dp, first.top + 20.dp].near(Colors.surfaceVariant), "skeleton cell $c")
             }
@@ -411,7 +440,14 @@ class RowsRestyleTest {
                             onRetry = { retries++ },
                             modifier = Modifier.testTag("error"),
                         ) {}
-                        ContentRow("Row", pagedOf(0, loading = true), key = { it.id }, {}, {}, Modifier.testTag("loading")) {}
+                        ContentRow(
+                            "Row",
+                            pagedOf(0, loading = true),
+                            key = { it.id },
+                            {},
+                            {},
+                            Modifier.testTag("loading")
+                        ) {}
                     }
                 }
                 val errorRow = onNodeWithTag("error").bounds()

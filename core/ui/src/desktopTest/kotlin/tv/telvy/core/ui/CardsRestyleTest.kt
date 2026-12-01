@@ -19,8 +19,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -106,7 +106,9 @@ class CardsRestyleTest {
         }
         val meta = onNode(hasText(" · ", substring = true), useUnmergedTree = true)
             .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
-        onNodeWithTag("card").assert(hasContentDescription("Big Buck Bunny, канал Blender, 4:05, $meta, Просмотрено 40%"))
+        onNodeWithTag(
+            "card"
+        ).assert(hasContentDescription("Big Buck Bunny, канал Blender, 4:05, $meta, Просмотрено 40%"))
         live = true
         waitForIdle()
         onNodeWithTag("card")
@@ -222,7 +224,10 @@ class CardsRestyleTest {
         assertEquals(FontWeight.SemiBold, title.fontWeight)
         assertEquals(Colors.onSurfaceVariant, onAllText("Blender")[0].color, "channel line")
         assertEquals(Colors.onSurfaceMuted, textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.color)
-        assertEquals(typography.labelMedium.fontSize, textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.fontSize)
+        assertEquals(
+            typography.labelMedium.fontSize,
+            textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.fontSize
+        )
         assertEquals(Colors.onSurfaceMuted, textNode("12K subscribers").textLayout().layoutInput.style.color)
         assertEquals(Colors.onSurfaceMuted, textNode("Official").textLayout().layoutInput.style.color)
         assertEquals(Colors.onSurface, onAllText("Blender")[1].color, "channel card name")
@@ -294,7 +299,9 @@ class CardsRestyleTest {
             }
         }
         shapes.keys.forEach { kind ->
-            assertTrue(heights.getValue(DeviceType.Tv).getValue(kind)[0] > heights.getValue(DeviceType.Phone).getValue(kind)[0])
+            assertTrue(
+                heights.getValue(DeviceType.Tv).getValue(kind)[0] > heights.getValue(DeviceType.Phone).getValue(kind)[0]
+            )
         }
     }
 
