@@ -575,7 +575,7 @@ public data class PlayerUiState(
     val title: String?,
     val channel: ChannelRef?,
     val player: PlayerState,                 // mirrored from PlayerController.state
-    val progress: PlaybackProgress,
+                                             // (progress: PlayerViewModel.progress, tv-performance F3)
     val cues: List<SubtitleCue>,
     val overlayVisible: Boolean,
     val menu: PlayerMenu?,
@@ -601,6 +601,7 @@ public class PlayerViewModel(
 ) : ViewModel() {
     public val controller: PlayerController            // for VideoSurface
     public val state: StateFlow<PlayerUiState>
+    public val progress: StateFlow<PlaybackProgress>   // controller progress, apart from state (tv-performance F3)
     public fun onUserActivity()                        // shows overlay, restarts auto-hide timer
     public fun hideOverlay()
     public fun togglePlayPause()

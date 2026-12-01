@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,7 +59,6 @@ import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.ElevationLevel
 import tv.telvy.core.designsystem.theme.TelvyTheme
-import tv.telvy.core.designsystem.theme.tabularNumbers
 import tv.telvy.core.designsystem.theme.telvyElevation
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.core.resources.Res
@@ -86,6 +86,7 @@ import tv.telvy.core.ui.TelvyImage
 import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.isRetryable
 import tv.telvy.core.ui.localizedMessage
+import tv.telvy.player.api.PlaybackProgress
 import kotlin.math.roundToInt
 
 /**
@@ -93,12 +94,18 @@ import kotlin.math.roundToInt
  * only changes the drawing (thicker track, larger thumb); the bar keeps its bounds.
  */
 @Composable
-internal fun SeekBar(state: PlayerUiState, actions: PlayerActions, onFocusChanged: (Boolean) -> Unit = {}) {
+internal fun SeekBar(
+    state: PlayerUiState,
+    progress: State<PlaybackProgress>,
+    actions: PlayerActions,
+    onFocusChanged: (Boolean) -> Unit = {},
+) {
     val vm = actions.viewModel
     val description = stringResource(Res.string.player_seek_bar)
     var focused by remember { mutableStateOf(false) }
     TimelineBar(
         state = state,
+        progress = progress,
         modifier = Modifier.fillMaxWidth().height(seekBarHeight())
             .semantics { contentDescription = description }
             .testTag(PlayerTags.SEEK_BAR)
@@ -120,7 +127,7 @@ internal fun SeekBar(state: PlayerUiState, actions: PlayerActions, onFocusChange
             }
             .focusable(),
         onSeek = { fraction ->
-            state.progress.duration?.let { vm.seekTo(it * fraction.toDouble()) }
+            progress.value.duration?.let { vm.seekTo(it * fraction.toDouble()) }
             vm.onUserActivity()
         },
         active = focused,
@@ -133,29 +140,39 @@ internal fun SeekBar(state: PlayerUiState, actions: PlayerActions, onFocusChange
 private fun seekBarHeight(): Dp =
     if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) SeekBarHeight * TvScale else SeekBarHeight
 
-/** Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end. */
+/**
+ * Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end. Like the
+ * overlay it stays composed (tv-performance F4); [generation] > 0 starts its timeout, and while not [shown] its host
+ * hides it and it is no cue obstacle.
+ */
+@Suppress("LongParameterList")
 @Composable
-internal fun BoxScope.SeekFlash(state: PlayerUiState, generation: Int, obstacles: CueObstacles, onDone: () -> Unit) {
+internal fun BoxScope.SeekFlash(
+    state: PlayerUiState,
+    progress: State<PlaybackProgress>,
+    generation: Int,
+    shown: Boolean,
+    obstacles: CueObstacles,
+    onDone: () -> Unit,
+) {
     LaunchedEffect(generation) {
+        if (generation == 0) return@LaunchedEffect
         delay(SeekFlashDuration)
         onDone()
     }
     val scrim = TelvyTheme.colors.scrim
+    val band = remember(scrim) { Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim)) }
     Row(
         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim)))
+            .background(band)
             .padding(LocalAdaptiveInfo.current.contentPadding).padding(TelvyTheme.spacing.m)
-            .cueObstacle(obstacles, CueObstacle.Bottom)
+            .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.Bottom) else Modifier)
             .testTag(PlayerTags.SEEK_FLASH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        TimelineBar(state, Modifier.weight(1f).height(seekBarHeight()), onSeek = null)
-        TelvyText(
-            timeLabel(state),
-            style = TelvyTheme.typography.labelLarge.tabularNumbers(),
-            color = TelvyTheme.colors.onScrim,
-        )
+        TimelineBar(state, progress, Modifier.weight(1f).height(seekBarHeight()), onSeek = null)
+        TimeText(progress, state.player.isLive)
     }
 }
 

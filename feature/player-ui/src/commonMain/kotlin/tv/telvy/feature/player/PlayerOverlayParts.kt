@@ -182,27 +182,34 @@ private fun KeyHint(key: String?, action: String) {
 /**
  * Window-space edges the cue must stay clear of (player-overlay-restyle §3.9): the top of the bottom panel/sheet and
  * the start of an end-side column (Skip/Up next, side menu). Written from `onGloballyPositioned` and read only in the
- * cue's layout, so a change re-places the cue without recomposition.
+ * cue's layout, so a change re-places the cue without recomposition. Obstacles inside the overlay count only while
+ * [overlayShown]: the hidden overlay stays composed but is not placed (tv-performance F4), so it never reports that
+ * it went away.
  */
 @Stable
 internal class CueObstacles {
-    private val bottoms = mutableStateMapOf<Any, Float>()
-    private val ends = mutableStateMapOf<Any, Float>()
+    private val bottoms = mutableStateMapOf<Any, Edge>()
+    private val ends = mutableStateMapOf<Any, Edge>()
 
     /** Window position of the area the cue is placed in. */
     var origin: Offset by mutableStateOf(Offset.Zero)
 
+    /** False while the overlay is hidden; its obstacles are ignored then. */
+    var overlayShown: Boolean by mutableStateOf(true)
+
     /** Highest top edge of a bottom obstacle, or null. */
-    val bottom: Float? get() = bottoms.values.minOrNull()
+    val bottom: Float? get() = bottoms.values.active().minOrNull()
 
     /** Leftmost start edge of an end obstacle, or null. */
-    val end: Float? get() = ends.values.minOrNull()
+    val end: Float? get() = ends.values.active().minOrNull()
 
-    fun update(key: Any, kind: CueObstacle, bounds: LayoutCoordinates) {
+    private fun Collection<Edge>.active(): List<Float> = filter { overlayShown || !it.inOverlay }.map { it.value }
+
+    fun update(key: Any, kind: CueObstacle, inOverlay: Boolean, bounds: LayoutCoordinates) {
         val rect = bounds.boundsInWindow()
         when (kind) {
-            CueObstacle.Bottom -> if (bottoms[key] != rect.top) bottoms[key] = rect.top
-            CueObstacle.End -> if (ends[key] != rect.left) ends[key] = rect.left
+            CueObstacle.Bottom -> Edge(rect.top, inOverlay).let { if (bottoms[key] != it) bottoms[key] = it }
+            CueObstacle.End -> Edge(rect.left, inOverlay).let { if (ends[key] != it) ends[key] = it }
         }
     }
 
@@ -210,33 +217,43 @@ internal class CueObstacles {
         bottoms.remove(key)
         ends.remove(key)
     }
+
+    private data class Edge(val value: Float, val inOverlay: Boolean)
 }
 
 internal enum class CueObstacle { Bottom, End }
 
-/** Registers this element's window bounds as a [kind] obstacle while it is attached. */
-internal fun Modifier.cueObstacle(obstacles: CueObstacles, kind: CueObstacle): Modifier =
-    this then CueObstacleElement(obstacles, kind)
+/**
+ * Registers this element's window bounds as a [kind] obstacle while it is attached; [inOverlay] marks an element of
+ * the overlay, which counts only while [CueObstacles.overlayShown].
+ */
+internal fun Modifier.cueObstacle(obstacles: CueObstacles, kind: CueObstacle, inOverlay: Boolean = false): Modifier =
+    this then CueObstacleElement(obstacles, kind, inOverlay)
 
-private data class CueObstacleElement(val obstacles: CueObstacles, val kind: CueObstacle) :
+private data class CueObstacleElement(val obstacles: CueObstacles, val kind: CueObstacle, val inOverlay: Boolean) :
     ModifierNodeElement<CueObstacleNode>() {
-    override fun create() = CueObstacleNode(obstacles, kind)
+    override fun create() = CueObstacleNode(obstacles, kind, inOverlay)
 
     override fun update(node: CueObstacleNode) {
-        if (node.obstacles !== obstacles || node.kind != kind) node.obstacles.remove(node)
+        if (node.obstacles !== obstacles || node.kind != kind || node.inOverlay != inOverlay) {
+            node.obstacles.remove(node)
+        }
         node.obstacles = obstacles
         node.kind = kind
+        node.inOverlay = inOverlay
     }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "cueObstacle"
         properties["kind"] = kind
+        properties["inOverlay"] = inOverlay
     }
 }
 
-private class CueObstacleNode(var obstacles: CueObstacles, var kind: CueObstacle) :
+private class CueObstacleNode(var obstacles: CueObstacles, var kind: CueObstacle, var inOverlay: Boolean) :
     Modifier.Node(), GlobalPositionAwareModifierNode {
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) = obstacles.update(this, kind, coordinates)
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) =
+        obstacles.update(this, kind, inOverlay, coordinates)
 
     override fun onDetach() = obstacles.remove(this)
 }

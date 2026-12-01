@@ -77,7 +77,9 @@ TTFs).
 - The **updater** (`full` only) still compares the downloaded APK's signing certificate with the installed one
   (updater spec), so a locally signed `fullBenchmarkRelease` rejects official updates. It stays fail-closed.
 - `nonMinifiedRelease` (unminified copy of `release`, signed the same way) is the build the Baseline Profile plugin
-  installs to generate profiles. It is declared by the convention plugin so its settings are explicit.
+  installs to generate profiles. It is declared by the convention plugin so its settings are explicit. It is **never
+  distributed**, neither to users nor installed on a user's TV: it is not minified and it exports
+  `ProfileInstallReceiver` (§3.2, AC-5). It exists only to generate profiles on an emulator.
 
 ### 3.2 Baseline and Startup Profile
 
@@ -156,13 +158,24 @@ TTFs).
 
 ### 4.2 PR 2: player overlay (targets; details in player-overlay-restyle)
 
-- **AC-20** Playback progress no longer recomposes the overlay as a whole. Only the progress bar/time read it,
-  verified by a recomposition-count test.
-- **AC-21** Showing the overlay does not compose it from scratch each time, verified by a test.
-- **AC-22** The scrim is drawn only as a bottom band and a top band (user decision, §7 decision 3);
-  player-overlay-restyle is amended.
-- **AC-23** TA1, measured state of §3.3: player jank ≤ 10%, p99 ≤ 50 ms. Other scenarios do not regress by more than
-  1 point.
+Design: player-overlay-restyle §3.3 (scrim) and §3.9.1 (progress, overlay kept composed).
+
+- **AC-20** Playback progress no longer recomposes the overlay as a whole. Progress is `PlayerViewModel.progress`,
+  not a `PlayerUiState` field; the seek bar reads it in the draw phase, the time label and chapter title through
+  derived values, and it is frozen while the overlay (and, for the seek flash's own bar and time, the flash) is
+  hidden. Verified with an internal
+  composition probe (`LocalPlayerProbe`): 20 ticks of 250 ms on TV and Phone recompose neither the overlay nor the
+  controls row, and the time label exactly once per second; while hidden, nothing recomposes
+  (`PlayerPerformanceTest`).
+- **AC-21** Showing the overlay does not compose it from scratch each time: it is created once, and 4 hide/show
+  cycles recompose neither it nor its controls. Hidden, it has no semantics nodes and focus search never enters it;
+  a hide does not move focus (no invisible focus animation); on show, play/pause is focused as before (`PlayerPerformanceTest`, and the unchanged
+  `PlayerScreenTest`/`PlayerOverlayRestyleTest` focus, Back and semantics tests).
+- **AC-22** The scrim is drawn only as a bottom band and a top band (user decision, §7 decision 3), each the
+  background of its panel; player-overlay-restyle §3.3 and its AC-5 are amended (AC-5 pixel test unchanged).
+- **AC-23** TA1, measured state of §3.3, before = `main` and after = the PR, measured the same way: player p99
+  ≤ 50 ms, at most half as many janky frames per run as before, and jank ≤ 12% (amended, §7 decision 7). Other
+  scenarios do not regress by more than 1 point. The PR description has the before/after `summarize.py` table.
 
 ### 4.3 PR 3: Home rows (targets; details in cards-and-rows-restyle)
 
@@ -212,3 +225,9 @@ above. PR 2 follows PR 1, and PR 3 follows PR 2, each rebased onto `main` after 
    Firebase/updater startup paths.
 6. **Targets** (§4) are set from the audit's measured states. AC-8 sits between the library-profile and
    app-trained-profile columns, with margin for run-to-run noise (±1–2 points).
+7. **Player jank target** (user, PR 2). AC-23's original "player jank ≤ 10%" was amended to "p99 ≤ 50 ms, janky
+   frames per run at least halved, jank ≤ 12%". Measured on the TA1 (5 runs, `main` f9e471f → PR): jank 14.9% →
+   11.5%, p90 34 → 20 ms, p99 65 → 44 ms, janky frames per run ≈ 20 → 10. Jank % is janky / rendered frames, and F3
+   removes the clean 4 Hz progress-tick frames (≈ 35% of the scenario's frames) from the denominator. The remaining
+   janky frames are the visible focus-move animation and the show/hide frames drawn over 4K video (GPU
+   back-pressure); removing them would change the look.

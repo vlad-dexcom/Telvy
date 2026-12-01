@@ -117,11 +117,14 @@ All sizes below are base (phone/desktop) dp; on TV, sizes that come from tokens 
 video use `colors.onScrim`; `onSurfaceMuted` is never used over the scrim or on `surfaceActive` (designsystem-v2
 §3.2.3 disallowed pairs).
 
-**Scrim.** Exactly one gradient layer behind the overlay (designsystem-v2 §3.8: `colors.scrim` plus at most one
-vertical gradient per screen; no blur): a full-size `Brush.verticalGradient` with colour stops `colors.scrim` at 0,
-transparent from the bottom of `OVERLAY_TOP` to the top of `OVERLAY`, and `colors.scrim` at 1. The stops follow the
-measured panel heights. While the overlay is hidden there is no scrim except under `SEEK_FLASH` (§3.4) and the cue
-background. No `Modifier.blur`, `RenderEffect` or `dropShadow` is used anywhere in `:feature:player-ui`.
+**Scrim** (amended by tv-performance F5, §7 decision 3). Two gradient bands, one per panel, and nothing between
+them (designsystem-v2 §3.8: `colors.scrim` plus vertical gradients; no blur): `OVERLAY_TOP` draws a
+`Brush.verticalGradient` from `colors.scrim` at its top edge (the window top) to transparent at its bottom edge, and
+`OVERLAY` one from transparent at its top edge to `colors.scrim` at its bottom edge (the window bottom). Each band is
+the panel's own background, so it is sized by the panel's layout (including content padding) and the area between
+the panels is not drawn at all. The gradients equal the former full-window gradient within the bands; it only drew
+transparent pixels in between, over 4K video, on every frame. While the overlay is hidden there is no scrim except
+under `SEEK_FLASH` (§3.4) and the cue background. No `Modifier.blur`, `RenderEffect` or `dropShadow` is used anywhere in `:feature:player-ui`.
 
 **Focus room.** Every focusable overlay element has at least `FocusBleed` (12 dp, designsystem-v2 §3.7) of free
 space to the panel and window edges, so the double ring and focus scale are never clipped; the menu's scrolling
@@ -297,6 +300,25 @@ constant `CueLiftedPadding`:
   excludes the Skip/Up next column when either is shown;
 - the heights come from `onSizeChanged`/`onPlaced` of those elements (layout-phase reads, no extra recomposition loop).
 
+### 3.9.1 Performance (tv-performance F3, F4)
+
+- **Progress.** Playback progress is not part of `PlayerUiState`; it is `PlayerViewModel.progress`
+  (`StateFlow<PlaybackProgress>`, the controller's 250 ms ticks). The screen passes it down as a `State` that is
+  frozen while the overlay is hidden. Only three leaves read it: `TimelineBar` in its draw
+  phase (its `progressBarRangeInfo` from a value rounded to whole percent), `TIME` (recomposes when the formatted text
+  changes, at most once per second) and `CHAPTER_TITLE` (when the chapter changes). Event handlers (tap-to-seek) read
+  it without observing it.
+- **Overlay kept composed.** The overlay is composed with the screen and stays composed while hidden. Hidden, its
+  host neither measures nor places it (so nothing is drawn and no node is eligible for focus search), clears its
+  semantics (`OVERLAY`, `PLAY_PAUSE` and the rest do not exist for tests or accessibility services) and its cue
+  obstacles stop counting (§3.9). Showing it relayouts the host only: the overlay receives the UI state with
+  `overlayVisible` normalised, so a show or hide recomposes nothing inside it. Focus and Back are unchanged:
+  play/pause takes focus after the show frame (features-public §3.7.4, #69/#70); the root's key handler sees every
+  key first in every state. A hide leaves focus where it was (the root takes it only when nothing in the player is
+  focused): moving focus out of the unplaced overlay would only run an invisible focus-ring animation, i.e. frames
+  drawn over the video. `SEEK_FLASH` is kept composed the same way, with its own progress that updates only while it
+  is shown.
+
 ### 3.10 Test tags
 
 Every existing `PlayerTags` constant keeps its value and role (§1.1 invariant 4). New tags:
@@ -367,8 +389,9 @@ one opaque colour.
 - **AC-5** Scrim (TV, white test surface, overlay visible, no menu): the pixel at the top edge of the window is
   darker than the pixel just below `OVERLAY_TOP`; the pixel at the bottom edge of the window is darker than the
   pixel just above `OVERLAY`; the pixel at the window centre equals the test surface colour (video not dimmed between
-  the panels); the top-edge pixel equals `colors.scrim` composited over white (±2 per channel). The scrim is a
-  single gradient layer (one `drawBehind`/`background(Brush)` in the overlay; checked in review). `:feature:player-ui`
+  the panels); the top-edge pixel equals `colors.scrim` composited over white (±2 per channel). The scrim is the two
+  panel bands of §3.3 (one `background(Brush)` on `OVERLAY_TOP` and one on `OVERLAY`, no full-window layer; checked
+  in review). `:feature:player-ui`
   sources contain no `blur(`, `RenderEffect` or `dropShadow(` call (a `commonTest` source scan).
 - **AC-6** Layout: on TV and Desktop `PLAY_PAUSE` is taller than `REPLAY` (large vs standard size), and
   `SETTINGS`…`FULLSCREEN` are right of `DETAILS`/`NEXT`/`FORWARD` with the end of `FULLSCREEN` aligned to the end of

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -37,7 +39,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.delay
@@ -53,6 +57,7 @@ import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.player_resumed_at
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.component.ScreenBackHandler
+import tv.telvy.player.api.PlaybackProgress
 import tv.telvy.player.api.PlaybackStatus
 import tv.telvy.player.api.ui.ScaleMode
 import tv.telvy.player.api.ui.VideoSurfaceRenderer
@@ -101,15 +106,22 @@ public fun PlayerScreen(
     // fullscreen; with none of them pending the NavHost pops (the same as `onBack`).
     ScreenBackHandler(enabled = keys.hasBackStep(state, isFullscreen?.value == true), onBack = keys::onBack)
     val resumedMessage = rememberResumedMessage(state.resumedFrom)
+    val progress = rememberShownProgress(viewModel.progress) { stateHolder.value.overlayVisible }
+    val flashProgress = rememberShownProgress(viewModel.progress) { !stateHolder.value.overlayVisible && seekFlash > 0 }
 
-    // Keys reach the root while the overlay is hidden; when it opens, play/pause takes focus (TV remote first).
+    // The root's preview handler sees every key first, in every state. When the overlay opens, play/pause takes focus
+    // (TV remote first). A hide leaves focus where it is (tv-performance F4): the hidden overlay is not placed, so
+    // moving focus out of it would only run an invisible focus-ring animation, i.e. frames drawn over the video.
+    // With nothing in the player focused (or on an error), the root takes focus.
+    val playerHasFocus = remember { BooleanArray(1) }
     LaunchedEffect(state.overlayVisible, state.menu, state.error) {
         // After (re-)entering composition the targets attach only once this frame is applied.
         withFrameNanos { }
-        if (state.overlayVisible && state.menu == null && state.error == null) {
-            runCatching { playPauseFocus.requestFocus() }.onFailure { rootFocus.requestFocus() }
-        } else if (!state.overlayVisible || state.error != null) {
-            rootFocus.requestFocus()
+        when {
+            state.error != null -> rootFocus.requestFocus()
+            state.overlayVisible && state.menu == null ->
+                runCatching { playPauseFocus.requestFocus() }.onFailure { rootFocus.requestFocus() }
+            !state.overlayVisible && !playerHasFocus[0] -> rootFocus.requestFocus()
         }
     }
 
@@ -119,6 +131,7 @@ public fun PlayerScreen(
             .background(Color.Black)
             .testTag(PlayerTags.ROOT)
             .onPreviewKeyEvent(keys::onKeyEvent)
+            .onFocusChanged { playerHasFocus[0] = it.hasFocus }
             .focusRequester(rootFocus)
             .focusable()
             .pointerInput(actions) { detectPlayerTaps(stateHolder, actions) }
@@ -131,6 +144,8 @@ public fun PlayerScreen(
         } else {
             PlayingLayers(
                 state = state,
+                progress = progress,
+                flashProgress = flashProgress,
                 actions = actions,
                 playPauseFocus = playPauseFocus,
                 seekFlash = seekFlash,
@@ -172,6 +187,8 @@ private fun rememberResumedMessage(resumedFrom: Duration?): Duration? {
 @Composable
 private fun BoxScope.PlayingLayers(
     state: PlayerUiState,
+    progress: State<PlaybackProgress>,
+    flashProgress: State<PlaybackProgress>,
     actions: PlayerActions,
     playPauseFocus: FocusRequester,
     seekFlash: Int,
@@ -187,13 +204,26 @@ private fun BoxScope.PlayingLayers(
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
     val obstacles = remember { CueObstacles() }
     if (loading) TelvyLoading(Modifier.testTag(PlayerTags.LOADING))
-    if (!state.overlayVisible && seekFlash > 0) SeekFlash(state, seekFlash, obstacles, onSeekFlashDone)
-    if (state.overlayVisible) {
+    // tv-performance F4 (AC-21): the seek flash and the overlay stay composed. Hidden, each is neither measured,
+    // placed nor drawn and has no semantics (so no focusable node). The overlay's state ignores the visibility flag,
+    // so showing and hiding it relayouts its host only and recomposes nothing inside it.
+    val visible = state.overlayVisible
+    SideEffect { obstacles.overlayShown = visible }
+    val overlayState = rememberEqual(state.copy(overlayVisible = true))
+    val flashShown = !visible && seekFlash > 0
+    Box(Modifier.matchParentSize().then(if (flashShown) Modifier else HiddenOverlay)) {
+        SeekFlash(overlayState, flashProgress, seekFlash, flashShown, obstacles, onSeekFlashDone)
+    }
+    val hooks = remember(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen) {
+        OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen)
+    }
+    Box(Modifier.matchParentSize().then(if (visible) Modifier else HiddenOverlay)) {
         Overlay(
-            state = state,
+            state = overlayState,
+            progress = progress,
             actions = actions,
             playPauseFocus = playPauseFocus,
-            hooks = OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen),
+            hooks = hooks,
             obstacles = obstacles,
         )
     }
@@ -210,6 +240,20 @@ private fun BoxScope.PlayingLayers(
     }
     // Last, so it is never drawn under a panel; its placement keeps it clear of all of them (§3.9).
     Cues(state, obstacles)
+}
+
+/** Returns the instance first remembered for a [value] equal to this one, so an equal value skips its readers. */
+@Composable
+private fun <T> rememberEqual(value: T): T {
+    val held = remember { arrayOf<Any?>(value) }
+    if (held[0] != value) held[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return held[0] as T
+}
+
+/** The hidden overlay: no semantics, and its content is neither measured nor placed (so not drawn or focusable). */
+private val HiddenOverlay = Modifier.clearAndSetSemantics {}.layout { _, constraints ->
+    layout(constraints.minWidth, constraints.minHeight) {}
 }
 
 /** The transient "Resumed at m:ss" message (library §3.7 step 3), as a toast (player-overlay-restyle §3.5). */

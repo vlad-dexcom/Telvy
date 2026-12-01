@@ -2,6 +2,7 @@ package tv.telvy.feature.player
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -48,18 +49,14 @@ class PlayerTokensTest {
     @Test
     fun ac14SegmentsUseSegmentMarker() = runComposeUiTest {
         assertNotEquals(colors.primary, colors.segmentMarker)
-        val state = uiState(
-            progress = PlaybackProgress(
-                position = 20.seconds,
-                bufferedPosition = Duration.ZERO,
-                duration = 100.seconds,
-            ),
-            segments = listOf(Segment(50.seconds, 60.seconds, SegmentCategory.Sponsor)),
+        val state = uiState(segments = listOf(Segment(50.seconds, 60.seconds, SegmentCategory.Sponsor)))
+        val progress = mutableStateOf(
+            PlaybackProgress(position = 20.seconds, bufferedPosition = Duration.ZERO, duration = 100.seconds),
         )
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 TelvyTheme {
-                    TimelineBar(state, Modifier.size(300.dp, 24.dp).testTag("bar"), onSeek = null)
+                    TimelineBar(state, progress, Modifier.size(300.dp, 24.dp).testTag("bar"), onSeek = null)
                 }
             }
         }
@@ -68,12 +65,11 @@ class PlayerTokensTest {
         assertEquals(colors.primary, pixels[30, 12], "played range")
     }
 
-    private fun uiState(progress: PlaybackProgress, segments: List<Segment>) = PlayerUiState(
+    private fun uiState(segments: List<Segment>) = PlayerUiState(
         videoId = PlayerTestData.videoId,
         title = null,
         channel = null,
         player = PlayerState.Initial,
-        progress = progress,
         cues = emptyList(),
         overlayVisible = true,
         menu = null,
