@@ -328,8 +328,9 @@ and below the drawer while expanded, is cheap to do in the draw phase in our dra
   - **No per-frame work:** each frame calls `drawRect(brush, topLeft, size, alpha = reveal fraction)`. It allocates
     nothing (no `Brush`, `Color` list, `Path` or lambda per frame) and reads only the reveal `Animatable`. There is no
     extra layout node per frame, the content is not composed or measured again, and the scrim uses no
-    `Modifier.blur`, `RenderEffect` or offscreen layer (`graphicsLayer` only with the default compositing strategy,
-    if at all).
+    `Modifier.blur`, `RenderEffect` or offscreen layer. *Impl PR:* and no `graphicsLayer` on the navigation node
+    either: an own layer that draws the scrim outside its bounds measured about twice the `drawer` jank of `main` on
+    the TV emulator (AC-40); without it the scrim is within the gate.
   - **Fade:** the reveal fraction fades the whole gradient in with the panel (`motion.mediumMillis`, `decelerate`)
     and out as the panel background finishes shrinking (`accelerate`). It is retargeted from its current value on
     every focus change and snapped when `motion.reduced` (§3.4 rules, the same `Animatable`). The scrim is not drawn

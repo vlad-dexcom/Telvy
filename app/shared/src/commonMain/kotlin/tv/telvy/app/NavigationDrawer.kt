@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -106,7 +105,8 @@ internal fun DrawerAnimation(state: DrawerState) {
  * by the 72dp navigation node outside its own bounds, from the panel's drawn end edge to the scaffold's end, below the
  * panel. The gradient is anchored at the expanded edge (240dp, [DrawerScrimStartAlpha]) and the scaffold's end
  * ([DrawerScrimEndAlpha]); its `Brush` is cached and rebuilt only when the node or scaffold size changes. Each frame
- * draws one rectangle with the reveal fraction as alpha and allocates nothing; nothing is drawn at fraction 0.
+ * draws one rectangle with the reveal fraction as alpha and allocates nothing; nothing is drawn at fraction 0. No
+ * `graphicsLayer` here: a layer that draws outside its own bounds doubled the drawer's jank on a TV emulator.
  * Not drawn while a [ModalStack] layer is open: a destination's dialog is drawn inside the content, below this node,
  * and takes focus, so the drawer is closing anyway. Apply before the node's width: it records the width offered by
  * the scaffold's Row.
@@ -119,8 +119,6 @@ internal fun Modifier.drawerScrim(state: DrawerState, scrim: Color, modals: Moda
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
-    // Own layer: the per-frame scrim/reveal redraws only this node, never the content.
-    .graphicsLayer()
     .drawWithCache {
         val end = state.scaffoldWidth.toFloat()
         val start = DrawerExpandedWidth.toPx()
