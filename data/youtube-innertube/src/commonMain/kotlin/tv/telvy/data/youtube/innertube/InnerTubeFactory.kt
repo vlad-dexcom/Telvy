@@ -2,6 +2,7 @@ package tv.telvy.data.youtube.innertube
 
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.logging.Logging
+import kotlinx.coroutines.CoroutineScope
 import tv.telvy.core.common.DefaultDispatcherProvider
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.network.NetworkConfig
@@ -38,6 +39,9 @@ public object InnerTubeFactory {
      *
      * The client's User-Agent is always [TvClient.USER_AGENT] (it replaces [NetworkConfig.userAgent]), and
      * playback-stats pings are never passed to the HTTP logger: their URLs carry `cpn` and tracking parameters.
+     *
+     * [scope] (the app scope) lets the instance drop the in-memory progress of an account as soon as it is signed out
+     * or removed; without it nothing is observed and only [AuthRepository.accounts] gates new entries.
      */
     @Suppress("LongParameterList")
     public fun create(
@@ -48,6 +52,7 @@ public object InnerTubeFactory {
         tokenProvider: AccessTokenProvider,
         dispatchers: DispatcherProvider = DefaultDispatcherProvider,
         clock: Clock = Clock.System,
+        scope: CoroutineScope? = null,
     ): InnerTubeAuthenticatedYouTube {
         val client = createGoogleApiClient(
             engine = engine,
@@ -71,6 +76,7 @@ public object InnerTubeFactory {
             dispatchers = dispatchers,
             clock = clock,
             initialConfig = config,
+            scope = scope,
         )
     }
 }

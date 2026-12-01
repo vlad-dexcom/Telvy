@@ -181,6 +181,32 @@ class FeedsTest {
         assertNull(youtube.videoState(Synthetic.video(2)).success().progress, "another account's tile")
     }
 
+    /**
+     * library §3.3 / innertube §8 note 6: the progress remembered from an account's feed tiles is dropped when that
+     * account is signed out, so signing the same account in again does not resume from it; signing out another
+     * account keeps it.
+     */
+    @Test
+    fun rememberedProgressIsDroppedWhenTheAccountIsSignedOut() = envTest {
+        val a = signIn("a")
+        load("history")
+        val youtube = youtube()
+        youtube.history().success()
+        val b = signIn("b")
+        repository.signOut(b).success()
+        repository.switchTo(a).success()
+        load("video-state", 2)
+        youtube.videoState(Synthetic.video(1)).success()
+        assertEquals(WatchProgress(1f), youtube.videoState(Synthetic.video(2)).success().progress, "b signed out")
+
+        repository.signOut(a).success()
+        scope.testScheduler.runCurrent()
+        assertEquals(a, signIn("a"), "the same account again")
+        load("video-state", 2)
+        youtube.videoState(Synthetic.video(1)).success()
+        assertNull(youtube.videoState(Synthetic.video(2)).success().progress, "a's tile progress outlived its sign-out")
+    }
+
     @Test
     fun ac17InvalidItemsAreDroppedAndAMissingRootIsParsing() = envTest {
         signIn("a")

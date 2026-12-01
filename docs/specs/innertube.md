@@ -207,6 +207,7 @@ public object InnerTubeFactory {
         tokenProvider: AccessTokenProvider,     // the same DefaultAuthRepository instance in production
         dispatchers: DispatcherProvider = DefaultDispatcherProvider,
         clock: Clock = Clock.System,
+        scope: CoroutineScope? = null,          // app scope: drops signed-out accounts' progress (§8 note 6)
     ): InnerTubeAuthenticatedYouTube
 }
 
@@ -672,4 +673,7 @@ Changes and clarifications made by the implementation PR (allowed by §3 "minor 
    every video tile with progress returned by a feed (`browse` pages, home and recommendations), keyed by (account ID,
    video), at most 1 000 entries, oldest dropped first. A tile without progress changes nothing. `videoState` uses the
    response's own overlay when present, else the remembered progress of the same account. Nothing is persisted or
-   logged.
+   logged. The entries of an account are dropped as soon as it is signed out or otherwise removed from
+   `AuthRepository.accounts` (library §3.3): `InnerTubeFactory.create` takes an optional `scope` (the app scope in
+   Koin) on which the instance observes `loadState`/`accounts` and, once `Loaded`, keeps only the listed accounts'
+   entries; a feed answered for an account that is no longer listed is not remembered.

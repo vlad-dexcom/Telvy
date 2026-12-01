@@ -33,7 +33,8 @@ This task also implements features-public §7 decision 8 ("`library` owns histor
   watched fraction × duration is used (innertube §7 decision 10). A local entry before `MinResume` (a playback
   stopped right at its start) does not count, so it never hides the account's progress.
 - **Local rows** are owned by an identity (guest, or a hash of the account ID). One identity never sees or resumes
-  another identity's rows. Rows of an account are deleted when that account is signed out (§3.3).
+  another identity's rows. Rows of an account are deleted when that account is signed out (§3.3), and so is the
+  account's in-memory feed-tile progress in InnerTube (innertube §8 note 6).
 
 Cross-cutting requirements are the same as features-public §1, and they are normative here:
 
@@ -425,7 +426,7 @@ flow changes as follows. `features-public.md` is updated in the same PR.
 A new `libraryModule`, included by `appModules()` after `authModule`, binds:
 
 - `single<AuthenticatedYouTube>`: `InnerTubeFactory.create(null, get<NetworkConfig>(),
-  InnerTubeConfig(languageTag, country), authRepository, authRepository)` with the single `DefaultAuthRepository`
+  InnerTubeConfig(languageTag, country), authRepository, authRepository, …, scope = appScope)` with the single `DefaultAuthRepository`
   (innertube §6). Locale and country use the same rule as `youtubeModule`. The instance owns its client, which is
   never bound or shared.
 - `single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }`

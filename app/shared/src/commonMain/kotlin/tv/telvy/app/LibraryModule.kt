@@ -25,7 +25,16 @@ public val libraryModule: Module = module {
     single<AuthenticatedYouTube> {
         val auth = get<DefaultAuthRepository>()
         val config = innerTubeConfig(get<ContentLocale>())
-        InnerTubeFactory.create(null, get<NetworkConfig>(), config, auth, auth, get(), get())
+        InnerTubeFactory.create(
+            engine = null,
+            networkConfig = get<NetworkConfig>(),
+            config = config,
+            authRepository = auth,
+            tokenProvider = auth,
+            dispatchers = get(),
+            clock = get(),
+            scope = get<CoroutineScope>(AppScope),
+        )
     }
     single<LocalWatchHistory> { DatabaseLocalWatchHistory(get(), get(), get()) }
     single<PlaybackHistory>(createdAtStart = false) {

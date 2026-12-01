@@ -1,6 +1,9 @@
 package tv.telvy.data.youtube.innertube
 
 import io.ktor.http.Url
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.io.IOException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -13,6 +16,7 @@ import tv.telvy.core.common.Log
 import tv.telvy.core.common.UnavailableReason
 import tv.telvy.core.network.CleartextRequestException
 import tv.telvy.data.auth.AccessTokenProvider
+import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.auth.TokenResult
 import kotlin.coroutines.cancellation.CancellationException
@@ -21,6 +25,19 @@ import kotlin.time.TimeSource
 /** Account snapshot, token pre-flight and the post-response account check (§3.3 "Call lifecycle"). */
 internal class AccountCalls(private val auth: AuthRepository, private val tokens: AccessTokenProvider) {
     fun activeAccountId(): String? = auth.activeAccount.value?.id
+
+    /** Whether [accountId] is still listed by the repository (signed out or removed accounts are not). */
+    fun isListed(accountId: String): Boolean = auth.accounts.value.any { it.account.id == accountId }
+
+    /**
+     * IDs of the listed accounts after each account change, only once the account state is loaded (an empty list
+     * while loading means "unknown"). The flows are only a trigger; the current values are read load state first
+     * (AuthRepository contract).
+     */
+    fun listedAccountIds(): Flow<Set<String>> = combine(auth.loadState, auth.accounts) { _, _ -> }.mapNotNull {
+        if (auth.loadState.value != AuthLoadState.Loaded) return@mapNotNull null
+        auth.accounts.value.mapTo(mutableSetOf()) { it.account.id }
+    }
 
     /** Lifecycle step 2: `null` when a token is available, so the GoogleAuth plugin will attach one. */
     suspend fun preflight(accountId: String): AppError? = when (val result = tokens.accessToken(accountId)) {

@@ -146,7 +146,9 @@ internal class InnerTubeEnv(val scope: TestScope, val httpLogLevel: HttpLogLevel
     }
 
     fun youtube(config: InnerTubeConfig = Config): InnerTubeAuthenticatedYouTube =
-        InnerTubeFactory.create(engine, networkConfig, config, repository, tokenProvider, dispatchers, clock)
+        InnerTubeFactory.create(
+            engine, networkConfig, config, repository, tokenProvider, dispatchers, clock, scope.backgroundScope,
+        )
 
     fun load(vararg scenarios: String) {
         scenarios.forEach { fixtures.addAll(FixtureFormat.scenario(it)) }
