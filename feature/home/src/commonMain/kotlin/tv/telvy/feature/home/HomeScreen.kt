@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,7 @@ import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.component.LocalNavigationFocus
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.HomeTopic
@@ -123,14 +125,15 @@ public fun HomeScreen(
     focus.phone = phone
     val row = state.continueWatching
     val settleWaitOver = rememberSettleWait(focus)
+    val initialPending = initialFocusPending(initialFocusDone) { initialFocusDone = true }
     val ctx = RowContext(
         row = row,
         viewModel = viewModel,
         ui = ui,
         focus = focus,
         guest = personal == null && state.notice == null,
-        cwInitial = !initialFocusDone && row != null,
-        feedInitial = !initialFocusDone && row == null && (state.continueWatchingSettled || settleWaitOver),
+        cwInitial = initialPending && row != null,
+        feedInitial = initialPending && row == null && (state.continueWatchingSettled || settleWaitOver),
         onOpenVideo = onOpenVideo,
     )
     ContinueWatchingFocusEffects(ctx, state)
@@ -158,6 +161,19 @@ public fun HomeScreen(
         }
         ContinueWatchingOverlays(state, viewModel, ui)
     }
+}
+
+/**
+ * Whether Home's initial focus is still to run. navigation-restyle §3.8: the user's move wins; once focus is in the
+ * TV drawer ([LocalNavigationFocus]), the initial focus is skipped ([onSkipped] marks it done). The local is read only
+ * while the initial focus is pending, so later drawer focus changes never recompose Home.
+ */
+@Composable
+private fun initialFocusPending(done: Boolean, onSkipped: () -> Unit): Boolean {
+    if (done) return false
+    val skip = LocalNavigationFocus.current.value
+    if (skip) SideEffect(onSkipped)
+    return !skip
 }
 
 private class Callbacks(

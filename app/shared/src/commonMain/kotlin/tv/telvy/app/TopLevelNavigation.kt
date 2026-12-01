@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -26,6 +27,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -45,6 +47,7 @@ import tv.telvy.core.resources.nav_library
 import tv.telvy.core.resources.nav_search
 import tv.telvy.core.resources.nav_settings
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.component.LocalModalOpen
 import tv.telvy.feature.auth.AccountEntryState
 
 private val SideMenuWidth = 240.dp
@@ -122,6 +125,8 @@ internal fun TopLevelNavigation(
     onAccountClick: () -> Unit = {},
     onAccountMenu: () -> Unit = {},
     accountFocusRequester: FocusRequester? = null,
+    awaitShown: suspend (TopLevelDestination) -> Unit = {},
+    appHasFocus: () -> Boolean = { true },
 ) {
     val requesters = remember { TopLevelDestination.entries.associateWith { FocusRequester() } }
     if (focusSelectedOnStart != null && selected != null) {
@@ -133,11 +138,26 @@ internal fun TopLevelNavigation(
     val drawerState = remember { DrawerState() }
     if (drawer) DrawerAnimation(drawerState)
     val rightTarget = contentFocusRequester.takeIf { layout != NavigationLayout.BottomBar }
+    val modal = remember { ModalDrawer() }
+    modal.content = contentFocusRequester
+    modal.state = drawerState
+    if (drawer) {
+        modal.scope = rememberCoroutineScope()
+        DrawerBackHandler(drawerState, modal::close)
+    }
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentAwaitShown by rememberUpdatedState(awaitShown)
     val item: @Composable (TopLevelDestination, Modifier) -> Unit = { destination, itemModifier ->
         NavigationItem(
             destination = destination,
             selected = destination == selected,
-            onClick = { onSelect(destination) },
+            onClick = {
+                if (drawer) {
+                    modal.select(destination, currentSelected, currentOnSelect, currentAwaitShown)
+                } else {
+                    onSelect(destination)
+                }
+            },
             style = style,
             labelAlpha = if (drawer) drawerState::labelAlpha else FullAlpha,
             modifier = itemModifier
@@ -165,13 +185,29 @@ internal fun TopLevelNavigation(
     }
     val container = modifier
         .testTag(navigationTestTag(layout))
-        .then(if (drawer) Modifier.zIndex(1f).onFocusChanged { drawerState.expanded = it.hasFocus } else Modifier)
-        .enterOnSelected { currentSelected?.let(requesters::getValue) }
+        .then(
+            if (drawer) {
+                Modifier.zIndex(1f)
+                    .onFocusChanged {
+                        drawerState.expanded = it.hasFocus
+                        if (!it.hasFocus) modal.onFocusLeft()
+                    }
+                    .onKeyEvent(modal::onKeyEvent)
+            } else {
+                Modifier
+            },
+        )
+        .enterOnSelected(
+            selected = { currentSelected?.let(requesters::getValue) },
+            // §3.8: Android enters the window's first focusable when a focused node goes away; never the drawer.
+            refuseDirectional = { drawer && !appHasFocus() },
+        )
     when (style) {
         ItemStyle.BottomBar -> BottomBar(item, container.selectableGroup())
         ItemStyle.Drawer -> Box(
             modifier = container
                 .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down)
+                .drawerScrim(drawerState, TelvyTheme.colors.scrim, LocalModalOpen.current)
                 .fillMaxHeight()
                 .width(DrawerCollapsedWidth),
         ) {
@@ -216,12 +252,20 @@ private fun AccountEntry(
 
 /**
  * Directional entries from outside the group land on the item of [selected] (§3.4); `requestFocus()` and clicks
- * enter with `Enter` and keep their target (AC-20).
+ * enter with `Enter` and keep their target (AC-20). [refuseDirectional] cancels a directional entry (the TV drawer
+ * while nothing in the app holds focus, navigation-restyle §3.8).
  */
-private fun Modifier.enterOnSelected(selected: () -> FocusRequester?): Modifier = focusProperties {
+private fun Modifier.enterOnSelected(
+    selected: () -> FocusRequester?,
+    refuseDirectional: () -> Boolean,
+): Modifier = focusProperties {
     onEnter = {
         val target = selected()
-        if (requestedFocusDirection in DirectionalEntries && target != null) target.requestFocus()
+        when {
+            requestedFocusDirection !in DirectionalEntries -> Unit
+            refuseDirectional() -> cancelFocusChange()
+            target != null -> target.requestFocus()
+        }
     }
 }.focusGroup()
 

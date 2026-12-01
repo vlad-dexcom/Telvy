@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,7 +36,6 @@ import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.navigateToTopLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** navigation-restyle §3.4: the TV drawer overlay (AC-11…AC-16) and focus entry/exit (AC-17…AC-21). */
@@ -72,9 +72,9 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
             item(destination).assertTextEquals(listOf("Home", "Search", "Library", "Settings")[index])
             val bounds = item(destination).bounds()
             assertNear(56.dp, bounds.width, "collapsed item width")
-            // Right of the 32dp icon (x 20…52) only the item background: no label pixels.
+            // Right of the 32dp icon (x 20…52) only the window background (§3.8: no rail background): no label.
             val right = pixels.all(DpRect(53.dp, bounds.top, bounds.right, bounds.bottom))
-            assertTrue(right.all { it.near(NavColors.surfaceLow) }, "no label drawn for $destination")
+            assertTrue(right.all { it.near(NavColors.background) }, "no label drawn for $destination")
         }
     }
 
@@ -90,8 +90,10 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         assertExpandedLayout()
         mainClock.advanceTimeBy(TelvyMotion().mediumMillis.toLong() + 32)
         val pixels = WindowPixels(this)
-        assertTrue(pixels[100.dp, panelY].near(NavColors.surfaceLow), "panel drawn at x=100")
-        assertTrue(pixels[230.dp, panelY].near(NavColors.surfaceLow), "panel drawn at x=230")
+        // §3.8: no panel background; the drawer's scrim covers the content up to 240dp at full strength.
+        val scrimmed = drawerScrimOver(NavColors.background, 230.dp)
+        assertTrue(pixels[100.dp, panelY].near(scrimmed), "drawer scrim at x=100")
+        assertTrue(pixels[230.dp, panelY].near(scrimmed), "drawer scrim at x=230")
         assertExpandedLayout()
     }
 
@@ -172,22 +174,39 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         mainClock.advanceTimeByFrame()
         item(TopLevelDestination.Home).assertIsFocused()
         var pixels = WindowPixels(this)
-        assertTrue(pixels[230.dp, panelY].near(NavColors.surfaceLow), "fully drawn in the first frame")
+        val scrimmed = drawerScrimOver(NavColors.background, 230.dp, end = 960.dp)
+        assertTrue(pixels[230.dp, panelY].near(scrimmed), "fully drawn in the first frame")
         keys(listOf(Key.DirectionRight))
         mainClock.advanceTimeByFrame()
         onNodeWithTag("content").assertIsFocused()
         pixels = WindowPixels(this)
-        assertFalse(pixels[230.dp, panelY].near(NavColors.surfaceLow), "collapsed in the first frame")
-        assertTrue(pixels[60.dp, panelY].near(NavColors.surfaceLow), "the 72dp panel stays")
+        assertTrue(pixels[230.dp, panelY].near(NavColors.background), "collapsed in the first frame")
+        assertTrue(pixels[60.dp, panelY].near(NavColors.background), "the rail has no background (§3.8)")
     }
 
-    /** AC-16: start focus on the selected Home item expands the drawer; a destination's own start focus does not. */
+    /**
+     * AC-16 (amended by §3.8): a start destination that focuses nothing leaves the root focused and the drawer
+     * collapsed; the first Left opens the drawer on the selected item, the first Down enters the content instead.
+     */
     @Test
-    fun ac16StartFocus() = runDesktopComposeUiTest(960, 540) {
+    fun ac16StartFocusStaysInTheContent() = runDesktopComposeUiTest(960, 540) {
         start()
         shell(DeviceType.Tv)
+        TopLevelDestination.entries.forEach { item(it).assertIsNotFocused() }
+        assertCollapsed()
+        keys(listOf(Key.DirectionLeft))
         item(TopLevelDestination.Home).assertIsFocused()
         assertExpandedLayout()
+    }
+
+    /** AC-16: from the root, the first Down focuses the destination's first element; the drawer stays collapsed. */
+    @Test
+    fun ac16FirstDownFromTheRootEntersTheContent() = runDesktopComposeUiTest(960, 540) {
+        start()
+        shell(DeviceType.Tv)
+        keys(listOf(Key.DirectionDown))
+        onNodeWithTag("home-0").assertIsFocused()
+        assertCollapsed()
     }
 
     /** AC-16: the `ac7StartFocusDoesNotStealDestinationInitialFocus` setup keeps the drawer collapsed. */
@@ -330,10 +349,16 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         item(TopLevelDestination.Settings).requestFocus()
         item(TopLevelDestination.Settings).assertIsFocused()
         onNodeWithTag("home-0").requestFocus()
-        item(TopLevelDestination.Library).performClick()
         waitForIdle()
+        mainClock.autoAdvance = false
+        item(TopLevelDestination.Library).performClick()
+        mainClock.advanceTimeByFrame()
         item(TopLevelDestination.Library).assertIsSelected()
         item(TopLevelDestination.Library).assertIsFocused()
+        // §3.8 (AC-35): once Library is shown, the select moves focus into it.
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithTag("library-0").assertIsFocused()
     }
 
     /** AC-21: phone bottom bar with a keyboard: Left/Right stay inside at its ends, Up enters the content. */

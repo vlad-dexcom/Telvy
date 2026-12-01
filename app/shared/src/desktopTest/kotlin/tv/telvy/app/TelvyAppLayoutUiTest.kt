@@ -21,13 +21,17 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -37,6 +41,7 @@ import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class TelvyAppLayoutUiTest : TelvyAppUiTest() {
@@ -108,11 +113,21 @@ class TelvyAppLayoutUiTest : TelvyAppUiTest() {
         }
     }
 
-    /** AC-7: on TV the selected Home item is focused without pointer input; Down/Enter/Up work with the remote. */
+    /**
+     * AC-7 (amended by navigation-restyle §3.8): on TV launch focus is in Home and the drawer is collapsed; Left
+     * focuses the selected Home item, Down/Enter/Up work with the remote.
+     */
     @Test
     fun ac7TvRemoteNavigation() = runComposeUiTest {
         start()
         app(DeviceType.Tv, 960.dp, 540.dp)
+        TopLevelDestination.entries.forEach { item(it).assertIsNotFocused() }
+        onNodeWithTag(NavigationAccountTestTag).assertIsNotFocused()
+        // The fake feed is empty and Home focuses nothing: the app root holds focus (AC-16), not the drawer.
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag("home_empty")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty(), "nothing in the drawer is focused")
+        assertEquals(72.dp, onNodeWithTag(NavigationDrawerPanelTestTag).getBoundsInRoot().width, "collapsed")
+        press(Key.DirectionLeft)
         item(TopLevelDestination.Home).assertIsFocused()
         press(Key.DirectionDown)
         item(TopLevelDestination.Search).assertIsFocused()

@@ -268,7 +268,8 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
             press(Key.DirectionDown)
             press(Key.DirectionDown)
             press(Key.Enter)
-            assertNear(240.dp, panel().bounds().width, "expanded")
+            // §3.8 (AC-35): selecting closes the drawer and focuses Library.
+            assertNear(72.dp, panel().bounds().width, "collapsed after select")
             assertIndicator(TopLevelDestination.Library, topEdge = false)
         }
     }
@@ -304,6 +305,7 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
     fun ac8TvFourStatesAreDistinct() = runDesktopComposeUiTest(960, 540) {
         start()
         shell(DeviceType.Tv)
+        press(Key.DirectionLeft) // §3.8: launch focus is not in the drawer.
         item(TopLevelDestination.Home).assertIsFocused() // Expanded, Search neither focused nor selected.
         val search = TopLevelDestination.Search
         val bounds = item(search).bounds()
@@ -311,8 +313,10 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
         // Start side: the neighbours' rings reach into the 8dp gaps above and below.
         val ringAt = { WindowPixels(this)[bounds.left - 4.dp, bounds.top + bounds.height / 2] }
 
+        // §3.8: the items sit on the drawer's scrim (no panel background): no fill and no ring.
+        val plain = { !fillAt().near(NavColors.surfaceActive) && !ringAt().near(NavColors.focusRing) }
         val default = region(search)
-        assertTrue(fillAt().near(NavColors.surfaceLow) && ringAt().near(NavColors.surfaceLow), "default")
+        assertTrue(plain(), "default")
         indicator(search).assertDoesNotExist()
 
         item(search).requestFocus()
@@ -323,6 +327,8 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
         assertTrue(ringAt().near(NavColors.focusRing), "focused ring")
 
         press(Key.Enter)
+        item(search).requestFocus() // §3.8 (AC-35): the select moved focus into Search.
+        waitForIdle()
         item(search).assertIsFocused()
         val focusedSelected = region(search)
         assertTrue(fillAt().near(NavColors.surfaceActive) && ringAt().near(NavColors.focusRing), "focused+selected")
@@ -332,7 +338,7 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
         waitForIdle()
         assertEquals(bounds, item(search).bounds(), "AC-10: no focus scale")
         val selected = region(search)
-        assertTrue(fillAt().near(NavColors.surfaceLow) && ringAt().near(NavColors.surfaceLow), "selected")
+        assertTrue(plain(), "selected")
         indicator(search).assertExists()
 
         val all = listOf(default, focused, focusedSelected, selected)

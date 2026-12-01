@@ -3,8 +3,12 @@ package tv.telvy.app
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -91,7 +95,8 @@ class AccountSwitcherBackDispatcherTest {
             nav = rememberNavController()
             TelvyAppContent(Modifier, DeviceType.Tv, nav, accountSwitcher = switcher) {
                 composable<HomeRoute> { BasicText("home") }
-                composable<SettingsRoute> { BasicText("settings") }
+                // Focusable: the drawer's Back can return focus to the content (navigation-restyle §3.8).
+                composable<SettingsRoute> { Box(Modifier.size(100.dp).focusable()) }
             }
         }
         idle()
@@ -114,7 +119,11 @@ class AccountSwitcherBackDispatcherTest {
         activity.onBackPressedDispatcher.onBackPressed()
         idle()
         assertTrue(onSettings(), "the picker took Back: nothing popped")
-        // The picker is gone: the next Back reaches the NavHost.
+        // navigation-restyle §3.8: focus is back on the entry, so the drawer is open and takes the next Back.
+        activity.onBackPressedDispatcher.onBackPressed()
+        idle()
+        assertTrue(onSettings(), "the drawer took Back: nothing popped")
+        // The picker and the drawer are closed: the next Back reaches the NavHost.
         activity.onBackPressedDispatcher.onBackPressed()
         idle()
         assertTrue(nav.currentDestination?.hasRoute<HomeRoute>() == true, "Back pops once the picker closed")

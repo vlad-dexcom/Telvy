@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -119,6 +120,13 @@ internal class WindowPixels(test: ComposeUiTest) {
         val b = rect.bottom.value.toInt().coerceAtMost(map.height)
         return (t until b).flatMap { y -> (l until r).map { x -> map[x, y] } }
     }
+}
+
+/** The expanded TV drawer's scrim (§3.8) at [x] over [under]: flat 0.88 up to 240dp, then linear to 0.08 at [end]. */
+internal fun drawerScrimOver(under: Color, x: Dp, end: Dp = 960.dp): Color {
+    val t = ((x - 240.dp) / (end - 240.dp)).coerceIn(0f, 1f)
+    val alpha = DrawerScrimStartAlpha + (DrawerScrimEndAlpha - DrawerScrimStartAlpha) * t
+    return NavColors.scrim.copy(alpha = alpha).compositeOver(under)
 }
 
 internal fun Color.near(other: Color, tolerance: Float = 3f / 255f): Boolean =
