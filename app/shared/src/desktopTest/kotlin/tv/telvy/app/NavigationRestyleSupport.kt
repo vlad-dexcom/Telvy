@@ -74,6 +74,7 @@ internal fun ContentBlocks(prefix: String, count: Int = 4, initial: Boolean = fa
 
 /** TelvyAppContent with stand-in destinations: [home] etc. replace the real screens. */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("UnnecessaryAbstractClass") // Base for the navigation-restyle UI test classes; never run on its own.
 internal abstract class NavigationRestyleUiTest : TelvyAppUiTest() {
     protected fun ComposeUiTest.shell(
         deviceType: DeviceType,
