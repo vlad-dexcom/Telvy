@@ -1,9 +1,5 @@
 package tv.telvy.core.ui.component
 
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.ui.unit.max
-import tv.telvy.core.designsystem.adaptive.DeviceType
-import tv.telvy.core.designsystem.focus.withFocusBleed
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -13,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,10 +33,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.focusBleed
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.ElevationLevel
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.designsystem.theme.telvyElevation
@@ -129,7 +129,10 @@ public fun BoxScope.TelvySheet(
             }
             // Side panel: the safe area is inside the panel (top/bottom and end); the bottom sheet keeps it outside.
             val inner = if (side) {
-                PaddingValues(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())
+                PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding(),
+                )
             } else {
                 PaddingValues()
             }

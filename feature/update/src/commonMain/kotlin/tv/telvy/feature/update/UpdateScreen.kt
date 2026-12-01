@@ -1,6 +1,5 @@
 package tv.telvy.feature.update
 
-import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -41,6 +40,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyError

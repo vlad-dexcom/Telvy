@@ -1,6 +1,5 @@
 package tv.telvy.feature.settings
 
-import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +33,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
-import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading

@@ -1,8 +1,5 @@
 package tv.telvy.feature.search
 
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import tv.telvy.core.designsystem.focus.withFocusBleed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,11 +13,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.search_history_clear
@@ -40,6 +40,7 @@ import tv.telvy.core.ui.component.TelvyTone
  * [chips].
  */
 @Composable
+@Suppress("LongParameterList") // Private UI: state, focus targets, modifier and the bottom safe area.
 internal fun Entries(
     state: SearchUiState,
     viewModel: SearchViewModel,

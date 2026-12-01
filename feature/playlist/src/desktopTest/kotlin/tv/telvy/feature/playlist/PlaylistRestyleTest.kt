@@ -127,11 +127,20 @@ class PlaylistRestyleTest {
         setContent(content(TestWindow.Tv))
         awaitTag(PlaylistTags.Items)
         val window = onNode(isRoot()).getBoundsInRoot()
-        listOf(PlaylistTags.Header, PlaylistTags.Items).forEach {
-            val bounds = onNodeWithTag(it).getBoundsInRoot()
-            assertTrue(bounds.left >= 48.dp && bounds.top >= 27.dp, "$it inside the start/top overscan")
-            assertTrue(bounds.right <= window.right - 48.dp, "$it inside the end overscan")
-        }
+        // The overscan once (TV spacing audit: it was doubled, 96/54dp): the header sits on the 48/27dp safe area.
+        val header = onNodeWithTag(PlaylistTags.Header).getBoundsInRoot()
+        assertEquals(48f, header.left.value, 0.5f, "header start")
+        assertEquals(27f, header.top.value, 0.5f, "header top")
+        // designsystem-v2 §3.5a: the items scroll up to the top, bottom and end screen edges, 40dp (≥ glow bleed)
+        // after the header pane; the first item sits on the top safe area, the cards inside the end safe area.
+        val items = onNodeWithTag(PlaylistTags.Items).getBoundsInRoot()
+        assertEquals(window.right, items.right, "items edge to edge (end)")
+        assertEquals(window.top, items.top, "items edge to edge (top)")
+        assertEquals(window.bottom, items.bottom, "items edge to edge (bottom)")
+        assertEquals(40f, (items.left - header.right).value, 0.5f, "pane gap")
+        val first = onNodeWithTag(PlaylistTags.item(PlaylistFixtures.videoId(0))).getBoundsInRoot()
+        assertEquals(27f, first.top.value, 0.5f, "first item on the top safe area")
+        assertTrue(first.right <= window.right - 48.dp, "items inside the end overscan")
     }
 
     /** AC-39: playlist item cards keep the card semantics (Role.Button and a content description). */

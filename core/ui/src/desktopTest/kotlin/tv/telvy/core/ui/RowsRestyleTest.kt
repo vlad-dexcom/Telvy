@@ -144,7 +144,7 @@ class RowsRestyleTest {
                         onShowAll = if (row == 1) ({ showAll++ }) else null,
                     ) { VideoCard(it, onClick = {}, modifier = Modifier.testTag("r$row-${it.id.value.last()}")) }
                 }
-                item { SkeletonCard(CardKind.Video, Modifier.width(240.dp).testTag("ref")) }
+                item { SkeletonCard(CardKind.Video, Modifier.width(224.dp).testTag("ref")) }
             }
         }
         onNodeWithTag("r0-1").requestFocus()

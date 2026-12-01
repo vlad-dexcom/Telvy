@@ -138,7 +138,13 @@ internal fun VoicePanel(
     // Remembered by equality: the same kind instance keeps VoicePanelContent skippable while only the level changes.
     val kind = voice.panelKind()
     val stableKind = remember(kind) { kind }
-    VoicePanelContent(stableKind, level = { level.value }, viewModel = viewModel, modifier = modifier, onCompose = onCompose)
+    VoicePanelContent(
+        stableKind,
+        level = { level.value },
+        viewModel = viewModel,
+        modifier = modifier,
+        onCompose = onCompose,
+    )
 }
 
 /** [onCompose] is called after each composition of the panel content (test hook of AC-30). */

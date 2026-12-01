@@ -6,14 +6,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -53,9 +53,9 @@ import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyCard
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.TvPivot
 import tv.telvy.core.designsystem.focus.containerFocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
-import tv.telvy.core.designsystem.focus.TvPivot
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.pivotItem
 import tv.telvy.core.designsystem.focus.withFocusBleed
@@ -252,11 +252,17 @@ public fun <T> ContentGrid(
                 when {
                     state.isLoading -> {
                         val count = if (state.items.isEmpty()) 2 * columns else columns
-                        items(count, key = { "$SkeletonKeyPrefix$it" }, contentType = { SkeletonContentType }) { index ->
-                            SkeletonCard(skeleton, Modifier, progressNode = index == 0)
-                        }
+                        items(
+                            count,
+                            key = { "$SkeletonKeyPrefix$it" },
+                            contentType = { SkeletonContentType },
+                        ) { index -> SkeletonCard(skeleton, Modifier, progressNode = index == 0) }
                     }
-                    error != null -> item(key = ErrorKey, span = { GridItemSpan(maxLineSpan) }, contentType = ErrorKey) {
+                    error != null -> item(
+                        key = ErrorKey,
+                        span = { GridItemSpan(maxLineSpan) },
+                        contentType = ErrorKey,
+                    ) {
                         Box(Modifier.fillMaxWidth()) {
                             Box(Modifier.width(cellWidth)) { CardSizedSlot(skeleton) }
                             ErrorState(error, onRetry, Modifier.matchParentSize(), forceCompact = true)

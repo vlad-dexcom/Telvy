@@ -1,18 +1,14 @@
 package tv.telvy.feature.playlist
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.ui.platform.LocalLayoutDirection
-import tv.telvy.core.designsystem.adaptive.safeContentPadding
-import tv.telvy.core.designsystem.focus.withFocusBleed
-import tv.telvy.core.ui.paneGap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -40,6 +37,7 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
@@ -47,6 +45,7 @@ import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.designsystem.theme.tabularNumbers
 import tv.telvy.core.model.ChannelId
@@ -67,6 +66,7 @@ import tv.telvy.core.ui.SkeletonCard
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyImage
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.paneGap
 
 private const val ThumbnailAspect = 16f / 9f
 private const val DescriptionLines = 4
@@ -271,6 +271,7 @@ private fun HeaderPlaceholder() {
     }
 }
 
+@Suppress("LongParameterList") // Private: paging callbacks, modifier, optional header and the safe area.
 @Composable
 private fun Items(
     slots: PagedList<Slot>,

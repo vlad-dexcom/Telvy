@@ -1,7 +1,5 @@
 package tv.telvy.app
 
-import androidx.compose.ui.unit.max
-import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -39,11 +37,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.ui.component.ModalStack

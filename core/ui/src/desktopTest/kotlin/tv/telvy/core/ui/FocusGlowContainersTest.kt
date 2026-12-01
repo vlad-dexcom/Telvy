@@ -2,6 +2,7 @@ package tv.telvy.core.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -220,6 +221,8 @@ class FocusGlowContainersTest {
                 onLoadMore = {},
                 onRetry = {},
                 modifier = Modifier.padding(48.dp).testTag("grid"),
+                // The pane-edge case: no safe area inside the grid, the glow drawn past its bounds (focusBleed).
+                contentPadding = PaddingValues(),
             ) {
                 TelvyCard(onClick = {}, modifier = Modifier.height(120.dp).testTag(it.id.value)) { BasicText(it.title) }
             }

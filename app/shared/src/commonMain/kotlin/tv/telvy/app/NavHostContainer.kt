@@ -13,9 +13,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 
 /**
- * The NavHost's container (update banner + NavHost; never padded, app-shells §3.2a): reports whether it holds focus and is the target of Right
- * from the vertical navigation ([focusRequester]), which returns to the element focused before Left
- * (navigation-restyle §3.5).
+ * The NavHost's container (update banner + NavHost; never padded, app-shells §3.2a): reports whether it holds focus
+ * and is the target of Right from the vertical navigation ([focusRequester]), which returns to the element focused
+ * before Left (navigation-restyle §3.5).
  */
 @Composable
 internal fun NavHostContainer(

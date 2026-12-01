@@ -507,13 +507,13 @@ class ModalComponentsTest {
             }
         }
         onNodeWithTag("row0").assertIsFocused()
+        // screens-restyle §3.1a: flush with the end edge at full height; its content inside the TV overscan.
         val panel = onNodeWithTag(DIALOG).bounds()
+        assertEquals(DpRect((960 - 360 - 48).dp, 0.dp, 960.dp, 540.dp), panel)
         val overscan = DpRect(48.dp, 27.dp, (960 - 48).dp, (540 - 27).dp)
-        assertTrue(
-            panel.left >= overscan.left && panel.right <= overscan.right &&
-                panel.top >= overscan.top && panel.bottom <= overscan.bottom,
-            "$panel",
-        )
+        val firstRow = onNodeWithTag("row0").bounds()
+        assertTrue(firstRow.right <= overscan.right && firstRow.top >= overscan.top, "$firstRow")
+        assertEquals((panel.left + 24.dp).value, firstRow.left.value, 0.5f, "start inset spacing.l")
         listOf(Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp).forEach {
             press(it)
             assertTrue(focusedInside(DIALOG))

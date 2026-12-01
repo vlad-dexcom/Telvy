@@ -1,7 +1,6 @@
 package tv.telvy.feature.home
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
@@ -19,12 +18,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.focus.FocusGlowBleed
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.designsystem.theme.TelvyStrokes
 import tv.telvy.core.designsystem.theme.darkTelvyColors
+import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.TrendingCategory.Gaming
 import tv.telvy.data.youtube.api.TrendingCategory.Live
 import tv.telvy.data.youtube.api.TrendingCategory.Music
@@ -40,6 +41,7 @@ import kotlin.test.assertTrue
  * ContentRow of the Home LazyColumn is cut neither by the row nor by the column, and stacked rows leave room for it.
  */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per acceptance criterion, plus helpers.
 class HomeFocusGlowTest {
     private val previous = Locale.getDefault()
     private val background = darkTelvyColors().background
@@ -61,10 +63,9 @@ class HomeFocusGlowTest {
         setContent {
             Box(Modifier.requiredSize(WIDTH.dp, HEIGHT.dp)) {
                 TelvyRoot(deviceType = DeviceType.Tv) {
+                    // No shell padding (designsystem-v2 §3.5a): Home takes the TV safe area as contentPadding.
                     HomeScreen(
                         viewModel,
-                        // The app shell's TV overscan around the screen.
-                        modifier = Modifier.padding(48.dp),
                         onOpenVideo = {},
                         onOpenChannel = {},
                         onOpenPlaylist = {},
@@ -113,15 +114,16 @@ class HomeFocusGlowTest {
 
     /**
      * designsystem-v2 AC-37: the first and the last card of the first row and of a middle row, and a card of the last
-     * row scrolled into view, show glow on all four sides when focused; the first row and card keep their positions
-     * (AC-26).
+     * row scrolled into view, show glow on all four sides when focused. §3.5a: the list fills the screen edge to edge
+     * and the first row and card sit on the 48/27dp safe area (contentPadding, not an outer padding).
      */
     @Test
     fun ac37HomeRowEdgeCardsShowWholeGlow() = runDesktopComposeUiTest(WIDTH, HEIGHT) {
         home()
         val list = onNodeWithTag(HomeTags.LIST).getBoundsInRoot()
-        assertEquals(list.top, onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().top, "first row y unchanged")
-        assertEquals(list.left, onNodeWithTag(tag(1, "l")).getBoundsInRoot().left, "first card x unchanged")
+        assertEquals(DpRect(0.dp, 0.dp, WIDTH.dp, HEIGHT.dp), list, "list edge to edge")
+        assertEquals(27.dp, onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().top, "first row at the top safe area")
+        assertEquals(48.dp, onNodeWithTag(tag(1, "l")).getBoundsInRoot().left, "first card at the start safe area")
         onNodeWithTag(tag(1, "l")).assertIsFocused()
         assertEquals(allSides, glowSides(tag(1, "l")), "first row, first card")
         repeat(4) { press(Key.DirectionRight) }
@@ -150,20 +152,49 @@ class HomeFocusGlowTest {
         assertTrue(gap >= FocusGlowBleed, "gap between stacked rows: $gap")
     }
 
+    private fun ComposeUiTest.title(category: tv.telvy.data.youtube.api.TrendingCategory): DpRect {
+        val inRow = hasAnyAncestor(hasTestTag(HomeTags.row(category)))
+        return onNode(hasText(categoryTitle(category)) and inRow, useUnmergedTree = true).getBoundsInRoot()
+    }
+
     /**
-     * designsystem-v2 AC-37 (header): the glow extent of a focused card (unscaled bounds + FocusGlowBleed) does not
-     * reach its row's title, with at least 8dp to spare (§3.7.1, cards-and-rows-restyle R4a).
+     * cards-and-rows-restyle R4a (TV spacing audit, user rule): the header sits close to its cards (≈ 16dp from the
+     * title to the card top) and the gap between rows (last card to the next title) is clearly larger, ≥ 2× it.
      */
     @Test
-    fun ac37GlowClearsTheRowHeader() = runDesktopComposeUiTest(WIDTH, HEIGHT) {
+    fun r4aHeaderGapIsSmallerThanTheGroupGap() = runDesktopComposeUiTest(WIDTH, HEIGHT) {
         home()
-        listOf(Live to tag(1, "l"), Music to tag(1, "m")).forEach { (category, card) ->
-            val inRow = hasAnyAncestor(hasTestTag(HomeTags.row(category)))
-            val title = onNode(hasText(categoryTitle(category)) and inRow, useUnmergedTree = true).getBoundsInRoot()
-            val cardTop = onNodeWithTag(card).getBoundsInRoot().top
-            val gap = cardTop - title.bottom
-            assertTrue(gap >= FocusGlowBleed + 8.dp, "$category: title to card top $gap < FocusGlowBleed + 8dp")
-        }
+        val live = onNodeWithTag(tag(1, "l")).getBoundsInRoot()
+        val music = onNodeWithTag(tag(1, "m")).getBoundsInRoot()
+        val header = live.top - title(Live).bottom
+        val headerMusic = music.top - title(Music).bottom
+        val group = title(Music).top - live.bottom
+        assertTrue(header in 12.dp..20.dp, "header → cards $header")
+        assertEquals(header, headerMusic, "same rhythm in every row")
+        assertTrue(group >= 36.dp, "last card → next title $group")
+        assertTrue(group >= header * 2, "group gap $group vs header gap $header")
+    }
+
+    /**
+     * designsystem-v2 §3.5a P1 (TV pivot): a focused card is pinned at the 48dp start safe area, and a focused row is
+     * pinned with its header at the 27dp top safe area, so focus never stops flush with the screen edge.
+     */
+    @Test
+    fun pivotPinsTheFocusedCardAndRow() = runDesktopComposeUiTest(WIDTH, HEIGHT) {
+        // Enough cards and rows that neither scroller is clamped at its end.
+        source.first[Live] = page(1..12, "l")
+        source.first[TrendingCategory.MoviesAndTrailers] = page(1..5, "t")
+        source.first[TrendingCategory.Podcasts] = page(1..5, "p")
+        home()
+        repeat(2) { press(Key.DirectionRight) }
+        onNodeWithTag(tag(3, "l")).assertIsFocused()
+        assertEquals(48f, onNodeWithTag(tag(3, "l")).getBoundsInRoot().left.value, 0.5f, "card pinned at start")
+        assertTrue(onNodeWithTag(tag(2, "l")).getBoundsInRoot().right < 48.dp, "previous card scrolled out")
+        press(Key.DirectionDown)
+        onNodeWithTag(tag(1, "m")).assertIsFocused()
+        val music = onNodeWithTag(HomeTags.row(Music)).getBoundsInRoot()
+        assertEquals(27f, music.top.value, 0.5f, "row pinned at the top safe area")
+        assertTrue(onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().bottom <= 0.dp, "previous row scrolled out")
     }
 
     private fun categoryTitle(category: tv.telvy.data.youtube.api.TrendingCategory) = when (category) {

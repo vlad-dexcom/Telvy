@@ -1,14 +1,11 @@
 package tv.telvy.feature.channel
 
-import androidx.compose.foundation.layout.PaddingValues
-import tv.telvy.core.designsystem.adaptive.safeContentPadding
-import tv.telvy.core.designsystem.adaptive.withoutTop
-import tv.telvy.core.designsystem.adaptive.horizontalOnly
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -39,6 +36,9 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
+import tv.telvy.core.designsystem.adaptive.horizontalOnly
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
+import tv.telvy.core.designsystem.adaptive.withoutTop
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.PlaylistId

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -344,3 +347,12 @@ private fun TextAction(label: String, tag: String, onClick: () -> Unit) {
         modifier = Modifier.height(iconButtonSize()).testTag(tag),
     ) { TelvyText(label, style = TelvyTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
+
+/**
+ * Inset of the overlay panels inside the safe area (player-overlay-restyle §3.3): none on TV, so the panels sit
+ * exactly on the 48/27dp safe area; `spacing.m` on phone/desktop (unchanged).
+ */
+@Composable
+@ReadOnlyComposable
+internal fun overlayInset(): Dp =
+    if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) 0.dp else TelvyTheme.spacing.m

@@ -389,6 +389,10 @@ class PlayerOverlayRestyleTest {
         val (pixels, root) = rootPixels()
         val top = bounds(PlayerTags.OVERLAY_TOP)
         val bottom = bounds(PlayerTags.OVERLAY)
+        // TV spacing audit (§3.3): the panels sit on the 48/27dp safe area, no extra spacing.m (was 64/43dp).
+        assertEquals(48f, (top.left - root.left).value, 0.5f, "top panel start inset")
+        assertEquals(27f, (top.top - root.top).value, 0.5f, "top panel top inset")
+        assertEquals(27f, (root.bottom - bottom.bottom).value, 0.5f, "bottom panel bottom inset")
         val x = ((root.right - root.left) / 2).value.toInt()
         val topEdge = pixels[x, 0]
         val belowTop = pixels[x, (top.bottom - root.top).value.toInt() + 2]

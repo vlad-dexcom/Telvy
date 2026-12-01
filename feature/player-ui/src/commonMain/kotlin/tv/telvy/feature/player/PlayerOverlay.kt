@@ -1,6 +1,5 @@
 package tv.telvy.feature.player
 
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -399,12 +398,3 @@ private fun SegmentCategory.resource(): StringResource = when (this) {
     SegmentCategory.MusicOfftopic -> Res.string.segment_music_offtopic
     SegmentCategory.Filler -> Res.string.segment_filler
 }
-
-/**
- * Inset of the overlay panels inside the safe area (player-overlay-restyle §3.3): none on TV, so the panels sit
- * exactly on the 48/27dp safe area; `spacing.m` on phone/desktop (unchanged).
- */
-@Composable
-@ReadOnlyComposable
-internal fun overlayInset(): Dp =
-    if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) 0.dp else TelvyTheme.spacing.m
