@@ -353,7 +353,9 @@ Rules:
 - **Guest.** History shows `localHistory.observe(Guest)` as an already-ended `PagedList`. The other three sections
   show the `SignIn` prompt and make no `AuthenticatedYouTube` call. The header shows a **Sign in** button. All Sign
   in buttons call `onSignIn`.
-- **Clear history** (Local only) is a two-step action: **Clear history**, then **Clear** / **Cancel** in place.
+- **Clear history** (Local only) is a two-step action: **Clear history**, then **Clear** / **Cancel** in a
+  `TelvyDialog` ("Clear watch history?", default focus on **Cancel**; screens-restyle §3.8, which replaced the
+  former in-place confirmation).
   `confirmClearHistory` calls `localHistory.clear(Guest)`. Account history has no clear action (§2).
 - **Items.** `VideoItem` → `VideoCard(video, progress = entry.progress?.fraction)` → `onOpenVideo`. `ChannelItem` and
   the header row → `ChannelCard` → `onOpenChannel`. `PlaylistItem` → `PlaylistCard` → `onOpenPlaylist`.
@@ -371,7 +373,7 @@ along the bottom of the thumbnail (clamped to 0..1; not drawn when null or 0). T
 | Part | TV | Phone compact (< 600 dp) | Phone medium/expanded, Desktop |
 |---|---|---|---|
 | Header | Title "Library", then the account name or the **Sign in** button | same, smaller type | as TV |
-| Sections | Row of `TelvyChip`s in a `dpadFocusGroup(restoreFocus = true)`, ended by a **Refresh** button (`action_refresh` → `refresh()`) | Horizontally scrollable chip row, same Refresh button | as TV |
+| Sections | `TelvyTabs` (a focus group restoring the selected-or-last tab; screens-restyle §3.8, formerly `TelvyChip`s), ended by a **Refresh** `TelvyIconButton` (`action_refresh` → `refresh()`) | Same tabs, scrolling horizontally when they overflow, same Refresh button | as TV |
 | Content | `ContentGrid` (`gridColumns`). Subscriptions: a `ContentRow` of `ChannelCard`s directly above the grid. Prompt/empty/error centred in the content area | same grid; channel row with smaller cards | as TV |
 
 - TV overscan comes from the app's content padding (as on Home). The screen adds none.

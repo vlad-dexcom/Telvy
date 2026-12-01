@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -25,14 +27,18 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.theme.TelvyMotion
 import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.core.ui.Colors
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.near
 import tv.telvy.core.ui.samePixelsAs
 import tv.telvy.core.ui.screen
 import java.io.File
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** commonMain sources of the S2 screens (screens-restyle §3.6, §3.7). */
@@ -42,8 +48,17 @@ private val S2Dirs = listOf(
     "feature/playlist/src/commonMain",
 )
 
-/** screens-restyle AC-16 (icons), AC-60 (no Color.Black/White), AC-62 (motion) for the S1 components; AC-40 (S2). */
+/** commonMain sources of the S3 screens (screens-restyle §3.8, §3.9, §3.11; `:feature:remote` is already in S1's). */
+private val S3Dirs = listOf(
+    "feature/library/src/commonMain",
+    "feature/auth/src/commonMain",
+    "feature/update/src/commonMain",
+)
 
+/**
+ * screens-restyle AC-16 (icons), AC-60 (no Color.Black/White), AC-62 (motion) for the S1 components; AC-40 (S2);
+ * AC-54 (warning contrast, S3).
+ */
 @OptIn(ExperimentalTestApi::class)
 class IconsMotionAndSourcesTest {
     /** AC-16: exactly the four new icons relative to main + the #57/#58 entries; each renders a non-empty vector. */
@@ -79,7 +94,8 @@ class IconsMotionAndSourcesTest {
 
     /**
      * AC-60: no Color.Black / Color.White in the restyled sources (QrCodeImage.kt is the only allowed file); S1
-     * directories plus S2's `:feature:search`, `:feature:channel`, `:feature:playlist`.
+     * directories plus S2's `:feature:search`, `:feature:channel`, `:feature:playlist` and S3's `:feature:library`,
+     * `:feature:auth`, `:feature:update`.
      */
     @Test
     fun ac60NoBlackOrWhite() {
@@ -88,7 +104,7 @@ class IconsMotionAndSourcesTest {
             "core/ui/src/commonMain/kotlin/tv/telvy/core/ui/component",
             "feature/settings/src/commonMain",
             "feature/remote/src/commonMain",
-        ) + S2Dirs
+        ) + S2Dirs + S3Dirs
         val offenders = dirs.flatMap { dir -> File(root, dir).walk().filter { it.extension == "kt" }.toList() }
             .filter { it.name != "QrCodeImage.kt" }
             .filter { file -> Regex("""Color\.(Black|White)\b""").containsMatchIn(file.readText()) }
@@ -115,6 +131,27 @@ class IconsMotionAndSourcesTest {
 
     private fun repositoryRoot(): File = generateSequence(File("").absoluteFile) { it.parentFile }
         .first { File(it, "settings.gradle.kts").exists() }
+
+    /**
+     * AC-54: the colour TelvyNotice(Warning) uses for its text has ≥ 4.5:1 contrast against the notice's own fill
+     * (Level2 `surfaceVariant`) and against the dialog (`surfaceActive`), and it is not `onSurfaceMuted`.
+     */
+    @Test
+    fun ac54WarningContrast() {
+        val colors = darkTelvyColors()
+        val text = TelvyTone.Warning.contentColor(colors)
+        assertNotEquals(colors.onSurfaceMuted, text)
+        listOf(colors.surfaceVariant, colors.surfaceActive).forEach { background ->
+            assertTrue(contrast(text, background) >= MinContrast, "$text on $background: ${contrast(text, background)}")
+        }
+    }
+
+    /** WCAG 2.x contrast ratio of two opaque colours (the designsystem-v2 helper's formula). */
+    private fun contrast(a: Color, b: Color): Double {
+        val la = a.luminance().toDouble()
+        val lb = b.luminance().toDouble()
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
 
     private fun ComposeUiTest.settled(advance: () -> Unit) {
         val first = onRoot().captureToImage()
@@ -178,6 +215,7 @@ class IconsMotionAndSourcesTest {
 
     private companion object {
         const val FrameMillis = 16L
+        const val MinContrast = 4.5
         const val SettleCheckMillis = 1_000L
     }
 }

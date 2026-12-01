@@ -48,6 +48,9 @@ private val DialogMaxWidthTv = 640.dp
  *   it [onDismissRequest] is called on KeyUp when [dismissOnBack] (a held Back acts once).
  * - [onUserInput] is called for every key and pointer event inside it.
  * - `paneTitle = title` and `isTraversalGroup` semantics. A click on the scrim does nothing.
+ * - [alwaysOnTop] (S3 addition, screens-restyle §3.1/§3.10): registers the dialog as an `alwaysOnTop` layer of
+ *   [LocalModalOpen], so it stays the top layer (focus and keys) above every other dialog or sheet whenever it
+ *   appeared. Only the remote pairing prompt uses it.
  */
 @Suppress("LongParameterList") // Signature fixed by screens-restyle §3.1.
 @Composable
@@ -61,6 +64,7 @@ public fun TelvyDialog(
     onUserInput: (() -> Unit)? = null,
     notice: (@Composable () -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit = {},
+    alwaysOnTop: Boolean = false,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val info = LocalAdaptiveInfo.current
@@ -75,6 +79,7 @@ public fun TelvyDialog(
         onUserInput = onUserInput,
         scrim = true,
         modifier = modifier.fillMaxSize(),
+        alwaysOnTop = alwaysOnTop,
     ) {
         Column(
             Modifier

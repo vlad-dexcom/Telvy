@@ -155,6 +155,8 @@ public fun TelvyDialog(
     onUserInput: (() -> Unit)? = null,
     notice: (@Composable () -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit = {},
+    alwaysOnTop: Boolean = false, // S3 addition: registers as an `alwaysOnTop` layer of the modal stack (only the
+                                  // remote pairing prompt, §3.10)
     actions: @Composable RowScope.() -> Unit,
 )
 
@@ -220,17 +222,32 @@ rules (without `inputGuard`).
 `LocalModalOpen` (`:core:ui`; an ordered **modal stack** provided by `TelvyApp`): each shown
 `TelvyDialog`/`TelvySheet` registers in it while composed. Shape (S1, after review of #67):
 `public class ModalStack { val count: Int; val isOpen: Boolean; fun isTop(layer: ModalLayerToken): Boolean;
-companion object { val Default } }`, `LocalModalOpen: ProvidableCompositionLocal<ModalStack>` (default
+fun handleBack(): Boolean; companion object { val Default } }` (`handleBack`: S3, see "Platform Back" below), `LocalModalOpen: ProvidableCompositionLocal<ModalStack>` (default
 `ModalStack.Default`) and `@Composable fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken`.
 **Only the top layer** requests `defaultFocus` (on appearing, on losing focus, and again when the layers above it
 close); a lower layer never reclaims, so stacked layers cannot take focus from each other (no focus livelock), and keys
 reach only the top layer because focus stays there. The top is the last `alwaysOnTop` layer, else the last one opened.
-`RemotePairingPrompt` registers with `alwaysOnTop = true` (S3 keeps this when it moves the prompt onto `TelvyDialog`,
-e.g. via an internal `alwaysOnTop` on the shared modal layer), so it stays above every dialog or sheet whenever it
-appeared (§3.10 layering). Today's root key handlers of `:app:shared` (the `TelvyApp` root `onKeyEvent`, i.e.
+`RemotePairingPrompt` registers with `alwaysOnTop = true` (S3: through `TelvyDialog(alwaysOnTop = true)`, an extra
+default parameter, since the prompt lives in `:feature:remote` and an `internal` flag of `:core:ui` is not visible
+there), so it stays above every dialog or sheet whenever it appeared (§3.10 layering). Today's root key handlers of `:app:shared` (the `TelvyApp` root `onKeyEvent`, i.e.
 `EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
 additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
-stack is open (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
+stack is open (defence in depth, AC-3a).
+
+**Platform Back (S3, review of #69).** On Android 16+ an app with targetSdk ≥ 36 no longer receives `KEYCODE_BACK`
+as a key event: the TV remote's Back, like the gesture, goes only to `OnBackPressedDispatcher`; on phones in touch mode
+the dialog holds no focus, so an unconsumed Back key also ends there. The key rules above therefore do not cover it,
+and the NavHost's back handler would pop the screen **below** the modal. So each shown layer registers its
+guard-aware Back action on its token (nothing before its `inputGuard` has elapsed since it appeared, else
+`onDismissRequest` if `dismissOnBack`), and `ModalStack.handleBack()` routes a platform Back to the **top** layer
+(consumed whenever a layer is shown; `false` when none is). `TelvyApp` (`:app:shared`, Android) composes an
+`androidx.activity.compose.BackHandler` after the NavHost **only while the stack is open**, so its dispatcher
+callback is registered last and wins over the NavHost's; it calls `handleBack()`. Desktop has no platform Back
+(`Esc` is a key event). No dependency is added to `:core:ui` (AC-63); `:app:shared` uses `activity-compose`
+(already a dependency of `:app:android`). Tested with Robolectric through `OnBackPressedDispatcher`
+(`ModalBackDispatcherTest`).
+
+`TelvyNotice` uses `telvyElevation(Level2)` (shadow
 off on TV per v2), `shapes.medium`, tone icon 24 dp (TV 30 dp).
 
 Motion: dialog and sheet enter with a fade (`motion.mediumMillis`, `decelerate`; the sheet also slides by

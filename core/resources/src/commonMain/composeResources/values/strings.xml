@@ -319,6 +319,7 @@
     <string name="library_clear_history">Clear history</string>
     <string name="library_clear_confirm">Clear</string>
     <string name="library_clear_question">Clear the watch history on this device?</string>
+    <string name="library_clear_history_title">Clear watch history?</string>
     <string name="library_watched_percent">Watched %1$s%</string>
     <string name="video_likes">%1$s likes</string>
     <string name="video_dislikes">%1$s dislikes</string>

@@ -332,8 +332,8 @@ Screen layout and behaviour (uses `TelvyTheme`, `TelvyText`, `TelvyButton`, `Tel
   user code in a large `displayLarge` style, "or scan the QR code", remaining time `m:ss`. QR side ≥ 200 dp on TV,
   ≥ 160 dp elsewhere. With `connectionProblem` a hint "No connection. Still waiting for the sign-in, check the
   network." is shown below the countdown; the code stays on screen.
-- Buttons: **Copy code** on every device type (copies only the user code via `LocalClipboard`, label turns into
-  "Copied"; the device code never reaches the UI), **Cancel** (initial focus on TV), and on `DeviceType.Phone`/`Desktop` only **Open in browser**, which opens
+- Buttons: **Copy code** on every device type, directly under the code (screens-restyle §3.9; copies only the user
+  code via `LocalClipboard`, label turns into "Copied"; the device code never reaches the UI), **Cancel** (initial focus on TV), and on `DeviceType.Phone`/`Desktop` only **Open in browser**, which opens
   `verificationUrl` via `LocalUriHandler` (the URL is already validated; no intent extras, no other URLs).
 - `Expired`/`Denied`/`Network`/`Unknown`: message + **Get new code**/**Retry**; `StorageUnavailable`: explanation that
   this device has no secure storage (Linux: install/unlock a Secret Service keyring) and only **Close**;

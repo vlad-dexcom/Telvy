@@ -582,7 +582,10 @@ needs a deliberate move + confirm (on TV: D-pad), and it is not accepted within 
 (prevents a key press already in flight from approving). The prompt is shown above any screen, including the player
 (playback continues, overlay input is blocked while the dialog is open). PR-R2: keys other than D-pad moves never
 reach the screen below, focus taken by the screen below (e.g. the player overlay) returns to the prompt, and Back
-before the 1 s guard does nothing. The connection notice announces only devices that joined silently (P3): an approved ID that
+before the 1 s guard does nothing. This holds for Back as a key event **and** for Back delivered only through
+`OnBackPressedDispatcher` (Android 16+ with targetSdk ≥ 36 sends the remote's Back that way, never as
+`KEYCODE_BACK`): the prompt is a `TelvyDialog`, and while it is shown the app's modal back handler routes a dispatcher
+Back to it, never to the NavHost below (screens-restyle §3.1 "Platform Back"). The connection notice announces only devices that joined silently (P3): an approved ID that
 arrived while `Running.commandsBlocked` was true (this also covers joins that get no request because of the 60 s
 prompt limit or the pending-request cap) or that had a pairing request at any time during its current stay (allowed,
 or dismissed and possibly an impostor using an approved ID, T5) is never announced until it has left and rejoined
