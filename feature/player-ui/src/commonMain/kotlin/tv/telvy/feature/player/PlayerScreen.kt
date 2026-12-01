@@ -38,9 +38,6 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.delay
@@ -48,7 +45,6 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyLoading
-import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.VideoId
@@ -185,38 +181,40 @@ private fun BoxScope.PlayingLayers(
 ) {
     val status = state.player.status
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
+    val obstacles = remember { CueObstacles() }
     if (loading) TelvyLoading(Modifier.testTag(PlayerTags.LOADING))
-    Cues(state)
-    if (!state.overlayVisible && seekFlash > 0) SeekFlash(state, seekFlash, onSeekFlashDone)
+    if (!state.overlayVisible && seekFlash > 0) SeekFlash(state, seekFlash, obstacles, onSeekFlashDone)
     if (state.overlayVisible) {
         Overlay(
             state = state,
             actions = actions,
             playPauseFocus = playPauseFocus,
-            onOpenChannel = onOpenChannel,
-            onOpenDetails = onOpenDetails,
-            pictureInPicture = pictureInPicture,
-            fullscreen = fullscreen,
-            isFullscreen = isFullscreen,
+            hooks = OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen),
+            obstacles = obstacles,
         )
     }
     resumedMessage?.let { ResumedMessage(it) }
-    SidePrompts(state, actions)
+    SidePrompts(state, actions, obstacles)
     state.menu?.let { menu ->
-        PlayerMenuPanel(state, menu, actions, asBottomSheet = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone)
+        PlayerMenuPanel(
+            state = state,
+            menu = menu,
+            actions = actions,
+            asBottomSheet = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone,
+            obstacles = obstacles,
+        )
     }
+    // Last, so it is never drawn under a panel; its placement keeps it clear of all of them (§3.9).
+    Cues(state, obstacles)
 }
 
-/** The transient "Resumed at m:ss" message (library §3.7 step 3). */
+/** The transient "Resumed at m:ss" message (library §3.7 step 3), as a toast (player-overlay-restyle §3.5). */
 @Composable
 private fun BoxScope.ResumedMessage(position: Duration) {
-    val spacing = TelvyTheme.spacing
-    TelvyText(
-        stringResource(Res.string.player_resumed_at, TelvyFormat.duration(position)),
-        color = Color.White,
+    PlayerToast(
+        text = stringResource(Res.string.player_resumed_at, TelvyFormat.duration(position)),
         modifier = Modifier.align(Alignment.TopCenter).padding(LocalAdaptiveInfo.current.contentPadding)
-            .padding(spacing.m).background(Color.Black.copy(alpha = ScrimAlpha)).padding(spacing.s)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(TelvyTheme.spacing.m)
             .testTag(PlayerTags.RESUMED),
     )
 }
@@ -409,18 +407,33 @@ internal object PlayerTags {
     const val BACK = "player_back"
     const val MENU_PANEL = "player_menu_panel"
     const val MENU_SHEET = "player_menu_sheet"
+    const val CHAPTER_TITLE = "player_chapter_title"
+    const val MENU_BACK = "player_menu_back"
+    const val KEY_HINTS = "player_key_hints"
+
+    /**
+     * Test hooks on non-interactive parts (player-overlay-restyle §3.10): the chapter/time line, the Skip icon, the ✓
+     * of a menu row and the Up next thumbnail and countdown bar.
+     */
+    const val TIME_LINE = "player_time_line"
+    const val SKIP_ICON = "player_skip_icon"
+    const val MENU_CHECK = "player_menu_check"
+    const val UP_NEXT_THUMBNAIL = "player_up_next_thumbnail"
+    const val UP_NEXT_COUNTDOWN = "player_up_next_countdown"
 
     fun menuEntry(index: Int): String = "player_menu_entry_$index"
 }
 
-internal const val ScrimAlpha = 0.6f
-internal const val CueScrimAlpha = 0.6f
 internal const val MaxCueLines = 3
 internal const val SeekZones = 3
 internal val SeekBarHeight = 24.dp
 internal val CuePadding = 32.dp
-internal val CueLiftedPadding = 180.dp
 internal val MenuWidth = 360.dp
 internal val UpNextWidth = 320.dp
+internal val CountdownBarHeight = 3.dp
+internal const val ThumbnailRatio = 16f / 9f
+
+/** TV scale of base sizes that do not come from tokens (seek bar height, menu row height; §3.3). */
+internal const val TvScale = 1.25f
 internal val SeekFlashDuration = 1500.milliseconds
 internal val ResumedMessageDuration = 3.seconds

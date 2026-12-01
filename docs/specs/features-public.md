@@ -584,6 +584,7 @@ public data class PlayerUiState(
     val hasNext: Boolean = false,            // a next video exists: overlay "next" button, Media Next (PR-C)
     val skipped: Segment? = null,            // transient "Skipped: <category>" after SegmentEvent.Skipped (PR-C)
     val resumedFrom: Duration? = null,       // library §3.7: resume position; shows "Start over" while non-null
+    val chapters: List<Chapter> = emptyList(), // player-overlay-restyle §3.2: sanitised chapters for the seek bar
 )
 
 public class PlayerViewModel(
@@ -705,10 +706,16 @@ so other keys still reach the FocusSystem.
 
 #### 3.7.5 Overlay, menus and cues
 
-- **Overlay**: title (`LocalVideoBranding` title once it arrives, third-party §3.6.3) and channel (top); play/pause, −10 s, +10 s, next (when available), **Details** (when
-  `onOpenDetails` is non-null, i.e. TV: pauses, then opens `VideoRoute` with description, chapters and related),
-  settings, subtitles, PiP and fullscreen when the hooks are non-null (bottom). Then a seek bar with buffered range, segment markers and
-  time labels "position / duration" (duration hidden for live). Above it a LIVE badge for live items.
+- **Overlay** (look: [player-overlay-restyle](player-overlay-restyle.md) §3.3): one warm gradient scrim
+  (`colors.scrim` at the top and bottom edges, clear between the panels; no blur). Top: title (`LocalVideoBranding`
+  title once it arrives, third-party §3.6.3) and channel. Bottom: a large gold circular play/pause, Start over,
+  −10 s, +10 s, next (when available), **Details** (when `onOpenDetails` is non-null, i.e. TV: pauses, then opens
+  `VideoRoute` with description, chapters and related), then at the end settings, subtitles, PiP and fullscreen
+  when the hooks are non-null (round icon buttons). Under it the chapter/time line (current chapter title, LIVE
+  badge for live items, time label "position / duration", duration hidden for live), the seek bar (buffered range,
+  SponsorBlock segments, chapter markers, thumb; thicker while focused) and on TV a non-focusable key-hint bar. On
+  Phone −10 s / play / +10 s are centred over the video, settings is top-end and subtitles/PiP/fullscreen sit at
+  the end of the chapter/time line.
 - **Main menu** rows: Quality, Codec, Audio track, Speed, Subtitles. Each row shows its current value.
   - Quality labels: `"{height}p"`, plus fps when > 30, plus `" HDR"`, plus "Auto (current)".
   - Codec labels: "AV1", "VP9", "H.264", "Auto".
@@ -716,10 +723,11 @@ so other keys still reach the FocusSystem.
     suffix.
   - Speed labels: localized decimal with "×".
   - Subtitle labels: language name, with an "(auto-generated)" suffix, plus "Off".
-  - The TV/Desktop menu is a side panel, the phone menu a bottom sheet.
-- **Cues** (player-api §7 decision 7): `controller.cues` is drawn bottom-center as `TelvyText` on a 60 % scrim,
-  `titleLarge` on TV and `bodyLarge` otherwise, at most 3 lines, lifted above the controls while the overlay is
-  visible. Cue text is plain text and is not parsed as markup. Cues have `liveRegion = Polite` semantics.
+  - The TV/Desktop menu is a side panel, the phone menu a bottom sheet (player-overlay-restyle §3.7): rows with
+    the current value and a chevron in Main, a back header and ✓ on the selected entry in submenus.
+- **Cues** (player-api §7 decision 7): `controller.cues` is drawn bottom-center as `TelvyText` on `colors.scrim`,
+  `titleLarge` on TV and `bodyLarge` otherwise, at most 3 lines, placed above the measured bottom panel, prompts and
+  menus while they are visible (player-overlay-restyle §3.9). Cue text is plain text and is not parsed as markup. Cues have `liveRegion = Polite` semantics.
 - **Loading/Buffering** shows `TelvyLoading` over the video. **Error** shows `ErrorState` over a black background
   with Retry and Back.
 

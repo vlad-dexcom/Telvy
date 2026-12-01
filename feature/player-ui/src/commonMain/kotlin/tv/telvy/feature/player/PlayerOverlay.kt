@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,24 +16,35 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
@@ -44,32 +56,20 @@ import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.theme.ElevationLevel
 import tv.telvy.core.designsystem.theme.TelvyTheme
-import tv.telvy.core.model.ChannelId
+import tv.telvy.core.designsystem.theme.tabularNumbers
+import tv.telvy.core.designsystem.theme.telvyElevation
 import tv.telvy.core.model.SegmentCategory
-import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.action_back
 import tv.telvy.core.resources.action_cancel
 import tv.telvy.core.resources.action_retry
 import tv.telvy.core.resources.error_player_unavailable
-import tv.telvy.core.resources.player_details
-import tv.telvy.core.resources.player_forward
-import tv.telvy.core.resources.player_fullscreen
-import tv.telvy.core.resources.player_fullscreen_exit
-import tv.telvy.core.resources.player_menu_subtitles
-import tv.telvy.core.resources.player_next
-import tv.telvy.core.resources.player_pause
-import tv.telvy.core.resources.player_pip
-import tv.telvy.core.resources.player_play
 import tv.telvy.core.resources.player_play_now
-import tv.telvy.core.resources.player_replay
 import tv.telvy.core.resources.player_seek_bar
-import tv.telvy.core.resources.player_settings
 import tv.telvy.core.resources.player_skip_segment
 import tv.telvy.core.resources.player_skipped
-import tv.telvy.core.resources.player_start_over
-import tv.telvy.core.resources.player_time
 import tv.telvy.core.resources.player_up_next
 import tv.telvy.core.resources.player_up_next_countdown
 import tv.telvy.core.resources.segment_filler
@@ -80,253 +80,238 @@ import tv.telvy.core.resources.segment_outro
 import tv.telvy.core.resources.segment_preview
 import tv.telvy.core.resources.segment_self_promo
 import tv.telvy.core.resources.segment_sponsor
-import tv.telvy.core.ui.TelvyFormat
+import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.TelvyImage
+import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.isRetryable
 import tv.telvy.core.ui.localizedMessage
-import tv.telvy.player.api.PlaybackStatus
+import kotlin.math.roundToInt
 
-@Suppress("LongParameterList", "LongMethod")
+/**
+ * The focusable seek bar (§3.4): Left/Right seek ±[PlayerViewModel.SeekStep], a tap seeks to the fraction. Focus
+ * only changes the drawing (thicker track, larger thumb); the bar keeps its bounds.
+ */
 @Composable
-internal fun BoxScope.Overlay(
-    state: PlayerUiState,
-    actions: PlayerActions,
-    playPauseFocus: FocusRequester,
-    onOpenChannel: (ChannelId) -> Unit,
-    onOpenDetails: ((VideoId) -> Unit)?,
-    pictureInPicture: PictureInPictureControl?,
-    fullscreen: FullscreenControl?,
-    isFullscreen: Boolean,
-) {
-    val vm = actions.viewModel
-    val padding = LocalAdaptiveInfo.current.contentPadding
-    val spacing = TelvyTheme.spacing
-    Column(
-        modifier = Modifier.align(Alignment.TopStart).fillMaxWidth()
-            .background(Color.Black.copy(alpha = ScrimAlpha)).padding(padding).padding(spacing.m)
-            .testTag(PlayerTags.OVERLAY_TOP),
-        verticalArrangement = Arrangement.spacedBy(spacing.s),
-    ) {
-        state.title?.let { OverlayTitle(state.videoId, it) }
-        state.channel?.let { channel ->
-            TelvyButton(
-                onClick = actions.withActivity { onOpenChannel(channel.id) },
-                style = TelvyButtonStyle.Secondary,
-                modifier = Modifier.testTag(PlayerTags.CHANNEL),
-            ) { TelvyText(channel.name, style = TelvyTheme.typography.labelLarge) }
-        }
-    }
-    Column(
-        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .background(Color.Black.copy(alpha = ScrimAlpha)).padding(padding).padding(spacing.m)
-            .testTag(PlayerTags.OVERLAY),
-        verticalArrangement = Arrangement.spacedBy(spacing.s),
-    ) {
-        if (state.player.isLive) LiveLabel()
-        Row(
-            modifier = Modifier.dpadFocusGroup().testTag(PlayerTags.CONTROLS),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val playing = state.player.playWhenReady && state.player.status != PlaybackStatus.Ended
-            ControlButton(
-                icon = if (playing) TelvyIcon.Pause else TelvyIcon.Play,
-                description = stringResource(if (playing) Res.string.player_pause else Res.string.player_play),
-                tag = PlayerTags.PLAY_PAUSE,
-                modifier = Modifier.focusRequester(playPauseFocus),
-                onClick = actions.withActivity(vm::togglePlayPause),
-            )
-            if (state.resumedFrom != null) {
-                TelvyButton(
-                    onClick = actions.withActivity(vm::startOver),
-                    style = TelvyButtonStyle.Secondary,
-                    modifier = Modifier.testTag(PlayerTags.START_OVER),
-                ) { TelvyText(stringResource(Res.string.player_start_over), style = TelvyTheme.typography.labelLarge) }
-            }
-            ControlButton(TelvyIcon.Replay10, stringResource(Res.string.player_replay), PlayerTags.REPLAY) {
-                vm.onUserActivity()
-                vm.seekBy(-PlayerViewModel.SeekStep)
-            }
-            ControlButton(TelvyIcon.Forward10, stringResource(Res.string.player_forward), PlayerTags.FORWARD) {
-                vm.onUserActivity()
-                vm.seekBy(PlayerViewModel.SeekStep)
-            }
-            if (state.hasNext) {
-                ControlButton(TelvyIcon.SkipNext, stringResource(Res.string.player_next), PlayerTags.NEXT) {
-                    vm.playUpNext()
-                }
-            }
-            if (onOpenDetails != null) {
-                TelvyButton(
-                    onClick = {
-                        vm.pauseForDetails()
-                        onOpenDetails(state.videoId)
-                    },
-                    style = TelvyButtonStyle.Secondary,
-                    modifier = Modifier.testTag(PlayerTags.DETAILS),
-                ) { TelvyText(stringResource(Res.string.player_details), style = TelvyTheme.typography.labelLarge) }
-            }
-            ControlButton(TelvyIcon.Settings, stringResource(Res.string.player_settings), PlayerTags.SETTINGS) {
-                vm.openMenu(PlayerMenu.Main)
-            }
-            ControlButton(TelvyIcon.Subtitles, stringResource(Res.string.player_menu_subtitles), PlayerTags.SUBTITLES) {
-                vm.openMenu(PlayerMenu.Subtitles)
-            }
-            if (pictureInPicture != null) {
-                ControlButton(TelvyIcon.PictureInPicture, stringResource(Res.string.player_pip), PlayerTags.PIP) {
-                    pictureInPicture.enter()
-                }
-            }
-            if (fullscreen != null) {
-                ControlButton(
-                    icon = if (isFullscreen) TelvyIcon.FullscreenExit else TelvyIcon.Fullscreen,
-                    description = stringResource(
-                        if (isFullscreen) Res.string.player_fullscreen_exit else Res.string.player_fullscreen,
-                    ),
-                    tag = PlayerTags.FULLSCREEN,
-                    onClick = actions.withActivity(actions::toggleFullscreen),
-                )
-            }
-        }
-        SeekBar(state, actions)
-    }
-}
-
-@Composable
-internal fun ControlButton(
-    icon: TelvyIcon,
-    description: String,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    TelvyButton(onClick = onClick, style = TelvyButtonStyle.Secondary, modifier = modifier.testTag(tag)) {
-        TelvyIcon(icon, contentDescription = description, tint = TelvyTheme.colors.onSurfaceVariant)
-    }
-}
-
-@Composable
-internal fun SeekBar(state: PlayerUiState, actions: PlayerActions) {
+internal fun SeekBar(state: PlayerUiState, actions: PlayerActions, onFocusChanged: (Boolean) -> Unit = {}) {
     val vm = actions.viewModel
     val description = stringResource(Res.string.player_seek_bar)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-    ) {
-        TimelineBar(
-            state = state,
-            modifier = Modifier.weight(1f).height(SeekBarHeight)
-                .semantics { contentDescription = description }
-                .testTag(PlayerTags.SEEK_BAR)
-                .onKeyEvent { event ->
-                    val forward = when (event.key) {
-                        Key.DirectionLeft -> false
-                        Key.DirectionRight -> true
-                        else -> return@onKeyEvent false
-                    }
-                    if (event.type == KeyEventType.KeyDown) {
-                        vm.onUserActivity()
-                        vm.seekBy(if (forward) PlayerViewModel.SeekStep else -PlayerViewModel.SeekStep)
-                    }
-                    true
+    var focused by remember { mutableStateOf(false) }
+    TimelineBar(
+        state = state,
+        modifier = Modifier.fillMaxWidth().height(seekBarHeight())
+            .semantics { contentDescription = description }
+            .testTag(PlayerTags.SEEK_BAR)
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocusChanged(it.isFocused)
+            }
+            .onKeyEvent { event ->
+                val forward = when (event.key) {
+                    Key.DirectionLeft -> false
+                    Key.DirectionRight -> true
+                    else -> return@onKeyEvent false
                 }
-                .focusable(),
-            onSeek = { fraction ->
-                state.progress.duration?.let { vm.seekTo(it * fraction.toDouble()) }
-                vm.onUserActivity()
-            },
-        )
-        TelvyText(timeLabel(state), color = Color.White, modifier = Modifier.testTag(PlayerTags.TIME))
-    }
+                if (event.type == KeyEventType.KeyDown) {
+                    vm.onUserActivity()
+                    vm.seekBy(if (forward) PlayerViewModel.SeekStep else -PlayerViewModel.SeekStep)
+                }
+                true
+            }
+            .focusable(),
+        onSeek = { fraction ->
+            state.progress.duration?.let { vm.seekTo(it * fraction.toDouble()) }
+            vm.onUserActivity()
+        },
+        active = focused,
+        thumb = true,
+    )
 }
 
+/** [SeekBarHeight], × 1.25 on TV (§3.4). */
 @Composable
-internal fun SeekFlash(state: PlayerUiState, generation: Int, onDone: () -> Unit) {
+private fun seekBarHeight(): Dp =
+    if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) SeekBarHeight * TvScale else SeekBarHeight
+
+/** Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end. */
+@Composable
+internal fun BoxScope.SeekFlash(state: PlayerUiState, generation: Int, obstacles: CueObstacles, onDone: () -> Unit) {
     LaunchedEffect(generation) {
         delay(SeekFlashDuration)
         onDone()
     }
-    Box(Modifier.fillMaxSize().padding(LocalAdaptiveInfo.current.contentPadding).padding(TelvyTheme.spacing.m)) {
-        Row(
-            modifier = Modifier.align(Alignment.BottomCenter).testTag(PlayerTags.SEEK_FLASH),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-        ) {
-            TimelineBar(state, Modifier.weight(1f).height(SeekBarHeight), onSeek = null)
-            TelvyText(timeLabel(state), color = Color.White)
+    val scrim = TelvyTheme.colors.scrim
+    Row(
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim)))
+            .padding(LocalAdaptiveInfo.current.contentPadding).padding(TelvyTheme.spacing.m)
+            .cueObstacle(obstacles, CueObstacle.Bottom)
+            .testTag(PlayerTags.SEEK_FLASH),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
+    ) {
+        TimelineBar(state, Modifier.weight(1f).height(seekBarHeight()), onSeek = null)
+        TelvyText(
+            timeLabel(state),
+            style = TelvyTheme.typography.labelLarge.tabularNumbers(),
+            color = TelvyTheme.colors.onScrim,
+        )
+    }
+}
+
+/**
+ * Subtitle cue (features-public §3.7.5, player-overlay-restyle §3.9): literal text on `colors.scrim`, its bottom
+ * `spacing.s` above the highest bottom obstacle (or [CuePadding] above the window bottom), centred in the area left of
+ * any end obstacle. Obstacles are read in the layout phase only.
+ */
+@Composable
+internal fun BoxScope.Cues(state: PlayerUiState, obstacles: CueObstacles) {
+    if (state.cues.isEmpty()) return
+    val tv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
+    val colors = TelvyTheme.colors
+    val spacing = TelvyTheme.spacing
+    val padding = LocalAdaptiveInfo.current.contentPadding
+    val direction = LocalLayoutDirection.current
+    Layout(
+        content = {
+            // Plain text (player-api §7 decision 7): markup in cues is shown literally, never parsed.
+            TelvyText(
+                text = state.cues.joinToString("\n") { it.text },
+                style = if (tv) TelvyTheme.typography.titleLarge else TelvyTheme.typography.bodyLarge,
+                color = colors.onScrim,
+                maxLines = MaxCueLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.background(colors.scrim, TelvyTheme.shapes.small)
+                    .padding(horizontal = spacing.s, vertical = spacing.xs)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(PlayerTags.CUES),
+            )
+        },
+        modifier = Modifier.matchParentSize().onGloballyPositioned { obstacles.origin = it.positionInWindow() },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val origin = obstacles.origin
+        val end = obstacles.end?.let { (it - origin.x).roundToInt().coerceIn(0, width) } ?: width
+        val bottom = obstacles.bottom?.let { (it - origin.y).roundToInt() - spacing.s.roundToPx() }
+            ?: (height - CuePadding.roundToPx())
+        val side = spacing.m.roundToPx()
+        // Inside the content padding (TV overscan) and clear of any end obstacle.
+        val start = padding.calculateLeftPadding(direction).roundToPx() + side
+        val stop = minOf(end, width - padding.calculateRightPadding(direction).roundToPx()) - side
+        val cue = measurables.single().measure(Constraints(maxWidth = (stop - start).coerceAtLeast(0)))
+        layout(width, height) {
+            cue.place(x = start + (stop - start - cue.width) / 2, y = (bottom - cue.height).coerceAtLeast(0))
         }
     }
 }
 
+/** Skipped toast, Skip button and Up next card (§3.5, §3.6). */
 @Composable
-internal fun BoxScope.Cues(state: PlayerUiState) {
-    if (state.cues.isEmpty()) return
-    val tv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
-    val bottom = if (state.overlayVisible) CueLiftedPadding else CuePadding
-    // Plain text (player-api §7 decision 7): markup in cues is shown literally, never parsed.
-    TelvyText(
-        text = state.cues.joinToString("\n") { it.text },
-        style = if (tv) TelvyTheme.typography.titleLarge else TelvyTheme.typography.bodyLarge,
-        color = Color.White,
-        maxLines = MaxCueLines,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom)
-            .background(Color.Black.copy(alpha = CueScrimAlpha)).padding(horizontal = 8.dp, vertical = 4.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .testTag(PlayerTags.CUES),
-    )
-}
-
-@Composable
-internal fun BoxScope.SidePrompts(state: PlayerUiState, actions: PlayerActions) {
+internal fun BoxScope.SidePrompts(state: PlayerUiState, actions: PlayerActions, obstacles: CueObstacles) {
     val vm = actions.viewModel
     val spacing = TelvyTheme.spacing
     val padding = LocalAdaptiveInfo.current.contentPadding
     state.skipped?.let { segment ->
-        TelvyText(
-            stringResource(Res.string.player_skipped, segmentCategoryLabel(segment.category)),
-            color = Color.White,
+        PlayerToast(
+            text = stringResource(Res.string.player_skipped, segmentCategoryLabel(segment.category)),
+            icon = TelvyIcon.Check,
             modifier = Modifier.align(Alignment.TopCenter).padding(padding).padding(spacing.m)
-                .background(Color.Black.copy(alpha = ScrimAlpha)).padding(spacing.s).testTag(PlayerTags.SKIPPED),
+                .testTag(PlayerTags.SKIPPED),
         )
     }
+    val shown = state.segmentPrompt != null || state.upNext != null
     Column(
-        modifier = Modifier.align(Alignment.CenterEnd).padding(padding).padding(spacing.m).dpadFocusGroup(),
+        modifier = Modifier.align(Alignment.CenterEnd).padding(padding).padding(spacing.m)
+            .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.End) else Modifier)
+            .dpadFocusGroup(),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
         horizontalAlignment = Alignment.End,
     ) {
         state.segmentPrompt?.let { segment ->
-            TelvyButton(onClick = actions.withActivity(vm::skipSegment), modifier = Modifier.testTag(PlayerTags.SKIP)) {
+            TelvyButton(
+                onClick = actions.withActivity(vm::skipSegment),
+                style = TelvyButtonStyle.Secondary,
+                modifier = Modifier.testTag(PlayerTags.SKIP),
+            ) {
+                TelvyIcon(
+                    TelvyIcon.SkipNext,
+                    contentDescription = null,
+                    size = 20.dp,
+                    modifier = Modifier.testTag(PlayerTags.SKIP_ICON),
+                )
                 TelvyText(
                     stringResource(Res.string.player_skip_segment, segmentCategoryLabel(segment.category)),
                     style = TelvyTheme.typography.labelLarge,
                 )
             }
         }
-        state.upNext?.let { upNext ->
-            Column(
-                modifier = Modifier.widthIn(max = UpNextWidth).background(TelvyTheme.colors.surface)
-                    .padding(spacing.m).testTag(PlayerTags.UP_NEXT),
-                verticalArrangement = Arrangement.spacedBy(spacing.s),
-            ) {
-                val countdown = upNext.countdown
-                TelvyText(
-                    if (countdown != null) {
-                        stringResource(Res.string.player_up_next_countdown, countdown.inWholeSeconds.toInt())
-                    } else {
-                        stringResource(Res.string.player_up_next)
-                    },
-                    style = TelvyTheme.typography.labelLarge,
-                )
-                TelvyText(upNext.video.title, style = TelvyTheme.typography.titleMedium, maxLines = 2)
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-                    TelvyButton(onClick = vm::playUpNext, modifier = Modifier.testTag(PlayerTags.UP_NEXT_PLAY)) {
-                        TelvyText(stringResource(Res.string.player_play_now), style = TelvyTheme.typography.labelLarge)
-                    }
-                    TelvyButton(onClick = vm::cancelUpNext, style = TelvyButtonStyle.Secondary) {
-                        TelvyText(stringResource(Res.string.action_cancel), style = TelvyTheme.typography.labelLarge)
-                    }
-                }
+        state.upNext?.let { UpNextCard(it, vm) }
+    }
+}
+
+/** The 3 dp gold countdown bar of Up next, filled to [fraction] in the draw phase (§3.6). */
+@Composable
+private fun CountdownBar(fraction: Float) {
+    val track = TelvyTheme.colors.outlineStrong
+    val bar = TelvyTheme.colors.primary
+    val fill = fraction.coerceIn(0f, 1f)
+    Box(
+        Modifier.fillMaxWidth().height(CountdownBarHeight).testTag(PlayerTags.UP_NEXT_COUNTDOWN)
+            .drawBehind {
+                drawRect(track)
+                drawRect(bar, size = Size(size.width * fill, size.height))
+            },
+    )
+}
+
+/** Up next (§3.6): thumbnail, label, gold countdown bar, branded title, Play now / Cancel. */
+@Composable
+internal fun UpNextCard(upNext: UpNext, vm: PlayerViewModel) {
+    val colors = TelvyTheme.colors
+    val spacing = TelvyTheme.spacing
+    val shape = TelvyTheme.shapes.large
+    val brandingProvider = LocalVideoBranding.current
+    val branding by produceState<VideoBranding?>(null, upNext.video.id, brandingProvider) {
+        value = brandingProvider.branding(upNext.video.id)
+    }
+    Column(
+        modifier = Modifier.widthIn(max = UpNextWidth).telvyElevation(ElevationLevel.Level3, shape)
+            .padding(spacing.m).testTag(PlayerTags.UP_NEXT),
+        verticalArrangement = Arrangement.spacedBy(spacing.s),
+    ) {
+        val thumbnail = branding?.thumbnail
+        TelvyImage(
+            thumbnails = thumbnail?.let(::listOf) ?: upNext.video.thumbnails,
+            contentDescription = null,
+            modifier = Modifier.fillMaxWidth().aspectRatio(ThumbnailRatio).testTag(PlayerTags.UP_NEXT_THUMBNAIL),
+            shape = TelvyTheme.shapes.medium,
+            fallback = if (thumbnail != null) upNext.video.thumbnails else emptyList(),
+        )
+        val countdown = upNext.countdown
+        TelvyText(
+            if (countdown != null) {
+                stringResource(Res.string.player_up_next_countdown, countdown.inWholeSeconds.toInt())
+            } else {
+                stringResource(Res.string.player_up_next)
+            },
+            style = TelvyTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant,
+        )
+        if (countdown != null) CountdownBar((countdown / PlayerViewModel.UpNextCountdown).toFloat())
+        TelvyText(
+            branding?.title ?: upNext.video.title,
+            style = TelvyTheme.typography.titleMedium,
+            color = colors.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+            TelvyButton(onClick = vm::playUpNext, modifier = Modifier.testTag(PlayerTags.UP_NEXT_PLAY)) {
+                TelvyText(stringResource(Res.string.player_play_now), style = TelvyTheme.typography.labelLarge)
+            }
+            TelvyButton(onClick = vm::cancelUpNext, style = TelvyButtonStyle.Secondary) {
+                TelvyText(stringResource(Res.string.action_cancel), style = TelvyTheme.typography.labelLarge)
             }
         }
     }
@@ -352,7 +337,7 @@ internal fun ErrorOverlay(error: PlayerScreenError, onRetry: () -> Unit, onBack:
             is PlayerScreenError.Playback -> true
             PlayerScreenError.EngineUnavailable -> false
         }
-        TelvyText(message, style = TelvyTheme.typography.titleMedium, color = Color.White)
+        TelvyText(message, style = TelvyTheme.typography.titleMedium, color = TelvyTheme.colors.onScrim)
         Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
             if (showRetry) {
                 TelvyButton(onClick = onRetry, modifier = Modifier.initialFocus(retryFocus).testTag(PlayerTags.RETRY)) {
@@ -365,17 +350,6 @@ internal fun ErrorOverlay(error: PlayerScreenError, onRetry: () -> Unit, onBack:
                 modifier = (if (showRetry) Modifier else Modifier.initialFocus(backFocus)).testTag(PlayerTags.BACK),
             ) { TelvyText(stringResource(Res.string.action_back), style = TelvyTheme.typography.labelLarge) }
         }
-    }
-}
-
-@Composable
-internal fun timeLabel(state: PlayerUiState): String {
-    val position = TelvyFormat.duration(state.progress.position)
-    val duration = state.progress.duration
-    return if (state.player.isLive || duration == null) {
-        position
-    } else {
-        stringResource(Res.string.player_time, position, TelvyFormat.duration(duration))
     }
 }
 

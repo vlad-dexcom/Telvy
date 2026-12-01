@@ -42,6 +42,7 @@ import tv.telvy.data.remote.api.RemotePlayState
 import tv.telvy.data.remote.api.RemotePlaybackHub
 import tv.telvy.data.remote.api.RemotePlaybackStatus
 import tv.telvy.data.remote.api.RemotePlaybackTarget
+import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.data.youtube.api.PlaybackRecording
@@ -123,6 +124,11 @@ public data class PlayerUiState(
     val skipped: Segment? = null,
     /** Resume position from history (library §3.7); non-null shows "Start over" until [PlayerViewModel.startOver]. */
     val resumedFrom: Duration? = null,
+    /**
+     * Chapters of the current video for the seek bar (sorted, sanitised, player-overlay-restyle §3.2); empty for live
+     * items and until resolved.
+     */
+    val chapters: List<Chapter> = emptyList(),
 )
 
 /**
@@ -466,7 +472,8 @@ public class PlayerViewModel(
             val isLive = newItem.isLive || d.video.isLive
             val resume = resumePosition(d, isLive)
             item = newItem
-            ui.update { it.copy(isResolving = false, resumedFrom = resume) }
+            val chapters = sanitizeChapters(d.chapters, d.video.duration, isLive)
+            ui.update { it.copy(isResolving = false, resumedFrom = resume, chapters = chapters) }
             val start = resume ?: args.startPosition.coerceAtLeast(Duration.ZERO)
             command { controller.load(newItem, preferences, start, true) }
             startRecording(d, isLive)

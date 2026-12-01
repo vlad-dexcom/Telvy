@@ -308,6 +308,17 @@ const val KEY_HINTS = "player_key_hints"
 `ControlButton` is removed; each control keeps its tag on the `TelvyIconButton`/`TelvyButton` node that receives
 focus and click semantics.
 
+Test hooks on non-interactive parts (added in the implementation PR, internal like every `PlayerTags` constant; they
+carry no behaviour and exist so the ACs can locate the parts):
+
+```kotlin
+const val TIME_LINE = "player_time_line"                 // the chapter/time line (AC-8, AC-12)
+const val SKIP_ICON = "player_skip_icon"                 // SkipNext icon of SKIP (AC-15)
+const val MENU_CHECK = "player_menu_check"               // ✓ of the selected submenu row (AC-13)
+const val UP_NEXT_THUMBNAIL = "player_up_next_thumbnail" // Up next 16:9 thumbnail (AC-16)
+const val UP_NEXT_COUNTDOWN = "player_up_next_countdown" // Up next countdown bar (AC-16)
+```
+
 ### 3.11 Strings (`:core:resources`, en + ru)
 
 | Key | en | ru |
