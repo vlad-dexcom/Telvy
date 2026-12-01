@@ -30,5 +30,8 @@ class BaselineProfileGenerator {
         killProcess()
         journeys.startToHome()
         journeys.watch()
+        killProcess()
+        journeys.startToHome()
+        journeys.watchVod()
     }
 }

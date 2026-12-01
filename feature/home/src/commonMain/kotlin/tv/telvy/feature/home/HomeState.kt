@@ -1,5 +1,6 @@
 package tv.telvy.feature.home
 
+import androidx.compose.runtime.Immutable
 import tv.telvy.core.common.AppError
 import tv.telvy.core.model.Video
 import tv.telvy.core.ui.PagedList
@@ -10,6 +11,7 @@ import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.TrendingCategory
 
 /** Unchanged public trending section (features-public §3.4). */
+@Immutable
 public data class HomeSection(val category: TrendingCategory, val items: PagedList<Video>)
 
 /** A category chip of the personal Home (home-personalized §3.4). */
@@ -26,6 +28,7 @@ public sealed interface HomeChipUi {
 }
 
 /** A personal row. [key] is unique within one feed generation (`"g<generation>:<index>"`). */
+@Immutable
 public data class PersonalRow(val key: String, val title: String?, val items: PagedList<FeedEntry>) {
     /** No title or item data (AC-26). */
     override fun toString(): String =
@@ -63,6 +66,7 @@ public enum class HomeNotice {
 }
 
 /** The Continue watching row (continue-watching §3.5). Never empty: without items the row is null (hidden). */
+@Immutable
 public data class ContinueWatchingRow(
     /** Stable for one identity: `"cw:i<identityGeneration>"` (focus restore never crosses identities). */
     val key: String,

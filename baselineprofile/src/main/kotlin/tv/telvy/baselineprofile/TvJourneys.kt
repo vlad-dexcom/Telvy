@@ -11,6 +11,7 @@ internal val targetPackage: String =
     InstrumentationRegistry.getArguments().getString("targetAppId") ?: "tv.telvy.foss"
 
 private const val StartTimeoutMs = 20_000L
+private const val HomeSettleMs = 1_500L
 private const val ContentWaitMs = 8_000L
 private const val KeyGapMs = 350L
 private const val ScreenWaitMs = 2_500L
@@ -23,6 +24,9 @@ private const val ResultsDown = 4
 private const val OverlayToggles = 3
 private const val OverlayControls = 3
 
+/** A public VOD (Big Buck Bunny, Blender Foundation): DASH playback, SponsorBlock and resume paths. */
+private const val VodId = "aqz-KE-bpKQ"
+
 /**
  * TV journeys driven by the D-pad, as a user moves through the app (tv-performance §3.2). Every key batch first
  * checks that Telvy is in the foreground, so a journey that leaves the app fails instead of pressing keys in the
@@ -33,7 +37,9 @@ internal class TvJourneys(private val scope: MacrobenchmarkScope) {
 
     /** Cold start to Home, then waits for the first content. */
     fun startToHome() {
-        scope.pressHome()
+        // The HOME key is delivered asynchronously: without the wait, a slow launcher can come up after the app
+        // has started and cover it.
+        scope.pressHome(HomeSettleMs)
         scope.startActivityAndWait()
         device.wait(Until.hasObject(By.pkg(targetPackage).depth(0)), StartTimeoutMs)
         Thread.sleep(ContentWaitMs)
@@ -75,17 +81,43 @@ internal class TvJourneys(private val scope: MacrobenchmarkScope) {
         keys(KeyEvent.KEYCODE_DPAD_DOWN, ResultsDown)
     }
 
-    /** Opens the first card of the first row in the player, hides/shows the overlay and moves focus in it. */
+    /** Moves down one row, opens its first card in the player, hides/shows the overlay and moves focus in it. */
     fun watch() {
         keys(KeyEvent.KEYCODE_DPAD_DOWN, 1)
         keys(KeyEvent.KEYCODE_DPAD_CENTER, 1)
         Thread.sleep(PlaybackWaitMs)
-        // DOWN shows the overlay when it is hidden and only moves focus inside it when it is shown.
+        useOverlay()
+    }
+
+    /**
+     * Opens a fixed VOD through the global-search deep link (video detail screen, Play focused), plays it and uses the
+     * overlay. Home's first card is often a live stream (HLS), so this keeps the VOD player paths in the profile. No
+     * BACK here: if playback failed, BACK would leave the player, the detail screen and then the app.
+     */
+    fun watchVod() {
+        requireForeground()
+        device.executeShellCommand(
+            "am start -n $targetPackage/tv.telvy.ExternalSearchActivity -a android.intent.action.VIEW " +
+                "-d telvy://video/$VodId",
+        )
+        Thread.sleep(ScreenWaitMs)
+        keys(KeyEvent.KEYCODE_DPAD_CENTER, 1)
+        Thread.sleep(PlaybackWaitMs)
+        keys(KeyEvent.KEYCODE_DPAD_DOWN, 1)
+        moveInOverlay()
+    }
+
+    /** DOWN shows the overlay when it is hidden and only moves focus inside it when it is shown. */
+    private fun useOverlay() {
         keys(KeyEvent.KEYCODE_DPAD_DOWN, 1)
         repeat(OverlayToggles) {
             keys(KeyEvent.KEYCODE_BACK, 1)
             keys(KeyEvent.KEYCODE_DPAD_DOWN, 1)
         }
+        moveInOverlay()
+    }
+
+    private fun moveInOverlay() {
         keys(KeyEvent.KEYCODE_DPAD_RIGHT, OverlayControls)
         keys(KeyEvent.KEYCODE_DPAD_LEFT, OverlayControls)
     }

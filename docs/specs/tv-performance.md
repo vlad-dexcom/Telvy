@@ -107,8 +107,9 @@ scenarios, only with permission.
   classes). `androidx.profileinstaller` is an explicit dependency.
 - **Producer** `:baselineprofile` (`com.android.test` via the new `telvy.android.test` convention plugin, flavor
   `foss` only). `BaselineProfileGenerator` has a `startup` test (cold start to Home, `includeInStartupProfile = true`)
-  and a `tvJourneys` test (start, browse Home rows and cards, drawer, search, restart, open a video, hide/show the
-  overlay and move focus in it). `TvJourneys` checks that Telvy is in the foreground before every key batch and
+  and a `tvJourneys` test (start, browse Home rows and cards, drawer, search, restart, open a Home video, hide/show the
+  overlay and move focus in it, restart, then open a fixed VOD through the `telvy://video/<id>` deep link and do the
+  same, so the VOD/DASH player paths are covered even when Home's cards are live streams). `TvJourneys` checks that Telvy is in the foreground before every key batch and
   fails rather than pressing keys elsewhere.
 - **Regeneration** (developer task, not in `prePr`), on a TV emulator (API 33+), never on a user's device:
   `ANDROID_SERIAL=emulator-<port> ./gradlew :app:android:generateBaselineProfile`. `ANDROID_SERIAL` is mandatory
@@ -198,10 +199,25 @@ Design: player-overlay-restyle §3.3 (scrim) and §3.9.1 (progress, overlay kept
 
 ### 4.3 PR 3: Home rows (targets; details in cards-and-rows-restyle)
 
-- **AC-30** No `BoxWithConstraints` per thumbnail (`TelvyImage`) or per row (`ContentRow`). Card descriptions are
-  built in `semantics {}`. Lazy items have a `contentType`, and Home uses nested prefetch.
+Design: cards-and-rows-restyle §3.3 R6.
+
+- **AC-30** No `BoxWithConstraints` per thumbnail (`TelvyImage`) or per row (`ContentRow`): a card composes its
+  image in its own composition, without a measure pass, and the image loader requests `bestFor(resolved width)`
+  (`ThumbnailSizeInterceptor`, before the URL policy). Card descriptions are built in `semantics {}` with unchanged
+  texts. Lazy items of rows, grids and Home have a `contentType` (Home rows share one type; notice, paging and
+  Refresh have their own), and a row's `LazyListState` (`rememberContentRowState`) prefetches as many nested cards
+  as fit the window (`RowsPerformanceTest`).
 - **AC-31** TA1, measured state of §3.3: rowsfast jank ≤ 6%, rows ≤ 4%. Other scenarios do not regress by more than
-  1 point.
+  1 point. Measured once before the release, all scenarios, with the user's permission (§7 decision 8). PR 3 itself
+  gives a rough emulator check of the scenarios on the changed paths (cold, focus, focusfast, rows, rowsfast): no
+  regression beyond ~3 points of jank or ~3 ms of p90, in rounds interleaved with `main`.
+- **AC-32** Re-created but equal rows and cards do not recompose. Home rebuilds every row on each feed update;
+  `PersonalRow`, `HomeSection` and `ContinueWatchingRow` are `@Immutable`, `RowContext` is a `@Stable` data class,
+  Home's callbacks are remembered, and `compose-stability.conf` (applied by `telvy.compose`) declares the immutable
+  `core:model` and YouTube API models stable. Verified with `LocalRowProbe`: when row 2 loads its next page, row 1
+  recomposes neither its body nor any card (only the first card once, when its initial-focus modifier is dropped),
+  and a `VideoCard` given an equal re-created `Video` does not recompose (`HomePerformanceTest`,
+  `RowsPerformanceTest`).
 
 ### 4.4 Manual checks (PR 1 description)
 
@@ -250,3 +266,7 @@ above. PR 2 follows PR 1, and PR 3 follows PR 2, each rebased onto `main` after 
    removes the clean 4 Hz progress-tick frames (≈ 35% of the scenario's frames) from the denominator. The remaining
    janky frames are the visible focus-move animation and the show/hide frames drawn over 4K video (GPU
    back-pressure); removing them would change the look.
+8. **Perf gates** (user, 2026-12-01). A PR measures only changes to hot rendering paths. On a TV emulator this is a
+   rough check: no big regression (within ~3 points of jank and ~3 ms of p90), measured in rounds interleaved with
+   `main`. The precise TA1 measurement of all scenarios happens once before a release, only with the user's
+   permission.

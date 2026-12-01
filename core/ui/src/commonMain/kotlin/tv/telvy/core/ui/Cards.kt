@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -72,6 +73,9 @@ public enum class CardKind { Video, Playlist, Channel }
  */
 @Composable
 public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier, progress: Float? = null) {
+    LocalRowProbe.current?.let { probe ->
+        SideEffect { probe.cards[video.id.value] = (probe.cards[video.id.value] ?: 0) + 1 }
+    }
     val now = remember { Clock.System.now() }
     val watched = progress?.coerceIn(0f, 1f)?.takeIf { it > 0f }
     // third-party §3.6.3: the DeArrow title and thumbnail when they arrive, the YouTube ones until then.
@@ -80,14 +84,21 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
     val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
-    val description = listOf(
-        stringResource(Res.string.video_card_description, title, video.channel.name),
-        badge,
-        meta,
-        watched?.let { stringResource(Res.string.library_watched_percent, (it * Percent).roundToInt().toString()) }
-            .orEmpty(),
-    ).filter { it.isNotEmpty() }.joinToString(", ")
-    TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
+    // Only the templates are resolved in composition; the description is built when semantics are read (AC-30).
+    val byTemplate = stringResource(Res.string.video_card_description)
+    val watchedTemplate = stringResource(Res.string.library_watched_percent)
+    val channelName = video.channel.name
+    TelvyCard(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            contentDescription = describe(
+                byTemplate.withArgs(title, channelName),
+                badge,
+                meta,
+                watched?.let { watchedTemplate.withArgs((it * Percent).roundToInt().toString()) }.orEmpty(),
+            )
+        },
+    ) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
             TelvyImage(
                 thumbnails = brandedThumbnail?.let(::listOf) ?: video.thumbnails,
@@ -117,11 +128,14 @@ public fun ChannelCard(
     subtitle: String? = null,
 ) {
     val subscribers = subscriberCountText(channel.subscriberCount)
-    val description = listOf(
-        stringResource(Res.string.channel_card_description, channel.name, subscribers).trimEnd(' ', ','),
-        subtitle.orEmpty(),
-    ).filter { it.isNotEmpty() }.joinToString(", ")
-    TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
+    val template = stringResource(Res.string.channel_card_description)
+    TelvyCard(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            contentDescription =
+                describe(template.withArgs(channel.name, subscribers).trimEnd(' ', ','), subtitle.orEmpty())
+        },
+    ) {
         ChannelCardBody(name = channel.name, subscribers = subscribers, subtitle = subtitle.orEmpty()) {
             TelvyImage(
                 channel.avatar,
@@ -137,8 +151,13 @@ public fun ChannelCard(
 @Composable
 public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val count = playlist.videoCount?.let { pluralStringResource(Res.plurals.video_count, it, it.toString()) }.orEmpty()
-    val description = stringResource(Res.string.playlist_card_description, playlist.title, count).trimEnd(' ', ',')
-    TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
+    val template = stringResource(Res.string.playlist_card_description)
+    TelvyCard(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            contentDescription = template.withArgs(playlist.title, count).trimEnd(' ', ',')
+        },
+    ) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
             TelvyImage(playlist.thumbnails, contentDescription = null, modifier = Modifier.fillMaxSize())
             if (count.isNotEmpty()) {

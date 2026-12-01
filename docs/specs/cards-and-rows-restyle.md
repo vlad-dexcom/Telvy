@@ -137,7 +137,7 @@ ring; cards add no focus or indication of their own):
     modifier: Modifier = Modifier,
     onShowAll: (() -> Unit)? = null,          // new
     skeleton: CardKind = CardKind.Video,      // new
-    listState: LazyListState = rememberLazyListState(),  // continue-watching PR-C2: bring a card into view first
+    listState: LazyListState = rememberContentRowState(),  // continue-watching PR-C2; tv-performance AC-30 default
     item: @Composable (T) -> Unit,
 )
 
@@ -162,6 +162,14 @@ Rules (normative):
   `action_show_all` in `titleMedium`; content description = `action_show_all` + ", " + [title]. It is the last item
   after the loaded items and before the skeleton/error item, key `"tv.telvy.core.ui:show_all"`, and takes part in
   `FocusMemory` like any item.
+- **R6 Composition cost (tv-performance §4.3, AC-30…AC-32).** No `BoxWithConstraints` per row or per thumbnail:
+  the first-page skeleton count is computed from the window width (the `LazyRow` composes only the skeletons that
+  fit), and `TelvyImage` passes all thumbnails to Coil, whose `ThumbnailSizeInterceptor` picks `bestFor(resolved
+  width)` before the URL policy runs. Lazy items have content types (card, "All" tile, skeleton, error; in `ContentGrid`
+  also the header). `rememberContentRowState()` sets `nestedPrefetchItemCount` to the cards that fit the window, so
+  a prefetching parent `LazyColumn` (Home) composes a row's visible cards ahead of time. Card content descriptions are
+  built inside `semantics {}` from templates resolved in composition (texts unchanged, AC-1/AC-2). Test-only
+  composition counters: `LocalRowProbe`.
 - **R3 Header focus on phone/desktop.** "All" is a normal focusable after the title; Tab/arrow order is title row →
   items. With `onShowAll == null` the header has no focusable element on any device (v1 parity).
 - **R4 Header height** is fixed per device type (one `titleLarge` line + `spacing.s` top and bottom, and at least the

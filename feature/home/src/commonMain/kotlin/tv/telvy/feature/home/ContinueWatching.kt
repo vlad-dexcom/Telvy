@@ -5,7 +5,6 @@ package tv.telvy.feature.home
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ import tv.telvy.core.ui.component.TelvyDialogActions
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.core.ui.component.itemMenu
+import tv.telvy.core.ui.rememberContentRowState
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -204,9 +204,13 @@ internal class HomeFocus {
     }
 }
 
-/** What the rows of one Home composition need to know about the Continue watching row. */
+/**
+ * What the rows of one Home composition need to know about the Continue watching row. Re-created on each Home
+ * composition; a stable data class, so an equal context keeps the rows' and cards' lambdas (tv-performance AC-32).
+ */
 @Suppress("LongParameterList") // A plain holder of the composition's values.
-internal class RowContext(
+@Stable
+internal data class RowContext(
     val row: ContinueWatchingRow?,
     val viewModel: HomeViewModel,
     val ui: ContinueWatchingUi,
@@ -299,7 +303,7 @@ internal fun LazyListScope.continueWatchingItem(ctx: RowContext) {
 internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContext) {
     val removeLabel = stringResource(Res.string.continue_watching_remove)
     val paged = remember(row.items) { PagedList(row.items, isLoading = false, error = null, endReached = true) }
-    val rowList = rememberLazyListState()
+    val rowList = rememberContentRowState()
     val focus = ctx.focus
     SideEffect { focus.rowList = rowList }
     val items by rememberUpdatedState(row.items)
@@ -322,6 +326,15 @@ internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContex
         val id = item.video.id
         val index = row.items.indexOf(item)
         val ui = ctx.ui
+        // Remembered: a new list per composition would make the itemMenu modifier unequal and re-apply it.
+        val actions = remember(removeLabel, id, index, ctx) {
+            listOf(
+                ItemMenuAction(removeLabel) {
+                    ui.returnTo(id, index)
+                    ctx.viewModel.requestRemoval(id)
+                },
+            )
+        }
         VideoCard(
             video = item.video,
             onClick = {
@@ -333,12 +346,7 @@ internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContex
             modifier = Modifier.testTag(HomeTags.continueWatchingCard(id))
                 .continueWatchingCard(ctx, id, index)
                 .itemMenu(
-                    actions = listOf(
-                        ItemMenuAction(removeLabel) {
-                            ui.returnTo(id, index)
-                            ctx.viewModel.requestRemoval(id)
-                        },
-                    ),
+                    actions = actions,
                     onOpen = { ui.openMenu(row, id, index) },
                 ),
         )

@@ -1,14 +1,17 @@
 package tv.telvy.core.ui
 
+import coil3.Extras
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.disk.DiskCache
+import coil3.getExtra
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.serviceLoaderEnabled
+import coil3.size.Dimension
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
@@ -28,6 +31,7 @@ private const val MemoryCachePercent = 0.2
  * rejects (the policy is checked on each request the client sends, not only on the first URL). Memory cache 20 %
  * of the app heap; disk cache [diskCacheDir] (Android: cacheDir/images, Desktop: AppDirectories.cacheDir/images)
  * capped at 128 MiB, or none if null. Bitmap decoders only (no SVG/GIF/video-frame decoders).
+ * [ThumbnailSizeInterceptor] runs first, so the policy checks the thumbnail URL it picks.
  */
 public fun createTelvyImageLoader(
     context: PlatformContext,
@@ -40,6 +44,7 @@ public fun createTelvyImageLoader(
         // No ServiceLoader discovery: only the components added here (and Coil's built-in bitmap decoder) are used.
         .serviceLoaderEnabled(false)
         .components {
+            add(ThumbnailSizeInterceptor)
             add(UrlPolicyInterceptor(policy))
             add(KtorNetworkFetcherFactory(httpClient = { client }))
         }
@@ -59,6 +64,27 @@ internal fun HttpClient.withPolicyOnEveryHop(policy: ImageUrlPolicy): HttpClient
     client.plugin(HttpSend).intercept { request ->
         if (!policy.isAllowed(request.url.buildString())) throw ImageUrlRejectedException()
         execute(request)
+    }
+}
+
+/** Thumbnails of a [TelvyImage] request, from which [ThumbnailSizeInterceptor] picks the URL. */
+internal val ThumbnailsExtra: Extras.Key<List<Thumbnail>> = Extras.Key(default = emptyList())
+
+/**
+ * Replaces the request data with [bestFor] the resolved target width when the request carries [ThumbnailsExtra]
+ * (tv-performance AC-30): the width comes from Coil's size resolution in the layout phase, so [TelvyImage] needs no
+ * `BoxWithConstraints` subcomposition. An undefined width picks like `bestFor(0)`, as an unbounded width did before.
+ */
+internal object ThumbnailSizeInterceptor : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val thumbnails = chain.request.getExtra(ThumbnailsExtra)
+        val width = (chain.size.width as? Dimension.Pixels)?.px ?: 0
+        val url = thumbnails.takeIf { it.isNotEmpty() }?.bestFor(width)?.url
+        return if (url == null || url == chain.request.data) {
+            chain.proceed()
+        } else {
+            chain.withRequest(chain.request.newBuilder().data(url).build()).proceed()
+        }
     }
 }
 
