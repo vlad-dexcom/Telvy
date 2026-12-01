@@ -8,7 +8,8 @@ decision 7), `innertube` ([spec](innertube.md): `AuthenticatedYouTube.history()`
 `features-public` ([spec](features-public.md): Home §3.4/§3.9, AC-10, AC-15, AC-51) and `screens-restyle`
 (`TelvyDialog`, `TelvySheet`, `TelvyNotice`, `ModalLayer`). It **supersedes** `tv-home-hero`
 ([spec](tv-home-hero.md), implemented in #66): the hero is removed (§3.8).
-Status: **draft** (open questions in §7). The implementation PRs must reference the `AC-n` IDs below in test names or
+Status: **accepted**. The user decided every open question (2026-12-01); decisions are in §7. The implementation
+PRs must reference the `AC-n` IDs below in test names or
 KDoc and in their descriptions.
 
 ## 1. Goal
@@ -46,11 +47,11 @@ Home goes back to plain rows, with Continue watching as the first row.
 ## 2. Out of scope
 
 - **Clearing** or **pausing** the account's watch history, and removing items from Library → History, Watch later
-  or Liked (Library stays read-only apart from the guest's Clear history; open question 2).
+  or Liked (Library stays read-only apart from the guest's Clear history; §7 decision 8).
 - Other card menu actions (Add to Watch later, Go to channel, Not interested, Share). `ItemMenu` is built so they
   can be added later; this task adds only Remove.
 - **Undo** after removal (the confirmation replaces it, §7 decision 4).
-- Paging the account history to fill the row beyond the first `history()` page (§7 item 7).
+- Paging the account history to fill the row beyond the first `history()` page (§7 decision 7).
 - Showing videos the account watched on other devices that are not in the first history page, or merging this
   device's guest rows into an account's row (identities stay separate, library §1).
 - Android TV launcher "Watch Next" / home-screen channels (plan §4, P2).
@@ -155,7 +156,7 @@ two shapes SmartTube handles, `TileItem.java`/`VideoItem.java`):
 
 - A menu item counts only if it is **identified as the remove-from-history action**: its `icon.iconType` is in
   `HistoryRemovalIcons` (initially `{"DELETE", "REMOVE"}`, the icons SmartTube's and YouTube's history menus use;
-  a source constant, updated only from recorded responses, §7 item 10). Feedback tokens of other menu items ("Not
+  a source constant, updated only from recorded responses, §7 decision 10). Feedback tokens of other menu items ("Not
   interested", etc.) are ignored, even when they are the only ones.
 - Exactly one distinct token from identified items → it is the removal token. Zero, or more than one distinct
   token → `removal = null`, plus a debug log that names only the renderer type. It fails closed: a wrong token must
@@ -252,20 +253,22 @@ that requested it, and `Ready.accountId` names that identity.
 
 **Signed-in account.**
 
-1. `history()` (first page only, §7 item 7) runs when the identity becomes active, on `refresh()`, and after
+1. `history()` (first page only, §7 decision 7) runs when the identity becomes active, on `refresh()`, and after
    `recordingFinished(owner of this account)` (debounced by `RefetchDelay` = 2 s, so the final watch-time ping is
    counted by YouTube first; one load at a time, a newer trigger restarts it).
 2. The account's local rows are observed live (`local.observe(owner, 200)`).
-3. Merge: start from the history videos in server order (non-live `VideoItem`s, first occurrence of an ID wins).
-   For a video with a **deciding** local row (position ≥ `MinResume` or completed, the resume rule of library §3.4
-   step 3) the local position and duration replace the server progress. **Pending** videos come first, newest local
+3. Merge (§7 decision 9): start from the history videos in server order (non-live `VideoItem`s, de-duplicated by
+   video ID, first occurrence wins). Progress: the account's local row wins while it is **newer than the server's**,
+   i.e. its `updatedAt` is at or after the start of the fetch that returned the page; then its position and duration
+   replace the server progress (a completed local row hides the video). Once a fetch that started after the local
+   write returns the video, the server progress is the newer one and is used. **Pending** videos come first, newest local
    `updatedAt` first: a video becomes pending when a recording of it finishes in this process for this identity,
    and stops being pending when a successful fetch that **started after** that recording finished lists it (then
    server order applies), when its local row is completed, or when it is removed. A pending video keeps the server
    item's `removal` if the page has it, else `removal = null` (YouTube may list it only later; stale pages never
    drop it). The pending set is in memory only and cleared on identity change. Rule U then filters, `take(limit)`.
 4. A failed fetch keeps the last `Ready` of the same identity if there is one (stale is better than a jumping
-   row), else emits `Failed`. `AuthRequired(NotSignedIn)` caused by an identity change emits nothing (the change
+   row), else emits `Failed`. Each video appears at most once in the row (pending or server, never both). `AuthRequired(NotSignedIn)` caused by an identity change emits nothing (the change
    handler reloads).
 
 **Removal** (`remove(accountId, item)`):
@@ -503,9 +506,11 @@ virtual time; Home tests with `FakeContinueWatchingSource`, `FakeYouTubeSource`,
   `limit` items; `removal == null`; no `AuthenticatedYouTube` is resolved (the factory lambda is never called).
   A new guest playback row appears in the next emission without `refresh()`.
 - AC-9 Account merge: server page [A (40 %), B (no progress), C (97 %), D (live), E (30 %)], local rows of the account
-  for E (completed) and F (120 s of 600, recording of F finished after the fetch started), and a guest row G →
+  for E (completed, written after the fetch started) and F (120 s of 600, recording of F finished after the fetch
+  started), and a guest row G →
   `Ready(acct, [F, A])`: F first (pending) with `removal == null`, A with its server removal, B/C/D filtered, E hidden
-  by its deciding local row, G never shown. Two further successful fetches that still do not list F keep F first; a
+  by its newer local row, G never shown. A local row of A at 300 s written **before** the fetch started does not
+  replace A's server progress; one written after it does. Two further successful fetches that still do not list F keep F first; a
   fetch started after F's recording that lists F ends pending (server order). A finished recording of A moves A to
   the front with A's removal and the local position.
 - AC-10 Refresh: `recordingFinished` of the account triggers one `history()` call after `RefetchDelay` (two finishes
@@ -615,7 +620,7 @@ virtual time; Home tests with `FakeContinueWatchingSource`, `FakeYouTubeSource`,
   `LibraryModule`, `AuthenticatedYouTube.kt`, `TvParser.kt`, `InnerTubeAuthenticatedYouTube.kt`, `WatchHistory.sq`,
   `strings.xml` (en/ru), the Home UI tests.
 
-## 7. Decisions and open questions
+## 7. Resolved decisions
 
 Decisions confirmed by the user (2026-12-01):
 
@@ -624,21 +629,21 @@ Decisions confirmed by the user (2026-12-01):
 2. **Source.** Signed in: the account's YouTube history; guest: this device's local history. Unfinished = rule U.
 3. **Hero removed** from TV/Desktop Home entirely; `tv-home-hero` is superseded.
 
-Proposals (taken unless the user objects; open questions are marked):
+Further decisions (proposals accepted, and the open questions of the spec PR answered by the user, 2026-12-01):
 
 4. **Confirmation instead of undo.** The menu entry opens a `TelvyDialog` with Cancel focused; no undo snackbar
    (Home has no snackbar component, and the server removal cannot be undone).
 5. **No loading skeleton for the row.** It appears when ready; initial focus waits up to `RowSettleWait` (1 s) so it
    usually lands on the row. A skeleton would reserve space for a row that is often empty (new or guest users).
 6. **Row position**: below the chips (personal) / the notice (fallback), above all feed rows, on every chip.
-7. **Open question 1 — item limit and paging.** Proposed: at most 20 items from the first `history()` page only (one
-   request per Home open/refresh/playback). Alternative: page until 20 unfinished items are found (more requests).
-8. **Open question 2 — Library History.** Proposed: no removal menu there in this task (Library stays read-only); the
-   `itemMenu` component makes it a small follow-up.
-9. **Open question 3 — local-only items for a signed-in user.** Proposed: a video just played on this device is shown
-   first (pending) even before YouTube lists it (§3.4 step 3). Alternative: server items only (the row may
-   lag behind the user's last playback by `RefetchDelay` or more).
-10. **Open question 4 — real response shape.** The token paths and the `HistoryRemovalIcons` discriminator come from
-    SmartTube and synthetic fixtures; the manual check (§4.3) on the user's account confirms them (the
-    implementation may inspect one real response locally, without committing it). If the real TV history has no per-item feedback token,
-    PR-C1 reports back before switching to another client (web `FEhistory`) for the removal.
+7. **Item limit and paging** (user). At most 20 items (`DEFAULT_LIMIT`), from the first `history()` page only: one
+   request per Home open, refresh or finished playback, never further pages.
+8. **Library History** (user). No removal menu there in this task; Library stays read-only. Adding `itemMenu` to
+   Library History is a follow-up.
+9. **Just-played videos for a signed-in user** (user). A video just played on this device is shown first (pending),
+   even before YouTube's history lists it; the row is de-duplicated by video ID; the local position wins until the
+   server's is newer (§3.4 step 3).
+10. **Real response shape** (user). The token paths and the `HistoryRemovalIcons` discriminator come from SmartTube
+    and synthetic fixtures and stay a **manual check** on the user's real account (§4.3); the implementation may
+    inspect one real response locally, without committing it. If the real TV history has no per-item feedback
+    token, PR-C1 reports back before switching to another client (web `FEhistory`) for the removal.
