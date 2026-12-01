@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +51,9 @@ import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
@@ -248,7 +251,8 @@ private fun Entries(
     val removeLabel = Res.string.search_history_remove
     val lastDown = Modifier.focusProperties { down = chips }
     LazyColumn(
-        modifier = modifier.testTag(SearchTags.ENTRIES).dpadFocusGroup(),
+        modifier = modifier.testTag(SearchTags.ENTRIES).focusBleed(vertical = true).dpadFocusGroup(),
+        contentPadding = PaddingValues(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
         var firstPending = true

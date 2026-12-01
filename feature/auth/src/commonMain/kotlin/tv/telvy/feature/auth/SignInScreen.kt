@@ -40,7 +40,9 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.Account
@@ -108,7 +110,9 @@ internal fun SignInContent(
             .fillMaxSize()
             .padding(adaptive.contentPadding)
             .padding(TelvyTheme.spacing.l)
-            .verticalScroll(rememberScrollState()),
+            .focusBleed(vertical = true)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

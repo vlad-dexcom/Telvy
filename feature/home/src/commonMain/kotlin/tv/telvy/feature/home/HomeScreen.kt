@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +42,9 @@ import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
@@ -134,7 +137,9 @@ private fun PublicContent(
     val firstCard = remember { FocusRequester() }
     val firstCategory = state.sections.firstOrNull()?.category
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag(HomeTags.LIST).dpadFocusGroup(restoreFocus = false),
+        modifier = modifier.fillMaxSize().testTag(HomeTags.LIST).focusBleed(vertical = true)
+            .dpadFocusGroup(restoreFocus = false),
+        contentPadding = PaddingValues(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         if (notice != null) {
@@ -233,7 +238,7 @@ private fun Chips(personal: PersonalHome, onSelect: (HomeChipUi) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .testTag(HomeTags.CHIPS)
-            .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+            .then(if (scrollable) Modifier.chipScroll() else Modifier)
             .dpadFocusGroup(restoreFocus = true),
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -268,7 +273,9 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
     val firstKey = personal.rows.first().key
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST).dpadFocusGroup(restoreFocus = false),
+        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST).focusBleed(vertical = true)
+            .dpadFocusGroup(restoreFocus = false),
+        contentPadding = PaddingValues(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         items(personal.rows, key = { it.key }) { row ->
@@ -391,3 +398,8 @@ internal object HomeTags {
 
     fun playlistCard(id: PlaylistId): String = "home_playlist_${id.value}"
 }
+
+/** Horizontally scrolling chips: `focusBleed` + matching padding keep the focus ring unclipped (designsystem-v2). */
+@Composable
+private fun Modifier.chipScroll(): Modifier =
+    focusBleed(horizontal = true).horizontalScroll(rememberScrollState()).padding(horizontal = FocusBleed)

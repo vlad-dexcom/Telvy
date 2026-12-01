@@ -1,6 +1,7 @@
 package tv.telvy.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,8 +34,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.focus.focusHighlight
+import tv.telvy.core.designsystem.theme.ElevationLevel
 import tv.telvy.core.designsystem.theme.LocalContentColor
 import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.core.designsystem.theme.telvyElevation
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.action_retry
 import tv.telvy.core.resources.error_generic
@@ -76,7 +79,12 @@ public fun TelvyText(
 
 public enum class TelvyButtonStyle { Primary, Secondary }
 
-/** Focusable, clickable by Enter / DirectionCenter / touch / mouse; exposes `Role.Button` to accessibility. */
+/**
+ * Focusable, clickable by Enter / DirectionCenter / touch / mouse; exposes `Role.Button` to accessibility.
+ * State matrix of designsystem-v2 §3.7: `pill` shape; Primary `primary` / `onPrimary`; Secondary `surfaceVariant` /
+ * `onSurface` with an `outline` hairline; hover and press overlays from [TelvyIndication]; focus ring and scale from
+ * [focusHighlight] (Remote only); disabled at `states.disabledAlpha`, not focusable, without overlays.
+ */
 @Composable
 public fun TelvyButton(
     onClick: () -> Unit,
@@ -86,11 +94,11 @@ public fun TelvyButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = TelvyTheme.colors
-    val shape = TelvyTheme.shapes.medium
+    val shape = TelvyTheme.shapes.pill
     val spacing = TelvyTheme.spacing
     val (background, foreground) = when (style) {
         TelvyButtonStyle.Primary -> colors.primary to colors.onPrimary
-        TelvyButtonStyle.Secondary -> colors.surfaceVariant to colors.onSurfaceVariant
+        TelvyButtonStyle.Secondary -> colors.surfaceVariant to colors.onSurface
     }
     CompositionLocalProvider(LocalContentColor provides foreground) {
         Row(
@@ -99,11 +107,12 @@ public fun TelvyButton(
                 .alpha(if (enabled) 1f else TelvyTheme.states.disabledAlpha)
                 .clip(shape)
                 .background(background, shape)
+                .then(if (style == TelvyButtonStyle.Secondary) Modifier.hairline(shape) else Modifier)
                 .clickable(
                     enabled = enabled,
                     role = Role.Button,
                     interactionSource = null,
-                    indication = TelvyIndication(foreground, TelvyTheme.states),
+                    indication = if (enabled) TelvyIndication(foreground, TelvyTheme.states) else null,
                     onClick = onClick,
                 )
                 .defaultMinSize(minWidth = 64.dp, minHeight = 40.dp)
@@ -115,7 +124,10 @@ public fun TelvyButton(
     }
 }
 
-/** Focusable, clickable card; exposes `Role.Button` to accessibility. */
+/**
+ * Focusable, clickable card; exposes `Role.Button` to accessibility. `medium` shape on tonal elevation `Level1`
+ * (`surface` + `outline` hairline); hover/press overlays and the focus ring as for [TelvyButton].
+ */
 @Composable
 public fun TelvyCard(
     onClick: () -> Unit,
@@ -129,7 +141,7 @@ public fun TelvyCard(
             modifier = modifier
                 .focusHighlight(shape)
                 .clip(shape)
-                .background(colors.surfaceVariant, shape)
+                .telvyElevation(ElevationLevel.Level1, shape)
                 .clickable(
                     role = Role.Button,
                     interactionSource = null,
@@ -141,7 +153,11 @@ public fun TelvyCard(
     }
 }
 
-/** Selectable chip: exposes `Role.Button` and the `selected` state to accessibility. */
+/**
+ * Selectable chip: exposes `Role.Button` and the `selected` state to accessibility. `pill` shape; default
+ * `surface` / `onSurfaceVariant` with an `outline` hairline; selected `primary` / `onPrimary` without a border.
+ * Selection is shown only by the fill and focus only by the ring (designsystem-v2 §3.7).
+ */
 @Composable
 public fun TelvyChip(
     label: String,
@@ -150,9 +166,9 @@ public fun TelvyChip(
     modifier: Modifier = Modifier,
 ) {
     val colors = TelvyTheme.colors
-    val shape = TelvyTheme.shapes.large
+    val shape = TelvyTheme.shapes.pill
     val (background, foreground) =
-        if (selected) colors.primary to colors.onPrimary else colors.surfaceVariant to colors.onSurfaceVariant
+        if (selected) colors.primary to colors.onPrimary else colors.surface to colors.onSurfaceVariant
     TelvyText(
         text = label,
         style = TelvyTheme.typography.labelLarge,
@@ -163,6 +179,7 @@ public fun TelvyChip(
             .focusHighlight(shape)
             .clip(shape)
             .background(background, shape)
+            .then(if (selected) Modifier else Modifier.hairline(shape))
             .selectable(
                 selected = selected,
                 role = Role.Button,
@@ -173,6 +190,11 @@ public fun TelvyChip(
             .padding(horizontal = TelvyTheme.spacing.m, vertical = TelvyTheme.spacing.s),
     )
 }
+
+/** `outline` hairline border inside [shape]. */
+@Composable
+private fun Modifier.hairline(shape: Shape): Modifier =
+    border(TelvyTheme.strokes.hairline, TelvyTheme.colors.outline, shape)
 
 /** Full-area loading state with the localized "Loading…" text; reported as an indeterminate progress bar. */
 @Composable

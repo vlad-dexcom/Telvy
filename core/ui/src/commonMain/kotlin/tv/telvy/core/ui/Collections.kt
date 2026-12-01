@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,9 @@ import kotlinx.coroutines.flow.filter
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 
 /** Remaining items that trigger loading of the next page. */
@@ -48,8 +51,8 @@ private const val HeaderKey = "tv.telvy.core.ui:header"
 private const val RestoreFrames = 10
 
 /**
- * Titled horizontal LazyRow wrapped in dpadFocusGroup(restoreFocus = true).
- * Card width = LocalAdaptiveInfo.minCardWidth.
+ * Titled horizontal LazyRow wrapped in dpadFocusGroup(restoreFocus = true), with `focusBleed` on its main axis
+ * (designsystem-v2 §3.7). Card width = LocalAdaptiveInfo.minCardWidth.
  * Calls [onLoadMore] when the last 3 items become visible and [state] can load more. Shows TelvyLoading or an
  * inline error item with Retry at the end. Its LazyListState and last focused key are saved (rememberSaveable)
  * so returning from a detail route restores scroll and focus (AC-10).
@@ -75,10 +78,15 @@ public fun <T> ContentRow(
             style = TelvyTheme.typography.titleMedium,
             modifier = Modifier.padding(vertical = TelvyTheme.spacing.s),
         )
+        // focusBleed + matching contentPadding: edge cards show their whole focus ring, positions unchanged.
         LazyRow(
             state = listState,
+            contentPadding = PaddingValues(horizontal = FocusBleed),
             horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-            modifier = Modifier.fillMaxWidth().focusMemory(memory).dpadFocusGroup(restoreFocus = true),
+            modifier = Modifier.fillMaxWidth()
+                .focusBleed(horizontal = true)
+                .focusMemory(memory)
+                .dpadFocusGroup(restoreFocus = true),
         ) {
             items(state.items.size, key = { lazyKey(key(state.items[it])) }) { index ->
                 val value = state.items[index]
@@ -111,9 +119,10 @@ public fun <T> ContentGrid(
         LazyVerticalGrid(
             columns = GridCells.Fixed(info.gridColumns(maxWidth)),
             state = gridState,
+            contentPadding = PaddingValues(vertical = FocusBleed),
             horizontalArrangement = Arrangement.spacedBy(spacing.m),
             verticalArrangement = Arrangement.spacedBy(spacing.m),
-            modifier = Modifier.focusMemory(memory).dpadFocusGroup(restoreFocus = true),
+            modifier = Modifier.focusBleed(vertical = true).focusMemory(memory).dpadFocusGroup(restoreFocus = true),
         ) {
             if (header != null) item(key = HeaderKey, span = { GridItemSpan(maxLineSpan) }) { header() }
             items(state.items.size, key = { lazyKey(key(state.items[it])) }) { index ->

@@ -19,8 +19,9 @@ import org.jetbrains.kotlin.psi.KtNameReferenceExpression
  * `.copy(alpha = …)` are property reads or other calls and are not reported.
  *
  * Without type resolution (so the plain `detekt` task reports it too) a `Color(...)` call counts as the Compose
- * factory when the file imports `androidx.compose.ui.graphics.Color` (or the whole package), or when the call is
- * fully qualified.
+ * factory when the file imports `androidx.compose.ui.graphics.Color` (or the whole package) and calls it by its
+ * imported name, including an alias (`import androidx.compose.ui.graphics.Color as C` → `C(...)`), or when the call
+ * is fully qualified.
  */
 class HardcodedColor(config: Config = Config.empty) : Rule(config) {
     override val issue: Issue = Issue(
@@ -30,17 +31,19 @@ class HardcodedColor(config: Config = Config.empty) : Rule(config) {
         debt = Debt.FIVE_MINS,
     )
 
-    private var importsComposeColor = false
+    /** Simple names under which this file imports the Compose `Color` (e.g. `C` for `import …Color as C`). */
+    private var composeColorNames = emptySet<String>()
     private var inThemePackage = false
 
     override fun visitKtFile(file: KtFile) {
         inThemePackage = file.packageFqName.asString() == THEME_PACKAGE
-        importsComposeColor = file.importDirectives.any { directive ->
-            val path = directive.importPath ?: return@any false
+        composeColorNames = file.importDirectives.mapNotNullTo(mutableSetOf()) { directive ->
+            val path = directive.importPath ?: return@mapNotNullTo null
             val fqName = path.fqName.asString()
             when {
-                path.isAllUnder -> fqName == GRAPHICS_PACKAGE
-                else -> fqName == COLOR_FQ_NAME && (path.alias == null || path.alias?.asString() == COLOR)
+                path.isAllUnder -> COLOR.takeIf { fqName == GRAPHICS_PACKAGE }
+                fqName == COLOR_FQ_NAME -> path.alias?.asString() ?: COLOR
+                else -> null
             }
         }
         super.visitKtFile(file)
@@ -49,12 +52,13 @@ class HardcodedColor(config: Config = Config.empty) : Rule(config) {
     override fun visitCallExpression(expression: KtCallExpression) {
         super.visitCallExpression(expression)
         val callee = expression.calleeExpression as? KtNameReferenceExpression
-        if (inThemePackage || callee?.getReferencedName() != COLOR) return
+        val name = callee?.getReferencedName() ?: return
+        if (inThemePackage) return
         val qualified = expression.parent as? KtDotQualifiedExpression
         val isFactory = if (qualified != null && qualified.selectorExpression == expression) {
-            qualified.receiverExpression.text.filterNot(Char::isWhitespace) == GRAPHICS_PACKAGE
+            name == COLOR && qualified.receiverExpression.text.filterNot(Char::isWhitespace) == GRAPHICS_PACKAGE
         } else {
-            importsComposeColor
+            name in composeColorNames
         }
         if (isFactory) {
             report(

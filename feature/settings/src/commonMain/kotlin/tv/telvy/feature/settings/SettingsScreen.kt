@@ -40,7 +40,9 @@ import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.SettingsSectionRoute
@@ -131,9 +133,9 @@ private fun CompactSectionList(
 ) {
     val requesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     Column(
-        Modifier.fillMaxSize().verticalScroll(
+        Modifier.fillMaxSize().focusBleed(vertical = true).verticalScroll(
             rememberScrollState()
-        ).testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
+        ).padding(vertical = FocusBleed).testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
         sections.forEach { section ->
@@ -240,7 +242,9 @@ private fun Pane(
         Column(
             Modifier
                 .fillMaxSize()
+                .focusBleed(vertical = true)
                 .verticalScroll(rememberScrollState())
+                .padding(vertical = FocusBleed)
                 .then(
                     if (sectionRequester != null) {
                         Modifier

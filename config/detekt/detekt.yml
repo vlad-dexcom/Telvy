@@ -83,6 +83,10 @@ telvy-ui:
   HardcodedColor:
     active: true
     includes: ['**/core/*/src/*Main/**', '**/feature/*/src/*Main/**', '**/app/shared/src/*Main/**']
+  # designsystem-v2 AC-21 (§3.6 M1): no rememberInfiniteTransition / infiniteRepeatable in main code.
+  InfiniteAnimation:
+    active: true
+    includes: ['**/core/*/src/*Main/**', '**/feature/*/src/*Main/**', '**/app/shared/src/*Main/**']
 
 formatting:
   active: true
