@@ -25,8 +25,10 @@ class QrCodeImageTest {
 
     /**
      * AC-34: dark modules black, light modules and a 4-module quiet zone white, under any theme.
-     * designsystem-v2 AC-29/AC-30: checked under dark and a synthetic palette (every role differs from dark) instead
-     * of the removed `lightTelvyColors()`.
+     * designsystem-v2 AC-29/AC-30: checked under dark and a synthetic palette instead of the removed
+     * `lightTelvyColors()`. The synthetic palette replaces only the roles a QR code could plausibly pick up
+     * (background, surfaces, content colours, primary, onScrim) with colours far from black and white; the other
+     * roles keep their dark values.
      */
     @Test
     fun ac34QrPixelsIgnoreTheTheme() {

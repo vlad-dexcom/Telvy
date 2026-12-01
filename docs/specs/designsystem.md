@@ -169,7 +169,7 @@ public fun Modifier.initialFocus(requester: FocusRequester): Modifier
 
 /** Draws a focus ring (TelvyTheme.colors.focusRing) and scales the element up (TV-style) while it is focused
  *  AND LocalInputMode is Remote. Draws nothing for Touch/Mouse. */
-public fun Modifier.focusHighlight(shape: Shape = RectangleShape, focusedScale: Float = 1.05f): Modifier
+public fun Modifier.focusHighlight(shape: Shape = RectangleShape, focusedScale: Float = 1.05f): Modifier // 1.04f + double ring since designsystem-v2 §3.7
 ```
 
 ### 3.4 Theme (`.theme`)

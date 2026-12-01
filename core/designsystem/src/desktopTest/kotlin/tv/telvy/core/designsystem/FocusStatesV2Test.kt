@@ -50,6 +50,7 @@ import tv.telvy.core.designsystem.focus.FocusMaxScaleGrowth
 import tv.telvy.core.designsystem.focus.focusHighlight
 import tv.telvy.core.designsystem.input.InputMode
 import tv.telvy.core.designsystem.input.LocalInputMode
+import tv.telvy.core.designsystem.theme.TelvyColors
 import tv.telvy.core.designsystem.theme.TelvyMotion
 import tv.telvy.core.designsystem.theme.TelvyStates
 import tv.telvy.core.designsystem.theme.TelvyTheme
@@ -66,6 +67,7 @@ import kotlin.test.assertTrue
  * [Backdrop] frame that is [FRAME] (> FocusBleed) larger than the element on every side.
  */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per acceptance criterion, plus helpers.
 class FocusStatesV2Test {
     private val colors = syntheticTelvyColors()
 
@@ -215,7 +217,9 @@ class FocusStatesV2Test {
         val cases = listOf(Triple(900.dp, 64.dp, null), Triple(100.dp, 100.dp, 1.5f), Triple(40.dp, 40.dp, null))
         cases.forEach { (width, height, scale) ->
             runComposeUiTest {
-                setContent { Themed(InputMode.Remote) { Framed { Plain(width = width, height = height, scale = scale) } } }
+                setContent {
+                    Themed(InputMode.Remote) { Framed { Plain(width = width, height = height, scale = scale) } }
+                }
                 focus()
                 val map = capture()
                 val b = boundsInFrame(TARGET)
@@ -342,7 +346,7 @@ class FocusStatesV2Test {
         waitForIdle()
     }
 
-    /** designsystem-v2 AC-22: for each component, default / focused / pressed (Center held) differ pairwise (Remote). */
+    /** designsystem-v2 AC-22: per component, default / focused / pressed (Center held) differ pairwise (Remote). */
     @Test
     fun ac22DefaultFocusedPressedDiffer() {
         Kind.entries.forEach { kind ->
@@ -481,7 +485,7 @@ class FocusStatesV2Test {
      */
     @Test
     fun ac28PillShapesAndHairline() {
-        data class Case(val kind: Kind, val selected: Boolean, val edge: (c: tv.telvy.core.designsystem.theme.TelvyColors) -> Color)
+        data class Case(val kind: Kind, val selected: Boolean, val edge: (TelvyColors) -> Color)
         val cases = listOf(
             Case(Kind.Primary, false) { it.primary },
             Case(Kind.Secondary, false) { it.outline },

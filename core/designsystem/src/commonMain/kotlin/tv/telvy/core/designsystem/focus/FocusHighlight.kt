@@ -199,10 +199,17 @@ private fun Outline.scaledAndGrown(scale: Float, center: Offset, grow: Float): O
         val target = bounds.scaled(scale, center).inflate(grow)
         val matrix = Matrix().apply {
             translate(target.left, target.top)
-            if (bounds.width > 0f && bounds.height > 0f) scale(target.width / bounds.width, target.height / bounds.height)
+            if (bounds.width > 0f && bounds.height > 0f) {
+                scale(target.width / bounds.width, target.height / bounds.height)
+            }
             translate(-bounds.left, -bounds.top)
         }
-        Outline.Generic(Path().apply { addPath(path); transform(matrix) })
+        Outline.Generic(
+            Path().apply {
+                addPath(path)
+                transform(matrix)
+            },
+        )
     }
 }
 

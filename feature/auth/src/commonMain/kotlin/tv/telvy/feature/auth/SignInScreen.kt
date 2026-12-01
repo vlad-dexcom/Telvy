@@ -40,7 +40,9 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.Account
@@ -66,8 +68,6 @@ import tv.telvy.core.resources.auth_too_many_accounts
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.error_network
 import kotlin.time.Duration
-import tv.telvy.core.designsystem.focus.FocusBleed
-import tv.telvy.core.designsystem.focus.focusBleed
 
 @Composable
 public fun SignInScreen(

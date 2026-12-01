@@ -21,9 +21,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -522,7 +522,13 @@ class SettingsScreenTest {
         assertEquals(RingSides(0, top = true, bottom = true, left = true, right = true), ringSides(tag, ring))
     }
 
-    private data class RingSides(val inside: Int, val top: Boolean, val bottom: Boolean, val left: Boolean, val right: Boolean)
+    private data class RingSides(
+        val inside: Int,
+        val top: Boolean,
+        val bottom: Boolean,
+        val left: Boolean,
+        val right: Boolean,
+    )
 
     /** `focusRing` pixels inside [tag]'s bounds and in the 12dp band outside each side's middle (whole window). */
     private fun ComposeUiTest.ringSides(tag: String, ring: androidx.compose.ui.graphics.Color): RingSides {

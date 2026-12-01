@@ -146,7 +146,10 @@ class HomeScreenTest {
         val scale = map.width / (root.right - root.left).value
         val b = onNodeWithTag(tag).getBoundsInRoot()
         fun px(v: Dp) = (v.value * scale).toInt()
-        val (l, t, r, bo) = listOf(px(b.left), px(b.top), px(b.right), px(b.bottom))
+        val l = px(b.left)
+        val t = px(b.top)
+        val r = px(b.right)
+        val bo = px(b.bottom)
         val band = px(FocusBleed)
         val cx = (l + r) / 2
         val cy = (t + bo) / 2

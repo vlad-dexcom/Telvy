@@ -41,9 +41,11 @@ import kotlin.test.assertTrue
 
 /** designsystem-v2 AC-20, AC-26, AC-27: focus rings in ContentRow / ContentGrid are not clipped and move nothing. */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per acceptance criterion, plus helpers.
 class FocusBleedTest {
     private val ring = darkTelvyColors().focusRing
-    private fun items(n: Int) = PagedList((0 until n).map { "c$it" }, isLoading = false, error = null, endReached = true)
+    private fun items(n: Int) =
+        PagedList((0 until n).map { "c$it" }, isLoading = false, error = null, endReached = true)
 
     private fun ComposeUiTest.press(key: Key) {
         onRoot().performKeyInput { pressKey(key) }
@@ -82,7 +84,9 @@ class FocusBleedTest {
                         onRetry = {},
                         modifier = Modifier.padding(24.dp).testTag("grid"),
                     ) {
-                        TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(120.dp).testTag(it)) { BasicText(it) }
+                        TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(120.dp).testTag(it)) {
+                            BasicText(it)
+                        }
                     }
                 }
             }
@@ -102,7 +106,7 @@ class FocusBleedTest {
         val rowLeft = bounds("row").left
         val width = AdaptiveInfo.of(DeviceType.Tv, 1000.dp, 500.dp).minCardWidth
         // v1 positions: card i at the row's left + i × (card width + spacing.m).
-        (0 until 3).forEach { i ->
+        for (i in 0 until 3) {
             assertEquals((rowLeft + (width + 16.dp) * i).value, bounds("c$i").left.value, 0.5f, "c$i x")
         }
         val top = bounds("c0").top
@@ -111,7 +115,7 @@ class FocusBleedTest {
         assertTrue(ringSides("c0").all, "first card: ${ringSides("c0")}")
         assertEquals(rowLeft, bounds("c0").left, "focusing the first card scrolls nothing")
         // Every card scrolled into view by D-pad (the request is grown by FocusBleed), up to the last one.
-        (1..5).forEach { i ->
+        for (i in 1..5) {
             press(Key.DirectionRight)
             onNodeWithTag("c$i").assertIsFocused()
             assertTrue(ringSides("c$i").all, "card $i: ${ringSides("c$i")}")
@@ -200,5 +204,4 @@ class FocusBleedTest {
     private fun DpRect.grow(): Rect = toRect().inflate(FocusBleed.value)
 
     private fun DpRect.toRect(): Rect = Rect(left.value, top.value, right.value, bottom.value)
-
 }
