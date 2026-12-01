@@ -37,6 +37,33 @@ class StateIconTest {
         }
     }
 
+    /** navigation-restyle AC-23: the six navigation icons build vectors with path data; filled ≠ outlined glyphs. */
+    @Test
+    fun navigationRestyleAc23NavigationIconsHavePathData() {
+        val added = listOf(
+            TelvyIcon.Home,
+            TelvyIcon.Library,
+            TelvyIcon.HomeFilled,
+            TelvyIcon.SearchFilled,
+            TelvyIcon.LibraryFilled,
+            TelvyIcon.SettingsFilled,
+        )
+        added.forEach { icon ->
+            val paths = TelvyIcons.vector(icon).root.paths()
+            assertTrue(paths.isNotEmpty() && paths.all { it.isNotEmpty() }, "$icon has no path data")
+        }
+        listOf(
+            TelvyIcon.Home to TelvyIcon.HomeFilled,
+            TelvyIcon.Library to TelvyIcon.LibraryFilled,
+            TelvyIcon.Settings to TelvyIcon.SettingsFilled,
+        ).forEach { (outlined, filled) ->
+            assertTrue(
+                TelvyIcons.vector(outlined).root.paths() != TelvyIcons.vector(filled).root.paths(),
+                "$filled must be the FILL 1 glyph, not a copy of $outlined",
+            )
+        }
+    }
+
     private fun VectorNode.paths(): List<List<PathNode>> = when (this) {
         is VectorPath -> listOf(pathData)
         is VectorGroup -> flatMap { it.paths() }

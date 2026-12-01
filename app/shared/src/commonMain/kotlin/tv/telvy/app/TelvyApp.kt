@@ -1,7 +1,6 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,6 +121,7 @@ public fun TelvyApp(
 }
 
 /** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
+@Suppress("LongMethod") // The app shell's wiring in one place: chrome, NavHost, focus fallbacks and back keys.
 @Composable
 internal fun TelvyAppContent(
     modifier: Modifier,
@@ -136,7 +136,7 @@ internal fun TelvyAppContent(
     val contentFocus = remember { ContentFocus() }
     val navHost = remember(navController) {
         movableContentOf { padding: PaddingValues ->
-            Column(Modifier.fillMaxSize().padding(padding).onFocusChanged { contentFocus.hasFocus = it.hasFocus }) {
+            NavHostContainer(padding, contentFocus.requester, onFocusChanged = { contentFocus.hasFocus = it }) {
                 AppUpdateBanner(navController)
                 NavHost(
                     navController = navController,
@@ -174,6 +174,8 @@ internal fun TelvyAppContent(
                             } else {
                                 null
                             },
+                            collapsible = deviceType == DeviceType.Tv,
+                            contentFocusRequester = contentFocus.requester,
                         )
                     },
                     // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
@@ -225,9 +227,13 @@ private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, 
 
 private const val FallbackFocusFrames = 2
 
-/** Whether the NavHost content holds focus; plain field, read by [TopLevelNavigation]'s start focus. */
+/**
+ * Whether the NavHost content holds focus; plain field, read by [TopLevelNavigation]'s start focus. [requester] is
+ * the target of Right from the vertical navigation (navigation-restyle §3.5).
+ */
 private class ContentFocus {
     var hasFocus = false
+    val requester = FocusRequester()
 }
 
 private val DesktopBackKeys = setOf(Key.Escape, Key.Back)
