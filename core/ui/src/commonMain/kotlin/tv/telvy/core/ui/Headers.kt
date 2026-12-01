@@ -70,8 +70,8 @@ internal fun sectionHeaderHeight(): Dp {
     val spacing = TelvyTheme.spacing
     return with(LocalDensity.current) {
         max(
-            typography.titleLarge.lineHeight.toDp() + spacing.s * 2,
-            typography.labelLarge.lineHeight.toDp() + spacing.xs * 2,
+            typography.titleLarge.lineHeight.toPx().toDp() + spacing.s * 2,
+            typography.labelLarge.lineHeight.toPx().toDp() + spacing.xs * 2,
         )
     }
 }
@@ -98,7 +98,7 @@ private fun ShowAllAction(onClick: () -> Unit) {
         TelvyIcon(
             TelvyIcon.ChevronRight,
             contentDescription = null,
-            size = with(LocalDensity.current) { label.lineHeight.toDp() },
+            size = with(LocalDensity.current) { label.lineHeight.toPx().toDp() },
             tint = colors.primary,
         )
     }

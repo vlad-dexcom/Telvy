@@ -41,6 +41,8 @@ private const val HeaderTitleWidth = 0.3f
  * by the same reserved-line text blocks as the cards. Not focusable, never animates (S2). Exposes
  * `progressBarRangeInfo = Indeterminate` and the localized `state_loading` content description.
  */
+// Signature fixed by the spec (§3.4): kind first, so `SkeletonCard(CardKind.Channel)` reads like the cards.
+@Suppress("ModifierParameter")
 @Composable
 public fun SkeletonCard(kind: CardKind = CardKind.Video, modifier: Modifier = Modifier) {
     SkeletonCard(kind, modifier, progressNode = true)
@@ -84,6 +86,8 @@ internal fun SkeletonCardContent(kind: CardKind) {
  * by `gutter`, filling the available width (the last one may be cut). One indeterminate progress node for the whole
  * row; the child cards' semantics are cleared.
  */
+// Signature fixed by the spec (§3.4), as SkeletonCard.
+@Suppress("ModifierParameter")
 @Composable
 public fun SkeletonRow(kind: CardKind = CardKind.Video, modifier: Modifier = Modifier) {
     val loading = stringResource(Res.string.state_loading)
@@ -97,7 +101,7 @@ public fun SkeletonRow(kind: CardKind = CardKind.Video, modifier: Modifier = Mod
         Box(Modifier.fillMaxWidth().height(sectionHeaderHeight()), contentAlignment = Alignment.CenterStart) {
             Box(
                 Modifier.fillMaxWidth(HeaderTitleWidth)
-                    .height(with(LocalDensity.current) { TelvyTheme.typography.titleLarge.fontSize.toDp() })
+                    .height(with(LocalDensity.current) { TelvyTheme.typography.titleLarge.fontSize.toPx().toDp() })
                     .clip(TelvyTheme.shapes.small)
                     .background(TelvyTheme.colors.surfaceVariant),
             )

@@ -127,8 +127,9 @@ private fun StateMessage(
     val typography = TelvyTheme.typography
     val spacing = TelvyTheme.spacing
     val fullHeight = with(LocalDensity.current) {
-        val button = if (hasAction) spacing.m + max(MinButtonHeight, typography.labelLarge.lineHeight.toDp()) else 0.dp
-        spacing.l * 2 + iconSize + spacing.m + typography.titleMedium.lineHeight.toDp() * 2 + button
+        val buttonHeight = max(MinButtonHeight, typography.labelLarge.lineHeight.toPx().toDp())
+        val button = if (hasAction) spacing.m + buttonHeight else 0.dp
+        spacing.l * 2 + iconSize + spacing.m + typography.titleMedium.lineHeight.toPx().toDp() * 2 + button
     }
     BoxWithConstraints(modifier) {
         val compact = forceCompact || constraints.hasBoundedHeight && maxHeight < fullHeight
