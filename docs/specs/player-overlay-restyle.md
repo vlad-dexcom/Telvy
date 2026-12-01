@@ -28,7 +28,7 @@ Make the player look like the concept on TV, Desktop and Phone without blur and 
 |---|---|---|
 | Scrims | flat black 60 % boxes behind the top and bottom panels (`ScrimAlpha`) | one warm vertical gradient layer (`colors.scrim` at the top and bottom edges, transparent in the middle); no blur anywhere |
 | Play/pause | a `TelvyButton(Secondary)` like the others | a large gold circular `PlayPauseButton` (internal, built from tokens), still first in the row and the default focus |
-| Other controls | private `ControlButton` (`TelvyButton` + icon) | `TelvyIconButton` (round, 40 dp; 48 dp on TV); text actions (Start over, Details) use pill `TelvyButton`s |
+| Other controls | private `ControlButton` (`TelvyButton` + icon) | `TelvyIconButton` (round, 40 dp; 48 dp on TV), including Start over (skip-to-start icon); the text action Details uses a pill `TelvyButton` |
 | Seek bar | 6 dp flat track, buffered, played, yellow segment ranges | track 4 dp → 8 dp when focused, buffered, gold played, a thumb, **chapter markers** next to the SponsorBlock segment ranges, current chapter title above the bar |
 | LIVE | a private `LiveRed` text box | the public `LiveBadge` from `cards-and-rows-restyle` |
 | Menus | a column of full-width `TelvyButton`s, selected = Primary fill | side panel (TV/Desktop) or bottom sheet (Phone) of menu rows: label, current value, ✓ on the selected entry, a back header in submenus |
@@ -146,7 +146,7 @@ sits between them but has no focusable node.
 #### 3.3.1 Controls row on TV and Desktop
 
 ```
-[ ◉ Play/Pause ] [Start over]? [⟲10] [⟳10] [⏭]? [Details]?   ……spacer……   [⚙] [CC] [PiP]? [⛶]?
+[ ◉ Play/Pause ] [⏮]? [⟲10] [⟳10] [⏭]? [Details]?   ……spacer……   [⚙] [CC] [PiP]? [⛶]?
   └ PlayPauseButton (gold)      └ TelvyIconButton (round)                  └ TelvyIconButton (round)
 ```
 
@@ -159,11 +159,13 @@ sits between them but has no focusable node.
   (64 dp; 80 dp on TV), icon Play/Pause with the existing content descriptions. It keeps
   `Modifier.focusRequester(playPauseFocus)`. Its focus is the designsystem-v2 double ring (`focusRingInner` 2 dp +
   `focusRing` 3 dp, Remote mode only, designsystem-v2 AC-17: the vermilion ring alone has 1.9:1 against gold).
-- **Icon controls** (`REPLAY`, `FORWARD`, `NEXT`, `SETTINGS`, `SUBTITLES`, `PIP`, `FULLSCREEN`): `TelvyIconButton`,
-  as defined by cards-and-rows-restyle (`surface` fill, `onSurfaceVariant` icon, 40 dp circle; 48 dp on TV; ≥ 48 dp
-  touch bounds on Phone), same icons and content descriptions as today.
-- **Text actions** (`START_OVER`, `DETAILS`): `TelvyButton(Secondary)` with the `designsystem-v2` pill shape and
-  `labelLarge`, height equal to the standard icon button.
+- **Icon controls** (`START_OVER`, `REPLAY`, `FORWARD`, `NEXT`, `SETTINGS`, `SUBTITLES`, `PIP`, `FULLSCREEN`):
+  `TelvyIconButton`, as defined by cards-and-rows-restyle (`surface` fill, `onSurfaceVariant` icon, 40 dp circle;
+  48 dp on TV; ≥ 48 dp touch bounds on Phone; `focusHighlight`, the D2 ring), same icons and content descriptions
+  as today. Start over uses `TelvyIcon.SkipPrevious` (Material Symbols `skip_previous`) with the `player_start_over`
+  description ("Play from the beginning" / "Смотреть с начала"); it has no text (decision 12).
+- **Text action** (`DETAILS`): `TelvyButton(Secondary)` with the `designsystem-v2` pill shape and `labelLarge`,
+  height equal to the standard icon button.
 - All controls are vertically centred on the play/pause button.
 
 #### 3.3.2 Controls on Phone (concept mobile watch page)
@@ -172,7 +174,7 @@ sits between them but has no focusable node.
   (`NEXT`, when `hasNext`) follows forward.
 - Top-end of `OVERLAY_TOP`: settings (`SETTINGS`).
 - End of the chapter/time line: subtitles (`SUBTITLES`), PiP (`PIP`) and fullscreen (`FULLSCREEN`) when available.
-- Start over and Details: Start over is a pill button at the start of the chapter/time line; Details is never shown
+- Start over and Details: Start over is the icon button at the start of the chapter/time line; Details is never shown
   on Phone (`onOpenDetails` is null there, features-public §3.1).
 - On a 360×640 dp window with every optional control present, every control is fully inside the window (AC-6).
 - The overlay still opens with focus on play/pause (keyboards/D-pads attached to phones); the D-pad order on Phone
@@ -515,7 +517,7 @@ The user accepted every proposal below (2026-12-01).
    `style`/`size` extension of `TelvyIconButton` there.
 3. **Play button shape: pill or circle?** The concept TV screen shows a circle; the review allows pill or circle.
    *Decision*: **circle** for the icon-only play/pause (a pill needs a text label, which would change the content
-   and widen the row); pill is used for the text actions Start over and Details.
+   and widen the row); pill is used for the text action Details (Start over became an icon, decision 12).
 4. **Shared side panel / bottom sheet / toast / key hints.** The review lists `TelvySidePanel`,
    `TelvyBottomSheet`, `TelvyToast` and `KeyHintsBar` as new shared components; designsystem-v2 (#55) does not
    include them, and neither does cards-and-rows-restyle (#57). *Decision*: implement them `internal` in `:feature:player-ui` for this task (only the player uses
@@ -542,3 +544,8 @@ The user accepted every proposal below (2026-12-01).
     *Decision*: **not in this task.** The quality labels already carry fps and HDR ("2160p60 HDR", features-public
     AC-31, asserted by existing tests by text), so a badge would repeat them; Quality rows keep plain labels with ✓.
     A later task can add badges once a row needs data that is not in the label.
+12. **Start over: text or icon?** (follow-up to library #73, user request.) The text pill "Start over" next to the
+    round icon controls looked out of place and was wider than the other controls. *Decision*: a round
+    `TelvyIconButton` with `TelvyIcon.SkipPrevious` ("rewind to the start", the mirror of next) and the localized
+    `player_start_over` content description; same tag, position, focus order and action (`startOver()`, seek to 0)
+    on TV, Desktop and Phone.

@@ -495,6 +495,67 @@ class PlayerOverlayRestyleTest {
         }
     }
 
+    /**
+     * library §3.7 / AC-31, player-overlay-restyle §3.3: Start over is a round `TelvyIconButton` (skip-to-start icon)
+     * with the localized description and no text, as large as the other icon controls, with the D2 focus ring on TV,
+     * and activating it seeks to 0 — on TV, Desktop and Phone.
+     */
+    @Test
+    fun startOverIsALocalizedIconButton() {
+        listOf(DeviceType.Tv, DeviceType.Desktop, DeviceType.Phone).forEach { device ->
+            runComposeUiTest {
+                val s = screen(device, allOptional = true)
+                val node = onNodeWithTag(PlayerTags.START_OVER).fetchSemanticsNode()
+                assertEquals(
+                    listOf("Play from the beginning"),
+                    node.config.getOrNull(SemanticsProperties.ContentDescription),
+                    "$device description",
+                )
+                assertNull(node.config.getOrNull(SemanticsProperties.Text), "$device: no text label")
+                assertEquals(Role.Button, node.config.getOrNull(SemanticsProperties.Role), "$device role")
+                val button = bounds(PlayerTags.START_OVER)
+                val replay = bounds(PlayerTags.REPLAY)
+                assertEquals(replay.width, button.width, "$device: same width as the replay icon button")
+                assertEquals(button.width, button.height, "$device: round")
+                if (device == DeviceType.Tv) {
+                    val unfocused = ringPixels(button)
+                    press(Key.DirectionRight)
+                    onNodeWithTag(PlayerTags.START_OVER).assertIsFocused()
+                    mainClock.advanceTimeBy(500)
+                    waitForIdle()
+                    assertTrue(ringPixels(button) > unfocused + 20, "focus ring around the focused icon")
+                    press(Key.Enter)
+                } else {
+                    onNodeWithTag(PlayerTags.START_OVER).performSemanticsAction(SemanticsActions.OnClick)
+                    waitForIdle()
+                }
+                assertEquals("seekTo(0s, User)", s.fake.commands.last(), "$device seek")
+                assertFalse(exists(PlayerTags.START_OVER), "$device: hidden after Start over")
+            }
+        }
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        runComposeUiTest {
+            screen(DeviceType.Tv, allOptional = true)
+            val node = onNodeWithTag(PlayerTags.START_OVER).fetchSemanticsNode()
+            assertEquals(listOf("Смотреть с начала"), node.config.getOrNull(SemanticsProperties.ContentDescription))
+        }
+    }
+
+    /** Pixels of the `focusRing` colour in a band around [b]. */
+    private fun ComposeUiTest.ringPixels(b: DpRect): Int {
+        val (pixels, root) = rootPixels()
+        val left = (b.left - root.left).value.toInt() - 8
+        val top = (b.top - root.top).value.toInt() - 8
+        val right = (b.right - root.left).value.toInt() + 8
+        val bottom = (b.bottom - root.top).value.toInt() + 8
+        return (top until bottom).sumOf { y ->
+            (left until right).count { x ->
+                x in 0 until pixels.width && y in 0 until pixels.height &&
+                    pixels[x, y].distanceTo(colors.focusRing) < RingTolerance
+            }
+        }
+    }
+
     /** AC-8: LIVE is the LiveBadge in the chapter/time line; position-only time; no chapter title; none for VOD. */
     @Test
     fun restyleAc8Live() {

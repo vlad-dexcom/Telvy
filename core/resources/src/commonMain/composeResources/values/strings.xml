@@ -244,7 +244,7 @@
     <string name="player_play_now">Play now</string>
     <string name="player_skip_segment">Skip %1$s</string>
     <string name="player_skipped">Skipped: %1$s</string>
-    <string name="player_start_over">Start over</string>
+    <string name="player_start_over">Play from the beginning</string>
     <string name="player_resumed_at">Resumed at %1$s</string>
     <!-- player-overlay-restyle §3.11: TV key hints -->
     <string name="player_key_ok">OK</string>
