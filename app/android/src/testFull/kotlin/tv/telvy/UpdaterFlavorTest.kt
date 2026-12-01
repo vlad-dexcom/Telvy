@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class UpdaterFlavorTest {
-    /** updater AC-30: the full flavor binds the real updater, configured with the embedded release key (packaging §3.5). */
+    /** updater AC-30: the full flavor binds the real updater, configured with the embedded key (packaging §3.5). */
     @Test
     fun ac30FullBindsDefaultUpdateService() {
         val koin = koinApplication {
