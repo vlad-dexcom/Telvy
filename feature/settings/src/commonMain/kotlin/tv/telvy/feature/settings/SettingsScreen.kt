@@ -202,14 +202,17 @@ private fun TwoPanes(
     val direction = LocalLayoutDirection.current
     val top = safe.calculateTopPadding()
     val bottom = safe.calculateBottomPadding()
+    val listPadding = PaddingValues(top = top, bottom = bottom)
     Row(
         Modifier.fillMaxSize().padding(start = safe.calculateStartPadding(direction))
             .testTag(SettingsTags.TWO_PANES),
         horizontalArrangement = Arrangement.spacedBy(paneGap()),
     ) {
         Column(
-            Modifier.padding(top = top, bottom = bottom).width(SectionListWidth).fillMaxHeight()
-                .testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
+            // Scrolls edge to edge too: eight sections are taller than the TV safe area.
+            Modifier.width(SectionListWidth).fillMaxHeight().testTag(SettingsTags.SECTION_LIST)
+                .focusBleed(listPadding, FocusBleed).verticalScroll(rememberScrollState())
+                .padding(listPadding.withFocusBleed(FocusBleed)).dpadFocusGroup(),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
             sections.forEach { section ->
