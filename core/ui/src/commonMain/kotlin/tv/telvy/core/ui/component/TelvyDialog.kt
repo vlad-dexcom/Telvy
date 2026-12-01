@@ -118,7 +118,7 @@ public fun TelvyDialog(
  * `TelvyButton(Secondary)` with the label in the `error` role; for Warning a plain `TelvyButton(Secondary)` identical
  * in style to dismiss. A destructive or security-sensitive confirm is never the filled gold button.
  */
-@Suppress("LongParameterList", "UnusedReceiverParameter") // Signature fixed by §3.1; RowScope scopes it to actions.
+@Suppress("LongParameterList", "UnusedReceiverParameter", "ModifierParameter") // Signature fixed by §3.1.
 @Composable
 public fun RowScope.TelvyDialogActions(
     dismissLabel: String,
