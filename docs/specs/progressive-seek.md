@@ -241,9 +241,14 @@ const val SEEK_THUMBNAIL = "player_seek_thumbnail"   // PR-2
 | `player_seek_delta_forward` | Seek forward %1$s | Перемотка вперёд на %1$s |
 | `player_seek_delta_back` | Seek back %1$s | Перемотка назад на %1$s |
 | `player_hint_seek_hold` | Seek, hold to speed up | Перемотка, удерживайте для ускорения |
+| `player_seek_step_seconds` | %1$d s | %1$d с |
+| `player_seek_step_minutes` | %1$d min | %1$d мин |
 
 `player_hint_seek` ("Seek %1$d s") is replaced in the seek-bar hint by `player_hint_seek_hold` (the string stays
 for the hidden-overlay/Phone docs and can be removed in PR-1 if unused).
+
+The step after the dot uses `player_seek_step_seconds` below a minute, `player_seek_step_minutes` for whole minutes
+and `TelvyFormat.duration` otherwise (a capped step such as "2:24"). PR-1 removed the unused `player_hint_seek`.
 
 ## 4. Acceptance criteria
 

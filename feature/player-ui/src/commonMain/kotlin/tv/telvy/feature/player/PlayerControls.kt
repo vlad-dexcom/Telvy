@@ -201,6 +201,8 @@ private fun ChapterTimeLine(
 ) {
     val phone = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone
     val spacing = TelvyTheme.spacing
+    // progressive-seek §3.5/§3.7: during a seek gesture the chapter and the time follow the preview.
+    val preview = rememberPreviewProgress(progress)
     Row(
         modifier = modifier.fillMaxWidth().testTag(PlayerTags.TIME_LINE),
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
@@ -213,10 +215,10 @@ private fun ChapterTimeLine(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (phone && state.resumedFrom != null) StartOverButton(actions)
-            if (!state.player.isLive) ChapterTitle(state.chapters, progress)
+            if (!state.player.isLive) ChapterTitle(state.chapters, preview)
         }
         if (state.player.isLive) LiveLabel()
-        TimeText(progress, state.player.isLive, Modifier.testTag(PlayerTags.TIME))
+        TimeText(preview, state.player.isLive, Modifier.testTag(PlayerTags.TIME))
         if (phone) {
             SubtitlesButton(actions)
             ToolButtons(actions, hooks)

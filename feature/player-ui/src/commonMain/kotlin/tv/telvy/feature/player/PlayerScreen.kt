@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -56,6 +60,7 @@ import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.player_resumed_at
 import tv.telvy.core.ui.TelvyFormat
+import tv.telvy.core.ui.component.LocalModalOpen
 import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.player.api.PlaybackProgress
 import tv.telvy.player.api.PlaybackStatus
@@ -102,18 +107,32 @@ public fun PlayerScreen(
     }
     actions.onBack = onBack
     val keys = remember(actions) { PlayerKeyHandler(stateHolder, actions) }
-    // §3.7.4 Back order for a Back that never arrives as a key event (Android 16+): close menu → hide overlay → leave
-    // fullscreen; with none of them pending the NavHost pops (the same as `onBack`).
-    ScreenBackHandler(enabled = keys.hasBackStep(state, isFullscreen?.value == true), onBack = keys::onBack)
+    val scrub = viewModel.scrub.collectAsState()
+    // Changes twice per gesture (start, end); the ticks are read only by the bar containers' leaves (§3.8).
+    val scrubbing by remember(scrub) { derivedStateOf { scrub.value != null } }
+    // §3.7.4 Back order for a Back that never arrives as a key event (Android 16+): cancel a seek gesture (progressive-
+    // seek §3.3 rule 5) → close menu → hide overlay → leave fullscreen; with none of them pending the NavHost pops.
+    ScreenBackHandler(enabled = keys.hasBackStep(state, isFullscreen?.value == true, scrubbing), onBack = keys::onBack)
     val resumedMessage = rememberResumedMessage(state.resumedFrom)
     val progress = rememberShownProgress(viewModel.progress) { stateHolder.value.overlayVisible }
     val flashProgress = rememberShownProgress(viewModel.progress) { !stateHolder.value.overlayVisible && seekFlash > 0 }
+    val overlayScrub = rememberShownScrub(scrub) { stateHolder.value.overlayVisible }
+    val flashScrub = rememberShownScrub(scrub) { !stateHolder.value.overlayVisible && seekFlash > 0 }
+    // progressive-seek §3.3 rule 6: a modal taking over cancels the gesture; losing the window commits it (Desktop
+    // may never deliver the KeyUp).
+    val modals = LocalModalOpen.current
+    actions.modalOpen = { modals.isOpen }
+    LaunchedEffect(actions, modals) { snapshotFlow { modals.isOpen }.collect { if (it) actions.cancelGesture() } }
+    val window = LocalWindowInfo.current
+    LaunchedEffect(actions, window) {
+        snapshotFlow { window.isWindowFocused }.collect { if (!it) actions.onWindowFocusLost() }
+    }
 
     // The root's preview handler sees every key first, in every state. When the overlay opens, play/pause takes focus
     // (TV remote first). A hide leaves focus where it is (tv-performance F4): the hidden overlay is not placed, so
     // moving focus out of it would only run an invisible focus-ring animation, i.e. frames drawn over the video.
     // With nothing in the player focused (or on an error), the root takes focus.
-    val playerHasFocus = remember { BooleanArray(1) }
+    val playerHasFocus = remember { BooleanArray(2) }
     LaunchedEffect(state.overlayVisible, state.menu, state.error) {
         // After (re-)entering composition the targets attach only once this frame is applied.
         withFrameNanos { }
@@ -131,7 +150,12 @@ public fun PlayerScreen(
             .background(Color.Black)
             .testTag(PlayerTags.ROOT)
             .onPreviewKeyEvent(keys::onKeyEvent)
-            .onFocusChanged { playerHasFocus[0] = it.hasFocus }
+            .onFocusChanged {
+                playerHasFocus[0] = it.hasFocus
+                // Focus moved from the root to another element of the player (or away): commit (§3.3 rule 6).
+                if (playerHasFocus[1] && !it.isFocused) actions.onGestureFocusLost()
+                playerHasFocus[1] = it.isFocused
+            }
             .focusRequester(rootFocus)
             .focusable()
             .pointerInput(actions) { detectPlayerTaps(stateHolder, actions) }
@@ -146,6 +170,9 @@ public fun PlayerScreen(
                 state = state,
                 progress = progress,
                 flashProgress = flashProgress,
+                overlayScrub = overlayScrub,
+                flashScrub = flashScrub,
+                scrubbing = scrubbing,
                 actions = actions,
                 playPauseFocus = playPauseFocus,
                 seekFlash = seekFlash,
@@ -189,6 +216,9 @@ private fun BoxScope.PlayingLayers(
     state: PlayerUiState,
     progress: State<PlaybackProgress>,
     flashProgress: State<PlaybackProgress>,
+    overlayScrub: State<SeekScrub?>,
+    flashScrub: State<SeekScrub?>,
+    scrubbing: Boolean,
     actions: PlayerActions,
     playPauseFocus: FocusRequester,
     seekFlash: Int,
@@ -212,20 +242,24 @@ private fun BoxScope.PlayingLayers(
     val overlayState = rememberEqual(state.copy(overlayVisible = true))
     val flashShown = !visible && seekFlash > 0
     Box(Modifier.matchParentSize().then(if (flashShown) Modifier else HiddenOverlay)) {
-        SeekFlash(overlayState, flashProgress, seekFlash, flashShown, obstacles, onSeekFlashDone)
+        CompositionLocalProvider(LocalSeekScrub provides flashScrub) {
+            SeekFlash(overlayState, flashProgress, seekFlash, flashShown, scrubbing, obstacles, onSeekFlashDone)
+        }
     }
     val hooks = remember(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen) {
         OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen)
     }
     Box(Modifier.matchParentSize().then(if (visible) Modifier else HiddenOverlay)) {
-        Overlay(
-            state = overlayState,
-            progress = progress,
-            actions = actions,
-            playPauseFocus = playPauseFocus,
-            hooks = hooks,
-            obstacles = obstacles,
-        )
+        CompositionLocalProvider(LocalSeekScrub provides overlayScrub) {
+            Overlay(
+                state = overlayState,
+                progress = progress,
+                actions = actions,
+                playPauseFocus = playPauseFocus,
+                hooks = hooks,
+                obstacles = obstacles,
+            )
+        }
     }
     resumedMessage?.let { ResumedMessage(it) }
     SidePrompts(state, actions, obstacles)
@@ -252,7 +286,7 @@ private fun <T> rememberEqual(value: T): T {
 }
 
 /** The hidden overlay: no semantics, and its content is neither measured nor placed (so not drawn or focusable). */
-private val HiddenOverlay = Modifier.clearAndSetSemantics {}.layout { _, constraints ->
+internal val HiddenOverlay = Modifier.clearAndSetSemantics {}.layout { _, constraints ->
     layout(constraints.minWidth, constraints.minHeight) {}
 }
 
@@ -275,6 +309,13 @@ internal class PlayerActions(
 ) {
     var onBack: () -> Unit = {}
 
+    /** True while a dialog, sheet or the pairing prompt is shown (`LocalModalOpen`). */
+    var modalOpen: () -> Boolean = { false }
+
+    /** Seek keys currently down (a KeyDown of one of them is an auto-repeat) and the gesture's latest key. */
+    private val seekKeysDown = mutableSetOf<Key>()
+    private var gestureKey: Key? = null
+
     fun activity() = viewModel.onUserActivity()
 
     fun withActivity(block: () -> Unit): () -> Unit = {
@@ -285,6 +326,45 @@ internal class PlayerActions(
     fun seekHidden(forward: Boolean) {
         viewModel.seekBy(if (forward) PlayerViewModel.SeekStep else -PlayerViewModel.SeekStep)
         onSeekFlash()
+    }
+
+    /**
+     * A seek key went down (progressive-seek §3.3): starts or turns the gesture; an auto-repeat is ignored. [flash]
+     * shows `SEEK_FLASH` (the hidden-overlay inputs).
+     */
+    fun seekKeyDown(key: Key, forward: Boolean, flash: Boolean = true) {
+        if (!seekKeysDown.add(key)) return
+        gestureKey = key
+        viewModel.seekPress(forward)
+        if (flash) onSeekFlash()
+    }
+
+    /** A key went up: commits when it is the gesture's latest key. True when it was a seek key (consume it). */
+    fun seekKeyUp(key: Key): Boolean {
+        if (!seekKeysDown.remove(key)) return false
+        if (gestureKey == key) commitGesture()
+        return true
+    }
+
+    /** Commits the gesture as on release; the keys still down then do nothing until they are pressed again. */
+    fun commitGesture() {
+        gestureKey = null
+        viewModel.seekRelease()
+    }
+
+    fun cancelGesture() = viewModel.cancelScrub()
+
+    /** Focus left the gesture's element: commit, unless a modal took it (then the user chose no target). */
+    fun onGestureFocusLost() {
+        if (viewModel.scrub.value == null) return
+        if (modalOpen()) cancelGesture() else commitGesture()
+    }
+
+    /** The window lost focus: commit, and forget the keys (their KeyUp may never arrive). */
+    fun onWindowFocusLost() {
+        if (viewModel.scrub.value != null && !modalOpen()) commitGesture()
+        seekKeysDown.clear()
+        gestureKey = null
     }
 
     fun toggleFullscreen() {
@@ -298,37 +378,66 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
     private val consumedDown = mutableSetOf<Key>()
 
     /**
+     * A Back press cancelled a seek gesture on its KeyDown (progressive-seek §3.3 rule 5): the rest of that press (its
+     * KeyUp, or the platform Back an Android 16+ device delivers between KeyDown and KeyUp) does nothing else. State,
+     * so the screen's Back step stays enabled until the press is over.
+     */
+    private var backCancelled by mutableStateOf(false)
+
+    /**
      * Back/`Esc` act on KeyUp after this handler saw the matching KeyDown, so a held key (remote auto-repeat sends
      * repeated KeyDowns) leaves the player once instead of walking the back stack (§3.7.4).
      */
     fun onKeyEvent(event: KeyEvent): Boolean = when (event.type) {
         KeyEventType.KeyDown -> when {
             event.key.isBackKey() -> {
-                consumedDown += event.key
+                if (consumedDown.add(event.key) && actions.viewModel.scrub.value != null) {
+                    actions.cancelGesture()
+                    backCancelled = true
+                }
                 true
             }
             else -> onKeyDown(event.key).also { if (it) consumedDown += event.key }
         }
-        KeyEventType.KeyUp -> consumedDown.remove(event.key).also { down ->
-            if (down && event.key.isBackKey()) onBackKey(state.value)
+        KeyEventType.KeyUp -> {
+            val down = consumedDown.remove(event.key)
+            if (down && event.key.isBackKey()) {
+                if (backCancelled) backCancelled = false else onBackKey(state.value)
+            }
+            actions.seekKeyUp(event.key) || down
         }
         else -> false
     }
 
     private fun Key.isBackKey(): Boolean = this == Key.Back || this == Key.Escape
 
-    /** True when Back would act inside the player (menu, overlay, fullscreen) instead of leaving it. */
-    fun hasBackStep(s: PlayerUiState, isFullscreen: Boolean): Boolean =
-        s.menu != null || (s.overlayVisible && s.error == null) || isFullscreen
+    /**
+     * True when Back would act inside the player (seek gesture, menu, overlay, fullscreen) instead of leaving it.
+     * [scrubbing]: a seek gesture is active.
+     */
+    fun hasBackStep(s: PlayerUiState, isFullscreen: Boolean, scrubbing: Boolean = false): Boolean =
+        scrubbing || backCancelled || s.menu != null || (s.overlayVisible && s.error == null) || isFullscreen
 
-    /** A platform Back that did not arrive as a key event: the same order as Back/`Esc` (§3.7.4). */
-    fun onBack() = onBackKey(state.value)
+    /**
+     * A platform Back that did not arrive as a key event: the same order as Back/`Esc` (§3.7.4). An active seek
+     * gesture is only cancelled (progressive-seek §3.3 rule 5); the same press's KeyDown having done so already, it
+     * does nothing.
+     */
+    fun onBack() {
+        when {
+            backCancelled -> backCancelled = false
+            actions.viewModel.scrub.value != null -> actions.cancelGesture()
+            else -> onBackKey(state.value)
+        }
+    }
 
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
     private fun onKeyDown(key: Key): Boolean {
         val s = state.value
         val vm = actions.viewModel
         val menuOpen = s.menu != null
+        // progressive-seek §3.3 rule 5: any other key of the table commits the gesture first, then acts as usual.
+        if (key in CommitKeys && vm.scrub.value != null) actions.commitGesture()
         when (key) {
             Key.MediaPlayPause, Key.Spacebar, Key.K -> {
                 vm.onUserActivity()
@@ -350,11 +459,11 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
         }
         when (key) {
             Key.MediaFastForward, Key.L -> {
-                actions.seekHidden(forward = true)
+                actions.seekKeyDown(key, forward = true)
                 return true
             }
             Key.MediaRewind, Key.J -> {
-                actions.seekHidden(forward = false)
+                actions.seekKeyDown(key, forward = false)
                 return true
             }
             Key.MediaNext -> {
@@ -369,8 +478,8 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
         if (s.error != null) return false
         if (!s.overlayVisible) {
             when (key) {
-                Key.DirectionLeft -> actions.seekHidden(forward = false)
-                Key.DirectionRight -> actions.seekHidden(forward = true)
+                Key.DirectionLeft -> actions.seekKeyDown(key, forward = false)
+                Key.DirectionRight -> actions.seekKeyDown(key, forward = true)
                 Key.DirectionUp, Key.DirectionDown, Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
                     vm.onUserActivity()
                 else -> return false
@@ -429,6 +538,12 @@ private suspend fun PointerInputScope.detectMouseMoves(actions: PlayerActions) {
     }
 }
 
+/** Keys of the §3.7.4 table that commit an active seek gesture before acting (progressive-seek §3.3 rule 5). */
+private val CommitKeys = setOf(
+    Key.MediaPlayPause, Key.Spacebar, Key.K, Key.MediaPlay, Key.MediaPause, Key.MediaNext, Key.F,
+    Key.DirectionUp, Key.DirectionDown, Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
+)
+
 internal object PlayerTags {
     const val ROOT = "player_root"
     const val LOADING = "player_loading"
@@ -449,6 +564,7 @@ internal object PlayerTags {
     const val LIVE = "player_live"
     const val SEEK_BAR = "player_seek_bar"
     const val SEEK_FLASH = "player_seek_flash"
+    const val SEEK_DELTA = "player_seek_delta"
     const val TIME = "player_time"
     const val CUES = "player_cues"
     const val SKIP = "player_skip"

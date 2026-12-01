@@ -252,8 +252,13 @@
     <string name="player_key_back">BACK</string>
     <string name="player_hint_select">Select</string>
     <string name="player_hint_move">Move</string>
-    <string name="player_hint_seek">Seek %1$d s</string>
+    <string name="player_hint_seek_hold">Seek, hold to speed up</string>
     <string name="player_hint_hide">Hide controls</string>
+    <!-- progressive-seek §3.7: the seek delta pill -->
+    <string name="player_seek_delta_forward">Seek forward %1$s</string>
+    <string name="player_seek_delta_back">Seek back %1$s</string>
+    <string name="player_seek_step_seconds">%1$d s</string>
+    <string name="player_seek_step_minutes">%1$d min</string>
     <string name="segment_sponsor">sponsor</string>
     <string name="segment_self_promo">self-promotion</string>
     <string name="segment_interaction">interaction reminder</string>

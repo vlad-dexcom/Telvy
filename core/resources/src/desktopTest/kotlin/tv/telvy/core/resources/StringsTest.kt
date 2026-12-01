@@ -219,7 +219,7 @@ class StringsTest {
 
     /** player-overlay-restyle AC-20: the TV key-hint strings (§3.11) exist in en and ru with the spec's texts. */
     @Test
-    fun overlayRestyleAc20KeyHintStringsInEnAndRu() {
+    fun overlayRestyleAc20KeyHintStringsInEnAndRu() { // also progressive-seek AC-14
         val en = mapOf(
             Res.string.player_key_ok to "OK",
             Res.string.player_key_back to "BACK",
@@ -236,10 +236,25 @@ class StringsTest {
         )
         en.forEach { (key, text) -> assertEquals(text, withLocale(Locale.ENGLISH) { getString(key) }) }
         ru.forEach { (key, text) -> assertEquals(text, withLocale(Locale.forLanguageTag("ru")) { getString(key) }) }
-        assertEquals("Seek 10 s", withLocale(Locale.ENGLISH) { getString(Res.string.player_hint_seek, 10) })
-        assertEquals(
-            "Перемотка на 10 с",
-            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.player_hint_seek, 10) },
+
+        // progressive-seek AC-13/AC-14: the seek-bar hint and the seek delta pill.
+        val ruLocale = Locale.forLanguageTag("ru")
+        val seek = listOf(
+            Triple(Res.string.player_hint_seek_hold, "Seek, hold to speed up", "Перемотка, удерживайте для ускорения"),
+            Triple(Res.string.player_seek_delta_forward, "Seek forward 4:30", "Перемотка вперёд на 4:30"),
+            Triple(Res.string.player_seek_delta_back, "Seek back 4:30", "Перемотка назад на 4:30"),
         )
+        seek.forEach { (key, enText, ruText) ->
+            assertEquals(enText, withLocale(Locale.ENGLISH) { getString(key, "4:30") })
+            assertEquals(ruText, withLocale(ruLocale) { getString(key, "4:30") })
+        }
+        val units = listOf(
+            Triple(Res.string.player_seek_step_seconds, "30 s", "30 с"),
+            Triple(Res.string.player_seek_step_minutes, "30 min", "30 мин"),
+        )
+        units.forEach { (key, enText, ruText) ->
+            assertEquals(enText, withLocale(Locale.ENGLISH) { getString(key, 30) })
+            assertEquals(ruText, withLocale(ruLocale) { getString(key, 30) })
+        }
     }
 }

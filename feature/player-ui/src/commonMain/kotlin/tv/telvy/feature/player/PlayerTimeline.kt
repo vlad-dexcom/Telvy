@@ -39,9 +39,10 @@ import kotlin.time.Duration
  * [thumb], the thumb. The track is [TrackThin] thick, [TrackThick] while [active] (focused) or pressed; the change
  * animates in the draw phase only ([TelvyTheme.motion]) and snaps under reduced motion. [onSeek] gets a 0..1 fraction.
  * [progress] is read in the draw phase (and, rounded to whole percent, for the semantics), so a progress tick redraws
- * the bar without recomposing it (tv-performance AC-20).
+ * the bar without recomposing it (tv-performance AC-20). During a seek gesture ([LocalSeekScrub]) the played range and
+ * the thumb are at the preview target, with a faint marker at the real position while holding (progressive-seek §3.7).
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun TimelineBar(
     state: PlayerUiState,
@@ -53,8 +54,9 @@ internal fun TimelineBar(
 ) {
     val isLive = state.player.isLive
     val live by rememberUpdatedState(isLive)
-    val percent by remember(progress) {
-        derivedStateOf { (playedFraction(progress.value, live) * Percent).roundToInt() }
+    val scrub = LocalSeekScrub.current
+    val percent by remember(progress, scrub) {
+        derivedStateOf { (playedFraction(progress.value, scrub.value, live) * Percent).roundToInt() }
     }
     val colors = TelvyTheme.colors
     val motion = TelvyTheme.motion
@@ -98,7 +100,7 @@ internal fun TimelineBar(
             val p = progress.value
             val geometry = timelineGeometry(
                 size.width,
-                p.position,
+                scrub.value?.target ?: p.position,
                 p.bufferedPosition,
                 p.duration,
                 state.segments,
@@ -106,12 +108,27 @@ internal fun TimelineBar(
                 isLive,
             )
             drawTimeline(geometry, layers, t, thumb && geometry.showThumb)
+            if (scrub.value?.holding == true && !isLive) {
+                drawPositionMarker(p, colors.onScrim.copy(alpha = MarkerAlpha), t)
+            }
         }
     }
 }
 
-private fun playedFraction(progress: PlaybackProgress, isLive: Boolean): Float =
-    progress.duration?.takeIf { it > Duration.ZERO && !isLive }?.let { fraction(progress.position, it) } ?: 0f
+private fun playedFraction(progress: PlaybackProgress, scrub: SeekScrub?, isLive: Boolean): Float =
+    progress.duration?.takeIf { it > Duration.ZERO && !isLive }
+        ?.let { fraction(scrub?.target ?: progress.position, it) } ?: 0f
+
+/** The faint marker at the real playback position while a hold scrubs elsewhere (progressive-seek §3.7). */
+private fun DrawScope.drawPositionMarker(progress: PlaybackProgress, color: Color, growth: Float) {
+    val duration = progress.duration?.takeIf { it > Duration.ZERO } ?: return
+    val fraction = fraction(progress.position, duration)
+    val thickness = lerp(TrackThin.toPx(), TrackThick.toPx(), growth)
+    val width = MarkerWidth.toPx()
+    val height = thickness + MarkerOverhang.toPx() * 2
+    val x = (size.width * fraction - width / 2).coerceIn(0f, (size.width - width).coerceAtLeast(0f))
+    drawRect(color, Offset(x, (size.height - height) / 2), Size(width, height))
+}
 
 private class TimelineColors(
     val track: Color,
@@ -166,4 +183,7 @@ private val ThumbSmall = 12.dp
 private val ThumbLarge = 16.dp
 private val ThumbDot = 6.dp
 private const val BufferedAlpha = 0.4f
+private const val MarkerAlpha = 0.6f
+private val MarkerWidth = 2.dp
+private val MarkerOverhang = 2.dp
 private const val Percent = 100f

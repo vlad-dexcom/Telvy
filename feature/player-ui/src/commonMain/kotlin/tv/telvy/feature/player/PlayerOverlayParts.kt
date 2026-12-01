@@ -49,7 +49,7 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.player_hint_hide
 import tv.telvy.core.resources.player_hint_move
-import tv.telvy.core.resources.player_hint_seek
+import tv.telvy.core.resources.player_hint_seek_hold
 import tv.telvy.core.resources.player_hint_select
 import tv.telvy.core.resources.player_key_back
 import tv.telvy.core.resources.player_key_ok
@@ -125,8 +125,7 @@ internal fun KeyHintsBar(seekBarFocused: Boolean, modifier: Modifier = Modifier)
     // A null key is the ◀ ▶ cap, drawn with icons (the glyphs fall back to emoji on some fonts).
     val hints = buildList<Pair<String?, String>> {
         if (seekBarFocused) {
-            val seconds = PlayerViewModel.SeekStep.inWholeSeconds.toInt()
-            add(null to stringResource(Res.string.player_hint_seek, seconds))
+            add(null to stringResource(Res.string.player_hint_seek_hold))
         } else {
             add(ok to stringResource(Res.string.player_hint_select))
             add(null to stringResource(Res.string.player_hint_move))
