@@ -4,6 +4,7 @@ package tv.telvy.data.youtube.testing
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -13,14 +14,13 @@ import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.testing.Fixtures
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
-import kotlinx.coroutines.flow.first
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.ContinueWatchingState
-import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.api.HomeFeed
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page

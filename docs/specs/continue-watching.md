@@ -153,11 +153,17 @@ two shapes SmartTube handles, `TileItem.java`/`VideoItem.java`):
 1. `tileRenderer.menu.menuRenderer.items[*].menuServiceItemRenderer.serviceEndpoint.feedbackEndpoint.feedbackToken`;
 2. `tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer.items[*]` (same item path);
 3. for a web-shaped item (`videoRenderer`, if a fixture shows one): `videoRenderer.menu.menuRenderer.items[*]…`.
+   *Not implemented in PR-C1:* the TV parser maps no `videoRenderer` items and no response shows one.
 
-- A menu item counts only if it is **identified as the remove-from-history action**: its `icon.iconType` is in
-  `HistoryRemovalIcons` (initially `{"DELETE", "REMOVE"}`, the icons SmartTube's and YouTube's history menus use;
-  a source constant, updated only from recorded responses, §7 decision 10). Feedback tokens of other menu items ("Not
-  interested", etc.) are ignored, even when they are the only ones.
+- A menu item counts only if it is **identified as the remove-from-history action**: either its `icon.iconType` is
+  in `HistoryRemovalIcons` (initially `{"DELETE", "REMOVE"}`, the icons SmartTube's and YouTube's history menus use;
+  a source constant, updated only from recorded responses, §7 decision 10), **or** it has no icon and its
+  `feedbackEndpoint.uiActions.hideEnclosingContainer` is `true`. The second rule matches the real TV `FEhistory`
+  (checked 2026-12-01, §7 decision 10): the entry sits at path 2 and has no icon. Feedback items with any other icon
+  ("Not interested", etc.) are ignored, even when they are the only ones. *Residual risk:* a future icon-less feedback
+  item that also hides the tile (e.g. an icon-less "Not interested") would be accepted when it is the tile's only
+  identified item; next to the real entry it gives two distinct tokens and so `null` (fail closed). Menu text is
+  localized and is never matched.
 - Exactly one distinct token from identified items → it is the removal token. Zero, or more than one distinct
   token → `removal = null`, plus a debug log that names only the renderer type. It fails closed: a wrong token must
   never be sent.
@@ -190,14 +196,20 @@ remembered feed-tile progress of (account, video) (innertube §8 note 6), so the
 endpoint name and status only (innertube AC-30 extended).
 
 **Fixtures.** The synthetic `history` fixture (generator script, innertube §8 note 1) gains: tiles with the token in
-`menu`, tiles with it in `onLongPressCommand`, a tile with two distinct identified tokens, a tile whose only
-feedback item has another icon (e.g. `NOT_INTERESTED`), a tile with an invalid token, a tile without a menu. New synthetic scenarios `history-remove` (processed), `history-remove-unprocessed`
+`menu`, tiles with it in `onLongPressCommand`, a tile in the real TV shape (no icon, `hideEnclosingContainer`, next
+to Play and Watch later entries), a tile with two distinct identified tokens, a tile whose only
+feedback item has another icon (e.g. `NOT_INTERESTED`), a tile with an invalid token, an icon-less feedback item
+that does not hide the tile, a tile without a menu, and a continuation (scenario `history-continuation`, one
+real-shaped tile). `subscriptions`, `playlist-wl` and the home fixtures gain history-shaped menus (AC-1: other methods
+ignore them). New synthetic scenarios `history-remove` (processed), `history-remove-unprocessed`
 (`isProcessed: false`) and `history-remove-error` (a 2xx `error` body). Tokens are synthetic (`synthFeedbackN…`).
 A recording with a real account is not committed (innertube §7 decision 11).
 
 **`:data:youtube-testing`.** `FakeAuthenticatedYouTube` gains `removeFromHistoryResult` and records
-`"removeFromHistory"` in `calls` (never the token). `AuthenticatedYouTubeContract` adds: signed out → `AuthRequired`
-and no request; a `HistoryRemoval` from another account → `AuthRequired(NotSignedIn)`, no request.
+`"removeFromHistory(<video>)"` in `calls` (never the token; the received removals are in a separate `removals` list).
+`AuthenticatedYouTubeContract` adds: signed out → `AuthRequired` and no request; a `HistoryRemoval` from another
+account (supplied by the implementation through the open `removalOfAnotherAccount()`) → `AuthRequired(NotSignedIn)`,
+no request.
 `FakeContinueWatchingSource` (settable state flow, recorded `refresh`/`remove` calls, settable remove result) is
 added for Home tests.
 
@@ -226,15 +238,21 @@ public class DefaultContinueWatching(
     scope: CoroutineScope,                           // the app scope
 ) : ContinueWatchingSource
 
+/** One finished recording of [video] by [owner]; toString() prints neither the video nor the account. */
+public data class RecordingFinished(val owner: HistoryOwner, val video: VideoId)
+
 /** In-process signal between DefaultPlaybackHistory and DefaultContinueWatching (one instance, libraryModule). */
 public class HistoryChanges {
     /** Emitted after a recording's last local write and, when signed in, after WatchSession.finish returned. */
-    public val recordingFinished: SharedFlow<HistoryOwner>
+    public val recordingFinished: SharedFlow<RecordingFinished>
 }
 ```
 
+The event carries the video (user decision in PR-C1, 2026-12-01): the pending rule of step 3 needs to know which
+video finished.
+
 `DefaultPlaybackHistory` gets `changes: HistoryChanges` (a new constructor parameter with a default instance, so
-existing tests compile) and emits `recordingFinished(owner)` at the end of each recording that wrote anything, including when
+existing tests compile) and emits `RecordingFinished(owner, video)` at the end of each recording that wrote anything, including when
 `finish` sent nothing to the account.
 
 **Rule U — unfinished** (normative; the same constants as `DefaultPlaybackHistory.Companion`, no copies):
@@ -280,7 +298,8 @@ that requested it, and `Ready.accountId` names that identity.
 - Account with `removal == null` (a local-only item, step 3): one `history()` fetch first; if the video now has a
   removal, continue as above; otherwise `Failure(Unavailable(Unsupported))` and nothing changes.
 - After a successful removal the video is **suppressed** for that identity in this process until a new recording
-  of it starts, so an eventually consistent history response cannot bring it back. The next emission no longer
+  of it starts (a local row of the video written after the removal: a recording writes its first row at its start),
+  so an eventually consistent history response cannot bring it back. The next emission no longer
   contains it.
 - Concurrent removals of the same video are serialised; a second one after success returns `Success` without a
   request.
@@ -647,3 +666,9 @@ Further decisions (proposals accepted, and the open questions of the spec PR ans
     and synthetic fixtures and stay a **manual check** on the user's real account (§4.3); the implementation may
     inspect one real response locally, without committing it. If the real TV history has no per-item feedback
     token, PR-C1 reports back before switching to another client (web `FEhistory`) for the removal.
+    *Result (PR-C1, 2026-12-01, the user's account on a phone, a temporary uncommitted diagnostic that logged only key
+    shapes):* every video tile of the TV `FEhistory` carries exactly one feedback token, at path 2
+    (`onLongPressCommand`), 98 characters within the allowed set, but its menu item has **no icon**; the feedback
+    endpoint has `uiActions.hideEnclosingContainer: true` and a toast action. The coordinator approved the icon-less
+    rule of §3.2. One real removal of a video the user chose returned `isProcessed: true`, and the user confirmed the
+    video was gone from the YouTube history. The TV client stays; no web `FEhistory` is needed.

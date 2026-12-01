@@ -87,7 +87,8 @@ public class DefaultContinueWatching(
         val pending: Map<VideoId, Instant> = emptyMap(),
     )
 
-    private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val refreshes =
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val session = MutableStateFlow<Session?>(null)
 
     /** Removed videos per owner with the removal time, for this process (§3.4 "Removal"). */
@@ -130,12 +131,16 @@ public class DefaultContinueWatching(
 
     // ---- Guest
 
-    private fun guest(): Flow<ContinueWatchingState> = combine(local.observe(HistoryOwner.Guest, LOCAL_ROWS), suppressed) { rows, removed ->
-        val hidden = removed[HistoryOwner.Guest].orEmpty()
+    private fun guest(): Flow<ContinueWatchingState> =
+        combine(local.observe(HistoryOwner.Guest, LOCAL_ROWS), suppressed) { rows, removed ->
+            guestItems(rows, removed[HistoryOwner.Guest].orEmpty())
+        }
+
+    private fun guestItems(rows: List<LocalWatchEntry>, hidden: Map<VideoId, Instant>): ContinueWatchingState {
         val items = rows.sortedByDescending { it.updatedAt }
             .filterNot { row -> hidden[row.video]?.let { row.updatedAt <= it } == true }
             .mapNotNull { row -> row.toItem(row.video(), removal = null) }
-        ContinueWatchingState.Ready(null, items)
+        return ContinueWatchingState.Ready(null, items)
     }
 
     // ---- Signed-in account
@@ -163,27 +168,34 @@ public class DefaultContinueWatching(
     /** One `history()` load for [accountId]; applied only while that identity is still shown. */
     private suspend fun fetch(accountId: String): AppResult<List<FeedEntry>> {
         val start = clock.now()
-        val result = quietly { youtube().history() }
-        if (result is AppResult.Success) {
-            val items = result.value.items
-            val listed = items.mapNotNullTo(mutableSetOf()) { (it.item as? ContentItem.VideoItem)?.video?.id }
-            updateSession(accountId) { current ->
-                // A video stops being pending once a fetch that started after its recording finished lists it.
-                val pending = current.pending.filterNot { (video, finishedAt) -> video in listed && finishedAt <= start }
-                current.copy(page = items, pageStart = start, error = null, pending = pending)
+        return when (val result = quietly { youtube().history() }) {
+            is AppResult.Success -> {
+                applyPage(accountId, result.value.items, start)
+                AppResult.Success(result.value.items)
             }
-            return AppResult.Success(items)
+            is AppResult.Failure -> {
+                applyFailure(accountId, result.error)
+                result
+            }
         }
-        val error = (result as AppResult.Failure).error
+    }
+
+    private fun applyPage(accountId: String, items: List<FeedEntry>, start: Instant) {
+        val listed = items.mapNotNullTo(mutableSetOf()) { (it.item as? ContentItem.VideoItem)?.video?.id }
+        updateSession(accountId) { current ->
+            // A video stops being pending once a fetch that started after its recording finished lists it.
+            val pending = current.pending.filterNot { (video, finishedAt) -> video in listed && finishedAt <= start }
+            current.copy(page = items, pageStart = start, error = null, pending = pending)
+        }
+    }
+
+    private suspend fun applyFailure(accountId: String, error: AppError) {
         // An identity change ends this load: the change handler shows the new identity.
-        if (error is AppError.AuthRequired && error.reason == AuthRequiredReason.NotSignedIn &&
+        val switched = error is AppError.AuthRequired && error.reason == AuthRequiredReason.NotSignedIn &&
             activeAccountId() != accountId
-        ) {
-            return result
-        }
+        if (switched) return
         Log.w(TAG) { "History load failed: ${error::class.simpleName}" }
         updateSession(accountId) { current -> if (current.page == null) current.copy(error = error) else current }
-        return result
     }
 
     /** §3.4 step 3: pending videos first, then the server order; rule U; each video at most once. */
@@ -194,40 +206,51 @@ public class DefaultContinueWatching(
     ): ContinueWatchingState {
         val page = state.page ?: return state.error?.let { ContinueWatchingState.Failed(state.accountId, it) }
             ?: ContinueWatchingState.Loading
-        val pageStart = state.pageStart ?: Instant.DISTANT_PAST
         val localByVideo = rows.associateBy { it.video }
         val server = LinkedHashMap<VideoId, FeedEntry>()
         page.forEach { entry ->
             val video = (entry.item as? ContentItem.VideoItem)?.video
             if (video != null && !video.isLive && video.id !in server) server[video.id] = entry
         }
-        fun isRemoved(video: VideoId): Boolean {
-            val removedAt = removed[video] ?: return false
-            // A new recording (a local row written after the removal) brings the video back.
-            val row = localByVideo[video]
-            return row == null || row.updatedAt <= removedAt
-        }
-        val pending = state.pending.keys.mapNotNull { localByVideo[it] }
-            .filterNot { it.isCompleted }
-            .sortedByDescending { it.updatedAt }
-            .mapNotNull { row ->
-                val entry = server[row.video]
-                val video = (entry?.item as? ContentItem.VideoItem)?.video ?: row.video()
-                row.toItem(video, entry?.removal)
-            }
+        val pending = pendingItems(state, localByVideo, server)
         val pendingIds = pending.mapTo(mutableSetOf()) { it.video.id }
-        val fromServer = server.values.mapNotNull { entry ->
-            val video = (entry.item as ContentItem.VideoItem).video
-            if (video.id in pendingIds) return@mapNotNull null
-            val row = localByVideo[video.id]
-            if (row != null && row.updatedAt >= pageStart) {
-                row.toItem(video.copy(duration = row.duration ?: video.duration), entry.removal)
-            } else {
-                entry.progress?.let { progress -> serverItem(video, progress, entry.removal) }
-            }
+        val fromServer = server.values.filter { (it.item as ContentItem.VideoItem).video.id !in pendingIds }
+            .mapNotNull { serverEntryItem(it, localByVideo, state.pageStart ?: Instant.DISTANT_PAST) }
+        val items = (pending + fromServer).filterNot { item ->
+            val removedAt = removed[item.video.id]
+            // A new recording (a local row written after the removal) brings the video back.
+            removedAt != null && localByVideo[item.video.id]?.let { it.updatedAt > removedAt } != true
         }
-        val items = (pending + fromServer).filterNot { isRemoved(it.video.id) }
         return ContinueWatchingState.Ready(state.accountId, items)
+    }
+
+    /** Pending videos, newest local row first, with the server item's video and removal when the page has it. */
+    private fun pendingItems(
+        state: Session,
+        localByVideo: Map<VideoId, LocalWatchEntry>,
+        server: Map<VideoId, FeedEntry>,
+    ): List<ContinueWatchingItem> = state.pending.keys.mapNotNull { localByVideo[it] }
+        .filterNot { it.isCompleted }
+        .sortedByDescending { it.updatedAt }
+        .mapNotNull { row ->
+            val entry = server[row.video]
+            val video = (entry?.item as? ContentItem.VideoItem)?.video ?: row.video()
+            row.toItem(video, entry?.removal)
+        }
+
+    /** The account's local row wins while it is newer than the fetch that returned the page. */
+    private fun serverEntryItem(
+        entry: FeedEntry,
+        localByVideo: Map<VideoId, LocalWatchEntry>,
+        pageStart: Instant,
+    ): ContinueWatchingItem? {
+        val video = (entry.item as ContentItem.VideoItem).video
+        val row = localByVideo[video.id]
+        return if (row != null && row.updatedAt >= pageStart) {
+            row.toItem(video.copy(duration = row.duration ?: video.duration), entry.removal)
+        } else {
+            entry.progress?.let { progress -> serverItem(video, progress, entry.removal) }
+        }
     }
 
     private fun serverItem(video: Video, progress: WatchProgress, removal: HistoryRemoval?): ContinueWatchingItem? {

@@ -110,7 +110,8 @@ class DefaultContinueWatchingTest {
 
     private val List<ContinueWatchingState>.ready get() = assertIs<ContinueWatchingState.Ready>(last())
 
-    private fun ContinueWatchingState.Ready.ids(): List<Int> = items.map { it.video.id.value.trimStart('v', '0').toInt() }
+    private fun ContinueWatchingState.Ready.ids(): List<Int> =
+        items.map { it.video.id.value.trimStart('v', '0').toInt() }
 
     private fun later(by: Duration = 1.seconds) = clock.advanceBy(by)
 

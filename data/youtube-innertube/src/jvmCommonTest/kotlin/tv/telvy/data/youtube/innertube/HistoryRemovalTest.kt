@@ -114,7 +114,8 @@ class HistoryRemovalTest {
         val client = body.getValue("context").jsonObject.getValue("client").jsonObject
         assertEquals(TvClient.NAME, client.getValue("clientName").jsonPrimitive.content)
         assertEquals(TvClient.VERSION, client.getValue("clientVersion").jsonPrimitive.content)
-        assertEquals(listOf("synthFeedback013Real"), body.getValue("feedbackTokens").jsonArray.map { it.jsonPrimitive.content })
+        val tokens = body.getValue("feedbackTokens").jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("synthFeedback013Real"), tokens)
         assertEquals("false", body.getValue("isFeedbackTokenUnencrypted").jsonPrimitive.content)
         assertEquals("false", body.getValue("shouldMerge").jsonPrimitive.content)
         assertEquals(setOf("context", "feedbackTokens", "isFeedbackTokenUnencrypted", "shouldMerge"), body.keys)

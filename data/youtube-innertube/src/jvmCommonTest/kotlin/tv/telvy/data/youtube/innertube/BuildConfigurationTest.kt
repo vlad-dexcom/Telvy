@@ -18,7 +18,13 @@ class BuildConfigurationTest {
         // PlaybackHistory.kt: the playback-history contract added by library §3.1 (pure Kotlin, no new dependency).
         // ContinueWatching.kt: the Continue watching contract added by continue-watching §3.1.
         assertEquals(
-            setOf("AuthenticatedYouTube.kt", "ContinueWatching.kt", "PlaybackHistory.kt", "PoToken.kt", "YouTubeSource.kt"),
+            setOf(
+                "AuthenticatedYouTube.kt",
+                "ContinueWatching.kt",
+                "PlaybackHistory.kt",
+                "PoToken.kt",
+                "YouTubeSource.kt",
+            ),
             apiSources.toSet(),
         )
         val apiBuild = File(root, "data/youtube-api/build.gradle.kts").readText()

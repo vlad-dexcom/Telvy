@@ -107,9 +107,13 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     }
 
     private fun AccountScope.withRemoval(raw: RawHistoryEntry): FeedEntry {
-        val item = raw.entry.item as? ContentItem.VideoItem ?: return raw.entry
-        val token = raw.removalToken ?: return raw.entry
-        return raw.entry.copy(removal = HistoryRemovals.encode(accountId, item.video.id, token))
+        val item = raw.entry.item as? ContentItem.VideoItem
+        val token = raw.removalToken
+        return if (item == null || token == null) {
+            raw.entry
+        } else {
+            raw.entry.copy(removal = HistoryRemovals.encode(accountId, item.video.id, token))
+        }
     }
 
     override suspend fun subscribedChannels(page: PageToken?): AppResult<Page<Channel>> =
@@ -219,16 +223,13 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         }
     }
 
+    @Suppress("ReturnCount")
     override suspend fun removeFromHistory(video: VideoId, removal: HistoryRemoval): AppResult<Unit> {
         // The removal is validated against the account snapshotted here, and the request is pinned to it.
         val accountId = accounts.activeAccountId() ?: return notSignedIn()
-        val token = when (val decoded = HistoryRemovals.decode(removal, accountId, video)) {
-            is HistoryRemovals.Decoded.Ok -> decoded.token
-            HistoryRemovals.Decoded.Malformed, HistoryRemovals.Decoded.OtherVideo ->
-                return AppResult.Failure(AppError.Parsing("feedback: invalid removal"))
-            HistoryRemovals.Decoded.OtherAccount -> return notSignedIn()
-            HistoryRemovals.Decoded.InvalidToken ->
-                return AppResult.Failure(AppError.Security("feedback: invalid removal"))
+        val token = when (val checked = removalToken(removal, accountId, video)) {
+            is AppResult.Success -> checked.value
+            is AppResult.Failure -> return checked
         }
         return mutation(
             Endpoint.Feedback,
@@ -242,6 +243,16 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
             put("shouldMerge", false)
         }.also { if (it is AppResult.Success) progressMemo.forget(accountId, video) }
     }
+
+    /** §3.2: every refusal is decided before any request. */
+    private fun removalToken(removal: HistoryRemoval, accountId: String, video: VideoId): AppResult<String> =
+        when (val decoded = HistoryRemovals.decode(removal, accountId, video)) {
+            is HistoryRemovals.Decoded.Ok -> AppResult.Success(decoded.token)
+            HistoryRemovals.Decoded.Malformed, HistoryRemovals.Decoded.OtherVideo ->
+                AppResult.Failure(AppError.Parsing("feedback: invalid removal"))
+            HistoryRemovals.Decoded.OtherAccount -> notSignedIn()
+            HistoryRemovals.Decoded.InvalidToken -> AppResult.Failure(AppError.Security("feedback: invalid removal"))
+        }
 
     private fun isProcessed(root: JsonObject): Boolean = (root["feedbackResponses"] as? JsonArray).orEmpty()
         .any { it.bool("isProcessed") == true }

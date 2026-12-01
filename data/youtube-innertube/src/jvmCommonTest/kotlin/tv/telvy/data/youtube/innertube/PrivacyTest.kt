@@ -14,6 +14,9 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class PrivacyTest {
+    /** Values of continuation, page-token and feedback-token keys (`"key": "value"`, any spacing). */
+    private val secretValue = Regex(""""(?:continuation|token|feedbackToken)"\s*:\s*"([^"]+)"""")
+
     private val fixtureFiles = FixtureFormat.root.walkTopDown().filter {
         it.isFile && it.name.endsWith(".json.gz")
     }.toList()
@@ -22,7 +25,7 @@ class PrivacyTest {
     private fun fixtureSecrets(): Set<String> {
         val bodies = fixtureFiles.map { FixtureFormat.read(it).body }
         val continuations = bodies.flatMap { body ->
-            Regex(""""(?:continuation|token|feedbackToken)"\s*:\s*"([^"]+)"""").findAll(body).map { it.groupValues[1] }.toList()
+            secretValue.findAll(body).map { it.groupValues[1] }.toList()
         }
         val title = Regex("Synthetic [A-Za-z]+ [A-Za-z]+")
         check(continuations.any { it.startsWith("synthFeedback") }) { "feedback tokens not scanned" }
@@ -35,7 +38,8 @@ class PrivacyTest {
         signIn("a")
         load("recommendations")
         load("subscriptions")
-        load("history", "history-remove", "playlists", "playlist-private", "save-targets", "video-state", "actions", "player")
+        load("history", "history-remove", "playlists", "playlist-private", "save-targets", "video-state", "actions")
+        load("player")
         val youtube = youtube()
         exerciseEverything(youtube)
         // Failures and refreshes are logged too.
@@ -86,7 +90,8 @@ class PrivacyTest {
     fun ac9HomeFixturesAreSyntheticAndCoveredByTheScan() {
         // continue-watching AC-6: the history-removal fixtures too.
         val home = listOf("home-2025", "home-chips", "home-nav", "home-topics", "home-2026", "home-unknown-tiles") +
-            listOf("history", "history-continuation", "history-remove", "history-remove-unprocessed", "history-remove-error")
+            listOf("history", "history-continuation", "history-remove") +
+            listOf("history-remove-unprocessed", "history-remove-error")
         val generator = File("tools/generate_synthetic_fixtures.py").readText()
         home.forEach { scenario ->
             assertTrue("S[\"$scenario\"]" in generator, "$scenario is not generated")
