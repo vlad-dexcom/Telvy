@@ -28,6 +28,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import org.koin.dsl.module
 import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.data.auth.AuthRepository
+import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.ChannelRef
@@ -71,9 +74,17 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
         removal = null,
     )
 
-    private fun ComposeUiTest.launch() {
+    private fun ComposeUiTest.launch(auth: SwitchingAuth? = null) {
         rows.state.value = ContinueWatchingState.Ready(null, (1..4).map(::item))
-        start(module { single<ContinueWatchingSource> { rows } })
+        start(
+            module {
+                single<ContinueWatchingSource> { rows }
+                if (auth != null) {
+                    single<AuthRepository> { auth }
+                    single<AuthenticatedYouTube> { FakeAuthenticatedYouTube() }
+                }
+            },
+        )
         setContent {
             nav = rememberNavController()
             Box(Modifier.requiredSize(1280.dp, 720.dp).onFocusChanged { appHasFocus = it.hasFocus }) {
@@ -145,6 +156,14 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
         }
     }
 
+    /** Signed in: the active account changes outside the picker as well (Home reloads its feed). */
+    private fun ComposeUiTest.switchAccount(auth: SwitchingAuth, random: Random, trace: MutableList<String>) {
+        val next = listOf(AnnaAccount, BorisAccount, null)[random.nextInt(ACCOUNT_CHOICES)]
+        trace += "account=${next?.displayName}"
+        auth.activeAccount.value = next
+        waitForIdle()
+    }
+
     private fun ComposeUiTest.mutateRow(random: Random, trace: MutableList<String>) {
         val current = (rows.state.value as? ContinueWatchingState.Ready)?.items.orEmpty()
         val next = when (random.nextInt(ROW_CHANGES)) {
@@ -159,7 +178,7 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
     }
 
     @Suppress("MagicNumber") // Action weights out of 100.
-    private fun ComposeUiTest.fuzz(seed: Int) {
+    private fun ComposeUiTest.fuzz(seed: Int, auth: SwitchingAuth? = null) {
         val random = Random(seed)
         val trace = mutableListOf("seed=$seed")
         repeat(STEPS_PER_SEED) {
@@ -183,6 +202,7 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
                     trace += "long OK"
                     key(Key.DirectionCenter, long = true)
                 }
+                auth != null && action < 94 -> switchAccount(auth, random, trace)
                 else -> mutateRow(random, trace)
             }
             assertFocusAlive(trace)
@@ -196,7 +216,16 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
         (1..SEEDS).forEach { fuzz(it) }
     }
 
+    /** AC-32 signed in: the drawer's account entry and its picker (a modal layer), account switches. */
+    @Test
+    fun ac32SignedInRandomInputNeverLeavesTheDpadWithoutATarget() = runDesktopComposeUiTest(1280, 720) {
+        val auth = SwitchingAuth()
+        launch(auth)
+        (1..SEEDS).forEach { fuzz(it + SEEDS, auth) }
+    }
+
     private companion object {
+        const val ACCOUNT_CHOICES = 3
         const val SEEDS = 6
         const val STEPS_PER_SEED = 60
         const val ROW_CHANGES = 4
