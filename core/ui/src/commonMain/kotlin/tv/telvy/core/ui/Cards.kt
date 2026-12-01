@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -72,6 +73,9 @@ public enum class CardKind { Video, Playlist, Channel }
  */
 @Composable
 public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Modifier, progress: Float? = null) {
+    LocalRowProbe.current?.let { probe ->
+        SideEffect { probe.cards[video.id.value] = (probe.cards[video.id.value] ?: 0) + 1 }
+    }
     val now = remember { Clock.System.now() }
     val watched = progress?.coerceIn(0f, 1f)?.takeIf { it > 0f }
     // third-party §3.6.3: the DeArrow title and thumbnail when they arrive, the YouTube ones until then.
@@ -255,18 +259,6 @@ private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 internal object VideoCardTags {
     const val PROGRESS: String = "video_card_progress"
 }
-
-/** Card content description: the non-empty [parts] joined by ", ". */
-private fun describe(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString(", ")
-
-private val PositionalArg = Regex("""%(\d+)\$[ds]""")
-
-/**
- * [this] string-resource template with `%N$s`/`%N$d` replaced by [args], as `stringResource(res, *args)` does, so a
- * template resolved in composition can be formatted later inside `semantics {}`.
- */
-internal fun String.withArgs(vararg args: String): String =
-    PositionalArg.replace(this) { args[it.groupValues[1].toInt() - 1] }
 
 @Composable
 private fun separated(first: String, second: String): String = when {

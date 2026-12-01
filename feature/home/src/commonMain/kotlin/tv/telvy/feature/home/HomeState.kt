@@ -15,7 +15,6 @@ import tv.telvy.data.youtube.api.TrendingCategory
 public data class HomeSection(val category: TrendingCategory, val items: PagedList<Video>)
 
 /** A category chip of the personal Home (home-personalized §3.4). */
-@Immutable
 public sealed interface HomeChipUi {
     public data object ForYou : HomeChipUi
 
@@ -37,7 +36,6 @@ public data class PersonalRow(val key: String, val title: String?, val items: Pa
             "error=${items.error?.let { it::class.simpleName }}, endReached=${items.endReached})"
 }
 
-@Immutable
 public data class PersonalHome(
     /** ForYou first, then server chips, then visible topics. */
     val chips: List<HomeChipUi>,

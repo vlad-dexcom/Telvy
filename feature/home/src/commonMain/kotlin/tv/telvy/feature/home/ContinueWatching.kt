@@ -52,7 +52,6 @@ import tv.telvy.core.ui.ContentRow
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.VideoCard
-import tv.telvy.core.ui.rememberContentRowState
 import tv.telvy.core.ui.component.ItemMenu
 import tv.telvy.core.ui.component.ItemMenuAction
 import tv.telvy.core.ui.component.TelvyDialog
@@ -60,6 +59,7 @@ import tv.telvy.core.ui.component.TelvyDialogActions
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.core.ui.component.itemMenu
+import tv.telvy.core.ui.rememberContentRowState
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -204,9 +204,13 @@ internal class HomeFocus {
     }
 }
 
-/** What the rows of one Home composition need to know about the Continue watching row. */
+/**
+ * What the rows of one Home composition need to know about the Continue watching row. Re-created on each Home
+ * composition; a stable data class, so an equal context keeps the rows' and cards' lambdas (tv-performance AC-32).
+ */
 @Suppress("LongParameterList") // A plain holder of the composition's values.
-internal class RowContext(
+@Stable
+internal data class RowContext(
     val row: ContinueWatchingRow?,
     val viewModel: HomeViewModel,
     val ui: ContinueWatchingUi,

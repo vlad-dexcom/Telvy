@@ -1,6 +1,5 @@
 package tv.telvy.core.ui
 
-import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,8 +11,6 @@ import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import kotlin.coroutines.cancellation.CancellationException
 
-/** A page-loaded list; [Immutable] so rows re-created with equal content skip recomposition (tv-performance AC-32). */
-@Immutable
 public data class PagedList<out T>(
     val items: List<T>,
     val isLoading: Boolean,

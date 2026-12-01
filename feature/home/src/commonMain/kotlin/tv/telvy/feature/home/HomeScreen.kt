@@ -133,6 +133,10 @@ public fun HomeScreen(
         feedInitial = !initialFocusDone && row == null && (state.continueWatchingSettled || settleWaitOver),
         onOpenVideo = onOpenVideo,
     )
+    // Remembered: a new holder per composition would re-create every card's click lambda (tv-performance AC-32).
+    val callbacks = remember(onOpenVideo, onOpenChannel, onOpenPlaylist) {
+        Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist)
+    }
     ContinueWatchingFocusEffects(ctx, state)
     Box(modifier.fillMaxSize().testTag(HomeTags.ROOT)) {
         Box(
@@ -152,7 +156,7 @@ public fun HomeScreen(
             when {
                 state.accountLoading -> TelvyLoading(Modifier.testTag(HomeTags.LOADING))
                 personal != null ->
-                    PersonalContent(personal, viewModel, Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist), ctx)
+                    PersonalContent(personal, viewModel, callbacks, ctx)
                 else -> PublicContent(state, viewModel, onOpenVideo, onSignIn, ctx)
             }
         }
