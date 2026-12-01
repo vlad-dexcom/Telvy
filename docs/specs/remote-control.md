@@ -511,7 +511,9 @@ nothing new is exported. `network_security_config` is unchanged (it governs outb
   the end of the remote queue the player ends without autoplay (§7 decision 9). Autoplay at the end of an item plays
   the next queue item at once (no "Up next" countdown, regardless of `AutoplayNext`: the phone's queue decides), and
   the player itself calls `hub.moveTo` for this end-of-video step and for a local "next". The user's own actions on the TV keep working
-  and win: a local D-pad play/pause/seek is applied immediately; the next remote command is applied after it.
+  and win: a local D-pad play/pause/seek is applied immediately; the next remote command is applied after it. A remote
+  command that arrives while a local seek key is held cancels the local preview first ([progressive-seek](progressive-seek.md) §3.3); the status
+  reports the real position, never the preview.
 - `RemoteControlCoordinator` (`:app:shared`, internal) collects `hub.commands` on the main dispatcher:
   `PlayQueue` → `navController.replacePlayer(PlayerRoute(queue.current, queue.playlistId, startMs, remoteQueue =
   true))`; `UpdateQueue` → hub only; `Next`/`Previous` → `replacePlayer` with the neighbour and `hub.moveTo`, or no-op

@@ -187,7 +187,8 @@ sits between them but has no focusable node.
 
 The seek bar keeps its role and contract: it is focusable, Left/Right on it call `seekBy(∓SeekStep)`, a tap/click
 seeks to the fraction, and it exposes `progressBarRangeInfo(played, 0..1)` and the `player_seek_bar` content
-description.
+description. *Amended by [progressive-seek](progressive-seek.md):* Left/Right seek on release, a hold scrubs, and while a gesture is
+active the played range, thumb and `TIME` follow the preview and a `SEEK_DELTA` pill sits above it (§3.7 there).
 
 - **Container**: fixed height `SeekBarHeight = 24 dp` (× 1.25 on TV); the drawn track is vertically centred. Focusing
   the bar changes nothing but the drawing (§1.1 invariant 7).
@@ -280,7 +281,7 @@ AC-31 (computed by the existing `menuEntries`). Only the presentation changes.
 | Focus | Hints |
 |---|---|
 | a control | `OK` Select · `◀ ▶` Move · `BACK` Hide controls |
-| the seek bar | `◀ ▶` Seek 10 s · `BACK` Hide controls |
+| the seek bar | `◀ ▶` Seek, hold to speed up (`player_hint_seek_hold`, [progressive-seek](progressive-seek.md)) · `BACK` Hide controls |
 | a menu is open | hidden |
 
 The bar has `clearAndSetSemantics {}` except one merged `contentDescription` per hint (screen readers read it once),
@@ -459,7 +460,7 @@ one opaque colour.
 ### 4.7 Key hints (TV)
 
 - **AC-17** On TV with the overlay visible and focus on `PLAY_PAUSE`, `KEY_HINTS` shows OK/◀▶/BACK hints with the
-  localized texts; after Down (focus on `SEEK_BAR`) it shows the seek hint ("Seek 10 s") and BACK; with a menu open
+  localized texts; after Down (focus on `SEEK_BAR`) it shows the seek hint ("Seek 10 s"; "Seek, hold to speed up" after [progressive-seek](progressive-seek.md) AC-13) and BACK; with a menu open
   it does not exist; on Desktop and Phone it never exists. `KEY_HINTS` contains no focusable node and never holds
   focus after any sequence of arrow presses. ru strings are used under a ru locale.
 

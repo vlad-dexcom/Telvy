@@ -692,11 +692,11 @@ Back only), because `Playback(UnsupportedFormat)` would wrongly blame the video 
 | Input | Overlay hidden | Overlay visible (no menu) | Menu open |
 |---|---|---|---|
 | Center / Enter | show overlay, focus play/pause | activate focused control | select item |
-| Left / Right | `seekBy(∓SeekStep)` and show the seek bar briefly | move focus (FocusSystem) | move focus |
+| Left / Right | `seekBy(∓SeekStep)` and show the seek bar briefly (a hold scrubs, [progressive-seek](progressive-seek.md) §3.3) | move focus (FocusSystem) | move focus |
 | Up / Down | show overlay | move focus; Down from the controls row focuses the seek bar row | move focus inside the trapped menu |
 | Back / `Esc` (on KeyUp after its KeyDown; auto-repeat ignored) | leave the player (`onBack`) | hide overlay | close menu (submenu → Main → closed) |
 | Media Play/Pause, Play, Pause, Space, `K` | `togglePlayPause`/play/`pause()` | same | same |
-| Media Fast-forward / Rewind, `L` / `J` | `seekBy(±SeekStep)` | same | ignored |
+| Media Fast-forward / Rewind, `L` / `J` | `seekBy(±SeekStep)` (a hold scrubs, [progressive-seek](progressive-seek.md) §3.3) | same | ignored |
 | Media Next | `playUpNext()` if a next video exists | same | ignored |
 | `F` (Desktop), fullscreen button | toggle `FullscreenControl` | same | ignored |
 | Touch tap | toggle overlay | toggle overlay (outside controls) | close menu (outside) |
@@ -707,6 +707,10 @@ The overlay auto-hides after `OverlayTimeout` without input, but only while play
 overlay is a `dpadFocusGroup`. A menu uses `dpadFocusTrap(Up, Down, Left, Right)` with `initialFocus` on the
 selected entry. On TV the overlay opens with focus on play/pause. Key handlers consume only the keys in the table,
 so other keys still reach the FocusSystem.
+
+*Amended by [progressive-seek](progressive-seek.md):* a seek key (Left/Right where they seek, Fast-forward/Rewind, `L`/`J`) seeks on release. A
+tap still sends one `seekBy(±SeekStep)`; a hold moves a preview with an accelerating step and sends one `seekTo` on
+release. Auto-repeats never seek. Live items keep one `seekBy` per press.
 
 #### 3.7.5 Overlay, menus and cues
 
@@ -1185,7 +1189,8 @@ The coordinator decided on behalf of the user: proposals 2–19 were accepted as
     so formatting follows the app's resource languages, and a language added later needs only strings. Language
     names use `java.util.Locale` via `jvmCommonMain` (both targets are JVM).
 16. **Overlay timing and seek step.** *Decision*: auto-hide after 5 s, seek step 10 s, up-next countdown 5 s,
-    constants in `PlayerViewModel.Companion`. They can become settings later.
+    constants in `PlayerViewModel.Companion`. They can become settings later. The 10 s step is the tap step; holding
+    accelerates it ([progressive-seek](progressive-seek.md) §3.1).
 17. **SourceExpired loop protection.** *Decision*: one automatic refresh per 30 s window, then a user-visible error
     with Retry (§3.7.3 step 4), plus a proactive refresh on resume near `expiresAt`.
 18. **Media3 activity-scoped objects** (`Window` for AFR, `MediaSession`, PiP). *Decision*: `:app:shared`
