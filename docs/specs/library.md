@@ -280,7 +280,8 @@ Normative behaviour:
    - **Account writes.** If the user is signed in at start, the recording calls `youtube.startWatchSession(video)`
      once and forwards `onProgress`/`onSeek`/`finish` to the `WatchSession`, which throttles itself (innertube
      §3.3). A failure of `startWatchSession` disables only the account part. Each failure is logged at `Warn`
-     with the error type only.
+     with the error type only (plus the `UnavailableReason` for `Unavailable`, so a server that stops returning
+     `playbackTracking` shows as `Unavailable (Unsupported)` rather than a silent miss).
    - **Identity change.** If, after the snapshot, `activeAccount` differs from it, the recording stops: nothing more is written
      locally or to the account, and `finish` sends nothing. Progress is never attributed to an identity that did not
      start the playback.

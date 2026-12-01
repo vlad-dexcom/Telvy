@@ -174,7 +174,15 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     // ---- Watch history
 
     override suspend fun startWatchSession(video: VideoId): AppResult<WatchSession> = call(Endpoint.Player.path) {
-        post(Endpoint.Player, body { put("videoId", video.value) }).flatMap { root ->
+        val payload = body(player = true) {
+            put("videoId", video.value)
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") {
+                    put("signatureTimestamp", TvClient.Player.signatureTimestamp(clock.now()))
+                }
+            }
+        }
+        post(Endpoint.Player, payload).flatMap { root ->
             if (TvParser.isBotCheck(root)) {
                 return@flatMap AppResult.Failure(AppError.Unavailable(UnavailableReason.BotCheck, "player: bot check"))
             }
@@ -354,7 +362,7 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         val accountId = accounts.activeAccountId() ?: return notSignedIn()
         return locks.withLock(lockKey(accountId)) {
             call(endpoint.path, pinnedAccount = accountId) {
-                post(endpoint, body(payload)).flatMap { root ->
+                post(endpoint, body(extra = payload)).flatMap { root ->
                     if (check(root)) {
                         AppResult.Success(Unit)
                     } else {
@@ -365,13 +373,23 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         }
     }
 
-    private fun body(extra: JsonObjectBuilder.() -> Unit): String {
+    /** The request body; [player] uses the [TvClient.Player] identity (§3.3 "Requests"). */
+    private fun body(player: Boolean = false, extra: JsonObjectBuilder.() -> Unit): String {
         val current = locale
         return buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
                     put("clientName", TvClient.NAME)
-                    put("clientVersion", TvClient.VERSION)
+                    if (player) {
+                        put("clientVersion", TvClient.Player.VERSION)
+                        put("deviceMake", TvClient.Player.DEVICE_MAKE)
+                        put("deviceModel", TvClient.Player.DEVICE_MODEL)
+                        put("osName", TvClient.Player.OS_NAME)
+                        put("osVersion", TvClient.Player.OS_VERSION)
+                        put("userAgent", TvClient.Player.USER_AGENT)
+                    } else {
+                        put("clientVersion", TvClient.VERSION)
+                    }
                     put("hl", youTubeHl(current.language))
                     put("gl", current.country)
                 }

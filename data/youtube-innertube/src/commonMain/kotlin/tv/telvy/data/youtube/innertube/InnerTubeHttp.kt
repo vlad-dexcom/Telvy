@@ -10,6 +10,7 @@ import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.Url
 import io.ktor.http.content.TextContent
@@ -30,12 +31,16 @@ internal class HttpReply(val status: Int, val body: String?)
  * credentials itself: the GoogleAuth plugin of [client] adds `Authorization` for [AuthAccountKey].
  */
 internal class InnerTubeHttp(private val client: HttpClient, private val maxResponseBytes: Long) {
-    /** `POST {BASE_URL}{endpoint}?prettyPrint=false`; read endpoints may be retried by the core-network policy. */
+    /**
+     * `POST {BASE_URL}{endpoint}?prettyPrint=false`; read endpoints may be retried by the core-network policy.
+     * `player` goes out as [TvClient.Player] (its User-Agent must match the body's client identity).
+     */
     suspend fun post(endpoint: Endpoint, accountId: String, json: String): HttpReply = client.prepareRequest {
         method = HttpMethod.Post
         url(TvClient.BASE_URL + endpoint.path)
         parameter("prettyPrint", "false")
         asAccount(accountId)
+        if (endpoint == Endpoint.Player) headers[HttpHeaders.UserAgent] = TvClient.Player.USER_AGENT
         if (endpoint.isRead) retryNonIdempotent()
         setBody(TextContent(json, ContentType.Application.Json))
     }.execute { response ->
