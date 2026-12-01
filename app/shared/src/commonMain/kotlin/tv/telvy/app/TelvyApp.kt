@@ -14,17 +14,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
@@ -46,6 +51,7 @@ import org.koin.mp.KoinPlatform
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
+import tv.telvy.core.designsystem.focus.DpadDirection
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -162,7 +168,7 @@ internal fun TelvyAppContent(
             val content: @Composable () -> Unit = {
                 // Outermost key observer: sees every Back key press first (BackPressTracker).
                 Box(Modifier.fillMaxSize().onPreviewKeyEvent(backPress::onKeyEvent)) {
-                    FallbackFocus(destination, deviceType) {
+                    FallbackFocus(destination, deviceType, contentFocus.requester) {
                         AppChrome(modifier, deviceType, navController, contentFocus, navHost, accounts)
                         accounts?.let {
                             AccountSwitcherLayers(it, chromeShown = destination == null || topLevel != null)
@@ -182,23 +188,74 @@ internal fun TelvyAppContent(
 
 /**
  * Keeps keys flowing when a destination change removes the focused node (e.g. hiding the chrome on a detail route)
- * and the new destination focuses nothing: the app root takes focus, so Back/`Esc` reach their handlers and the
- * first D-pad key enters the content. Not used on phones (touch first).
+ * and the new destination focuses nothing: the app root takes focus, so Back/`Esc` reach their handlers, and a D-pad
+ * key while the root itself is focused enters the content ([content] requester, in the key's direction). Not used on
+ * phones (touch first).
+ *
+ * The root is focusable only while it takes focus here (navigation-restyle §3.7): an unconsumed Back at the start
+ * destination, which Compose on Android turns into `moveFocus(Exit)`, must not park focus on it, but reach the platform
+ * (app-shells §7 decision 5).
  */
 @Composable
-private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, content: @Composable () -> Unit) {
+private fun FallbackFocus(
+    destination: NavDestination?,
+    deviceType: DeviceType,
+    contentRequester: FocusRequester,
+    content: @Composable () -> Unit,
+) {
     val requester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
+    val root = remember { RootFocus() }
     if (deviceType != DeviceType.Phone) {
         LaunchedEffect(destination, hasFocus) {
             if (destination == null || hasFocus) return@LaunchedEffect
             // Give the destination's own initial focus a chance first.
             repeat(FallbackFocusFrames) { withFrameNanos { } }
-            if (!hasFocus) requester.requestFocus()
+            if (!hasFocus) root.take(requester)
         }
     }
-    Box(Modifier.fillMaxSize().focusRequester(requester).onFocusChanged { hasFocus = it.hasFocus }.focusTarget()) {
+    val focusManager = LocalFocusManager.current
+    Box(
+        Modifier.fillMaxSize()
+            .focusRequester(requester)
+            .onFocusChanged {
+                hasFocus = it.hasFocus
+                root.onFocusChanged(it.isFocused)
+            }
+            .onKeyEvent { event -> root.onKeyEvent(event, contentRequester, focusManager) }
+            .focusProperties { canFocus = root.focusable }
+            .focusTarget(),
+    ) {
         content()
+    }
+}
+
+/** UI-thread state of [FallbackFocus]'s root focus target; plain fields, read by focus searches only. */
+internal class RootFocus {
+    /** True only while the root takes focus or holds it itself. */
+    var focusable = false
+        private set
+    private var focused = false
+
+    fun take(requester: FocusRequester) {
+        focusable = true
+        if (!requester.requestFocus()) focusable = false
+    }
+
+    fun onFocusChanged(isFocused: Boolean) {
+        focused = isFocused
+        if (!isFocused) focusable = false
+    }
+
+    /**
+     * While the root itself is focused, a D-pad KeyDown can find no target (a focus search from a focused node only
+     * looks at its siblings), so it enters the content in the key's direction, else any focusable child.
+     */
+    fun onKeyEvent(event: KeyEvent, content: FocusRequester, focusManager: FocusManager): Boolean {
+        val direction = DpadDirection.fromKey(event.key)
+        if (!focused || direction == null || event.type != KeyEventType.KeyDown) return false
+        return runCatching { content.requestFocus(direction.toFocusDirection()) }.getOrDefault(false) ||
+            focusManager.moveFocus(FocusDirection.Enter)
     }
 }
 

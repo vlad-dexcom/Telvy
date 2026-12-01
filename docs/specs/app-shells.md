@@ -125,7 +125,9 @@ top-level (or before the first back-stack entry); other destinations get the who
 and `LocalAdaptiveInfo.contentPadding`, except full-window destinations (`isFullWindow()`, the player), which get
 neither. The selected item takes initial focus only until the chrome is first hidden, so returning from a detail
 route does not steal focus from the destination. On TV/Desktop, if a destination change leaves nothing focused, the
-app root takes focus (`FallbackFocus`), so Back/`Esc` and the first D-pad key still work.
+app root takes focus (`FallbackFocus`), so Back/`Esc` and the first D-pad key still work: while the root itself holds
+focus a D-pad key enters the content, and the root is focusable only then, so an unconsumed `Back` (Compose's
+`moveFocus(Exit)`) never parks focus on it (navigation-restyle §3.7).
 The `NavHost` also registers `SignInRoute` (`:core:navigation`, a non-top-level `@Serializable data object`, no deep
 link per §7 decision 4) → `SignInScreen(koinViewModel<SignInViewModel>(), onSignedIn/onClose = popBackStack())`.
 Nothing navigates to it yet; `settings-feature` adds the entry point (account list → "Add account").

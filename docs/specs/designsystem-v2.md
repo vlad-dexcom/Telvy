@@ -55,7 +55,8 @@ regressions**, by changing the foundation every screen already uses:
   is removed (§7 Q2).
 - New icons (filled variants, navigation icons) — `navigation-restyle` / `cards-and-rows-restyle`.
 - Changing D-pad behaviour: `dpadNavigation`, `dpadFocusGroup`, `dpadFocusTrap`, `initialFocus`, `FocusMemory`,
-  focus order and restore are unchanged. Only how focus is **drawn** changes.
+  focus order and restore are unchanged. Only how focus is **drawn** changes. (The app root's fallback focus and
+  its D-pad safety net live in `:app:shared`, navigation-restyle §3.7; `dpadNavigation` is unchanged by them.)
 - Overscan and window classes: TV overscan stays 48dp × 27dp (designsystem AC-3), not the concept's 56px; size class
   breakpoints stay 600/840dp, not the concept's 768/1200px.
 - Backdrop blur, `Modifier.blur`, haze-style libraries, coloured glow **shadows** (blurred / `Modifier.shadow` /
