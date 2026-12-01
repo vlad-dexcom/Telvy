@@ -65,7 +65,7 @@ public data class AuthAccount(val account: Account, val status: AccountStatus)
 public sealed interface AuthError {
     /** No secure backend (e.g. Linux without Secret Service): sign-in refused, nothing was requested or stored. */
     public data object SecureStorageUnavailable : AuthError
-    public data object TooManyAccounts : AuthError            // limit MAX_ACCOUNTS = 10
+    public data object TooManyAccounts : AuthError            // limit AuthRepository.MAX_ACCOUNTS = 10
     public data object CodeExpired : AuthError                // expires_in elapsed or expired_token
     public data object AccessDenied : AuthError               // user declined (access_denied)
     /** Google rejected the embedded client (invalid_client / unauthorized_client) — needs an app update. */
@@ -113,6 +113,7 @@ public interface AuthRepository {
 
     /** Fails with AppError.Storage for an unknown or ReauthRequired account. */
     public suspend fun switchTo(accountId: String): AppResult<Unit>
+    /** Cannot fail: the guest identity is always available. */
     public suspend fun switchToGuest()
 
     /**
@@ -120,6 +121,11 @@ public interface AuthRepository {
      * If it was the active account, the app becomes guest (no automatic switch to another identity).
      */
     public suspend fun signOut(accountId: String): AppResult<Unit>
+
+    public companion object {
+        // account-switcher: moved here from AuthSession, so Settings and the switcher share one limit.
+        public const val MAX_ACCOUNTS: Int = 10
+    }
 }
 
 /** Added by `library` (spec library §3.9). */

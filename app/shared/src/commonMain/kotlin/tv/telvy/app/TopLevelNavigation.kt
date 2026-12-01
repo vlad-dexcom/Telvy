@@ -107,7 +107,8 @@ internal val TopLevelDestination.selectedIcon: TelvyIcon
  * destinations' selectable group (account-switcher §3.2); the bottom bar never shows it. [accountFocusRequester]
  * focuses it (focus returns there when the picker closes).
  */
-@Suppress("LongParameterList") // Parameters fixed by the spec (navigation-restyle §3.2).
+// Parameters fixed by the specs (navigation-restyle §3.2, account-switcher §3.2); one body for the four layouts.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun TopLevelNavigation(
     layout: NavigationLayout,
@@ -145,20 +146,17 @@ internal fun TopLevelNavigation(
         )
     }
     val ownAccountRequester = remember { FocusRequester() }
-    val accountRequester = accountFocusRequester ?: ownAccountRequester
     // The account entry, then the destinations in their own selectable group (spaced like the items before).
     val items: @Composable () -> Unit = {
         if (account != null) {
-            AccountNavigationItem(
-                state = account,
-                onClick = onAccountClick,
-                onMenu = onAccountMenu,
-                style = style,
-                labelAlpha = if (drawer) drawerState::labelAlpha else FullAlpha,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(accountRequester)
-                    .focusProperties { if (rightTarget != null) right = rightTarget },
+            AccountEntry(
+                account,
+                onAccountClick,
+                onAccountMenu,
+                style,
+                drawerState,
+                Modifier.focusRequester(accountFocusRequester ?: ownAccountRequester),
+                rightTarget,
             )
         }
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
@@ -191,6 +189,29 @@ internal fun TopLevelNavigation(
             items()
         }
     }
+}
+
+@Suppress("LongParameterList") // The entry's state and actions plus the navigation's layout state.
+@Composable
+private fun AccountEntry(
+    account: AccountEntryState,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    style: ItemStyle,
+    drawerState: DrawerState,
+    modifier: Modifier,
+    rightTarget: FocusRequester?,
+) {
+    AccountNavigationItem(
+        state = account,
+        onClick = onClick,
+        onMenu = onMenu,
+        style = style,
+        labelAlpha = if (style == ItemStyle.Drawer) drawerState::labelAlpha else FullAlpha,
+        modifier = modifier
+            .fillMaxWidth()
+            .focusProperties { if (rightTarget != null) right = rightTarget },
+    )
 }
 
 /**

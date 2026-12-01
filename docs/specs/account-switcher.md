@@ -16,7 +16,8 @@ must reference the `AC-n` IDs below in test names or KDoc and in its description
 ## 0. What exists today
 
 - **Several accounts at once are already supported** by the data layer. `AuthRepository` (auth §3.1) keeps up to 10
-  accounts (`MAX_ACCOUNTS`) with their own credentials in `SecureStorage`. It exposes `accounts`, `activeAccount`
+  accounts (`AuthRepository.MAX_ACCOUNTS`, moved into `:data:auth-api` by this task so that `:data:auth`, Settings and
+  the switcher share one constant) with their own credentials in `SecureStorage`. It exposes `accounts`, `activeAccount`
   (`null` = guest) and `loadState`, and has `switchTo(id)`, `switchToGuest()`, `signIn()` (the TV OAuth device flow; the
   new account becomes active) and `signOut(id)`. Switching makes no network request: it rewrites the index, and the
   next authenticated call uses the new account's token (`GoogleAuthConfig.defaultAccountId`).
@@ -33,7 +34,8 @@ must reference the `AC-n` IDs below in test names or KDoc and in its description
   stack shows nothing that belongs to the previous identity, and the back stack is not reset on a switch (§3.6).
 - The navigation chrome shows no account today (navigation-restyle §2 excluded an avatar).
 
-So this task is **UI only**: no change to `:data:auth`, `:data:auth-api` or the storage layout. Size: one
+So this task is **UI only**: no behaviour change in `:data:auth` or `:data:auth-api` and none to the storage layout.
+The only data-layer edits are the shared `MAX_ACCOUNTS` constant and KDoc that `switchToGuest()` cannot fail. Size: one
 implementation PR: a switcher state holder, sheet and switch notice in `:feature:auth`, an account entry in
 `TopLevelNavigation`, the wiring in `TelvyApp`, one additive Settings parameter, two icons, en/ru strings, and tests.
 
@@ -68,7 +70,7 @@ identity stays visible, is written for the new one, or is attributed to it.
 | TV, collapsible drawer | First item of the drawer, **above Home**. Collapsed: avatar only (32 dp, like a TV icon). Expanded: avatar + name (or "Guest"); never the e-mail. |
 | Desktop, NavigationRail (96 dp) | First item of the rail: avatar (24 dp) over the label (name ellipsized, or "Guest"). |
 | Desktop, SideMenu (240 dp) | First item: avatar + name in a row. |
-| Desktop, BottomBar (narrow window) | None (Settings › Accounts only, as on the phone). |
+| Desktop, BottomBar | Desktop never lays out a bottom bar (designsystem §3.1: rail below Expanded width); `TopLevelNavigation` ignores `account` in a bottom bar anyway. |
 | Phone, any layout | None (§7 decision 1). |
 
 Input on the entry:
@@ -145,16 +147,16 @@ public data class AccountPickerState(
     val rows: List<AccountPickerRow>,      // AuthRepository.accounts order
     val guestActive: Boolean,
     val storageUnavailable: Boolean,       // loadState == StorageUnavailable or !isSecureStorageAvailable()
-    val canAddAccount: Boolean,            // !storageUnavailable && accounts.size < MAX_ACCOUNTS (as settings AC-14)
+    val canAddAccount: Boolean,            // !storageUnavailable && accounts.size < AuthRepository.MAX_ACCOUNTS (settings AC-14)
     val switching: Boolean,                // a switch is running: rows ignore selection (AC-6)
-    val error: Boolean,                    // the last picker switch failed: "Couldn't switch the account" notice
+    val error: Boolean,                    // the last picker switchTo failed: "Couldn't switch the account" notice
 )
 
 /** The switch notice (§3.6 rule 5). Holds the display name only, never the e-mail or ID; toString() redacts it. */
 public sealed interface SwitchNotice {
     public data class Switched(val displayName: String?) : SwitchNotice   // null/blank → "Google account"
     public data object SwitchedToGuest : SwitchNotice
-    public data object Failed : SwitchNotice
+    public data object Failed : SwitchNotice                                // only from a cycle switchTo
 }
 
 public sealed interface AccountSwitcherEvent {
@@ -165,9 +167,9 @@ public sealed interface AccountSwitcherEvent {
 }
 
 /**
- * App-scoped state holder for the account entry, the picker and the switch notice. [auth] is resolved lazily on the
- * io dispatcher on the first collection (the SecureStorage init must not run on the main thread or before the first
- * frame, AC-29). Timing (guard, notice duration) uses the view model's coroutine time, so tests use virtual time.
+ * App-scoped state holder for the account entry, the picker and the switch notice. [auth] is resolved on the io
+ * dispatcher in a coroutine started when the view model is created (the SecureStorage init must not run on the main
+ * thread or before the first frame, AC-29). Timing (guard, notice duration) uses the view model's coroutine time, so tests use virtual time.
  */
 public class AccountSwitcherViewModel(
     auth: suspend () -> AuthRepository,
@@ -192,13 +194,15 @@ public class AccountSwitcherViewModel(
     }
 }
 
-/** Round avatar: TelvyImage of [avatarUrl] (YouTube hosts only), else the AccountCircle icon. Decorative. */
+/** Round avatar: TelvyImage of [avatarUrl] (YouTube hosts only), else the AccountCircle icon in [tint]. Decorative. */
 @Composable
-public fun AccountAvatar(avatarUrl: String?, size: Dp, modifier: Modifier = Modifier)
+public fun AccountAvatar(avatarUrl: String?, size: Dp, modifier: Modifier = Modifier, tint: Color = onSurfaceVariant)
 
 /**
  * The picker as a [TelvySheet] (title "Accounts", side panel). [onDismissRequest] closes without changes. Rows are
- * acted on only while this sheet is the top modal layer (AC-24). defaultFocus = the active row (Guest row when guest).
+ * acted on only while this sheet is the top modal layer (AC-24: `LocalModalOpen.current.isTop(LocalModalLayer.current)`,
+ * §3.4). Its modifier carries `itemMenuKeyGuard()` (§3.4), so the held OK that opened it never activates a row.
+ * defaultFocus = the active row (Guest row when guest).
  */
 @Composable
 public fun BoxScope.AccountSwitcherSheet(
@@ -210,6 +214,9 @@ public fun BoxScope.AccountSwitcherSheet(
 /** The switch notice as a polite live-region TelvyNotice; draws nothing when [notice] is null. Never focusable. */
 @Composable
 public fun AccountSwitchNotice(notice: SwitchNotice?, modifier: Modifier = Modifier)
+
+/** Test tags; rows are tagged by position (`row(index)`), never by account ID. */
+public object AccountSwitcherTags
 ```
 
 Row anatomy: account and Guest rows are `TelvyRadioRow`s (screens-restyle §3.2: one focus target,
@@ -218,7 +225,8 @@ Row anatomy: account and Guest rows are `TelvyRadioRow`s (screens-restyle §3.2:
 
 - radio (selected = active), then `AccountAvatar` (40 dp, TV 48 dp);
 - headline: the name, or "Google account" when it is blank; supporting line: the e-mail (§7 decision 3);
-- trailing: "Active" + `TelvyIcon.Check` on the active row, "Sign in again" on a `ReauthRequired` row;
+- trailing (the additive `TelvyRadioRow` `trailing` slot, §3.4): "Active" + `TelvyIcon.Check` on the active row,
+  "Sign in again" on a `ReauthRequired` row;
 - the Guest row comes **after** the accounts (§7 decision 8): `AccountCircle` icon, headline "Guest",
   supporting line `settings_accounts_guest_desc`;
 - below a divider, two `TelvyActionRow`s: **Add account** (`PersonAdd` icon; disabled with the storage or limit
@@ -238,8 +246,9 @@ internal const val NavigationAccountTestTag: String = "nav-account"
 ```
 
 - `account` is honoured only for `NavigationRail` and `SideMenu` (including the TV drawer). `TelvyApp` passes
-  `null` when `deviceType == DeviceType.Phone`, and `BottomBar` ignores it, so a narrow Desktop window has no entry
-  either.
+  `null` when `deviceType == DeviceType.Phone` (it does not even create the view model there), and `BottomBar`
+  ignores it. A fourth additive parameter `accountFocusRequester: FocusRequester? = null` lets `TelvyApp` return focus
+  to the entry when the picker closes.
 - The account entry is a separate focusable item **outside** the destinations' `selectableGroup`, with
   `Role.Button` and no selected state. It never shows the indicator, the gold content or the filled-icon swap of
   navigation-restyle §3.3. It has the same focus, hover and pressed treatment as a destination item (ring +
@@ -288,6 +297,7 @@ public fun SettingsScreen(
     /* existing … */
     requestedSection: SettingsSection? = null,   // selected once, then onRequestedSectionShown() is called
     onRequestedSectionShown: () -> Unit = {},
+    remoteControlSection: (@Composable () -> Unit)? = null,   // existing; stays last for trailing-lambda callers
 )
 ```
 
@@ -301,9 +311,17 @@ it is the only switcher there.
 
 - `TelvyIcon.AccountCircle` (Material Symbols `account_circle`, FILL 0) and `TelvyIcon.PersonAdd` (`person_add`,
   FILL 0), with path data like the existing entries. `NOTICE` already covers Material Symbols.
-- `TelvyRadioRow(…, leading: (@Composable () -> Unit)? = null)`: an additive slot drawn between the radio and the
-  texts (decorative, merged into the row's semantics). Existing callers are unchanged.
-  `TelvyActionRow` already has `leading`/`trailing` slots and needs no change.
+- `TelvyRadioRow(…, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null)`: additive
+  slots, `leading` between the radio and the texts, `trailing` after the texts (decorative, merged into the row's
+  semantics). Existing callers are unchanged. `TelvyActionRow` already has `leading`/`trailing` slots.
+- **Held-OK hook** (reviewer nit): `@Composable public fun Modifier.itemMenuKeyGuard(): Modifier`. Put on the layer an
+  `itemMenu` long press opened (the picker's `TelvySheet`, `ItemMenu`); it consumes the repeats and the KeyUp of the
+  OK/Enter/DpadCenter key whose long press opened it, so the held key never activates the row that took focus, and
+  forgets the key when it leaves the composition. `ItemMenu` uses it instead of the former internal `ItemMenuKeys`.
+- **Per-window held key** (nit from #79): the held key lives in the window's `ModalStack` (internal `HeldMenuKey`),
+  not in a process-wide object. `TelvyApp` creates one stack per window, so two Desktop windows never share a held key.
+- `public val LocalModalLayer: ProvidableCompositionLocal<ModalLayerToken?>`: provided by `TelvyDialog`/`TelvySheet`
+  to their content (null outside one), so content can act only while `LocalModalOpen.current.isTop(layer)` (AC-24).
 
 ### 3.5 Strings (`:core:resources`, en + ru)
 
@@ -337,11 +355,12 @@ as Compose resources require.
    ignored, not queued. So an accidental double press moves one step, while a user who wants the account after next
    presses again once the notice has appeared. The picker rows are disabled (`switching`) while a switch is in flight.
 4. **Picker.** Picking a `SignedIn` non-active row calls `switchTo(id)`, and the picker closes on success
-   (`ClosePicker`). Picking the active row (or Guest while guest) closes it without a call. On a `Failure` the picker
-   stays open with its error notice and an unchanged list. A `ReauthRequired` row emits `OpenSignIn`.
+   (`ClosePicker`). Picking the active row (or Guest while guest) closes it without a call. On a `switchTo` `Failure`
+   the picker stays open with its error notice and an unchanged list. Picking Guest calls `switchToGuest()`, which
+   returns `Unit` and cannot fail, so it always closes the picker. A `ReauthRequired` row emits `OpenSignIn`.
 5. **Switch notice.** Every accepted switch that succeeds sets `notice` to `Switched(name)` or `SwitchedToGuest` for
-   `NOTICE_DURATION` (3 s). A newer notice replaces the shown one and restarts the timer. A failed cycle switch sets
-   `Failed` (Error tone) and leaves the identity and the entry unchanged. The notice is a polite live region, so
+   `NOTICE_DURATION` (3 s). A newer notice replaces the shown one and restarts the timer. A failed cycle `switchTo` sets
+   `Failed` (Error tone) and leaves the identity and the entry unchanged; a switch to Guest cannot fail. The notice is a polite live region, so
    TalkBack and screen readers announce the new identity. It shows the display name only (the drawer shows the same
    name), never the e-mail.
 6. **What reloads** follows from `activeAccount`, through the existing rules, with no new reload code:
@@ -385,7 +404,8 @@ as Compose resources require.
   - After a successful cycle to B, `notice` is `Switched(B.displayName)`; after a switch to Guest, it is
     `SwitchedToGuest`. It becomes null after `NOTICE_DURATION`.
   - A second switch 2 s later replaces the notice, and its 3 s start again.
-  - A `Failure` from `switchTo` sets `Failed` and leaves `entry` and `activeAccount` unchanged.
+  - A `Failure` from a cycle `switchTo` sets `Failed` and leaves `entry` and `activeAccount` unchanged
+    (`switchToGuest()` returns `Unit`: no failure path).
   - A picker switch shows the same notice.
 - AC-6 Single flight and guard:
   - While `switchTo(B)` is suspended, `cycle()`, `select(*)` and `selectGuest()` make no further call, and
@@ -397,9 +417,10 @@ as Compose resources require.
 - AC-8 `selectGuest()` calls `switchToGuest()` once and emits `ClosePicker`. When already guest, it makes no call and
   emits `ClosePicker`.
 - AC-9 `select(C)` (ReauthRequired) calls no `switch*` and emits `OpenSignIn`.
-- AC-10 A picker `Failure` sets `picker.error = true`, emits no `ClosePicker`, and leaves `rows`/`entry` unchanged.
+- AC-10 A picker `switchTo` `Failure` sets `picker.error = true`, emits no `ClosePicker`, and leaves `rows`/`entry` unchanged.
   `onPickerShown()` clears the error.
-- AC-11 `addAccount()` emits `OpenSignIn` only when `canAddAccount`. `canAddAccount` is false with 10 accounts or
+- AC-11 `addAccount()` emits `OpenSignIn` only when `canAddAccount`. `canAddAccount` is false with
+  `AuthRepository.MAX_ACCOUNTS` (10) accounts or
   when `isSecureStorageAvailable()` is false, and the picker then shows the matching reason (as settings AC-14).
 - AC-12 `manageAccounts()` emits `OpenAccountSettings`.
 - AC-13 `loadState = StorageUnavailable`: `entry = Guest`, `rows` empty, `storageUnavailable` and `!canAddAccount`.
@@ -424,18 +445,18 @@ as Compose resources require.
   - Right from `nav-account` enters the content (navigation-restyle AC-19).
   - The drawer is expanded while `nav-account` is focused.
   - After a cycle switch, focus is still on `nav-account`.
-- AC-18 (TV) Input, with a fake repository:
+- AC-18 (TV) Input, with a fake repository (and in `:core:ui`: `itemMenuKeyGuard` swallows only the held key, and a
+  key held in one window's `ModalStack` never swallows a press in another window):
   - A short OK/DpadCenter press on `nav-account` calls `switchTo` for the next account once.
   - Holding OK past the long-press timeout opens the picker and calls no `switch*`. The held key's repeats cause no
     switch, and the KeyUp does not activate the picker's focused row.
   - The Menu key opens the picker.
   - With no signed-in account, a short press opens the picker.
 - AC-19 (Desktop 800 dp and 1280 dp) The entry is the first item of the rail (avatar over label) and of the side
-  menu (avatar + name).
+  menu (avatar + name). A bottom bar never draws the entry, even when given one (Desktop has no bottom bar).
   - A left click cycles.
   - A right-click, a mouse long press and Shift+F10 open the picker without a switch.
   - Hover shows the v2 hover overlay.
-  - At a compact width (bottom bar) there is no `nav-account`.
 - AC-20 (Phone 360×640 and 840 dp) No `nav-account` exists in any layout. The bottom bar still has exactly the four
   destinations, and Settings › Accounts works as before.
 - AC-21 The entry never draws `nav-indicator-*`, is not `selected` in semantics, has `Role.Button` and a long-click
@@ -515,16 +536,21 @@ as Compose resources require.
 ## 6. Dependencies
 
 - `:feature:auth`: unchanged module dependencies (`:data:auth-api`, `:core:*`).
+- `:data:auth-api`: `AuthRepository.MAX_ACCOUNTS` (moved from `:data:auth`'s `AuthSession`, which now uses it) and
+  the `switchToGuest()` KDoc; no behaviour change.
 - `:app:shared`: already depends on `:feature:auth`, `:feature:settings`, `:data:auth-api`, `:core:ui` (`itemMenu`).
 - `:feature:settings`: the additive `requestedSection` parameter only.
-- `:core:ui`: two icons and the additive `TelvyRadioRow` `leading` slot (§3.4).
-- Specs amended in this PR:
+- `:core:ui`: two icons, the additive `TelvyRadioRow` `leading`/`trailing` slots, `itemMenuKeyGuard()`, the
+  per-window held key and `LocalModalLayer` (§3.4).
+- Specs amended by the spec PR (#81):
   - `navigation-restyle` (§2, §3.2 note);
   - `settings-feature` (§1 table, §3.5 signature);
   - `auth` (§2);
   - `library` (§2);
   - `home-personalized` (header note);
   - `telvy-plan.md` §7 (task row).
+- Specs amended by the implementation PR: `auth` §3.1 (`AuthRepository.MAX_ACCOUNTS`, `switchToGuest()` cannot
+  fail) and `settings-feature` §3.5 (`SettingsScreen` parameter order).
 - Parallel work: `TopLevelNavigation` gains parameters with defaults, so other branches touching the chrome rebase
   without call-site conflicts.
 

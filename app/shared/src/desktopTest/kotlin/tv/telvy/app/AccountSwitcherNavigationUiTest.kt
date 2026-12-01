@@ -47,14 +47,6 @@ import androidx.compose.ui.unit.width
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import java.util.Locale
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import tv.telvy.core.common.DispatcherProvider
@@ -76,6 +68,14 @@ import tv.telvy.data.auth.AuthAccount
 import tv.telvy.feature.auth.AccountEntryState
 import tv.telvy.feature.auth.AccountSwitcherTags
 import tv.telvy.feature.auth.AccountSwitcherViewModel
+import java.util.Locale
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * account-switcher AC-16…AC-19, AC-21…AC-24, AC-26: the account entry, the picker and the switch notice in the app

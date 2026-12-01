@@ -107,6 +107,7 @@ public sealed interface AccountSwitcherEvent {
  * thread or before the first frame, AC-29). Timing (guard, notice duration) uses coroutine time, so tests use virtual
  * time. Switches go only through [AuthRepository.switchTo] / [AuthRepository.switchToGuest] (§3.6 rule 1).
  */
+@Suppress("TooManyFunctions") // The §3.1 actions plus the switch/notice/state helpers.
 public class AccountSwitcherViewModel(
     private val auth: suspend () -> AuthRepository,
     private val dispatchers: DispatcherProvider,
@@ -149,6 +150,7 @@ public class AccountSwitcherViewModel(
     }
 
     /** Short press on the entry: switch to the next identity of the cycle (§3.6 rules 2–4), or OpenPicker. */
+    @Suppress("ReturnCount") // Each early return is one rule of §3.6 (loading, no signed-in account, guard).
     public fun cycle() {
         val repo = repository ?: return
         val load = repo.loadState.value
@@ -176,6 +178,7 @@ public class AccountSwitcherViewModel(
     }
 
     /** SignedIn → switchTo; the active row → ClosePicker; ReauthRequired → OpenSignIn. */
+    @Suppress("ReturnCount") // Not resolved, not loaded, unknown row: nothing to do.
     public fun select(accountId: String) {
         val repo = repository ?: return
         if (repo.loadState.value != AuthLoadState.Loaded) return
@@ -211,7 +214,9 @@ public class AccountSwitcherViewModel(
     /** Switches to [target] (null = guest). Only `switchTo` can fail: `switchToGuest` returns Unit. */
     private fun switch(repo: AuthRepository, target: Account?, fromPicker: Boolean) {
         setSwitching(true)
-        Log.d(TAG) { "switch to ${if (target == null) "guest" else "account"} (${if (fromPicker) "picker" else "cycle"})" }
+        Log.d(
+            TAG
+        ) { "switch to ${if (target == null) "guest" else "account"} (${if (fromPicker) "picker" else "cycle"})" }
         viewModelScope.launch {
             try {
                 val failure = if (target == null) {
@@ -221,7 +226,9 @@ public class AccountSwitcherViewModel(
                     repo.switchTo(target.id) as? AppResult.Failure
                 }
                 if (failure == null) {
-                    show(if (target == null) SwitchNotice.SwitchedToGuest else SwitchNotice.Switched(target.displayName))
+                    show(
+                        if (target == null) SwitchNotice.SwitchedToGuest else SwitchNotice.Switched(target.displayName)
+                    )
                     if (fromPicker) eventChannel.trySend(AccountSwitcherEvent.ClosePicker)
                 } else {
                     Log.w(TAG) { "switch failed: ${failure.error::class.simpleName}" }
@@ -304,3 +311,19 @@ public class AccountSwitcherViewModel(
 /** The largest avatar that [YouTubeImagePolicy] allows, else null (AC-15: no request for other hosts). */
 internal fun Account.avatarUrl(): String? =
     avatar.filter { YouTubeImagePolicy.isAllowed(it.url) }.maxByOrNull { it.width }?.url
+
+/** Test tags of the account switcher (account-switcher §3.1). */
+public object AccountSwitcherTags {
+    public const val SHEET: String = "account_switcher_sheet"
+    public const val LOADING: String = "account_switcher_loading"
+    public const val GUEST: String = "account_switcher_guest"
+    public const val ADD: String = "account_switcher_add"
+    public const val MANAGE: String = "account_switcher_manage"
+    public const val ERROR: String = "account_switcher_error"
+    public const val NOTICE: String = "account_switch_notice"
+    public const val AVATAR_IMAGE: String = "account_avatar_image"
+    public const val AVATAR_ICON: String = "account_avatar_icon"
+
+    /** Rows are tagged by position, never by account ID (no identifiers in the UI tree). */
+    public fun row(index: Int): String = "account_switcher_row_$index"
+}

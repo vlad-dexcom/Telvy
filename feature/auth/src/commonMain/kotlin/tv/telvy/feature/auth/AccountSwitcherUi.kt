@@ -59,22 +59,6 @@ import tv.telvy.core.ui.component.TelvySheet
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.core.ui.component.itemMenuKeyGuard
 
-/** Test tags of the account switcher (account-switcher §3.1). */
-public object AccountSwitcherTags {
-    public const val SHEET: String = "account_switcher_sheet"
-    public const val LOADING: String = "account_switcher_loading"
-    public const val GUEST: String = "account_switcher_guest"
-    public const val ADD: String = "account_switcher_add"
-    public const val MANAGE: String = "account_switcher_manage"
-    public const val ERROR: String = "account_switcher_error"
-    public const val NOTICE: String = "account_switch_notice"
-    public const val AVATAR_IMAGE: String = "account_avatar_image"
-    public const val AVATAR_ICON: String = "account_avatar_icon"
-
-    /** Rows are tagged by position, never by account ID (no identifiers in the UI tree). */
-    public fun row(index: Int): String = "account_switcher_row_$index"
-}
-
 /**
  * Round avatar: [TelvyImage] of [avatarUrl] when [YouTubeImagePolicy] allows it, else the AccountCircle icon tinted
  * with [tint]. Decorative (no semantics of its own).

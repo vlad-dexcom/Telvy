@@ -64,6 +64,7 @@ private val SectionListWidth = 280.dp
  * section. A non-null [requestedSection] is selected once, then [onRequestedSectionShown] is called
  * (account-switcher §3.3).
  */
+@Suppress("LongParameterList") // settings-feature §3.5 plus the additive account-switcher §3.3 request.
 @Composable
 public fun SettingsScreen(
     viewModel: SettingsViewModel,

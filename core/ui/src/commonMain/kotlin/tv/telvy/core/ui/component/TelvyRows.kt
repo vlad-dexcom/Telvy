@@ -158,7 +158,9 @@ public fun TelvyToggleRow(
  * radio and the texts (decorative, e.g. an avatar), [trailing] after them (e.g. an "Active" tag); both are
  * merged into the row's semantics (account-switcher §3.4).
  */
-@Suppress("LongParameterList") // Signature fixed by screens-restyle §3.2 plus `leading`/`trailing` (account-switcher §3.4).
+@Suppress(
+    "LongParameterList"
+) // Signature fixed by screens-restyle §3.2 plus `leading`/`trailing` (account-switcher §3.4).
 @Composable
 public fun TelvyRadioRow(
     label: String,

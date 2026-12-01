@@ -19,8 +19,8 @@ import tv.telvy.data.remote.api.RemotePlaybackHub
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.PlaybackHistory
-import tv.telvy.feature.channel.ChannelViewModel
 import tv.telvy.feature.auth.AccountSwitcherViewModel
+import tv.telvy.feature.channel.ChannelViewModel
 import tv.telvy.feature.home.HomeViewModel
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine

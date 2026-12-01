@@ -320,7 +320,9 @@ appear immediately.
 ```kotlin
 @Composable public fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (Any) -> Unit, modifier: Modifier = Modifier,
     // account-switcher §3.3 (additive): selects this section once ("Manage accounts", TV/Desktop)
-    requestedSection: SettingsSection? = null, onRequestedSectionShown: () -> Unit = {})
+    requestedSection: SettingsSection? = null, onRequestedSectionShown: () -> Unit = {},
+    remoteControlSection: (@Composable () -> Unit)? = null)
+// canAddAccount uses AuthRepository.MAX_ACCOUNTS (no copy of the limit in :feature:settings).
 @Composable public fun SettingsSectionScreen(section: SettingsSection, viewModel: SettingsViewModel, onNavigate: (Any) -> Unit, onBack: () -> Unit)
 @Composable public fun LicensesScreen(catalog: LicenseCatalog, onBack: () -> Unit)
 ```

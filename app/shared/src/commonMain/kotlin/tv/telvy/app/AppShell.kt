@@ -70,7 +70,11 @@ internal fun rememberNavHost(
     }
 }
 
-/** features-public §3.1: the top-level navigation around [navHost] on top-level destinations, else the bare host. */
+/**
+ * features-public §3.1: the top-level navigation around [navHost] on top-level destinations, else the bare host.
+ * [accounts] adds the account entry (account-switcher §3.2).
+ */
+@Suppress("LongParameterList") // The shell's state holders; [accounts] is optional (phone, tests).
 @Composable
 internal fun AppChrome(
     modifier: Modifier,

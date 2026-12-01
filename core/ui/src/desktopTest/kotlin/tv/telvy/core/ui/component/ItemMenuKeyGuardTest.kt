@@ -17,12 +17,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.ui.screen
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * account-switcher §3.4 (reviewer nit on #79): the held item-menu key is per window ([ModalStack]), and

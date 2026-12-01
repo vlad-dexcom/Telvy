@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Suppress("TooManyFunctions") // One test per spec string set.
 class StringsTest {
     private val russianPlurals = mapOf(
         1 to "1 подписчик",
