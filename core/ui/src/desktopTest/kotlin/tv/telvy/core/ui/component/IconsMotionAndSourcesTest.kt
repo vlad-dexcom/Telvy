@@ -35,7 +35,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** screens-restyle AC-16 (icons), AC-60 (no Color.Black/White), AC-62 (motion) for the S1 components. */
+/** commonMain sources of the S2 screens (screens-restyle §3.6, §3.7). */
+private val S2Dirs = listOf(
+    "feature/search/src/commonMain",
+    "feature/channel/src/commonMain",
+    "feature/playlist/src/commonMain",
+)
+
+/** screens-restyle AC-16 (icons), AC-60 (no Color.Black/White), AC-62 (motion) for the S1 components; AC-40 (S2). */
+
 @OptIn(ExperimentalTestApi::class)
 class IconsMotionAndSourcesTest {
     /** AC-16: exactly the four new icons relative to main + the #57/#58 entries; each renders a non-empty vector. */
@@ -69,22 +77,44 @@ class IconsMotionAndSourcesTest {
         }
     }
 
-    /** AC-60: no Color.Black / Color.White in the S1-restyled sources (QrCodeImage.kt is the only allowed file). */
+    /**
+     * AC-60: no Color.Black / Color.White in the restyled sources (QrCodeImage.kt is the only allowed file); S1
+     * directories plus S2's `:feature:search`, `:feature:channel`, `:feature:playlist`.
+     */
     @Test
     fun ac60NoBlackOrWhite() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }
-            .first { File(it, "settings.gradle.kts").exists() }
+        val root = repositoryRoot()
         val dirs = listOf(
             "core/ui/src/commonMain/kotlin/tv/telvy/core/ui/component",
             "feature/settings/src/commonMain",
             "feature/remote/src/commonMain",
-        )
+        ) + S2Dirs
         val offenders = dirs.flatMap { dir -> File(root, dir).walk().filter { it.extension == "kt" }.toList() }
             .filter { it.name != "QrCodeImage.kt" }
             .filter { file -> Regex("""Color\.(Black|White)\b""").containsMatchIn(file.readText()) }
         assertTrue(dirs.all { File(root, it).isDirectory })
         assertEquals(emptyList(), offenders.map { it.relativeTo(root).path })
     }
+
+    /**
+     * AC-40: the S2 screens (Search, Channel, Playlist) construct no `Color(…)` and build no card of their own: no
+     * `TelvyCard`, only the P1 `VideoCard`/`PlaylistCard`/`ChannelCard`/`SkeletonCard`.
+     */
+    @Test
+    fun ac40S2ScreensUseTokensAndP1Cards() {
+        val root = repositoryRoot()
+        val files = S2Dirs.flatMap { dir -> File(root, dir).walk().filter { it.extension == "kt" }.toList() }
+        assertTrue(files.isNotEmpty())
+        val colors = files.filter { Regex("""(?<![\w.])Color\(""").containsMatchIn(it.readText()) }
+        assertEquals(emptyList(), colors.map { it.relativeTo(root).path }, "hard-coded Color(…)")
+        val cards = files.filter { Regex("""\bTelvyCard\(""").containsMatchIn(it.readText()) }
+        assertEquals(emptyList(), cards.map { it.relativeTo(root).path }, "own cards instead of P1 cards")
+        val used = files.joinToString("\n") { it.readText() }
+        listOf("VideoCard(", "PlaylistCard(", "ChannelCard(").forEach { assertTrue(it in used, "$it used") }
+    }
+
+    private fun repositoryRoot(): File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .first { File(it, "settings.gradle.kts").exists() }
 
     private fun ComposeUiTest.settled(advance: () -> Unit) {
         val first = onRoot().captureToImage()
