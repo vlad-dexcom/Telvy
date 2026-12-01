@@ -244,6 +244,31 @@ class ManifestSecurityRulesTest {
         assertEquals(listOf("removed"), rules(notExported))
     }
 
+    /**
+     * tv-performance AC-5: only the Baseline Profile generation build may keep the receiver, and only when it requires
+     * android.permission.DUMP; every other component and every other build stays under the exported/removed rules.
+     */
+    @Test
+    fun tvPerformanceAc5ProfileGenerationBuildAllowsOnlyTheDumpGuardedReceiver() {
+        fun receiver(permission: String?) = valid.addToApplication(
+            """
+            <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true"
+                ${permission?.let { "android:permission=\"$it\"" }.orEmpty()}>
+                <intent-filter><action android:name="androidx.profileinstaller.action.SAVE_PROFILE" /></intent-filter>
+            </receiver>
+            """,
+        )
+        fun generation(xml: String) = ManifestSecurityRules.check(xml, appId, true, isProfileGeneration = true).map { it.rule }
+        assertEquals(emptyList(), generation(receiver("android.permission.DUMP")))
+        assertEquals(listOf("exported", "removed"), generation(receiver(null)))
+        assertEquals(listOf("exported", "removed"), generation(receiver("android.permission.INTERNET")))
+        assertEquals(listOf("exported", "removed"), rules(receiver("android.permission.DUMP")))
+        val otherReceiver = valid.addToApplication(
+            "<receiver android:name=\"tv.telvy.Other\" android:exported=\"true\" android:permission=\"android.permission.DUMP\" />",
+        )
+        assertEquals(listOf("exported"), generation(otherReceiver))
+    }
+
     private val crashlyticsMetaData = """
         <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />

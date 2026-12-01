@@ -26,6 +26,12 @@ tasks.register("prePr") {
         ":app:android:assembleFossDebug",
         ":app:android:assembleFullRelease",
         ":app:android:assembleFossRelease",
+        // tv-performance AC-1/AC-5: the locally signed non-debuggable build and the profile generation build.
+        ":app:android:assembleFossBenchmarkRelease",
+        ":app:android:checkFossBenchmarkReleaseManifestSecurity",
+        ":app:android:checkFullBenchmarkReleaseManifestSecurity",
+        ":app:android:checkFossNonMinifiedReleaseManifestSecurity",
+        ":app:android:checkFossBenchmarkReleaseNoGoogleServices",
         ":app:desktop:createDistributable",
         ":app:android:checkFullDebugManifestSecurity",
         ":app:android:checkFossDebugManifestSecurity",

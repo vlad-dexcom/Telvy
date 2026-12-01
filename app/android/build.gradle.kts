@@ -29,6 +29,17 @@ android {
     }
 }
 
+// tv-performance §3.2: one Baseline + Startup Profile for both flavors, generated on demand from the foss build by
+// :baselineprofile (`./gradlew :app:android:generateBaselineProfile`) and committed under src/main/generated.
+baselineProfile {
+    mergeIntoMain = true
+    saveInSrc = true
+    automaticGenerationDuringBuild = false
+    variants {
+        create("fossRelease") { from(project(projects.baselineprofile.path)) }
+    }
+}
+
 // settings-feature §3.8: per-variant license metadata (res/raw/aboutlibraries.json), generated offline, so `foss`
 // lists exactly its own runtime classpath (no Firebase). Read by the app's LicenseCatalog.
 aboutLibraries {
@@ -64,6 +75,8 @@ dependencies {
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
     implementation(libs.androidx.activity.compose)
+    // tv-performance §3.2: installs the bundled Baseline Profile on sideloaded installs (ART compiles it when idle).
+    implementation(libs.androidx.profileinstaller)
     implementation(projects.core.crash)
     implementation(projects.core.settings)
     implementation(libs.kotlinx.coroutines.core)
