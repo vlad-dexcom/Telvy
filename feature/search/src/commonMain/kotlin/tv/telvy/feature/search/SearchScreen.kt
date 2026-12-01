@@ -1,18 +1,17 @@
 package tv.telvy.feature.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,9 +49,8 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyText
-import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
-import tv.telvy.core.designsystem.focus.focusBleed
+import tv.telvy.core.designsystem.focus.focusHighlight
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
@@ -66,22 +64,23 @@ import tv.telvy.core.resources.search_filter_all
 import tv.telvy.core.resources.search_filter_channels
 import tv.telvy.core.resources.search_filter_playlists
 import tv.telvy.core.resources.search_filter_videos
-import tv.telvy.core.resources.search_history_clear
-import tv.telvy.core.resources.search_history_remove
-import tv.telvy.core.resources.search_history_title
 import tv.telvy.core.resources.search_no_results
 import tv.telvy.core.resources.search_showing_results_for
-import tv.telvy.core.resources.search_suggestions_title
+import tv.telvy.core.ui.CardKind
 import tv.telvy.core.ui.ChannelCard
 import tv.telvy.core.ui.ContentGrid
 import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.component.TelvyNotice
+import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.SearchFilter
 
 private val EntriesWidth = 320.dp
+private val FieldHeight = 48.dp
+private val FieldHeightTv = 56.dp
 
 /**
  * Search (features-public §3.5, §3.9). Field on top; suggestions/history on the left and filters + results on the
@@ -183,7 +182,7 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val colors = TelvyTheme.colors
-    val shape = TelvyTheme.shapes.medium
+    val height = if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) FieldHeightTv else FieldHeight
     val description = stringResource(Res.string.search_field_description)
     val hint = stringResource(Res.string.search_field_hint)
     val requester = remember { FocusRequester() }
@@ -198,8 +197,11 @@ private fun SearchField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         modifier = modifier
+            .height(height)
             .testTag(SearchTags.FIELD)
             .semantics { contentDescription = description }
+            // Remote mode: the v2 ring as well, without scaling the field (screens-restyle §3.6).
+            .focusHighlight(TelvyTheme.shapes.pill, focusedScale = 1f)
             .then(if (initialFocus) Modifier.initialFocus(requester) else Modifier.focusRequester(requester))
             .onFocusChanged { focused = it.isFocused }
             // Down goes to the first suggestion/history entry, else the filter chips (§3.5), whichever is composed.
@@ -218,111 +220,39 @@ private fun SearchField(
                 }
                 direction != null && event.type == KeyEventType.KeyDown && focusManager.moveFocus(direction)
             },
-        decorationBox = { field ->
-            Row(
-                Modifier
-                    .border(
-                        width = if (focused) 2.dp else 1.dp,
-                        color = if (focused) colors.primary else colors.onSurfaceVariant,
-                        shape = shape,
-                    )
-                    .padding(horizontal = TelvyTheme.spacing.m, vertical = TelvyTheme.spacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
-            ) {
-                TelvyIcon(TelvyIcon.Search, contentDescription = null)
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) TelvyText(hint, color = colors.onSurfaceVariant, maxLines = 1)
-                    field()
-                }
-            }
-        },
+        decorationBox = { field -> FieldDecoration(query, hint, focused, field) },
     )
 }
 
+/**
+ * `surfaceLow` pill with an `outline` hairline; focused, the border becomes `focusRing` at `strokes.focusRing` in
+ * every input mode (a text field shows focus for touch and mouse too, §3.6). Search icon and hint in `onSurfaceMuted`.
+ */
 @Composable
-private fun Entries(
-    state: SearchUiState,
-    viewModel: SearchViewModel,
-    first: FocusRequester,
-    chips: FocusRequester,
-    modifier: Modifier,
-) {
-    val removeLabel = Res.string.search_history_remove
-    val lastDown = Modifier.focusProperties { down = chips }
-    LazyColumn(
-        modifier = modifier.testTag(SearchTags.ENTRIES).focusBleed(vertical = true).dpadFocusGroup(),
-        contentPadding = PaddingValues(vertical = FocusBleed),
-        verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+private fun FieldDecoration(query: String, hint: String, focused: Boolean, field: @Composable () -> Unit) {
+    val colors = TelvyTheme.colors
+    val shape = TelvyTheme.shapes.pill
+    val strokes = TelvyTheme.strokes
+    Row(
+        Modifier
+            .fillMaxSize()
+            .background(colors.surfaceLow, shape)
+            .border(
+                width = if (focused) strokes.focusRing else strokes.hairline,
+                color = if (focused) colors.focusRing else colors.outline,
+                shape = shape,
+            )
+            .padding(horizontal = TelvyTheme.spacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
-        var firstPending = true
-        fun Modifier.firstEntry(): Modifier =
-            if (firstPending) focusRequester(first).also { firstPending = false } else this
-        if (state.suggestions.isNotEmpty()) {
-            sectionTitle(Res.string.search_suggestions_title)
-            state.suggestions.forEachIndexed { index, suggestion ->
-                val isLast = state.history.isEmpty() && index == state.suggestions.lastIndex
-                val entryModifier = Modifier.firstEntry().then(if (isLast) lastDown else Modifier)
-                item(key = "suggestion:$suggestion") {
-                    Entry(
-                        text = suggestion,
-                        onClick = { viewModel.submit(suggestion) },
-                        modifier = entryModifier.testTag(SearchTags.suggestion(suggestion)),
-                    )
-                }
+        TelvyIcon(TelvyIcon.Search, contentDescription = null, tint = colors.onSurfaceMuted)
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                TelvyText(hint, style = TelvyTheme.typography.bodyLarge, color = colors.onSurfaceMuted, maxLines = 1)
             }
+            field()
         }
-        if (state.history.isNotEmpty()) {
-            sectionTitle(Res.string.search_history_title)
-            state.history.forEach { entry ->
-                val entryModifier = Modifier.firstEntry()
-                item(key = "history:$entry") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Entry(
-                            text = entry,
-                            onClick = { viewModel.submit(entry) },
-                            modifier = entryModifier.weight(1f).testTag(SearchTags.history(entry)),
-                        )
-                        TelvyButton(
-                            onClick = { viewModel.removeFromHistory(entry) },
-                            style = TelvyButtonStyle.Secondary,
-                            modifier = Modifier.testTag(SearchTags.remove(entry)),
-                        ) {
-                            TelvyIcon(
-                                TelvyIcon.Close,
-                                contentDescription = stringResource(removeLabel, entry),
-                            )
-                        }
-                    }
-                }
-            }
-            item(key = "clear") {
-                TelvyButton(
-                    onClick = viewModel::clearHistory,
-                    style = TelvyButtonStyle.Secondary,
-                    modifier = lastDown.testTag(SearchTags.CLEAR_HISTORY),
-                ) {
-                    TelvyText(stringResource(Res.string.search_history_clear))
-                }
-            }
-        }
-    }
-}
-
-private fun LazyListScope.sectionTitle(title: StringResource) {
-    item(key = "title:${title.key}") {
-        TelvyText(
-            text = stringResource(title),
-            style = TelvyTheme.typography.titleMedium,
-            modifier = Modifier.padding(vertical = TelvyTheme.spacing.xs),
-        )
-    }
-}
-
-@Composable
-private fun Entry(text: String, onClick: () -> Unit, modifier: Modifier) {
-    TelvyButton(onClick = onClick, style = TelvyButtonStyle.Secondary, modifier = modifier.fillMaxWidth()) {
-        TelvyText(text, maxLines = 1, modifier = Modifier.weight(1f))
     }
 }
 
@@ -367,12 +297,14 @@ private fun Results(
             onRetry = viewModel::retry,
             modifier = Modifier.fillMaxSize().testTag(SearchTags.RESULTS),
             header = correction?.let { { Correction(it) { viewModel.submit(it.text) } } },
+            skeleton = CardKind.Video,
         ) { item ->
             ResultCard(item, callbacks)
         }
     }
 }
 
+/** The correction as an Info [TelvyNotice] whose action submits the corrected text (§3.6). */
 @Composable
 private fun Correction(correction: SearchCorrection, onSelect: () -> Unit) {
     val text = if (correction.isCorrected) {
@@ -380,12 +312,14 @@ private fun Correction(correction: SearchCorrection, onSelect: () -> Unit) {
     } else {
         stringResource(Res.string.search_did_you_mean, correction.text)
     }
-    TelvyButton(
-        onClick = onSelect,
-        style = TelvyButtonStyle.Secondary,
-        modifier = Modifier.testTag(SearchTags.CORRECTION),
-    ) {
-        TelvyText(text)
+    TelvyNotice(text = text, tone = TelvyTone.Info) {
+        TelvyButton(
+            onClick = onSelect,
+            style = TelvyButtonStyle.Secondary,
+            modifier = Modifier.testTag(SearchTags.CORRECTION),
+        ) {
+            TelvyText(correction.text, maxLines = 1)
+        }
     }
 }
 
@@ -424,6 +358,8 @@ internal object SearchTags {
     const val NO_RESULTS = "search_no_results"
     const val CORRECTION = "search_correction"
     const val CLEAR_HISTORY = "search_clear_history"
+    const val SUGGESTION_ICON = "search_suggestion_icon"
+    const val HISTORY_ICON = "search_history_icon"
     const val VOICE_BUTTON = "search_voice_button"
     const val VOICE_PANEL = "search_voice_panel"
     const val VOICE_LEVEL = "search_voice_level"

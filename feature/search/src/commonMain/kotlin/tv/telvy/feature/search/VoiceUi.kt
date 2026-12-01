@@ -1,31 +1,29 @@
 package tv.telvy.feature.search
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -51,6 +49,9 @@ import tv.telvy.core.resources.search_voice_permission_blocked
 import tv.telvy.core.resources.search_voice_permission_denied
 import tv.telvy.core.resources.search_voice_rationale
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.TelvyIconButton
+import tv.telvy.core.ui.component.TelvyNotice
+import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.feature.search.voice.VoiceError
 import androidx.compose.runtime.key as composeKey
 
@@ -95,19 +96,25 @@ internal fun Modifier.voicePanelBack(viewModel: SearchViewModel): Modifier = onK
     true
 }
 
+/** The mic as a round [TelvyIconButton] (screens-restyle §3.6): same tag and description, still the field row's end. */
 @Composable
 internal fun MicButton(viewModel: SearchViewModel, mic: FocusRequester) {
-    TelvyButton(
+    TelvyIconButton(
+        icon = TelvyIcon.Mic,
+        contentDescription = stringResource(Res.string.search_voice_button),
         onClick = viewModel::startVoice,
-        style = TelvyButtonStyle.Secondary,
         modifier = Modifier.testTag(SearchTags.VOICE_BUTTON).focusRequester(mic),
-    ) {
-        TelvyIcon(TelvyIcon.Mic, contentDescription = stringResource(Res.string.search_voice_button))
-    }
+    )
 }
 
+/**
+ * The listening panel (screens-restyle §3.6): a [TelvyNotice] (Info; Warning while the permission is blocked; Error
+ * for a failure) with the level indicator and the panel buttons as its actions. Only the panel kind reaches
+ * [VoicePanelContent]; the level is read in the draw phase, so level changes do not recompose the panel (AC-30).
+ * [onCompose] is passed on as the panel's test hook.
+ */
 @Composable
-internal fun VoicePanel(state: SearchUiState, viewModel: SearchViewModel) {
+internal fun VoicePanel(state: SearchUiState, viewModel: SearchViewModel, onCompose: () -> Unit = {}) {
     val voice = state.voice
     if (!voice.hasPanel) {
         if (state.voicePermissionDenied) {
@@ -119,52 +126,75 @@ internal fun VoicePanel(state: SearchUiState, viewModel: SearchViewModel) {
         }
         return
     }
+    val level = rememberUpdatedState((voice as? VoiceUiState.Listening)?.level ?: 0f)
+    // Remembered by equality: the same kind instance keeps VoicePanelContent skippable while only the level changes.
+    val kind = voice.panelKind()
+    val stableKind = remember(kind) { kind }
+    VoicePanelContent(stableKind, level = { level.value }, viewModel = viewModel, onCompose = onCompose)
+}
+
+/** [onCompose] is called after each composition of the panel content (test hook of AC-30). */
+@Composable
+internal fun VoicePanelContent(
+    kind: VoiceUiState,
+    level: () -> Float,
+    viewModel: SearchViewModel,
+    onCompose: () -> Unit = {},
+) {
+    SideEffect(onCompose)
     val first = remember { FocusRequester() }
     val cancel = Res.string.action_cancel
-    Column(
-        Modifier
+    TelvyNotice(
+        text = stringResource(kind.message),
+        modifier = Modifier
             .fillMaxWidth()
             .testTag(SearchTags.VOICE_PANEL)
-            .border(1.dp, TelvyTheme.colors.onSurfaceVariant, TelvyTheme.shapes.medium)
-            .padding(TelvyTheme.spacing.m)
             .dpadFocusGroup(restoreFocus = false),
-        verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+        tone = kind.tone,
     ) {
-        TelvyText(stringResource(voice.message))
-        if (voice is VoiceUiState.Listening) VoiceLevel(voice.level)
-        Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
-            // key(voice::class): a new panel kind gets its own initial focus.
-            composeKey(voice::class) {
-                when (voice) {
-                    is VoiceUiState.Listening -> Unit
-                    VoiceUiState.Rationale -> PanelButton(
-                        Res.string.search_voice_continue,
-                        viewModel::confirmVoiceRationale,
-                        Modifier.testTag(SearchTags.VOICE_CONTINUE).initialFocus(first),
-                    )
-                    VoiceUiState.PermissionBlocked -> PanelButton(
-                        Res.string.search_voice_open_settings,
-                        viewModel::openMicSettings,
-                        Modifier.testTag(SearchTags.VOICE_SETTINGS).initialFocus(first),
-                    )
-                    is VoiceUiState.Failed -> PanelButton(
-                        Res.string.action_retry,
-                        viewModel::startVoice,
-                        Modifier.testTag(SearchTags.VOICE_RETRY).initialFocus(first),
-                    )
-                    VoiceUiState.Hidden, VoiceUiState.Idle -> Unit
-                }
-                val cancelModifier = Modifier.testTag(SearchTags.VOICE_CANCEL)
-                PanelButton(
-                    cancel,
-                    viewModel::cancelVoice,
-                    if (voice is VoiceUiState.Listening) cancelModifier.initialFocus(first) else cancelModifier,
-                    style = TelvyButtonStyle.Secondary,
+        if (kind is VoiceUiState.Listening) VoiceLevel(level, Modifier.weight(1f))
+        // key(kind::class): a new panel kind gets its own initial focus.
+        composeKey(kind::class) {
+            when (kind) {
+                is VoiceUiState.Listening -> Unit
+                VoiceUiState.Rationale -> PanelButton(
+                    Res.string.search_voice_continue,
+                    viewModel::confirmVoiceRationale,
+                    Modifier.testTag(SearchTags.VOICE_CONTINUE).initialFocus(first),
                 )
+                VoiceUiState.PermissionBlocked -> PanelButton(
+                    Res.string.search_voice_open_settings,
+                    viewModel::openMicSettings,
+                    Modifier.testTag(SearchTags.VOICE_SETTINGS).initialFocus(first),
+                )
+                is VoiceUiState.Failed -> PanelButton(
+                    Res.string.action_retry,
+                    viewModel::startVoice,
+                    Modifier.testTag(SearchTags.VOICE_RETRY).initialFocus(first),
+                )
+                VoiceUiState.Hidden, VoiceUiState.Idle -> Unit
             }
+            val cancelModifier = Modifier.testTag(SearchTags.VOICE_CANCEL)
+            PanelButton(
+                cancel,
+                viewModel::cancelVoice,
+                if (kind is VoiceUiState.Listening) cancelModifier.initialFocus(first) else cancelModifier,
+                style = TelvyButtonStyle.Secondary,
+            )
         }
     }
 }
+
+/** The panel without its per-frame data (level, partial text): equal for the whole listening session. */
+private fun VoiceUiState.panelKind(): VoiceUiState =
+    if (this is VoiceUiState.Listening) VoiceUiState.Listening(partial = "", level = 0f) else this
+
+private val VoiceUiState.tone: TelvyTone
+    get() = when (this) {
+        VoiceUiState.PermissionBlocked -> TelvyTone.Warning
+        is VoiceUiState.Failed -> TelvyTone.Error
+        else -> TelvyTone.Info
+    }
 
 @Composable
 private fun PanelButton(
@@ -176,15 +206,22 @@ private fun PanelButton(
     TelvyButton(onClick = onClick, style = style, modifier = modifier) { TelvyText(stringResource(label)) }
 }
 
+/** Level as a pill bar in `primary` over an `outlineStrong` track, drawn from [level] in the draw phase only. */
 @Composable
-private fun VoiceLevel(level: Float) {
-    val shape = TelvyTheme.shapes.medium
+private fun VoiceLevel(level: () -> Float, modifier: Modifier) {
+    val track = TelvyTheme.colors.outlineStrong
+    val fill = TelvyTheme.colors.primary
     Box(
-        Modifier.fillMaxWidth().height(4.dp).background(TelvyTheme.colors.onSurfaceVariant, shape)
-            .testTag(SearchTags.VOICE_LEVEL),
-    ) {
-        Box(Modifier.fillMaxWidth(level.coerceIn(0f, 1f)).height(4.dp).background(TelvyTheme.colors.primary, shape))
-    }
+        modifier
+            .height(TelvyTheme.spacing.xs)
+            .testTag(SearchTags.VOICE_LEVEL)
+            .drawBehind {
+                val radius = CornerRadius(size.height / 2)
+                drawRoundRect(track, cornerRadius = radius)
+                val width = size.width * level().coerceIn(0f, 1f)
+                if (width > 0f) drawRoundRect(fill, size = Size(width, size.height), cornerRadius = radius)
+            },
+    )
 }
 
 private val VoiceUiState.message: StringResource

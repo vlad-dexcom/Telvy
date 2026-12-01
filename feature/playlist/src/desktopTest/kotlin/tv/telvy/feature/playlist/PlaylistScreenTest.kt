@@ -54,7 +54,10 @@ class PlaylistScreenTest {
         }
     }
 
-    /** AC-46: Play all plays the first video, an item plays itself, both in playlist context; owner opens channel. */
+    /**
+     * AC-46: Play all plays the first video, an item plays itself, both in playlist context; owner opens channel
+     * (screens-restyle AC-35/AC-37).
+     */
     @Test
     fun ac46PlayAllItemAndOwner() = windowTest(TestWindow.Desktop) {
         setContent(content(TestWindow.Desktop))
@@ -68,7 +71,10 @@ class PlaylistScreenTest {
         assertEquals(listOf(Fixtures.channel.id), channels)
     }
 
-    /** AC-46 (TV): Play all has initial focus; Enter on it and on a focused item plays in playlist context. */
+    /**
+     * AC-46 (TV): Play all has initial focus; Enter on it and on a focused item plays in playlist context
+     * (screens-restyle AC-35/AC-37).
+     */
     @Test
     fun ac46TvRemote() = windowTest(TestWindow.Tv) {
         setContent(content(TestWindow.Tv))
@@ -83,7 +89,7 @@ class PlaylistScreenTest {
         assertEquals(listOf(PlaylistFixtures.videoId(0) to id, PlaylistFixtures.videoId(1) to id), played)
     }
 
-    /** AC-46: header shows title, owner, video count and description. */
+    /** AC-46: header shows title, owner, video count and description (screens-restyle AC-37). */
     @Test
     fun ac46Header() = windowTest(TestWindow.Desktop) {
         setContent(content(TestWindow.Desktop))
@@ -93,7 +99,10 @@ class PlaylistScreenTest {
         }
     }
 
-    /** AC-45 (UI): a header failure shows the localized ErrorState; Retry loads the playlist. */
+    /**
+     * AC-45 (UI): a header failure shows the localized ErrorState; Retry loads the playlist
+     * (screens-restyle AC-37).
+     */
     @Test
     fun ac45HeaderFailureShowsErrorState() = windowTest(TestWindow.Desktop) {
         source.playlistResult = AppResult.Failure(AppError.Network("offline"))
@@ -104,7 +113,10 @@ class PlaylistScreenTest {
         awaitTag(PlaylistTags.PlayAll)
     }
 
-    /** AC-49 (TV): header column on the left, items on the right, inside the overscan padding. */
+    /**
+     * AC-49 (TV): header column on the left, items on the right, inside the overscan padding (screens-restyle
+     * AC-37/AC-38).
+     */
     @Test
     fun ac49TvLayout() = windowTest(TestWindow.Tv) {
         setContent(content(TestWindow.Tv))
@@ -112,7 +124,7 @@ class PlaylistScreenTest {
         assertSideBySide(expectedLeft = 48.dp)
     }
 
-    /** AC-49 (Desktop): as TV, without overscan padding. */
+    /** AC-49 (Desktop): as TV, without overscan padding (screens-restyle AC-37). */
     @Test
     fun ac49DesktopLayout() = windowTest(TestWindow.Desktop) {
         setContent(content(TestWindow.Desktop))
@@ -120,7 +132,7 @@ class PlaylistScreenTest {
         assertSideBySide(expectedLeft = 0.dp)
     }
 
-    /** AC-49 (Phone compact): header, then items (the header is the first item of the list). */
+    /** AC-49 (Phone compact): header, then items (the header is the first item of the list; screens-restyle AC-37). */
     @Test
     fun ac49PhoneLayout() = windowTest(TestWindow.Phone) {
         setContent(content(TestWindow.Phone))

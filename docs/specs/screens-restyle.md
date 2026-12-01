@@ -411,6 +411,14 @@ keeps that and the §3.9 adaptive structure of features-public:
   header's bounds (no animation). Real content replaces placeholders in the same slots, so focus restore by geometry
   does not jump. **Errors:** `ErrorState` with Retry (header failure full-area, tab failure inline as today).
 
+*S2 implementation notes (no public API change):* the playlist owner keeps the Secondary pill `TelvyButton`
+(focusable, `Role.Button`, same tag, one line with ellipsis) as its "owner row", because the header column is
+narrow and a §3.2 row would wrap the name; the position column is as wide as four tabular digits so every card in
+the grid keeps the same width; while the header loads, six placeholder slots hold a `SkeletonCard` each (only the
+first has the progress semantics). Search: the history/suggestion headings are the P1 `SectionHeader`; the
+correction notice's action is labelled with the corrected text; the voice level bar is drawn on an `outlineStrong`
+track of height `spacing.xs` next to the panel buttons (inside the notice's actions row).
+
 ### 3.8 Library (`:feature:library`, S3)
 
 - **Sections:** the chip row becomes `TelvyTabs(focusSelectedOnStart = TV/Desktop)` with the **Refresh** action as a

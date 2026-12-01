@@ -63,7 +63,10 @@ class ChannelScreenTest {
 
     private fun card(title: String): SemanticsMatcher = hasText(title)
 
-    /** AC-44 (TV): tab chips are a focus group with initial focus on the selected tab; Down enters the grid. */
+    /**
+     * AC-44 (TV): tab chips are a focus group with initial focus on the selected tab; Down enters the grid
+     * (screens-restyle AC-32/AC-37 with TelvyTabs).
+     */
     @Test
     fun ac44TvTabChipsFocus() = windowTest(TestWindow.Tv) {
         setContent(content(TestWindow.Tv))
@@ -82,7 +85,7 @@ class ChannelScreenTest {
         assertEquals(1, onAllNodes(focusedInGrid).fetchSemanticsNodes().size)
     }
 
-    /** AC-44: switching tabs keeps each tab's scroll position. */
+    /** AC-44: switching tabs keeps each tab's scroll position (screens-restyle AC-32/AC-37). */
     @Test
     fun ac44SwitchingTabsKeepsScrollPosition() = windowTest(TestWindow.Tv) {
         setContent(content(TestWindow.Tv))
@@ -103,7 +106,10 @@ class ChannelScreenTest {
         onNode(card("Video 100")).assertIsDisplayed()
     }
 
-    /** AC-44: video and Shorts items open the video (player on TV via the app), playlist items open the playlist. */
+    /**
+     * AC-44: video and Shorts items open the video (player on TV via the app), playlist items open the playlist
+     * (screens-restyle AC-37).
+     */
     @Test
     fun ac44GridItemsOpenVideoAndPlaylist() = windowTest(TestWindow.Tv) {
         setContent(content(TestWindow.Tv))
@@ -122,7 +128,10 @@ class ChannelScreenTest {
         assertEquals(listOf(PlaylistId("PLsample")), openedPlaylists)
     }
 
-    /** AC-44: the header shows name, handle, subscribers, verified and description, and no subscribe control. */
+    /**
+     * AC-44: the header shows name, handle, subscribers, verified and description, and no subscribe control
+     * (screens-restyle AC-37).
+     */
     @Test
     fun ac44HeaderWithoutSubscribe() = windowTest(TestWindow.Desktop) {
         setContent(content(TestWindow.Desktop))
@@ -136,7 +145,10 @@ class ChannelScreenTest {
         }
     }
 
-    /** AC-43 (UI): a header failure shows the localized ErrorState with Retry, which reloads the channel. */
+    /**
+     * AC-43 (UI): a header failure shows the localized ErrorState with Retry, which reloads the channel
+     * (screens-restyle AC-37).
+     */
     @Test
     fun ac43HeaderFailureShowsErrorState() = windowTest(TestWindow.Desktop) {
         source.channelResult = AppResult.Failure(tv.telvy.core.common.AppError.Network("offline"))
@@ -147,7 +159,7 @@ class ChannelScreenTest {
         awaitTag(ChannelTags.Header)
     }
 
-    /** AC-49 (TV): header and chips stay above the grid, inside the overscan padding. */
+    /** AC-49 (TV): header and chips stay above the grid, inside the overscan padding (screens-restyle AC-37/AC-38). */
     @Test
     fun ac49TvLayout() = windowTest(TestWindow.Tv) {
         setContent(content(TestWindow.Tv))
@@ -160,7 +172,7 @@ class ChannelScreenTest {
         assertFalse(insideGrid(ChannelTags.Header))
     }
 
-    /** AC-49 (Phone compact): collapsing header — header and chips scroll with the grid. */
+    /** AC-49 (Phone compact): collapsing header — header and chips scroll with the grid (screens-restyle AC-37). */
     @Test
     fun ac49PhoneLayout() = windowTest(TestWindow.Phone) {
         setContent(content(TestWindow.Phone))
@@ -170,7 +182,7 @@ class ChannelScreenTest {
         assertEquals(0.dp, onNodeWithTag(ChannelTags.Header).getBoundsInRoot().left)
     }
 
-    /** AC-49 (Desktop): as TV, without overscan padding. */
+    /** AC-49 (Desktop): as TV, without overscan padding (screens-restyle AC-37). */
     @Test
     fun ac49DesktopLayout() = windowTest(TestWindow.Desktop) {
         setContent(content(TestWindow.Desktop))

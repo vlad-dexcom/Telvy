@@ -776,6 +776,10 @@ public class PlaylistViewModel(playlistId: PlaylistId, source: YouTubeSource) : 
 )
 ```
 
+Channel tabs (screens-restyle §3.7, S2): the tab row is the shared `TelvyTabs`; a tab is selected on Enter/click
+only, never by moving focus onto it (as before with the chips; now formalised, screens-restyle AC-32). The playlist
+items show their 1-based position before each card.
+
 Playlist context in the player (PR-D): with `PlayerArgs.playlistId` set, the player keeps a `PlaylistCursor`
 (internal) that pages `playlist`/`playlistItems` until it finds the current `VideoId`. The next item is
 `upNext.video`. At the end of the playlist it falls back to no autoplay (not to related). Mixes (`RD…`) work the same
@@ -791,7 +795,7 @@ pages looking for the current video, so an endless or very long list cannot keep
 | Search | field on top, suggestion/history column on the left, results grid on the right | field, then a suggestions/history list replaced by the results grid after submit | field, two columns as TV |
 | Video | two columns: details + Play on the left, related column on the right | single column: thumbnail, Play, details, description, chapters, related | two columns as TV |
 | Player | full window, overlay, side-panel menus | full window, bottom-sheet menus, double-tap seek | full window, side-panel menus |
-| Channel | header + tab chips + grid | collapsing header + chips + grid | as TV |
+| Channel | header + tabs (`TelvyTabs`) + grid | collapsing header + tabs + grid | as TV |
 | Playlist | header column on the left, item list on the right | header, then items | as TV |
 
 ### 3.10 Koin wiring (`:app:shared`)
