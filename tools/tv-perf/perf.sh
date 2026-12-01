@@ -9,7 +9,7 @@
 # the launcher or system settings. Results: <out-dir>/<scenario>.<run>.txt (gfxinfo framestats), cold.txt.
 set -euo pipefail
 
-: "${ANDROID_SERIAL:?Set ANDROID_SERIAL to the TV's adb serial (never rely on a default device)}"
+: "${ANDROID_SERIAL:?Set ANDROID_SERIAL to the adb serial of the TV; a default device is never used}"
 PKG=${TELVY_PACKAGE:-tv.telvy.foss}
 OUT=$1
 shift
