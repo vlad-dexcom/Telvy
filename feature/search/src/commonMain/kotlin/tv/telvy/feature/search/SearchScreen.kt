@@ -85,9 +85,9 @@ import tv.telvy.core.ui.component.CardMenu
 import tv.telvy.core.ui.component.ChannelMenuHost
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
-import tv.telvy.core.ui.paneGap
 import tv.telvy.core.ui.component.VideoCardMenuOverlay
 import tv.telvy.core.ui.component.videoCardMenu
+import tv.telvy.core.ui.paneGap
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.SearchFilter
 

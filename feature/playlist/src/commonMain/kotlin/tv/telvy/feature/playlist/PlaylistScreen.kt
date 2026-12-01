@@ -67,11 +67,11 @@ import tv.telvy.core.ui.SkeletonCard
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyImage
 import tv.telvy.core.ui.VideoCard
-import tv.telvy.core.ui.paneGap
 import tv.telvy.core.ui.component.CardMenu
 import tv.telvy.core.ui.component.ChannelMenuHost
 import tv.telvy.core.ui.component.VideoCardMenuOverlay
 import tv.telvy.core.ui.component.videoCardMenu
+import tv.telvy.core.ui.paneGap
 
 private const val ThumbnailAspect = 16f / 9f
 private const val DescriptionLines = 4
