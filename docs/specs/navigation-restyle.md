@@ -7,6 +7,9 @@ from [`designsystem-v2`](designsystem-v2.md), next to [`cards-and-rows-restyle`]
 task adds the navigation icons it needs to `TelvyIcon` (§3.6).
 Status: **accepted** (the user accepted all proposals; decisions in §7). The implementation PR must reference the
 `AC-n` IDs below in test names or KDoc and in its description.
+*Amendment §3.8 "Modal TV drawer" (user request, 2026-12-01): **accepted** (decisions 11–19 in §7). It turns the TV
+drawer into the Android TV modal navigation drawer: a gradient scrim, Back and select close it, and launch focus is
+in the content. It supersedes §7 decision 8 and amends AC-16.*
 
 ## 1. Goal
 
@@ -45,6 +48,7 @@ state. The user cannot tell "where focus is" from "which screen is open". This t
 - Navigation on non-top-level destinations (detail routes, player): the chrome is still hidden there
   (features-public §3.1); this task does not change when the chrome is shown.
 - Back behaviour, `FallbackFocus`, `EscapeToBack`, voice/search key handling (app-shells, voice-search): unchanged.
+  *Amended by §3.8:* Back with the TV drawer expanded closes it (a screen Back step); the rest stays unchanged.
 - Changing `AdaptiveInfo.of` layout rules (designsystem §3.1 table): TV = SideMenu, phone compact = BottomBar etc.
 - A light theme.
 
@@ -185,8 +189,10 @@ New:
 - A panel inside the node is laid out at the panel width — **72 dp collapsed, 240 dp expanded** — using unbounded
   `wrapContentWidth(Alignment.Start)` + `requiredWidth`, with `zIndex(1f)` on the navigation node (it is a direct
   `Row` child of `AdaptiveScaffold`) so the expanded panel is drawn **above** the content. The panel is opaque
-  `surfaceLow` with a hairline `outline` end edge, no shadow (TV elevation is tonal only) and no scrim over the
-  content (§7 decision 8).
+  `surfaceLow` with a hairline `outline` end edge, no shadow (TV elevation is tonal only) and, since §3.8, a scrim
+  over the content while expanded (it replaces §7 decision 8).
+- *Amended by §3.8:* while expanded the drawer draws a scrim over the content, and Back or selecting an item moves
+  focus back to the content (which collapses it).
 - **Expanded ⇔ the navigation group has focus** (`onFocusChanged { hasFocus }`), regardless of input mode. It
   expands when focus enters (start focus, Left from content, `requestFocus`) and collapses when focus leaves.
   Pointer hover does not expand it (TV has no pointer; Desktop does not use the drawer).
@@ -263,6 +269,180 @@ Audited and not changed: modal layers (`ModalStack` push/remove follow compositi
 `ModalStack` since account-switcher; only the held OK/Enter key), the hidden player overlay (the player root consumes
 D-pad while hidden), Home's restore after removal/menu/playback (falls back to the root and so to the safety net).
 
+### 3.8 Modal TV drawer (amendment, accepted)
+
+User request (2026-12-01, verbatim): "Можем еще поменять Nav Drawer на modal вариацию?
+https://developer.android.com/design/ui/tv/guides/components/navigation-drawer#modal-navigation-drawer". In English:
+switch the TV navigation drawer to the guideline's **modal navigation drawer**.
+
+**What the guideline asks for, and what Telvy has today.** The guideline's modal drawer is an overlay over the
+content. When expanded it has a scrim behind it so the labels are readable, and it navigates only when an item is
+selected. A collapsed drawer must still show an icon rail ("a navigation rail is required for both standard and
+modal navigation drawers when collapsed"). The guideline allows a solid or a gradient scrim. The drawer of §3.4
+already is an overlay (72 dp layout node, 240 dp panel drawn over the content, no content reflow) and already
+navigates only on select. It lacks the scrim (§7 decision 8), and nothing closes it except Right. This amendment
+adds the scrim, Back and select as close triggers, and the rules around them. Everything in §3.3/§3.4 not named
+here stays as it is.
+
+**`androidx.tv.material3` vs our own drawer.** *Decision (§7 decision 19): keep our own `commonMain` drawer and add the
+modal parts to it.* `ModalNavigationDrawer` from `androidx.tv:tv-material` was checked (androidx-main source):
+
+| | `tv-material3` `ModalNavigationDrawer` | Telvy drawer (§3.4 + §3.8) |
+|---|---|---|
+| Platforms | Android only. `:app:shared` is `commonMain` and its UI tests run in `desktopTest` (designsystem decision 6), so it would need an `expect`/`actual` split, with Desktop/phone on another code path. | `commonMain`, the same code and tests on every target |
+| Theme | Its own `tv.material3.MaterialTheme`/`ColorScheme` (default scrim = `colorScheme.scrim` @ 50 %), next to `TelvyTheme` | `TelvyTheme` tokens (§3.1) |
+| Expand/collapse | `animateContentSize`: the sheet is **re-measured on every animation frame** | Layout flips once per transition, reveal in the draw phase (designsystem-v2 M2, tv-performance) |
+| Scrim | Composed in/out with the open state, **no fade** | Alpha follows the reveal, draw phase only (below) |
+| Content position | Full width behind the closed rail (pages must pad themselves) | Content starts after the 72 dp rail (unchanged, every screen already relies on it) |
+| Back, select-closes, focus restore, `onEnter` to the selected item | Not provided (focus-driven open state only, as ours) | Spec'd here and in §3.4 |
+| Dependency | New Gradle dependency (security §3.10), alpha-to-stable churn | None |
+
+The library would add a dependency, a second theme and per-frame relayout. It would also add none of the behaviour
+this amendment needs (Back, focus restore, ModalStack interplay). Its useful idea, a scrim drawn above the content
+and below the drawer while expanded, is cheap to do in the draw phase in our drawer.
+
+**States**
+
+| | Collapsed (focus outside the drawer) | Expanded (the drawer holds focus) |
+|---|---|---|
+| Navigation node layout | 72 dp wide (unchanged) | 72 dp wide (unchanged) |
+| Panel | 72 dp rail: icons, selected indicator and the account avatar (§3.3, account-switcher §3.2) | 240 dp, opaque `surfaceLow`, icons + labels, hairline end edge (§3.4) |
+| Content | Starts at x = 72 dp, full height; never moved, resized, relaid out or recomposed by the drawer | Same |
+| Scrim | Not drawn | Horizontal gradient of `colors.scrim` over the whole content area: darkest at the panel's end edge, fading toward the window's end edge |
+
+- **Collapsed = rail, not hidden** (guideline requirement; §7 decision 11). The rail is also what makes Left reach the
+  drawer from any element at the content's start edge (§3.4, last bullet).
+- **Scrim (gradient, §7 decision 12):** a horizontal linear gradient of `colors.scrim` (`Amber950` @ 80 %,
+  designsystem-v2 §3.2.3). Its alpha factor runs from `DrawerScrimStartAlpha = 0.7f` at x = 240 dp (the expanded
+  panel's end edge) linearly to `DrawerScrimEndAlpha = 0.1f` at the end edge of the `AdaptiveScaffold`. The effective
+  alpha is ≈ 56 % at the panel and ≈ 8 % at the far edge, so the content next to the labels is dimmed most and the
+  far end stays visible. The gradient's geometry is fixed (it is anchored at the expanded edge, not the animated
+  one). While the panel reveals, the part of the scrim between its drawn edge and 240 dp has the start alpha
+  (clamped), and the panel covers it as it grows.
+  - **Drawing:** the navigation node (which already has `zIndex(1f)`, §3.4) draws the scrim **outside its own
+    bounds** in its draw phase, from the panel's drawn end edge to the scaffold's end and over its full height, so it
+    never covers the panel.
+  - **Caching:** the `Brush` (`Brush.horizontalGradient` with two `Color` stops, `TileMode.Clamp`) is created in
+    `drawWithCache` and rebuilt only when the node size or the scrim width changes. The scrim width is the scaffold
+    width minus 72 dp, known from layout (for example `onPlaced`/parent constraints) and never read per frame.
+  - **No per-frame work:** each frame calls `drawRect(brush, topLeft, size, alpha = reveal fraction)`. It allocates
+    nothing (no `Brush`, `Color` list, `Path` or lambda per frame) and reads only the reveal `Animatable`. There is no
+    extra layout node per frame, the content is not composed or measured again, and the scrim uses no
+    `Modifier.blur`, `RenderEffect` or offscreen layer (`graphicsLayer` only with the default compositing strategy,
+    if at all).
+  - **Fade:** the reveal fraction fades the whole gradient in with the panel (`motion.mediumMillis`, `decelerate`)
+    and out as the panel background finishes shrinking (`accelerate`). It is retargeted from its current value on
+    every focus change and snapped when `motion.reduced` (§3.4 rules, the same `Animatable`). The scrim is not drawn
+    at all while the fraction is 0.
+- **Input:** the scrim does not consume pointer input and is not focusable (TV has no pointer; Desktop has no
+  drawer). It does not change the content's semantics: a screen reader may still traverse the content.
+- **What stays above the scrim:** everything the root `Box` draws after `AppChrome` (`TelvyApp`): the
+  account-switcher picker sheet and switch notice, the remote pairing prompt and every `TelvyDialog`/`TelvySheet`
+  of the `ModalStack`. They are later siblings of the chrome in the root `Box`, so the chrome's `zIndex` does not
+  lift the scrim above them.
+
+**Open and close triggers.** The drawer stays "expanded ⇔ it holds focus" (§3.4). Every trigger moves focus, never a
+separate open flag. So the existing invariants hold: focus never sits in a collapsed drawer, the content never
+holds focus under an open one, and fast key sequences never leave stale state (AC-14).
+
+| Trigger | Result |
+|---|---|
+| Left at the content's start edge | Focus moves to the selected item (§3.4 `onEnter`), so the drawer opens. Unchanged |
+| Launch | **Changed (§7 decision 13):** the drawer does **not** take focus at launch on TV; it stays collapsed and Home's initial focus lands in the content (see "Launch focus" below) |
+| `requestFocus()` on an item, the account entry, or focus returning to the account entry when the picker closes | Opens (unchanged) |
+| Up/Down | Move between items, trapped at the ends; the drawer stays open (unchanged) |
+| **Right** on any item (account entry included) | `contentFocusRequester` with horizontal restore (§3.4): focus returns to the content element focused before entering, so the drawer closes. Unchanged |
+| **Back** (key or platform) | **New:** the same as Right, see Back below. If the content has nothing focusable, Back is consumed, focus stays and the drawer stays open (§7 decision 16) |
+| **Select** (OK/Enter/click) on a destination that is **not** selected | **New:** `onSelect` navigates (unchanged); then, once the new destination is shown, focus moves into it. Its own initial focus wins if it takes one within `FallbackFocusFrames` (2 frames, §3.7). Else `contentFocusRequester.requestFocus(FocusDirection.Enter)` (the destination's default entry, never restoring an element of the destination that was left, AC-22). If the new destination has nothing focusable yet, focus stays on the item and the drawer stays open |
+| **Select** on the **already selected** destination | **New:** the same as Right (close and restore); no navigation (`navigateToTopLevel` already ignores it) |
+| OK on the account entry (cycle) / hold or Menu (picker) | Unchanged (account-switcher §3.2): a cycle keeps focus on the entry (the drawer stays open, showing the new name); the picker sheet takes focus (the drawer closes under it), and focus returns to the entry when it closes (the drawer reopens) |
+| Focus moves into a modal layer (dialog, sheet, pairing prompt) | The drawer closes because it lost focus (unchanged); the layer is drawn above the content and the chrome |
+
+**Launch focus (TV).** `AppChrome` passes `focusSelectedOnStart = null` on TV. Desktop keeps it (app-shells §3.2);
+Desktop has no drawer.
+
+- Home's own initial focus is unchanged (features-public AC-15, continue-watching §3.5 and AC-22 from #79). It
+  focuses the first card of the first row: the Continue watching row when it has items and settles within
+  `RowSettleWait` (1 s) after the feed, else the feed's first card. On error or empty states it focuses Refresh.
+- Until Home focuses something (loading, the `RowSettleWait` window), nothing in the content is focused.
+  `FallbackFocus` (§3.7, #86) takes the root after `FallbackFocusFrames`, and its safety net turns the first D-pad
+  key into an entry: Down/Right/Up go into the content via the content requester (Home's `onEnter` picks its entry
+  target, or nothing while loading).
+  - **Left** goes to the drawer. The safety net requests the content in the key's direction first. If that fails
+    and the key is Left, it requests the navigation group with `FocusDirection.Left`, so `onEnter` lands on the
+    selected item and the drawer opens. Only after that does it fall back to `moveFocus(Enter)`. This is the only
+    change to `RootFocus`.
+- **The user's move wins:** a destination's initial focus never takes focus out of the navigation. If the user
+  opened the drawer before Home's initial focus ran (Left while loading), Home marks its initial focus done without
+  requesting it. Focus stays in the drawer, and Right/Back/select later enter Home through its `onEnter` default
+  entry.
+  - Mechanism: a `LocalNavigationFocus` (`:core:ui`, read-only `State<Boolean>` "the top-level navigation holds
+    focus", default `false`, provided by `AppChrome`) that Home checks before its initial `requestFocus()`. The
+    name can be refined in the implementation PR if this section is updated with it.
+- The drawer stays collapsed throughout the launch: no frame shows the expanded panel or the scrim unless the user
+  presses Left.
+- An external launch into a non-top-level route (a `telvy://video/…` intent) has no chrome and is unaffected.
+
+**Back.** The drawer is a screen-level Back step, consistent with screens-restyle §3.1 and #69/#70/#86:
+
+- *Key path* (Desktop, Android before 16): the navigation node's `onKeyEvent` consumes Back `KeyDown` while the
+  group has focus and acts on the matching `KeyUp`, like `EscapeToBack`. A held Back closes once. The drawer
+  sits below the root key handlers in the focus path, so `EscapeToBack` never sees the press. On TV `Esc` is not a
+  Back key (`RemoteBackKeys`); Desktop has no drawer.
+- *Platform path* (Android 16+, targetSdk ≥ 36): while expanded the drawer registers a `ScreenBackHandler` with the
+  same action. It is composed only while `expanded` (`if (expanded) ScreenBackHandler { … }`), so it is added
+  **last** each time the drawer opens. `ScreenBackHandlers.handleBack()` runs the last active entry, so the
+  drawer's step wins over any screen step that is still enabled under it. Today no such step can be enabled at the
+  same time: Settings' step needs focus in its pane, the voice panel holds focus while shown, and the player and
+  licence text have no chrome. `PlatformBackHandler`'s order becomes **ModalStack → the drawer → other screen Back
+  steps → NavHost pop** without any change to it. `BackPressTracker` swallows the `KeyUp` the platform already
+  acted on, so one press closes the drawer and does nothing else (the `android16Back` pattern of
+  `ModalBackDispatcherTest`).
+- The chrome lives outside the NavHost, so its `LocalLifecycleOwner` is the activity's: the handler is active
+  whenever the drawer is expanded and the activity is started.
+- **Start destination** (app-shells §7 decision 5, amended): Back with the drawer **expanded** closes it and
+  focuses the content. Back with the drawer collapsed and focus in the content is unchanged (§3.7, AC-25): the
+  platform finishes the activity. So leaving the app from Home is: Back closes the drawer, then the next Back exits.
+  There is no "press again to exit" prompt.
+- Above a top-level destination (detail routes) the chrome is hidden, so the drawer is not involved.
+- `FallbackFocus` (§3.7, #86) is unchanged. The drawer moves focus only to the content or keeps it, never to the root,
+  and an unconsumed Back still never parks focus on the root.
+
+**ModalStack: not a layer.** The expanded drawer does **not** register in `ModalStack`. While a layer is open,
+`LocalModalOpen.isOpen` makes `EscapeToBack`, the voice/search keys and the account entry's click and Menu ignore
+their input (screens-restyle AC-3a, account-switcher AC-24). An open drawer must not disable the account entry it
+contains. A drawer layer would also make the pairing prompt's `alwaysOnTop` and the item-menu key guard reason
+about a non-dialog. Instead:
+
+- the drawer's Back runs **after** `ModalStack.handleBack()`, so a dialog shown while focus is still in the drawer
+  (e.g. a pairing prompt arriving) takes Back first;
+- modal layers are drawn above the chrome and the scrim (above), and their own focus capture closes the drawer;
+- `onAccountClick`/`onAccountMenu` keep ignoring input while any modal is open (account-switcher AC-24).
+
+**Desktop and phone: unchanged.** Desktop keeps the persistent 96 dp rail and 240 dp side menu (§7 decision 3) and
+phones keep the bottom bar. None of them expands over the content, so a scrim or Back step would have nothing to
+close. `collapsible` stays `deviceType == DeviceType.Tv`. A wide Desktop window never shows the TV drawer, and Back/`Esc`
+there keep their current meaning.
+
+**Account entry.** It keeps its place at the top of the rail, above Home (account-switcher §3.2, decision 7). It is
+inside the scrim-free panel, and its name is drawn only while expanded. Directional entry still lands on the
+selected destination, never on the entry. Right and Back from the entry close the drawer like any item. The switch
+notice (top end of the content, not a modal) is drawn above the scrim, so it stays readable while the drawer is open
+after a cycle switch (account-switcher AC-22).
+
+**Wiring.** Internal only: `TopLevelNavigation` (`NavigationDrawer.kt`, the drawer's Back key handler, the
+`ScreenBackHandler`, the select-then-focus rule) and `AppChrome`, which passes the content requester already
+there. `DrawerScrimStartAlpha`/`DrawerScrimEndAlpha` are `internal const`s next to `DrawerCollapsedWidth`. No change to `AdaptiveScaffold`,
+`ModalStack`, `ScreenBackHandlers`, `PlatformBackHandler` or `EscapeToBack`; `RootFocus` gains only the Left
+fallback and Home only the `LocalNavigationFocus` check (launch focus above). No new strings, no new dependency.
+`tools/tv-perf/perf.sh` gains the `drawerback` scenario (and `summarize.py` its row).
+
+**Performance gate.** The scrim is one gradient-filled translucent rectangle (≈ 1700 × 1080 px at 1080p) drawn only while the
+drawer is expanded or animating; Home has no video under it (tv-home-hero §2). tv-performance (amended) gets a
+`drawerback` scenario (Left, 2× Down, 2× Up, Back, ×3), next to the existing `drawer` scenario (Right closes). The gate
+runs on a **TV emulator** (API 34, 1080p), `fossBenchmarkRelease` in the measured state of tv-performance §3.3, 3
+runs each, this branch vs `main` (AC-40). The user's TV is not used without permission.
+
 ## 4. Acceptance criteria
 
 UI tests use `runComposeUiTest` in `:app:shared` `desktopTest` (designsystem decision 6). Pixel checks use
@@ -321,9 +501,14 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
   and at 72 dp in the first frame after it leaves.
 
 **Focus**
-- AC-16 (TV) `focusSelectedOnStart`: after launch the selected Home item is focused and the drawer is expanded; when
-  the destination focused its own initial element first (the `ac7StartFocusDoesNotStealDestinationInitialFocus`
-  setup), the drawer stays collapsed.
+- AC-16 *(amended by §3.8, §7 decision 13)* (TV) Launch focus:
+  - After launch the destination's own initial element (Home: its first card) has focus. The drawer is collapsed
+    and no frame from launch to that focus shows the panel at 240 dp or scrim pixels. Left then focuses the
+    selected Home item and opens the drawer.
+  - With a start destination that focuses nothing, the root holds focus (§3.7). The first Left focuses the selected
+    item (drawer expanded); the first Down instead focuses the destination's first element (AC-26).
+  - (Desktop) `focusSelectedOnStart` is unchanged: the selected item is focused unless the destination focused its
+    own initial element first (`ac7StartFocusDoesNotStealDestinationInitialFocus`).
 - AC-17 (TV) Up/Down trap: Up from the first item and Down from the last item keep focus on that item in both the
   collapsed-then-expanded drawer and the Desktop rail/side menu.
 - AC-18 (TV and Desktop rail/side menu) Left from the content lands on the selected item: with Library selected and
@@ -360,6 +545,82 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 - AC-27 (TV, seeded fuzz, guest and signed in with two accounts) 6 × 60 random steps each of D-pad, Back, D-pad
   Center, long OK, Menu, Continue watching row changes (and, signed in, account switches) on the real Home: after
   every step the app holds focus, a focused node is placed, and with no focused node a D-pad Down focuses one.
+
+**Modal TV drawer (§3.8 amendment)**
+
+TV tests use the 960×540 window of AC-11 with the content destination of AC-13 (focusable test elements, layout and
+recomposition counters) unless stated otherwise. "X" is a content element at the content's start edge that has
+focus before Left.
+
+- AC-28 (pixel, TV) Gradient scrim, over a content destination filled with one opaque colour C:
+  - Collapsed: a capture of the content area equals C everywhere.
+  - Expanded, after `motion.mediumMillis`, sample the middle row at x = 240 dp + 1 px, at the content area's
+    quarter, half and three-quarter points, and at the end edge − 1 px. Each pixel equals C composited with
+    `colors.scrim` at alpha `scrim.alpha × a(x)` (± 3 per channel), where `a` falls linearly from
+    `DrawerScrimStartAlpha` (0.7) at 240 dp to `DrawerScrimEndAlpha` (0.1) at the end edge.
+  - The luminance of 8 equally spaced samples is strictly increasing from the panel toward the end edge. The same x
+    gives the same pixel at the top, middle and bottom rows (horizontal only).
+  - The panel region (x < 240 dp, outside the item rings) has `surfaceLow` pixels with no scrim on them.
+  - Code review: the `Brush` is built in `drawWithCache`, and the per-frame draw allocates nothing.
+- AC-29 (TV) Scrim timing:
+  - The scrim alpha at a fixed sample point (x = 600 dp), sampled at several `mainClock` steps, rises monotonically while the drawer opens and falls
+    while it closes.
+  - With `motion.reduced = true` it is full in the first frame after focus enters and absent in the first frame
+    after it leaves.
+  - Left then Right 5 times without advancing the clock ends with no scrim pixels once the clock reaches
+    `motion.mediumMillis`.
+- AC-30 (TV) No content work: across open, every reveal/scrim frame, and close, the content's bounds and those of
+  X are unchanged (± 0.5 dp), and X's layout and recomposition counters do not change. This extends AC-13 to the
+  scrim. Code review: no `Modifier.blur`, `RenderEffect`, `CompositingStrategy.Offscreen` or per-frame state read
+  outside the draw phase in the drawer.
+- AC-31 (TV, key Back) Back closes the drawer:
+  - Left from X, Down to Library, Back: X has focus, the panel is laid out 72 dp in the next frame, and the back
+    stack and the selected destination are unchanged.
+  - The same holds from the account entry (Up from Home, then Back).
+  - A held Back (KeyDown auto-repeats, one KeyUp) closes the drawer once and pops nothing.
+- AC-32 (Android, Robolectric, TV, start destination) Back at Home:
+  - With the drawer expanded, Back focuses the content, and the activity is **not** finishing.
+  - A second Back finishes the activity (AC-25 unchanged).
+- AC-33 (Android, Robolectric `android16Back`, TV) Platform Back on Search, which has Home below it on the back stack:
+  - With the drawer expanded, one Back press closes the drawer and focuses the content without popping (the
+    `KeyUp` is swallowed by `BackPressTracker`).
+  - The next press pops to Home.
+  - With a `TelvyDialog` open while focus was in the drawer, the first Back goes to the dialog (`ModalStack` first).
+- AC-34 (TV) Back on a destination with nothing focusable in the content: the press is consumed. Focus stays on
+  the item, the drawer stays expanded, and there is no pop and no finish.
+- AC-35 (TV) Selecting another destination:
+  - Enter on Library (Home selected) shows Library and focuses its default entry, not an element of Home. The
+    drawer is collapsed and, after `motion.mediumMillis`, no scrim is drawn.
+  - A destination that focuses its own initial element within 2 frames keeps that focus.
+  - A destination with nothing focusable leaves focus on the Library item, with the drawer expanded.
+- AC-36 (TV) Selecting the already selected destination: Enter on Home (Home selected, entered by Left from X)
+  focuses X. The NavHost's current back-stack entry is the same instance (no navigation).
+- AC-37 (pixel, TV) Layers above the scrim:
+  - With the drawer expanded, a pairing prompt (`alwaysOnTop`) and the account picker sheet are each drawn without
+    scrim pixels inside their bounds.
+  - The account switch notice shown after a cycle switch, with focus still on the entry, is drawn without scrim
+    pixels inside its bounds (account-switcher AC-22).
+  - When the picker closes, focus is back on `nav-account` and the drawer is expanded.
+- AC-38 (TV) Account entry with an open drawer: OK on `nav-account` still cycles while the drawer is expanded
+  (no modal is open), and directional entry from X still lands on the selected destination (account-switcher AC-17).
+- AC-39 (Desktop 800 and 1280 dp, Phone 360×640) Unchanged chrome:
+  - With a navigation item focused there are no scrim pixels over the content.
+  - `Esc`/Back on Desktop and Back on a phone behave as before (the existing app-shells and features-public Back
+    tests pass unmodified).
+- AC-40 (perf, TV emulator, never the user's TV) `tools/tv-perf/perf.sh` `drawer` and the new `drawerback` scenario
+  run 3× each on `fossBenchmarkRelease` in the measured state of tv-performance §3.3, on an API 34 1080p TV
+  emulator, this branch vs `main`. Jank rises by ≤ 1 point and p90 by ≤ 2 ms in both. The PR description has the
+  `summarize.py` table. The TA1 numbers (tv-performance AC-8, drawer ≤ 2 %) are re-checked only if the user allows it.
+- AC-42 (TV) Launch with Continue watching (#79), with the real Home and a fake source:
+  - With the row `Ready` before the feed, focus lands on its first card. With the row arriving within
+    `RowSettleWait` after the feed, focus waits and lands on it. In both cases the drawer stays collapsed and no
+    navigation item is focused at any frame.
+  - Pressing Left while the row is still settling focuses the selected Home item (drawer expanded). When the row
+    and the feed arrive afterwards, focus stays on the item (Home does not steal it), and Right then focuses Home's
+    entry target.
+- AC-41 Regression: AC-1 and AC-11…AC-27 of this spec, account-switcher AC-16…AC-24, app-shells AC-5…AC-7 and
+  `RootFocusBackTest` pass, with the amended AC-16 and app-shells AC-7 (§3.8 launch focus) as the only changed
+  expectations. `./gradlew prePr` passes with no new dependency.
 
 ## 5. §3 security checklist
 
@@ -398,6 +659,12 @@ rather than whole golden images. Animation is driven with `mainClock` (auto-adva
 - **features-public** §3.1 (chrome only on top-level destinations) and its focus ACs: unchanged.
 - **settings-feature** TV two-pane layout: Left from the section list now lands on the selected Settings item
   (AC-18), which is the item it would reach anyway.
+- **§3.8 amendment:** amends app-shells §3.2 and §7 decision 5 (Back with the drawer expanded closes it first),
+  app-shells AC-7 (launch focus in the content), account-switcher §3.2 (entry and notice with the scrim) and
+  tv-performance (the `drawerback` scenario and the gate of AC-40). It relies on screens-restyle §3.1
+  (`ScreenBackHandler`, `ModalStack` first), §3.7 here (#86) and continue-watching §3.5 (#79, initial focus,
+  unchanged). Modules: `:app:shared`, `:core:ui` (`LocalNavigationFocus`), `:feature:home` (the check before its
+  initial focus), `tools/tv-perf`. No change to `:core:designsystem` (`colors.scrim` exists).
 - Modules touched by the implementation: `:app:shared` (`TopLevelNavigation.kt`, `TelvyApp.kt`, tests) and `:core:ui`
   (`TelvyIcons.kt`, §3.6). No change to `:core:navigation`, `:core:designsystem` (`AdaptiveScaffold` unchanged) or
   `:core:resources`.
@@ -430,9 +697,31 @@ All proposals below were accepted by the user.
    gold has 1.9:1 contrast (design review §2.1). Focus = `surfaceActive` fill + v2 ring.
 8. **Scrim over the content while the drawer is expanded.** *Decision:* none. The panel is opaque, so labels are
    readable; a full-height translucent scrim adds overdraw on weak TV SoCs (design review §2.9). Can be revisited
-   after device testing.
+   after device testing. *Superseded by §3.8 and decision 12:* the user asked for the guideline's modal drawer,
+   which has a scrim; it is a gradient, drawn in the draw phase only and gated by AC-40.
 9. **TV icon size.** *Decision:* 32 dp in the drawer (24 dp × the TV scale 1.25, rounded to the 4 dp grid), 24 dp
    elsewhere; final value may come from a v2 icon-size token if `designsystem-v2` defines one.
 10. **Expanded drawer width on TV with the TV type scale** (labels are 25% larger). *Decision:* 240 dp; the longest
     label ("Библиотека") at TV `labelLarge` fits with icon and padding. If it does not, ellipsis (AC-3-style check
     for the drawer in the impl PR) rather than a wider panel.
+11. **Collapsed modal drawer: icon rail or hidden?** (§3.8, user) *Decision:* the 72 dp rail stays. The guideline
+    requires it, and it keeps Left at the content's start edge reaching the navigation (§3.4).
+12. **Scrim style and strength.** (§3.8, user) *Decision:* a horizontal **gradient**, darker at the drawer and
+    fading toward the end edge. Its alpha factor of `colors.scrim` runs 0.7 → 0.1 from the expanded panel edge to
+    the window's end edge. It is drawn in the draw phase with a brush cached in `drawWithCache` and no per-frame
+    allocation (AC-28, AC-30).
+13. **Launch focus on TV.** (§3.8, user) *Decision:* **content**. At launch Home's first card is focused (the
+    Continue watching rules of #79 apply) and the drawer stays collapsed; `focusSelectedOnStart` is off on TV, and
+    the `FallbackFocus` safety net of #86 covers the loading window (Left opens the drawer). Amends AC-16 and
+    app-shells AC-7. Desktop is unchanged.
+14. **Panel.** (§3.8, user) *Decision:* opaque `surfaceLow`, as today.
+15. **Width and content offset.** (§3.8, user) *Decision:* 240 dp expanded (decision 10), and the content keeps
+    starting at 72 dp (it does not run under the rail as in tv-material3).
+16. **Back with nothing focusable in the content.** (§3.8, user) *Decision:* consumed, the drawer stays open
+    (AC-34). Back never exits the app from an open drawer.
+17. **Back at the start destination.** (§3.8, user) *Decision:* the first Back closes the drawer, the second exits
+    the app (AC-32; amends app-shells §7 decision 5). There is no "press again to exit" prompt.
+18. **Close on select.** (§3.8, user) *Decision:* yes. Selecting a destination closes the drawer and focuses the new
+    screen (AC-35); selecting the current one closes the drawer and restores focus (AC-36).
+19. **`androidx.tv.material3` vs our own drawer.** (§3.8, user) *Decision:* our own `commonMain` drawer
+    (comparison table in §3.8): no new dependency, no per-frame relayout, Desktop tests keep working.

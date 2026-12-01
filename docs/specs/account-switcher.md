@@ -271,6 +271,9 @@ internal const val NavigationAccountTestTag: String = "nav-account"
   content still lands on the **selected destination**, never on the account entry, so a stray Left followed by OK
   cannot switch accounts. Right from the entry goes to `contentFocusRequester`. The drawer stays expanded while the
   entry has focus, so the current name is visible before every press.
+  *navigation-restyle §3.8 (modal drawer):* the expanded drawer dims the content with a scrim. The entry is on the
+  opaque panel, Right and Back from it close the drawer like any item, and the picker sheet and the switch notice
+  are drawn above the scrim.
 - `TelvyApp` gets the view model with `koinViewModel<AccountSwitcherViewModel>()` at the app root (one instance per
   activity or window, not per NavHost entry). Only on TV and Desktop does it pass `entry` to `TopLevelNavigation` and
   host the following in the root `Box` above the chrome:
