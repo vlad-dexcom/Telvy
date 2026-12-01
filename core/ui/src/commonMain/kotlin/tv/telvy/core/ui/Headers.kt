@@ -125,8 +125,9 @@ public fun TelvyIconButton(
     val minBounds = if (deviceType == DeviceType.Phone) PhoneTouchTarget else 0.dp
     Box(
         modifier = modifier
+            // Outermost merging semantics: the node reports the touch-target bounds, not just the circle.
+            .semantics(mergeDescendants = true) { this.contentDescription = contentDescription }
             .minBounds(minBounds)
-            .semantics { this.contentDescription = contentDescription }
             .size(circle)
             .focusHighlight(CircleShape)
             .alpha(if (enabled) 1f else TelvyTheme.states.disabledAlpha)

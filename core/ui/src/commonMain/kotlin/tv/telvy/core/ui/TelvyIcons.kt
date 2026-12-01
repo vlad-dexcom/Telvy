@@ -1,16 +1,19 @@
 package tv.telvy.core.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.theme.TelvyTheme
@@ -56,12 +59,18 @@ public fun TelvyIcon(
     tint: Color = TelvyTheme.colors.onSurface,
 ) {
     val vector = remember(icon) { TelvyIcons.vector(icon) }
-    Image(
-        painter = rememberVectorPainter(vector),
-        contentDescription = contentDescription,
-        modifier = modifier.size(size),
-        colorFilter = ColorFilter.tint(tint),
-    )
+    val painter = rememberVectorPainter(vector)
+    if (contentDescription == null) {
+        // Decorative: no semantics node at all (Image adds one even without a description).
+        Box(modifier.size(size).paint(painter, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(tint)))
+    } else {
+        Image(
+            painter = painter,
+            contentDescription = contentDescription,
+            modifier = modifier.size(size),
+            colorFilter = ColorFilter.tint(tint),
+        )
+    }
 }
 
 internal object TelvyIcons {

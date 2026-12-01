@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
@@ -321,7 +322,8 @@ class LibraryScreenTest {
         waitUntil { exists(LibraryTags.videoCard(videoId(1, "aL"))) }
 
         chip(LibrarySection.History).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { onAllNodes(hasText("Loading…")).fetchSemanticsNodes().isNotEmpty() }
+        // cards-and-rows-restyle AC-15: grid loading is a skeleton (progress node), not a "Loading…" text.
+        waitUntil { onAllNodes(hasContentDescription("Loading…")).fetchSemanticsNodes().isNotEmpty() }
         gate.complete(Unit)
         waitUntil { exists(LibraryTags.videoCard(videoId(1, "ah"))) }
     }
