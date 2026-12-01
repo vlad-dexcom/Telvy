@@ -51,6 +51,7 @@ import tv.telvy.core.navigation.SettingsSectionRoute
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.settings_back
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.core.ui.component.TelvyActionRow
 
 private val SectionListWidth = 280.dp
@@ -246,6 +247,9 @@ private fun Pane(
             controller.restoreFocus()
         }
     }
+    // Back from the pane, for a Back that never arrives as a key event (Android 16+): focus the section, stay here.
+    var paneFocused by remember { mutableStateOf(false) }
+    ScreenBackHandler(enabled = sectionRequester != null && paneFocused) { sectionRequester?.requestFocus() }
     Box(modifier.testTag(SettingsTags.pane(section))) {
         Column(
             Modifier
@@ -256,6 +260,7 @@ private fun Pane(
                 .then(
                     if (sectionRequester != null) {
                         Modifier
+                            .onFocusChanged { paneFocused = it.hasFocus }
                             .focusProperties {
                                 onExit = {
                                     if (requestedFocusDirection == FocusDirection.Left) {

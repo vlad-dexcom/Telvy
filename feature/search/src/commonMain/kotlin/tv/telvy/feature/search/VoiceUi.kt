@@ -50,6 +50,7 @@ import tv.telvy.core.resources.search_voice_permission_denied
 import tv.telvy.core.resources.search_voice_rationale
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyIconButton
+import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.feature.search.voice.VoiceError
@@ -81,6 +82,8 @@ internal fun VoiceEffects(
     }
     DisposableEffect(viewModel) { onDispose { viewModel.cancelVoice() } }
     val panelShown = voice.hasPanel
+    // §3.2 Back on the panel, for a Back that never arrives as a key event (Android 16+): cancel, stay on Search.
+    ScreenBackHandler(enabled = panelShown, onBack = viewModel::cancelVoice)
     val returnFocus = voice != VoiceUiState.Hidden && deviceType != DeviceType.Phone
     var wasShown by remember { mutableStateOf(false) }
     LaunchedEffect(panelShown) {

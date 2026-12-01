@@ -247,6 +247,34 @@ callback is registered last and wins over the NavHost's; it calls `handleBack()`
 (already a dependency of `:app:android`). Tested with Robolectric through `OnBackPressedDispatcher`
 (`ModalBackDispatcherTest`).
 
+**Screen Back steps (Android 16+ audit, after #69).** The same platform path bypassed every screen-level Back rule
+built on key events: the player's Back order (features-public §3.7.4), the voice panel (voice-search §3.2), the
+Settings TV pane and the license text (settings-feature §3.3/§3.8); the NavHost popped the route instead. `:core:ui`
+adds `public class ScreenBackHandlers { val isActive: Boolean; fun handleBack(): Boolean; companion object { val
+Default } }`, `LocalScreenBack` (provided by `TelvyApp` next to `LocalModalOpen`) and `@Composable fun
+ScreenBackHandler(enabled: Boolean = true, onBack: () -> Unit)`: a screen registers the **same** action as its
+Back/`Esc` key handler, enabled only while that step exists (menu open, overlay shown, panel shown, pane focused,
+text open). A handler is active only while it is enabled **and** its `LocalLifecycleOwner` (the NavHost entry) is
+at least `STARTED` (a covered entry is `CREATED`), so a covered screen never takes Back; `handleBack()` runs the last registered active one. The
+Android platform back handler of `TelvyApp` (`PlatformBackHandler`, formerly `ModalBackHandler`) is composed after
+the NavHost while the modal stack is open **or** a screen step is active, and calls `ModalStack.handleBack()` first,
+then `ScreenBackHandlers.handleBack()`; only when neither applies does the NavHost pop. So modals keep top priority
+(the pairing prompt above everything, its 1 s guard included) and a screen step never runs while a modal is shown.
+The key handlers stay unchanged for Desktop and Android before 16 (they consume Back, so a step never runs twice).
+`:core:ui` gains no declared dependency (`lifecycle-runtime-compose` already comes with Compose UI; AC-63). Tested
+through `OnBackPressedDispatcher` with Robolectric per screen (`PlayerDispatcherBackTest`,
+`SearchDispatcherBackTest`, `SettingsDispatcherBackTest`) and for the ordering in `ModalBackDispatcherTest`.
+
+**One press, one step (double delivery).** On an Android 16 (API 36) TV emulator with focus in the app, a remote
+Back still reaches the focused view as a `Back` KeyDown and KeyUp, and the platform back callback runs between them.
+Acting on both took two steps per press (seen on `main` too: a NavHost pop by the callback, then `EscapeToBack`
+popping again on the KeyUp, e.g. Channel → Video → Home). `TelvyApp` therefore observes every Back key press with
+an outermost `onPreviewKeyEvent` (`BackPressTracker`, `:app:shared`): if the platform acted while the key was down
+(its back handler ran, or the back stack changed), that press's KeyUp is consumed at the root before any key
+handler sees it. A KeyDown is never consumed there. Without a platform callback during the press (Android before
+16, where a consumed Back key never reaches the dispatcher; Desktop; phones in touch mode, which get no key events),
+nothing changes.
+
 `TelvyNotice` uses `telvyElevation(Level2)` (shadow
 off on TV per v2), `shapes.medium`, tone icon 24 dp (TV 30 dp).
 
