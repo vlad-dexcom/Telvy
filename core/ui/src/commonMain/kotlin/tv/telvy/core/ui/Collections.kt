@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -67,6 +68,7 @@ private val ShowAllIconSize = 48.dp
  * Calls [onLoadMore] when the last 3 items become visible and [state] can load more. While loading it shows
  * [skeleton] cards (§3.4 S3), on error a card-sized inline error item with Retry (S5). Its LazyListState and last
  * focused key are saved (rememberSaveable) so returning from a detail route restores scroll and focus (AC-10).
+ * [listState] (continue-watching addition) lets the caller bring a card into view before focusing it.
  */
 @Suppress("LongParameterList", "LongMethod") // Signature fixed by the spec (cards-and-rows-restyle §3.3).
 @Composable
@@ -79,9 +81,9 @@ public fun <T> ContentRow(
     modifier: Modifier = Modifier,
     onShowAll: (() -> Unit)? = null,
     skeleton: CardKind = CardKind.Video,
+    listState: LazyListState = rememberLazyListState(),
     item: @Composable (T) -> Unit,
 ) {
-    val listState = rememberLazyListState()
     val memory = rememberFocusMemory()
     val info = LocalAdaptiveInfo.current
     val cardWidth = info.minCardWidth

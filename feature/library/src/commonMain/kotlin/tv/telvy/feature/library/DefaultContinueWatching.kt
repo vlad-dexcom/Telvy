@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -58,6 +57,10 @@ import kotlin.time.Instant
  * [ContinueWatchingSource] of the active identity (continue-watching §3.4): the guest's local rows, or the signed-in
  * account's first `history()` page merged with this device's local rows of that account. All work runs on [scope]
  * (the app scope); [youtube] is resolved only for a signed-in identity (library AC-27).
+ *
+ * The signed-in identity's state (last page, pending videos) lives as long as that identity is active, not as long as
+ * someone collects: finished recordings are tracked on [scope] even while nobody observes, and a collector that
+ * subscribes again gets the same pending videos (PR-C2, #78 review). It is dropped on every identity change.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @Suppress("LongParameterList", "TooManyFunctions") // Signature fixed by the spec (continue-watching §3.4).
@@ -95,6 +98,30 @@ public class DefaultContinueWatching(
     private val suppressed = MutableStateFlow<Map<HistoryOwner, Map<VideoId, Instant>>>(emptyMap())
     private val removalLocksGuard = Mutex()
     private val removalLocks = mutableMapOf<Pair<HistoryOwner, VideoId>, Mutex>()
+
+    init {
+        // The signed-in identity's session follows the identity, not the collectors.
+        scope.launch {
+            identities().collect { identity ->
+                val accountId = (identity as? Identity.Known)?.accountId
+                session.update { current ->
+                    when {
+                        accountId == null -> null
+                        current?.accountId == accountId -> current
+                        else -> Session(accountId)
+                    }
+                }
+            }
+        }
+        scope.launch {
+            changes.recordingFinished.collect { event ->
+                val accountId = session.value?.accountId ?: return@collect
+                if (event.owner != HistoryOwner.account(accountId)) return@collect
+                val now = clock.now()
+                updateSession(accountId) { it.copy(pending = it.pending + (event.video to now)) }
+            }
+        }
+    }
 
     private val shared: StateFlow<ContinueWatchingState> = identities()
         .flatMapLatest { identity ->
@@ -147,11 +174,9 @@ public class DefaultContinueWatching(
 
     private fun account(accountId: String): Flow<ContinueWatchingState> = channelFlow {
         val owner = HistoryOwner.account(accountId)
-        session.value = Session(accountId)
-        val finishes = changes.recordingFinished.filter { it.owner == owner }.onEach { event ->
-            val now = clock.now()
-            updateSession(accountId) { it.copy(pending = it.pending + (event.video to now)) }
-        }
+        // A collector that subscribes again keeps the identity's page and pending videos (see the class KDoc).
+        session.update { current -> if (current?.accountId == accountId) current else Session(accountId) }
+        val finishes = changes.recordingFinished.filter { it.owner == owner }
         launch {
             merge(flowOf(Unit), refreshes, finishes.debounce(RefetchDelay)).collectLatest { fetch(accountId) }
         }
@@ -322,9 +347,18 @@ public class DefaultContinueWatching(
         }
     }
 
+    /** Remembers [video] as removed; at most [MAX_SUPPRESSED] per owner, the oldest removal is forgotten first. */
     private fun suppress(owner: HistoryOwner, video: VideoId) {
         val now = clock.now()
-        suppressed.update { all -> all + (owner to (all[owner].orEmpty() + (video to now))) }
+        suppressed.update { all ->
+            val entries = (all[owner].orEmpty() - video) + (video to now)
+            val bounded = if (entries.size <= MAX_SUPPRESSED) {
+                entries
+            } else {
+                entries.entries.sortedBy { it.value }.takeLast(MAX_SUPPRESSED).associate { it.key to it.value }
+            }
+            all + (owner to bounded)
+        }
     }
 
     /** Removed in this process and not recorded again since (a local row newer than the removal). */
@@ -345,6 +379,9 @@ public class DefaultContinueWatching(
         public val RefetchDelay: Duration = 2.seconds
 
         private const val LOCAL_ROWS = 200
+
+        /** Removed videos remembered per owner (§3.4 "Removal"); older ones may come back on an inconsistent page. */
+        internal const val MAX_SUPPRESSED = 100
         private const val TAG = "ContinueWatching"
 
         /** §3.4 rule U, with DefaultPlaybackHistory's resume constants. */

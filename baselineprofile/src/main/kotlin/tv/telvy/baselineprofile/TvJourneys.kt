@@ -40,7 +40,7 @@ internal class TvJourneys(private val scope: MacrobenchmarkScope) {
         requireForeground()
     }
 
-    /** Hero → first row, focus across cards and back, then down through the rows and up again. */
+    /** Down one row (initial focus is the first card of the first row), across cards and back, down the rows and up. */
     fun browseHome() {
         keys(KeyEvent.KEYCODE_DPAD_DOWN, 1)
         keys(KeyEvent.KEYCODE_DPAD_RIGHT, CardsAcross)

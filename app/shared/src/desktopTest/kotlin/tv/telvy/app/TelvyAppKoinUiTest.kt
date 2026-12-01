@@ -93,17 +93,21 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
                     InMemorySecureStorage()
                 }
                 single<HttpClient> { created.record("HttpClient") }
-                single<TelvyDatabase> { created.record("TelvyDatabase") }
+                single<TelvyDatabase> {
+                    created.record("TelvyDatabase(main=${SwingUtilities.isEventDispatchThread()})")
+                }
             },
         )
         app(DeviceType.Desktop, 1024.dp, 768.dp)
-        waitUntil(timeoutMillis = 5_000) { created.isNotEmpty() }
+        waitUntil(timeoutMillis = 5_000) { created.size >= 2 }
         val readsData = setOf(TopLevelDestination.Search, TopLevelDestination.Library, TopLevelDestination.Settings)
         TopLevelDestination.entries.filter { it !in readsData }.forEach {
             item(it).performClick()
             waitForIdle()
         }
-        assertEquals(listOf("SecureStorage(main=false)"), created.toList())
+        // continue-watching §3.9: after the account state loaded, Home resolves the Continue watching source (and
+        // with it the database) off the main thread; a failure there only hides the row.
+        assertEquals(setOf("SecureStorage(main=false)", "TelvyDatabase(main=false)"), created.toSet())
     }
 
     /**
@@ -134,7 +138,9 @@ class TelvyAppKoinUiTest : TelvyAppUiTest() {
         waitUntil(timeoutMillis = 5_000) { youtube.calls.isNotEmpty() }
         waitForIdle()
         assertEquals(listOf("AuthRepository(main=false)", "AuthenticatedYouTube(main=false)"), created.toList())
-        assertEquals(listOf("homeFeed(ForYou)"), youtube.calls)
+        // continue-watching §3.4: the signed-in user's Continue watching row loads the first history page.
+        assertEquals(setOf("homeFeed(ForYou)", "history(false)"), youtube.calls.toSet())
+        assertEquals(1, youtube.calls.count { it == "homeFeed(ForYou)" })
     }
 
     /**

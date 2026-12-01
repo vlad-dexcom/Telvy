@@ -34,6 +34,8 @@ import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SettingsRoute
+import tv.telvy.core.ui.component.ItemMenu
+import tv.telvy.core.ui.component.ItemMenuAction
 import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.core.ui.component.TelvyDialog
 import tv.telvy.core.ui.component.TelvySheet
@@ -68,6 +70,8 @@ class ModalBackDispatcherTest {
     private var sheet by mutableStateOf(false)
     private var dialogDismissals by mutableIntStateOf(0)
     private var sheetDismissals by mutableIntStateOf(0)
+    private var menu by mutableStateOf(false)
+    private var menuDismissals by mutableIntStateOf(0)
     private var screenStep by mutableStateOf(false)
     private var screenSteps by mutableIntStateOf(0)
 
@@ -113,6 +117,12 @@ class ModalBackDispatcherTest {
                 }) {
                     TelvyButton(onClick = {}, modifier = Modifier.focusRequester(cancel)) { TelvyText("Cancel") }
                 }
+            }
+            if (menu) {
+                ItemMenu("Video", listOf(ItemMenuAction("Remove from watch history") {}), onDismissRequest = {
+                    menuDismissals++
+                    menu = false
+                })
             }
             if (sheet) {
                 val first = remember { FocusRequester() }
@@ -242,6 +252,20 @@ class ModalBackDispatcherTest {
         android16Back()
         assertEquals(1, screenSteps)
         assertOnPlayerLike()
+    }
+
+    /**
+     * continue-watching AC-28: Home's item menu is a modal layer; an Android 16 Back (keys and the dispatcher) closes
+     * it once and pops nothing.
+     */
+    @Test
+    fun itemMenuClosesOnceOnAndroid16Back() {
+        menu = true
+        idle()
+        android16Back()
+        assertEquals(1, menuDismissals)
+        assertFalse(menu)
+        assertOnSettings()
     }
 
     private fun assertOnPlayerLike() =

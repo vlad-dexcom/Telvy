@@ -451,4 +451,64 @@ class DefaultContinueWatchingTest {
         runCurrent()
         assertEquals(1, events.size, "a recording that wrote nothing signalled")
     }
+
+    // ---- PR-C2 follow-ups of the #78 review
+
+    /**
+     * #78 review (3): pending videos survive a collector that subscribes again, and a recording that finished while
+     * nobody observed still makes its video pending; an identity change drops them.
+     */
+    @Test
+    fun ac9PendingVideosSurviveResubscriptionAndUnobservedFinishes() = runTest {
+        fake.historyResult = page(server(1, WatchProgress(0.4f)))
+        val source = source(signedIn())
+        val first = mutableListOf<ContinueWatchingState>()
+        val job = backgroundScope.launch { source.observe().collect { first += it } }
+        runCurrent()
+        later()
+        write(ownerA, 6, 120.seconds)
+        changes.emitFinished(RecordingFinished(ownerA, videoId(6)))
+        runCurrent()
+        assertEquals(listOf(6, 1), first.ready.ids())
+        job.cancel()
+        runCurrent()
+
+        // Nobody observes: F2 finishes anyway.
+        write(ownerA, 7, 130.seconds)
+        changes.emitFinished(RecordingFinished(ownerA, videoId(7)))
+        runCurrent()
+
+        val again = states(source)
+        assertEquals(listOf(7, 6, 1), again.ready.ids())
+
+        // A switch away and back starts a new session without the old pending videos.
+        val auth = signedIn()
+        val other = source(auth)
+        val switched = states(other)
+        assertEquals(listOf(1), switched.ready.ids())
+        auth.activeAccount.value = accountB
+        runCurrent()
+        auth.activeAccount.value = accountA
+        runCurrent()
+        assertEquals(listOf(1), switched.ready.ids())
+    }
+
+    /** #78 review (2): at most MAX_SUPPRESSED removed videos are remembered per owner, the oldest forgotten first. */
+    @Test
+    fun ac12SuppressedVideosAreBoundedPerOwner() = runTest {
+        val count = DefaultContinueWatching.MAX_SUPPRESSED + 1
+        fake.historyResult = page(*(1..count).map { server(it, WatchProgress(0.4f)) }.toTypedArray())
+        val source = source(signedIn())
+        val states = states(source, limit = count)
+        assertEquals(count, states.ready.items.size)
+        val items = states.ready.items
+        items.forEach { item ->
+            later()
+            assertEquals(AppResult.Success(Unit), source.remove(accountA.id, item))
+        }
+        // The page still lists every removed video: only the oldest removal is no longer suppressed.
+        source.refresh()
+        runCurrent()
+        assertEquals(listOf(1), states.ready.ids())
+    }
 }

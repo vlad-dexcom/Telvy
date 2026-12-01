@@ -137,6 +137,7 @@ ring; cards add no focus or indication of their own):
     modifier: Modifier = Modifier,
     onShowAll: (() -> Unit)? = null,          // new
     skeleton: CardKind = CardKind.Video,      // new
+    listState: LazyListState = rememberLazyListState(),  // continue-watching PR-C2: bring a card into view first
     item: @Composable (T) -> Unit,
 )
 

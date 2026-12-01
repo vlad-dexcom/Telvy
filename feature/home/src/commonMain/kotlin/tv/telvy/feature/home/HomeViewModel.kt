@@ -25,6 +25,7 @@ import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.map
 import tv.telvy.core.model.Video
+import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.home_fallback_query_gaming
 import tv.telvy.core.resources.home_fallback_query_movies
@@ -38,6 +39,8 @@ import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.ContinueWatchingSource
+import tv.telvy.data.youtube.api.ContinueWatchingState
 import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
@@ -47,7 +50,6 @@ import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.SearchFilter
 import tv.telvy.data.youtube.api.TrendingCategory
-import tv.telvy.data.youtube.api.WatchProgress
 import tv.telvy.data.youtube.api.YouTubeSource
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -65,6 +67,8 @@ public class HomeViewModel(
     auth: suspend () -> AuthRepository,
     /** Resolved once, the first time an account's feed is needed (a guest never creates it). Throwing → guest. */
     youtube: suspend () -> AuthenticatedYouTube,
+    /** Resolved once, off the main thread, after auth has loaded. Throwing → no row (logged by type). */
+    private val continueWatching: suspend () -> ContinueWatchingSource = { ContinueWatchingSource.None },
     categories: List<TrendingCategory> = DefaultCategories,
     /** Search query used when a category's chart is unusable (AC-14b); null = no fallback. Default: resources. */
     private val fallbackQuery: suspend (TrendingCategory) -> String? = ::localizedFallbackQuery,
@@ -76,17 +80,14 @@ public class HomeViewModel(
     private val topics = topics.distinct().filter { it != HomeTopic.ForYou }
     private val core = MutableStateFlow(Core(accountLoading = true, personal = null, notice = null))
 
-    /** Public hero of [Core.publicEpoch]; kept while the epoch is unchanged (tv-home-hero §3.2 stability). */
-    private var publicHero: Pair<Int, HeroItem>? = null
-
     public val state: StateFlow<HomeUiState> = combine(sections.map { it.pager.state }) { states -> states.toList() }
         .combine(hidden) { states, hiddenCategories -> PublicData(states, hiddenCategories) }
-        .combine(core) { public, core -> core.toUi(publicSections(public), publicHero(core)) }
+        .combine(core) { public, core -> core.toUi(publicSections(public)) }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
             PublicData(sections.map { it.pager.state.value }, emptySet()).let { public ->
-                core.value.toUi(publicSections(public), publicHero(core.value))
+                core.value.toUi(publicSections(public))
             },
         )
 
@@ -100,6 +101,17 @@ public class HomeViewModel(
 
     /** Feed generation: incremented on every identity change and every new feed (chip selection, refresh). */
     private var generation = 0
+
+    /** Incremented only on an identity change (continue-watching §3.5): the Continue watching row key. */
+    private var identityGeneration = 0
+    private var rowSource: ContinueWatchingSource? = null
+    private var rowStarted = false
+
+    /** No source (resolution failed or [ContinueWatchingSource.None]): the row never shows. */
+    private var rowNever = false
+
+    /** The source's latest state; applied only while it names the current identity. */
+    private var rowState: ContinueWatchingState = ContinueWatchingState.Loading
     private var feed: Feed? = null
 
     // Per identity: reset on every identity change.
@@ -117,11 +129,13 @@ public class HomeViewModel(
             if (repo == null) {
                 timeout.cancel()
                 onIdentity(null)
+                startContinueWatching()
                 return@launch
             }
             repository = repo
             repo.loadState.first { it != AuthLoadState.Loading }
             timeout.cancel()
+            startContinueWatching()
             // A trigger only: the current values are read load state first (AuthRepository.loadState), so a stale
             // pair from combine can never show a signed-in user as a guest. StorageUnavailable behaves as guest.
             combine(repo.loadState, repo.activeAccount) { _, _ -> }.collect {
@@ -178,11 +192,62 @@ public class HomeViewModel(
         startFeed(HomeChipUi.ForYou, visible = false)
     }
 
+    // Continue watching (continue-watching §3.5)
+
+    /** Opens the confirm dialog for [video] of the current row (menu → Remove); an ID not in the row does nothing. */
+    public fun requestRemoval(video: VideoId) {
+        val item = core.value.continueWatching?.items?.firstOrNull { it.video.id == video } ?: return
+        if (core.value.removalPrompt?.inProgress == true) return
+        core.update { it.copy(removalPrompt = RemovalPrompt(item, signedIn = identity != null)) }
+    }
+
+    /**
+     * Confirm: runs the removal; on success the prompt closes and the row drops the item in the same emission, on
+     * failure the prompt shows the error. A removal is never cancelled; its result is applied only while the identity
+     * it started in is still shown.
+     */
+    public fun confirmRemoval() {
+        val prompt = core.value.removalPrompt?.takeIf { !it.inProgress } ?: return
+        val source = rowSource ?: return
+        val started = identityGeneration
+        val account = identity
+        core.update { it.copy(removalPrompt = prompt.copy(inProgress = true)) }
+        viewModelScope.launch {
+            val result = source.remove(account, prompt.item)
+            if (started != identityGeneration) return@launch
+            when (result) {
+                is AppResult.Success -> core.update { current ->
+                    val row = current.continueWatching
+                    val items = row?.items?.filterNot { it.video.id == prompt.item.video.id }
+                    current.copy(
+                        removalPrompt = null,
+                        continueWatching = if (items.isNullOrEmpty()) null else row.copy(items = items),
+                    )
+                }
+                is AppResult.Failure -> {
+                    Log.w(Tag) { "removal failed: ${result.error::class.simpleName}" }
+                    core.update { current ->
+                        val failed = current.removalPrompt?.copy(inProgress = false, error = result.error)
+                        current.copy(removalPrompt = failed)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Closes the confirm dialog; ignored while the removal runs. */
+    public fun dismissRemoval() {
+        if (core.value.removalPrompt?.inProgress == true) return
+        core.update { it.copy(removalPrompt = null) }
+    }
+
     /**
      * Personal: reloads the selected chip from page 1 (on ForYou also re-checks hidden topics). Public: reloads every
-     * section that was loaded at least once, including the ones hidden as empty or broken.
+     * section that was loaded at least once, including the ones hidden as empty or broken. Both refresh the Continue
+     * watching source.
      */
     public fun refresh() {
+        rowSource?.refresh()
         if (core.value.personal != null) {
             val chip = selected
             startFeed(chip, visible = true)
@@ -191,8 +256,6 @@ public class HomeViewModel(
             val loaded = sections.filter { it.started }
             hidden.update { it - loaded.map(Section::category).toSet() }
             loaded.forEach { it.pager.refresh() }
-            // After the pagers restarted: the new epoch re-runs the hero scan on the reloading sections (§3.2).
-            core.update { it.copy(publicEpoch = it.publicEpoch + 1) }
         }
     }
 
@@ -201,7 +264,7 @@ public class HomeViewModel(
     private fun onAccountTimeout() {
         if (identityKnown || !core.value.accountLoading) return
         Log.i(Tag) { "account state still loading, showing public Home" }
-        core.update { it.copy(accountLoading = false, publicEpoch = it.publicEpoch + 1) }
+        core.update { it.copy(accountLoading = false) }
         showPublic()
     }
 
@@ -214,9 +277,44 @@ public class HomeViewModel(
         selected = HomeChipUi.ForYou
         serverChips = emptyList()
         hiddenTopics.clear()
-        // hero = null in the same emission that clears personal (tv-home-hero §3.2, AC-6).
-        core.value = Core(accountLoading = false, personal = null, notice = null, publicEpoch = nextEpoch())
+        identityGeneration++
+        // The row and the prompt are dropped in the same emission that clears personal (continue-watching AC-14).
+        core.value = Core(accountLoading = false, personal = null, notice = null)
+        // A Ready of the new identity may have arrived before this handler ran.
+        applyRow()
         if (id == null) showPublic() else startFeed(HomeChipUi.ForYou, visible = true)
+    }
+
+    private fun startContinueWatching() {
+        if (rowStarted) return
+        rowStarted = true
+        viewModelScope.launch {
+            val source = resolve("continue watching") { continueWatching() }
+            if (source == null || source === ContinueWatchingSource.None) {
+                // Nothing to wait for: initial focus does not wait for a row that never comes.
+                rowNever = true
+                applyRow()
+                return@launch
+            }
+            rowSource = source
+            source.observe(ContinueWatchingSource.DEFAULT_LIMIT).collect { next ->
+                rowState = next
+                applyRow()
+            }
+        }
+    }
+
+    /** Source of truth: a Ready of the current identity with items is the row; anything else hides it (§3.5). */
+    private fun applyRow() {
+        val current = rowState
+        val own = identityKnown && when (current) {
+            is ContinueWatchingState.Ready -> current.accountId == identity
+            is ContinueWatchingState.Failed -> current.accountId == identity
+            ContinueWatchingState.Loading -> false
+        }
+        val items = (current as? ContinueWatchingState.Ready)?.items.orEmpty()
+        val row = if (own && items.isNotEmpty()) ContinueWatchingRow("cw:i$identityGeneration", items) else null
+        core.update { it.copy(continueWatching = row, continueWatchingSettled = own || rowNever) }
     }
 
     private fun showPublic() {
@@ -243,16 +341,14 @@ public class HomeViewModel(
     private fun fallBack(notice: HomeNotice) {
         stopFeed()
         selected = HomeChipUi.ForYou
-        core.update {
-            it.copy(personal = null, notice = notice, personalHero = null, publicEpoch = it.publicEpoch + 1)
-        }
+        core.update { it.copy(personal = null, notice = notice) }
         showPublic()
     }
 
     /** A resolver failure behaves as guest (#40 lesson: never load forever). */
     private fun asGuest() {
         stopFeed()
-        core.value = Core(accountLoading = false, personal = null, notice = null, publicEpoch = nextEpoch())
+        core.update { it.copy(accountLoading = false, personal = null, notice = null) }
         showPublic()
     }
 
@@ -263,10 +359,8 @@ public class HomeViewModel(
     private fun publish() {
         val current = feed ?: return
         if (!current.visible) return
-        core.update { it.copy(personal = current.ui(), personalHero = current.hero) }
+        core.update { it.copy(personal = current.ui()) }
     }
-
-    private fun nextEpoch(): Int = core.value.publicEpoch + 1
 
     private fun section(category: TrendingCategory): Section? = sections.firstOrNull { it.category == category }
 
@@ -275,54 +369,24 @@ public class HomeViewModel(
             .filter { (section, _) -> section.category !in public.hidden }
             .map { (section, items) -> HomeSection(section.category, items) }
 
-    /**
-     * Public hero (tv-home-hero §3.2): null while loading the account or showing the personal feed; otherwise the
-     * locked hero of the current epoch, else a new scan (locked once found). The scan reads the pagers' current
-     * states, not the combined (possibly older) ones, so a new epoch never locks a hero of the replaced content.
-     */
-    private fun publicHero(core: Core): HeroItem? {
-        val locked = publicHero?.takeIf { (epoch, _) -> epoch == core.publicEpoch }?.second
-        return when {
-            core.accountLoading || core.personal != null -> null
-            locked != null -> locked
-            else -> scanPublicHero(PublicData(sections.map { it.pager.state.value }, hidden.value))
-                ?.also { publicHero = core.publicEpoch to it }
-        }
-    }
-
-    /**
-     * First non-live video of the settled sections in category order; waits (null) at a section still loading its
-     * first page. Hidden, failed, empty and never requested sections are skipped. Without a non-live video: the
-     * first video of the first section that has one (live fallback).
-     */
-    private fun scanPublicHero(public: PublicData): HeroItem? {
-        val visible = sections.zip(public.states).filter { (section, _) -> section.category !in public.hidden }
-            .map { (_, list) -> list }
-        val pending = visible.indexOfFirst { it.items.isEmpty() && it.isLoading }
-        val deciding = if (pending < 0) visible else visible.take(pending)
-        val nonLive = deciding.firstNotNullOfOrNull { list -> list.items.firstOrNull { !it.isLive } }
-        // The live fallback only once every section has settled: a loading one may still bring a non-live video.
-        val fallback = deciding.firstNotNullOfOrNull { it.items.firstOrNull() }.takeIf { pending < 0 }
-        return (nonLive ?: fallback)?.let { HeroItem(it, HeroKind.Trending) }
-    }
-
     private class PublicData(val states: List<PagedList<Video>>, val hidden: Set<TrendingCategory>)
 
     private data class Core(
         val accountLoading: Boolean,
         val personal: PersonalHome?,
         val notice: HomeNotice?,
-        /** Hero of the visible personal feed's first page (tv-home-hero §3.2). */
-        val personalHero: HeroItem? = null,
-        /** Incremented whenever the public hero must be chosen again (refresh, fallback, identity change). */
-        val publicEpoch: Int = 0,
+        val continueWatching: ContinueWatchingRow? = null,
+        val removalPrompt: RemovalPrompt? = null,
+        val continueWatchingSettled: Boolean = false,
     ) {
-        fun toUi(sections: List<HomeSection>, publicHero: HeroItem?) = HomeUiState(
+        fun toUi(sections: List<HomeSection>) = HomeUiState(
             accountLoading = accountLoading,
             personal = personal,
             sections = sections,
             notice = notice,
-            hero = if (personal != null) personalHero else publicHero,
+            continueWatching = continueWatching,
+            removalPrompt = removalPrompt,
+            continueWatchingSettled = continueWatchingSettled,
         )
     }
 
@@ -335,10 +399,6 @@ public class HomeViewModel(
         private var loading = false
         private var error: AppError? = null
         private var rowCount = 0
-
-        /** Chosen once, when the first page is applied (tv-home-hero §3.2); never changed by later pages. */
-        var hero: HeroItem? = null
-            private set
 
         private val isCurrent: Boolean get() = feed === this && generation == this@HomeViewModel.generation
 
@@ -423,7 +483,6 @@ public class HomeViewModel(
                     is HomeChipUi.Server -> Unit
                 }
             }
-            if (first) hero = personalHero(chip, rows.flatMap { it.entries })
             visible = true
             publish()
         }
@@ -471,7 +530,6 @@ public class HomeViewModel(
 
         inner class Row(val key: String, val title: String?, start: PageToken?, youtube: AuthenticatedYouTube) {
             private val items = mutableListOf<FeedEntry>()
-            val entries: List<FeedEntry> get() = items
             private val keys = mutableSetOf<String>()
             val pager: Pager<FeedEntry, PageToken>? = start?.let { first ->
                 Pager<FeedEntry, PageToken>(scope, key = { it.item.key() }) { cursor ->
@@ -570,37 +628,6 @@ public class HomeViewModel(
         private const val Tag = "Home"
     }
 }
-
-/**
- * Personal hero (tv-home-hero §3.2): the first non-live video with resumable progress, else the first video (live
- * included); null without any video.
- */
-private fun personalHero(chip: HomeChipUi, entries: List<FeedEntry>): HeroItem? {
-    val videos = entries.mapNotNull { entry -> (entry.item as? ContentItem.VideoItem)?.let { it.video to entry } }
-    val resumable = videos.firstOrNull { (video, entry) -> !video.isLive && isResumable(video, entry.progress) }
-    val first = videos.firstOrNull()?.first
-    return when {
-        resumable != null -> HeroItem(resumable.first, HeroKind.ContinueWatching, resumable.second.progress)
-        first != null -> HeroItem(first, if (chip == HomeChipUi.ForYou) HeroKind.ForYou else HeroKind.Chip)
-        else -> null
-    }
-}
-
-/**
- * Library's account-progress resume rule (library §3.4 step 3, §7 decision 7; mirrors `DefaultPlaybackHistory`
- * `MinResume`/`CompletedMargin`/`COMPLETED_FRACTION`, which `:feature:home` cannot depend on): `fraction < 0.95`,
- * a known duration and `10 s ≤ position ≤ duration − 20 s`, position defaulting to `fraction × duration`.
- */
-internal fun isResumable(video: Video, progress: WatchProgress?): Boolean {
-    val total = video.duration
-    val position = progress?.position ?: total?.times(progress?.fraction?.toDouble() ?: 0.0)
-    return total != null && progress != null && position != null && progress.fraction < CompletedFraction &&
-        position >= MinResume && position <= total - CompletedMargin
-}
-
-private val MinResume = 10.seconds
-private val CompletedMargin = 20.seconds
-private const val CompletedFraction = 0.95f
 
 /** Resolves a lazily created dependency; a failure is logged by type only and yields null. */
 private suspend fun <T> resolve(what: String, create: suspend () -> T): T? = try {

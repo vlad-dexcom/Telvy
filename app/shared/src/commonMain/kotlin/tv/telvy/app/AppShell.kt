@@ -44,7 +44,7 @@ internal fun rememberNavHost(
     destinations: NavGraphBuilder.() -> Unit,
 ): @Composable (PaddingValues) -> Unit = remember(navController) {
     movableContentOf { padding: PaddingValues ->
-        // tv-home-hero §3.5: Home pads its own foreground, so its backdrop reaches under the TV overscan.
+        // Home pads its own foreground (continue-watching §3.8).
         val home = navController.currentBackStackEntryAsState().value?.destination?.hasRoute<HomeRoute>() == true
         val homePadding = remember { HomePadding() }
         NavHostContainer(

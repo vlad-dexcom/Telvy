@@ -131,7 +131,7 @@ class TelvyAppResumeUiTest : TelvyAppUiTest() {
                 TelvyAppContent(Modifier, DeviceType.Desktop, nav) { appDestinations(nav) }
             }
         }
-        val homeCard = hasContentDescription("Trending clip", substring = true) and notInHero
+        val homeCard = hasContentDescription("Trending clip", substring = true) and notInContinueWatching
         awaitReal("home card") { onAllNodes(homeCard).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(homeCard).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         openPlayerFromDetails(expectedControllers = 1)

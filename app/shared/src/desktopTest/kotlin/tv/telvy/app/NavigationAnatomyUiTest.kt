@@ -424,14 +424,14 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
                 }
             }
         }
-        // tv-home-hero: the hero buttons also name the featured clip; initial focus is on its Play (AC-8).
-        val card = { n: Int -> onAllNodes(hasContentDescription("Clip $n", substring = true) and notInHero).onFirst() }
+        val card = { n: Int -> onAllNodes(hasContentDescription("Clip $n", substring = true)).onFirst() }
         waitUntil(timeoutMillis = 5_000) {
             onAllNodes(hasContentDescription("Clip 0", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
-        waitForIdle()
-        press(Key.DirectionDown)
-        card(0).assertIsFocused()
+        // continue-watching §3.5: initial focus waits (at most RowSettleWait) for the Continue watching row.
+        waitUntil(timeoutMillis = 5_000) {
+            card(0).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+        }
         press(Key.DirectionRight)
         card(1).assertIsFocused()
         assertNear(72.dp, panel().bounds().width, "collapsed")

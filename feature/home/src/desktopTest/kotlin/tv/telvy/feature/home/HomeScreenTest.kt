@@ -99,17 +99,12 @@ class HomeScreenTest {
 
     private fun inRow(category: TrendingCategory) = hasAnyAncestor(hasTestTag(HomeTags.row(category)))
 
-    /**
-     * AC-15 (TV, amended by tv-home-hero AC-8): titled rows, initial focus on the hero's Play, Down to the first card
-     * of the first row, D-pad between cards/rows, Enter opens.
-     */
+    /** AC-15 (TV): titled rows, focus on the first card of the first row, D-pad between cards/rows, Enter opens. */
     @Test
     fun ac15TvRowsFocusAndOpen() = runComposeUiTest {
         home(DeviceType.Tv, 1920, 1080)
         onNode(hasText("Live") and inRow(Live)).assertExists()
         onNode(hasText("Music") and inRow(Music)).assertExists()
-        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
-        press(Key.DirectionDown)
         card(1, "l").assertIsFocused()
 
         press(Key.DirectionRight)
@@ -135,9 +130,7 @@ class HomeScreenTest {
         // Fits the test window, so the whole layout is captured; the app shell's TV overscan around the screen.
         home(DeviceType.Tv, 960, 540, overscan = 48.dp)
         val list = onNodeWithTag(HomeTags.LIST).getBoundsInRoot()
-        // tv-home-hero: the hero is the list's first item; the rows follow it.
-        assertEquals(list.top, onNodeWithTag(HomeTags.HERO).getBoundsInRoot().top)
-        press(Key.DirectionDown)
+        assertEquals(list.top, onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().top)
         assertEquals(list.left, card(1, "l").getBoundsInRoot().left)
         card(1, "l").assertIsFocused()
         assertEquals(listOf(true, true, true, true), ringSides(HomeTags.card(video(1, "l").id)))
@@ -180,13 +173,13 @@ class HomeScreenTest {
         card(1, "l").assertIsNotFocused()
     }
 
-    /** AC-15 / AC-49 (Desktop; initial focus on the hero's Play, tv-home-hero AC-8). */
+    /** AC-15 / AC-49 (Desktop). */
     @Test
     fun ac15DesktopRowsWithoutOverscan() = runComposeUiTest {
         home(DeviceType.Desktop, 1280, 800)
         onNode(hasText("Music") and inRow(Music)).assertExists()
         assertEquals(onNodeWithTag(HomeTags.LIST).getBoundsInRoot().left, card(1, "l").getBoundsInRoot().left)
-        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
+        card(1, "l").assertIsFocused()
     }
 
     /** AC-16: the last 3 cards of a row being visible requests the next page exactly once. */
@@ -270,8 +263,6 @@ class HomeScreenTest {
         onNode(hasText("Music") and inRow(Music)).assertExists()
         onNode(hasTestTag(HomeTags.card(video(1, "s").id)) and inRow(Music)).assertExists()
         assertEquals(1, source.searchCalls.count { it == "popular music:Videos:first" })
-        press(Key.DirectionDown)
-        card(1, "l").assertIsFocused()
         press(Key.DirectionDown)
         card(1, "s").assertIsFocused()
     }
