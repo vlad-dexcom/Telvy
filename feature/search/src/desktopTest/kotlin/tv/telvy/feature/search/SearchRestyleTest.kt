@@ -346,9 +346,9 @@ class SearchRestyleTest {
     }
 
     /**
-     * TV spacing audit (screens-restyle §3.6, §3.1a): in the TV content area beside the rail (888×540dp) the results are a
-     * two-column grid (it was one 448dp column), 40dp (≥ the glow bleed) after the history pane, and run to the
-     * bottom screen edge; the field sits on the 48/27dp safe area, once.
+     * TV spacing audit (screens-restyle §3.6, §3.1a): in the TV content area beside the rail (888×540dp) the
+     * results are a two-column grid (it was one 448dp column), 40dp (≥ the glow bleed) after the history pane, and
+     * run to the bottom screen edge; the field sits on the 48/27dp safe area, once.
      */
     @Test
     fun tvResultsAreATwoColumnGridBesideTheHistoryPane() = runComposeUiTest(888, 540) {
