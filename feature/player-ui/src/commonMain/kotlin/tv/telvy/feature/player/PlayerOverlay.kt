@@ -90,8 +90,9 @@ import tv.telvy.player.api.PlaybackProgress
 import kotlin.math.roundToInt
 
 /**
- * The focusable seek bar (§3.4): Left/Right seek ±[PlayerViewModel.SeekStep], a tap seeks to the fraction. Focus
- * only changes the drawing (thicker track, larger thumb); the bar keeps its bounds.
+ * The focusable seek bar (§3.4): Left/Right start a seek gesture (progressive-seek §3.3: a tap seeks
+ * ±[PlayerViewModel.SeekStep], a hold scrubs), a tap seeks to the fraction. Focus only changes the drawing (thicker
+ * track, larger thumb); the bar keeps its bounds. Losing focus during a gesture commits it.
  */
 @Composable
 internal fun SeekBar(
@@ -103,36 +104,42 @@ internal fun SeekBar(
     val vm = actions.viewModel
     val description = stringResource(Res.string.player_seek_bar)
     var focused by remember { mutableStateOf(false) }
-    TimelineBar(
-        state = state,
-        progress = progress,
-        modifier = Modifier.fillMaxWidth().height(seekBarHeight())
-            .semantics { contentDescription = description }
-            .testTag(PlayerTags.SEEK_BAR)
-            .onFocusChanged {
-                focused = it.isFocused
-                onFocusChanged(it.isFocused)
-            }
-            .onKeyEvent { event ->
-                val forward = when (event.key) {
-                    Key.DirectionLeft -> false
-                    Key.DirectionRight -> true
-                    else -> return@onKeyEvent false
+    ScrubbedBar(progress, Modifier.fillMaxWidth().height(seekBarHeight())) {
+        TimelineBar(
+            state = state,
+            progress = progress,
+            modifier = Modifier
+                .semantics { contentDescription = description }
+                .testTag(PlayerTags.SEEK_BAR)
+                .onFocusChanged {
+                    if (focused && !it.isFocused) actions.onGestureFocusLost()
+                    focused = it.isFocused
+                    onFocusChanged(it.isFocused)
                 }
-                if (event.type == KeyEventType.KeyDown) {
-                    vm.onUserActivity()
-                    vm.seekBy(if (forward) PlayerViewModel.SeekStep else -PlayerViewModel.SeekStep)
+                .onKeyEvent { event ->
+                    val forward = when (event.key) {
+                        Key.DirectionLeft -> false
+                        Key.DirectionRight -> true
+                        else -> return@onKeyEvent false
+                    }
+                    when (event.type) {
+                        KeyEventType.KeyDown -> {
+                            vm.onUserActivity()
+                            actions.seekKeyDown(event.key, forward, flash = false)
+                        }
+                        KeyEventType.KeyUp -> actions.seekKeyUp(event.key)
+                    }
+                    true
                 }
-                true
-            }
-            .focusable(),
-        onSeek = { fraction ->
-            progress.value.duration?.let { vm.seekTo(it * fraction.toDouble()) }
-            vm.onUserActivity()
-        },
-        active = focused,
-        thumb = true,
-    )
+                .focusable(),
+            onSeek = { fraction ->
+                progress.value.duration?.let { vm.seekTo(it * fraction.toDouble()) }
+                vm.onUserActivity()
+            },
+            active = focused,
+            thumb = true,
+        )
+    }
 }
 
 /** [SeekBarHeight], × 1.25 on TV (§3.4). */
@@ -141,8 +148,9 @@ private fun seekBarHeight(): Dp =
     if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) SeekBarHeight * TvScale else SeekBarHeight
 
 /**
- * Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end. Like the
- * overlay it stays composed (tv-performance F4); [generation] > 0 starts its timeout, and while not [shown] its host
+ * Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end, with the
+ * `SEEK_DELTA` pill during a seek gesture. Like the overlay it stays composed (tv-performance F4); [generation] > 0
+ * starts its timeout once no gesture is active ([scrubbing], progressive-seek §3.4), and while not [shown] its host
  * hides it and it is no cue obstacle.
  */
 @Suppress("LongParameterList")
@@ -152,11 +160,12 @@ internal fun BoxScope.SeekFlash(
     progress: State<PlaybackProgress>,
     generation: Int,
     shown: Boolean,
+    scrubbing: Boolean,
     obstacles: CueObstacles,
     onDone: () -> Unit,
 ) {
-    LaunchedEffect(generation) {
-        if (generation == 0) return@LaunchedEffect
+    LaunchedEffect(generation, scrubbing) {
+        if (generation == 0 || scrubbing) return@LaunchedEffect
         delay(SeekFlashDuration)
         onDone()
     }
@@ -171,8 +180,10 @@ internal fun BoxScope.SeekFlash(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        TimelineBar(state, progress, Modifier.weight(1f).height(seekBarHeight()), onSeek = null)
-        TimeText(progress, state.player.isLive)
+        ScrubbedBar(progress, Modifier.weight(1f).height(seekBarHeight())) {
+            TimelineBar(state, progress, Modifier, onSeek = null)
+        }
+        TimeText(rememberPreviewProgress(progress), state.player.isLive)
     }
 }
 

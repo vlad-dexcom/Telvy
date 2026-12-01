@@ -72,9 +72,10 @@ class IconsMotionAndSourcesTest {
         )
         val added = listOf("Warning", "ContentCopy", "SystemUpdate", "Refresh")
         // SkipPrevious: the player's Start over (library §3.7, after screens-restyle).
-        // AccountCircle, PersonAdd: account-switcher §3.4 (AC-31).
+        // AccountCircle, PersonAdd: account-switcher §3.4 (AC-31). FastForward/FastRewind: the seek delta pill
+        // (progressive-seek §3.10).
         assertEquals(
-            before + added + "SkipPrevious" + "AccountCircle" + "PersonAdd",
+            before + added + listOf("SkipPrevious", "AccountCircle", "PersonAdd", "FastForward", "FastRewind"),
             TelvyIcon.entries.map { it.name },
         )
         // Reused by the restyled screens, not redefined (Check: player-overlay-restyle).

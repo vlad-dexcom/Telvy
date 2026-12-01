@@ -131,6 +131,25 @@ public data class PlayerUiState(
 )
 
 /**
+ * A seek gesture in progress (progressive-seek §3.2), overlay hidden or visible. Not part of [PlayerUiState]
+ * (tv-performance F3): it changes four times a second while a key is held.
+ */
+public data class SeekScrub(
+    /** Playback position when the gesture started. */
+    val origin: Duration,
+    /** Preview position; the commit seeks here. */
+    val target: Duration,
+    /** Direction of the latest key. */
+    val forward: Boolean,
+    /** Current step ([ProgressiveSeek.TapStep] until the hold starts). */
+    val step: Duration,
+    /** True once [ProgressiveSeek.HoldDelay] passed with the key still down. */
+    val holding: Boolean,
+) {
+    val delta: Duration get() = target - origin
+}
+
+/**
  * Player screen logic (features-public §3.7.3). All engine commands run on the main thread (viewModelScope) and
  * none is sent after [onCleared] released the controller.
  */
@@ -174,6 +193,15 @@ public class PlayerViewModel(
      * every 250 ms, so only the seek bar, the time label and the chapter title read it.
      */
     public val progress: StateFlow<PlaybackProgress> = controller.progress
+
+    private val scrubState = MutableStateFlow<SeekScrub?>(null)
+
+    /** The seek gesture in progress, or null (progressive-seek §3.2); read only by the bar, time, chapter and pill. */
+    public val scrub: StateFlow<SeekScrub?> = scrubState.asStateFlow()
+    private var scrubJob: Job? = null
+
+    /** The current gesture has held at some point (a release then commits `seekTo(target)`, not a tap). */
+    private var scrubHeld = false
 
     private val navigation = MutableSharedFlow<PlayerRoute>(extraBufferCapacity = 1)
 
@@ -226,11 +254,13 @@ public class PlayerViewModel(
 
         override fun play() {
             if (released) return
+            cancelScrub()
             val s = controller.state.value
             if (!(s.playWhenReady && s.status != PlaybackStatus.Ended)) togglePlayPause()
         }
 
         override fun pause() {
+            cancelScrub()
             this@PlayerViewModel.pause()
         }
 
@@ -244,6 +274,7 @@ public class PlayerViewModel(
 
         override fun stop() {
             if (released) return
+            cancelScrub()
             recording?.finish(controller.progress.value.position)
             cancelUpNext()
             controller.stop()
@@ -275,6 +306,8 @@ public class PlayerViewModel(
      * unregisters when it stops (e.g. VideoRoute pushed above it on TV) and in [onCleared]. Called by [PlayerScreen].
      */
     internal fun setRemoteTargetActive(active: Boolean) {
+        // progressive-seek §3.3 rule 6: the route stopped (or the player is cleared).
+        if (!active) cancelScrub()
         val hub = remote ?: return
         if (active && !released) {
             if (remoteRegistration == null) remoteRegistration = hub.register(remoteTarget)
@@ -332,6 +365,7 @@ public class PlayerViewModel(
 
     public fun seekBy(offset: Duration) {
         if (released) return
+        cancelScrub()
         val from = controller.progress.value.position
         recordSeek(from, from + offset)
         controller.seekBy(offset)
@@ -339,6 +373,7 @@ public class PlayerViewModel(
 
     public fun seekTo(position: Duration) {
         if (released) return
+        cancelScrub()
         val from = controller.progress.value.position
         recordSeek(from, position)
         controller.seekTo(position)
@@ -347,10 +382,78 @@ public class PlayerViewModel(
     /** "Start over" (library §3.7 step 3): seeks to 0 and drops the resume state. */
     public fun startOver() {
         if (released) return
+        cancelScrub()
         val from = controller.progress.value.position
         recordSeek(from, Duration.ZERO)
         controller.seekTo(Duration.ZERO)
         ui.update { it.copy(resumedFrom = null) }
+    }
+
+    /**
+     * A seek key went down (not an auto-repeat; progressive-seek §3.3). Starts a gesture, or continues the active one
+     * in [forward]'s direction with the step reset. Live items, an unknown duration and a released player seek
+     * [ProgressiveSeek.TapStep] at once instead (§3.5).
+     */
+    public fun seekPress(forward: Boolean) {
+        if (released) return
+        val sign = if (forward) 1 else -1
+        val duration = controller.progress.value.duration?.takeIf { it > Duration.ZERO }
+        if (duration == null || controller.state.value.isLive || item?.isLive == true) {
+            seekBy(ProgressiveSeek.TapStep * sign)
+            return
+        }
+        val current = scrubState.value
+        if (current == null) scrubHeld = false
+        val origin = current?.origin ?: controller.progress.value.position
+        val from = current?.target ?: origin
+        val target = (from + ProgressiveSeek.TapStep * sign).coerceIn(Duration.ZERO, duration)
+        scrubState.value = SeekScrub(origin, target, forward, ProgressiveSeek.TapStep, holding = false)
+        scrubJob?.cancel()
+        scrubJob = viewModelScope.launch { hold(sign) }
+    }
+
+    /** The gesture's key went up: one seek (a tap: `seekBy(±TapStep)`, a hold: `seekTo(target)`), then no scrub. */
+    public fun seekRelease() {
+        val s = scrubState.value ?: return
+        val held = scrubHeld
+        cancelScrub()
+        if (released) return
+        when {
+            !held -> seekBy(if (s.forward) ProgressiveSeek.TapStep else -ProgressiveSeek.TapStep)
+            s.target != s.origin -> seekTo(s.target)
+        }
+    }
+
+    /** Drops the preview without seeking. */
+    public fun cancelScrub() {
+        scrubJob?.cancel()
+        scrubJob = null
+        scrubState.value = null
+    }
+
+    /** §3.3 rule 2: after [ProgressiveSeek.HoldDelay] the preview moves one step per tick until the release. */
+    private suspend fun hold(sign: Int) {
+        delay(ProgressiveSeek.HoldDelay)
+        scrubHeld = true
+        scrubState.update { it?.copy(holding = true) }
+        var held = Duration.ZERO
+        while (true) {
+            delay(ProgressiveSeek.Tick)
+            held += ProgressiveSeek.Tick
+            val duration = controller.progress.value.duration?.takeIf { it > Duration.ZERO } ?: return
+            val end = ProgressiveSeek.holdEnd(duration)
+            scrubState.update { s ->
+                s ?: return@update null
+                val step = ProgressiveSeek.step(held, duration)
+                // Clamped to [0, end], but never moved against the key (a press may already have passed `end`).
+                val target = if (sign > 0) {
+                    minOf(s.target + step, maxOf(end, s.target))
+                } else {
+                    maxOf(s.target - step, Duration.ZERO)
+                }
+                s.copy(target = target, step = step)
+            }
+        }
     }
 
     public fun openMenu(menu: PlayerMenu) {
@@ -390,6 +493,7 @@ public class PlayerViewModel(
     public fun skipSegment() {
         val segment = ui.value.segmentPrompt ?: return
         if (released) return
+        cancelScrub()
         val from = controller.progress.value.position
         recordSeek(from, segment.end)
         skipper.skip(segment)
@@ -453,6 +557,7 @@ public class PlayerViewModel(
     }
 
     private fun resolve() {
+        cancelScrub()
         resolveJob?.cancel()
         refreshJob?.cancel()
         ui.update { it.copy(isResolving = true, error = null) }
@@ -532,6 +637,7 @@ public class PlayerViewModel(
 
     /** Re-resolves with refresh = true and reloads at [position] (§3.7.3 steps 4 and 5). */
     private fun refresh(position: Duration, playWhenReady: Boolean) {
+        cancelScrub()
         refreshJob?.cancel()
         ui.update { it.copy(isResolving = true, error = null) }
         refreshJob = viewModelScope.launch {
@@ -638,6 +744,7 @@ public class PlayerViewModel(
             null -> ui.update { if (it.error is PlayerScreenError.Playback) it.copy(error = null) else it }
             is PlayerError.SourceExpired -> onSourceExpired()
             else -> {
+                cancelScrub()
                 Log.w(Tag) { "Playback error: ${error::class.simpleName}" }
                 ui.update { it.copy(error = PlayerScreenError.Playback(error)) }
             }
@@ -679,6 +786,7 @@ public class PlayerViewModel(
     }
 
     private suspend fun onEnded() {
+        cancelScrub()
         recording?.let { r ->
             val progress = controller.progress.value
             r.finish(progress.duration ?: details?.video?.duration ?: progress.position)
@@ -718,12 +826,14 @@ public class PlayerViewModel(
     private fun scheduleOverlayHide() {
         overlayJob?.cancel()
         overlayJob = viewModelScope.launch {
-            ui.map { it.player.isPlaying && it.menu == null }.distinctUntilChanged().collectLatest { canHide ->
-                if (canHide) {
-                    delay(OverlayTimeout)
-                    ui.update { it.copy(overlayVisible = false) }
+            // progressive-seek §3.4: held while a seek gesture is active, restarted when it ends.
+            combine(ui.map { it.player.isPlaying && it.menu == null }, scrubState.map { it == null }) { a, b -> a && b }
+                .distinctUntilChanged().collectLatest { canHide ->
+                    if (canHide) {
+                        delay(OverlayTimeout)
+                        ui.update { it.copy(overlayVisible = false) }
+                    }
                 }
-            }
         }
     }
 

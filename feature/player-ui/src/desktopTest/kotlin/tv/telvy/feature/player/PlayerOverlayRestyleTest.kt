@@ -886,7 +886,8 @@ class PlayerOverlayRestyleTest {
             onNodeWithTag(PlayerTags.PLAY_PAUSE).assertIsFocused()
             assertEquals(listOf("OK Select", "◀ ▶ Move", "BACK Hide controls"), hints())
             press(Key.DirectionDown)
-            assertEquals(listOf("◀ ▶ Seek 10 s", "BACK Hide controls"), hints())
+            // progressive-seek AC-13 replaced "Seek 10 s".
+            assertEquals(listOf("◀ ▶ Seek, hold to speed up", "BACK Hide controls"), hints())
             assertEquals(0, focusableCount(PlayerTags.KEY_HINTS))
             listOf(Key.DirectionDown, Key.DirectionUp, Key.DirectionRight, Key.DirectionLeft).forEach { key ->
                 press(key, times = 3)

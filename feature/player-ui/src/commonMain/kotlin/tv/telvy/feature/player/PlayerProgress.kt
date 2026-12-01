@@ -68,6 +68,7 @@ internal class PlayerCompositionProbe {
     var overlayCompositions = 0
     var controlsCompositions = 0
     var timeCompositions = 0
+    var seekDeltaCompositions = 0
 }
 
 internal val LocalPlayerProbe = staticCompositionLocalOf<PlayerCompositionProbe?> { null }

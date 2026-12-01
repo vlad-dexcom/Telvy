@@ -65,6 +65,10 @@ kotlin {
         getByName("androidHostTest").dependencies {
             implementation(libs.robolectric)
             implementation(projects.data.remoteTesting)
+            // progressive-seek AC-7: the player inside TelvyAppContent (Android 16 Back during a seek gesture).
+            implementation(projects.core.testing)
+            implementation(projects.data.youtubeTesting)
+            implementation(projects.player.testing)
         }
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)
