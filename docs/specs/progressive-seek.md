@@ -141,11 +141,19 @@ public fun cancelScrub()                // drop the preview without seeking
    other direction, `step = TapStep` and the hold clock restarted (the step resets). Only the latest key's release
    commits; the earlier key's `KeyUp` is consumed and ignored.
 5. **Other input during a gesture**: Back/`Esc` cancels the scrub (no seek) and does nothing else (its `KeyUp` is
-   consumed). Any other key in the §3.7.4 table (Center/Enter, Up/Down, Media Play/Pause, Next, `F`) first commits
+   consumed). The same holds for a platform Back that does not arrive as a key event (Android 16+, API 36:
+   `OnBackPressedDispatcher`, features-public §3.7.4): `PlayerKeyHandler.hasBackStep` is true while
+   `scrub != null`, so the player's `ScreenBackHandler` is enabled even with the overlay hidden, and
+   `PlayerKeyHandler.onBack` cancels the scrub first and does nothing else (no menu/overlay/fullscreen step, no pop).
+   When API 36 delivers one Back both as `KeyDown`/`KeyUp` and through the dispatcher, the existing
+   `BackPressTracker` de-duplication (`:app:shared` `PlatformBack.kt`) makes it one Back: it cancels the scrub
+   only, and the second delivery is dropped (it must not hide the overlay or leave the player). Any other key in the §3.7.4 table (Center/Enter, Up/Down, Media Play/Pause, Next, `F`) first commits
    the scrub as on release, then acts as usual. A remote command (`Play`/`Pause`/`SeekTo`/`Stop`) cancels the scrub,
    then is applied (the remote's absolute target wins).
-6. **Interruptions**: the scrub is **committed** when the player root loses focus or the window loses focus (Desktop:
-   a `KeyUp` may never arrive) and **cancelled** when the route stops (`LifecycleStartEffect`), the item changes
+6. **Interruptions**: the scrub is **committed** when the window loses focus (Desktop: a `KeyUp` may never arrive)
+   or the player root loses focus to another element of the player, and **cancelled** when a modal takes focus
+   during a hold (`LocalModalOpen.isOpen` becomes true: the remote-control pairing prompt, any `TelvyDialog`/
+   `TelvySheet`; the user did not choose a target), when the route stops (`LifecycleStartEffect`), the item changes
    (autoplay, refresh, `SourceExpired` reload), an error is shown or the item ends.
 7. **Playback is not changed**: a playing video keeps playing and a paused one stays paused, before and after the
    commit (seeking while paused stays paused, as today).
@@ -209,8 +217,10 @@ public fun cancelScrub()                // drop the preview without seeking
   `Storyboard(levels: List<StoryboardLevel>)`, `StoryboardLevel(urls: List<String>, frameWidth, frameHeight,
   columns, rows, frameCount, frameDuration: Duration)` and `fun StoryboardLevel.frameAt(position): StoryboardFrame?`
   (`url`, `x`, `y`, `width`, `height` in the sprite).
-- `:data:youtube-newpipe` maps `getPreviewFrames()`; every URL must be HTTPS and pass `YouTubeImagePolicy`
-  (`*.ytimg.com`), otherwise the level is dropped. The innertube `player` response is not used.
+- `:data:youtube-newpipe` maps `getPreviewFrames()`. The URLs are checked **after** any template is filled in
+  (sheet index `$M`, signature parameters): every final sprite URL must be HTTPS and pass `YouTubeImagePolicy`
+  (`*.ytimg.com`), otherwise the level is dropped; `frameAt` returns only such checked URLs and builds no URL of
+  its own. The innertube `player` response is not used.
 - `:feature:player-ui`: while `holding`, a `SEEK_THUMBNAIL` (16:9, 160 dp wide; 200 dp on TV, `shapes.medium`,
   `telvyElevation(Level3)`) above `SEEK_DELTA` shows the frame at `target` of the smallest level whose frame width
   ≥ the thumbnail's pixel width (else the largest). Sprites load through the app `ImageLoader` (memory + disk cache,
@@ -255,7 +265,12 @@ for the hidden-overlay/Phone docs and can be removed in PR-1 if unused).
 - **AC-6** Direction change: hold Right 2 s, press Left while Right is down, hold 1 s, release Left, release Right →
   the step after the change starts again at 10 s, one `seekTo` is sent on the Left release, and the Right `KeyUp`
   sends nothing.
-- **AC-7** Interruptions: Back during a hold cancels (no seek, the overlay state and the route are unchanged); Media
+- **AC-7** Interruptions: Back during a hold cancels (no seek, the overlay state and the route are unchanged),
+  both as a key event and, on Android (Robolectric in `androidHostTest`, as `ModalBackDispatcherTest.android16Back`),
+  as an API 36 Back delivered as `KeyDown`/`KeyUp` **and** through `OnBackPressedDispatcher` with the overlay
+  hidden: no seek command, `scrub` is null, the overlay stays hidden and the back stack still has the player route
+  on top; a second, separate Back afterwards leaves the player as today. A modal opened during a hold (fake pairing
+  prompt) cancels the scrub (no seek). Media
   Play/Pause during a hold commits once and then toggles; a remote `SeekTo(30 s)` during a hold cancels the scrub and
   sends `seekTo(30s)` only; root focus loss commits; `setRemoteTargetActive(false)`/route stop, `ItemEnded` and an
   error cancel.
@@ -282,7 +297,8 @@ for the hidden-overlay/Phone docs and can be removed in PR-1 if unused).
 ### 4.2 PR-2: storyboard thumbnails
 
 - **AC-16** Mapping (`:data:youtube-newpipe`, fixture with preview frames): levels, grid, frame size and frame
-  duration are mapped; a level with a non-HTTPS or non-allow-listed URL is dropped; no `previewFrames` → `null`.
+  duration are mapped; a level with a non-HTTPS or non-allow-listed URL (checked on the final URL after the template is filled in,
+  including a template whose filled-in host differs) is dropped; no `previewFrames` → `null`.
 - **AC-17** `frameAt` (`commonTest`): position 0, mid-sheet, the last frame of a sheet, the first frame of the next
   sheet, past the end (last frame) and a negative position (first frame) map to the right sprite URL and rectangle.
 - **AC-18** UI: while holding with a storyboard, `SEEK_THUMBNAIL` exists above `SEEK_DELTA` and draws the cropped
