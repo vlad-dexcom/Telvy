@@ -1,19 +1,21 @@
 package tv.telvy.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
-import tv.telvy.core.navigation.navigateToTopLevel
-import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -41,6 +43,7 @@ import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -65,6 +68,7 @@ import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SettingsRoute
 import tv.telvy.core.navigation.SignInRoute
 import tv.telvy.core.navigation.TopLevelDestination
+import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.core.ui.component.TelvyDialog
 import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthAccount
@@ -113,8 +117,10 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
                 accountSwitcher = switcher,
             ) {
                 composable<HomeRoute> {
-                    Box {
+                    Box(Modifier.fillMaxSize()) {
                         ContentBlocks("home", initial = true)
+                        // A bright, non-focusable area right of the expanded panel: the scrim probe (§3.8).
+                        Box(Modifier.align(Alignment.BottomEnd).size(300.dp, 100.dp).background(Color.White))
                         if (contentDialog) StandInDialog("Sign out?") { contentDialog = false }
                     }
                 }
@@ -536,6 +542,16 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
         assertTrue(runOnIdle { nav.currentBackStackEntry } === entryBefore, "nothing popped")
     }
 
+    /** A content pixel right of the expanded panel (the scrim is darkest there). */
+    private fun ComposeUiTest.scrimProbe(): Color = WindowPixels(this)[800.dp, 500.dp]
+
+    /** Precondition of the AC-37/AC-38 checks: the open drawer draws its scrim over the content. */
+    private fun ComposeUiTest.assertScrimDrawn(collapsed: Color) {
+        mainClock.advanceTimeBy(DrawerMediumMillis)
+        val probe = scrimProbe()
+        assertTrue(probe.red < collapsed.red - 2f / 255f, "the open drawer draws its scrim: $probe vs $collapsed")
+    }
+
     /** Pixels of [rect] in the window. */
     private fun ComposeUiTest.pixels(rect: DpRect): List<Color> = WindowPixels(this).all(rect)
 
@@ -564,8 +580,9 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
             val b = onNode(hasText("OK Pairing")).bounds()
             DpRect(maxOf(b.left, 300.dp), b.top, b.right, b.bottom)
         }
+        val collapsed = scrimProbe()
         key(Key.DirectionLeft)
-        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertScrimDrawn(collapsed)
         assertNear(240.dp, panel().bounds().width, "expanded")
         val overDrawer = firstFrames(rect) { topDialog = true }
         key(Key.Enter)
@@ -588,7 +605,9 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
     fun drawerAc37PickerAboveTheScrimAndBackToTheEntry() = runDesktopComposeUiTest(960, 540) {
         start()
         accountShell(DeviceType.Tv)
+        val collapsed = scrimProbe()
         focusEntry()
+        assertScrimDrawn(collapsed)
         key(Key.Menu)
         awaitReal { pickerOpen() }
         mainClock.advanceTimeBy(DrawerMediumMillis)
@@ -611,11 +630,12 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
     fun drawerAc37SwitchNoticeAboveTheScrim() = runDesktopComposeUiTest(960, 540) {
         start()
         accountShell(DeviceType.Tv)
+        val collapsed = scrimProbe()
         focusEntry()
         key(Key.DirectionCenter)
         awaitReal { exists(AccountSwitcherTags.NOTICE) }
         entry().assertIsFocused()
-        mainClock.advanceTimeBy(DrawerMediumMillis)
+        assertScrimDrawn(collapsed)
         val rect = onNodeWithTag(AccountSwitcherTags.NOTICE).bounds()
         val overDrawer = pixels(rect)
         key(Key.DirectionRight)
@@ -634,8 +654,10 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
     fun drawerAc38EntryCyclesInTheOpenDrawer() = runDesktopComposeUiTest(960, 540) {
         start()
         accountShell(DeviceType.Tv)
+        val collapsed = scrimProbe()
         focusEntry()
         assertNear(240.dp, panel().bounds().width, "expanded")
+        assertScrimDrawn(collapsed)
         key(Key.DirectionCenter)
         awaitReal { auth.calls.isNotEmpty() }
         entry().assertIsFocused()

@@ -337,9 +337,12 @@ and below the drawer while expanded, is cheap to do in the draw phase in our dra
 - **Input:** the scrim does not consume pointer input and is not focusable (TV has no pointer; Desktop has no
   drawer). It does not change the content's semantics: a screen reader may still traverse the content.
 - **What stays above the scrim:** everything the root `Box` draws after `AppChrome` (`TelvyApp`): the
-  account-switcher picker sheet and switch notice, the remote pairing prompt and every `TelvyDialog`/`TelvySheet`
-  of the `ModalStack`. They are later siblings of the chrome in the root `Box`, so the chrome's `zIndex` does not
-  lift the scrim above them.
+  account-switcher picker sheet and switch notice and the remote pairing prompt. They are later siblings of the
+  chrome in the root `Box`, so the chrome's `zIndex` does not lift the scrim above them.
+  - *Impl PR:* a destination's own `TelvyDialog`/`TelvySheet` (e.g. Settings, Home's item menu) is drawn inside
+    the content, so below the navigation node. It takes focus, so the drawer is closing anyway, and **the scrim is
+    not drawn while any `ModalStack` layer is open** (`LocalModalOpen.isOpen`, read in the draw phase). So no layer
+    ever shows drawer-scrim pixels, also while the scrim would otherwise still be fading out.
 
 **Open and close triggers.** The drawer stays "expanded ⇔ it holds focus" (§3.4). Every trigger moves focus, never a
 separate open flag. So the existing invariants hold: focus never sits in a collapsed drawer, the content never
@@ -353,7 +356,7 @@ holds focus under an open one, and fast key sequences never leave stale state (A
 | Up/Down | Move between items, trapped at the ends; the drawer stays open (unchanged) |
 | **Right** on any item (account entry included) | `contentFocusRequester` with horizontal restore (§3.4): focus returns to the content element focused before entering, so the drawer closes. Unchanged |
 | **Back** (key or platform) | **New:** the same as Right, see Back below. If the content has nothing focusable, Back is consumed, focus stays and the drawer stays open (§7 decision 16) |
-| **Select** (OK/Enter/click) on a destination that is **not** selected | **New:** `onSelect` navigates (unchanged); then, once the new destination is shown, focus moves into it. Its own initial focus wins if it takes one within `FallbackFocusFrames` (2 frames, §3.7). Else `contentFocusRequester.requestFocus(FocusDirection.Enter)` (the destination's default entry, never restoring an element of the destination that was left, AC-22). If the new destination has nothing focusable yet, focus stays on the item and the drawer stays open |
+| **Select** (OK/Enter/click) on a destination that is **not** selected | **New:** `onSelect` navigates (unchanged); then, once the new destination is shown (its back stack entry is `RESUMED`, i.e. the NavHost transition finished and the destination that was left is gone), focus moves into it. Its own initial focus wins if it takes one within `FallbackFocusFrames` (2 frames, §3.7). Else `contentFocusRequester.requestFocus(FocusDirection.Enter)` (the destination's default entry, never restoring an element of the destination that was left, AC-22). If the new destination has nothing focusable yet, focus stays on the item and the drawer stays open |
 | **Select** on the **already selected** destination | **New:** the same as Right (close and restore); no navigation (`navigateToTopLevel` already ignores it) |
 | OK on the account entry (cycle) / hold or Menu (picker) | Unchanged (account-switcher §3.2): a cycle keeps focus on the entry (the drawer stays open, showing the new name); the picker sheet takes focus (the drawer closes under it), and focus returns to the entry when it closes (the drawer reopens) |
 | Focus moves into a modal layer (dialog, sheet, pairing prompt) | The drawer closes because it lost focus (unchanged); the layer is drawn above the content and the chrome |
@@ -368,17 +371,26 @@ Desktop has no drawer.
   `FallbackFocus` (§3.7, #86) takes the root after `FallbackFocusFrames`, and its safety net turns the first D-pad
   key into an entry: Down/Right/Up go into the content via the content requester (Home's `onEnter` picks its entry
   target, or nothing while loading).
-  - **Left** goes to the drawer. The safety net requests the content in the key's direction first. If that fails
-    and the key is Left, it requests the navigation group with `FocusDirection.Left`, so `onEnter` lands on the
-    selected item and the drawer opens. Only after that does it fall back to `moveFocus(Enter)`. This is the only
-    change to `RootFocus`.
+  - **Left** goes to the drawer. On TV the safety net requests the navigation group with `FocusDirection.Left` first
+    (as Left from any element at the content's start edge), so `onEnter` lands on the selected item and the drawer
+    opens; only if that fails does it request the content, then `moveFocus(Enter)`. Other keys and Desktop are
+    unchanged (content first). *Impl PR:* the spec draft tried the content first, but a destination with focusable
+    elements would then take the Left, contradicting AC-16 ("the first Left focuses the selected item"). This is the
+    only change to `RootFocus`.
+  - *Impl PR:* on Android, when the focused node goes away (a dialog closes, a card is removed) Compose clears the
+    View focus and Android asks the window for focus again (`View.requestFocus`, direction Down), which entered the
+    first focusable in the tree: the drawer, opening it. The TV drawer therefore **refuses a directional entry while
+    nothing in the app holds focus** (`ContentFocus.appHasFocus`, set by `FallbackFocus`'s root), and `FallbackFocus`
+    takes the root as specified in §3.7. `requestFocus()` on an item (`Enter`) is never refused.
 - **The user's move wins:** a destination's initial focus never takes focus out of the navigation. If the user
   opened the drawer before Home's initial focus ran (Left while loading), Home marks its initial focus done without
   requesting it. Focus stays in the drawer, and Right/Back/select later enter Home through its `onEnter` default
   entry.
-  - Mechanism: a `LocalNavigationFocus` (`:core:ui`, read-only `State<Boolean>` "the top-level navigation holds
-    focus", default `false`, provided by `AppChrome`) that Home checks before its initial `requestFocus()`. The
-    name can be refined in the implementation PR if this section is updated with it.
+  - Mechanism: `LocalNavigationFocus` (`:core:ui`, `tv.telvy.core.ui.component`, public
+    `ProvidableCompositionLocal<State<Boolean>>` "the top-level navigation holds focus", default always `false`),
+    provided by `AppChrome` on TV only (Desktop keeps its start-focus rule). Home reads it only while its initial
+    focus is pending, so an open/close never recomposes Home afterwards; once it is `true`, Home marks its initial
+    focus done without requesting it.
 - The drawer stays collapsed throughout the launch: no frame shows the expanded panel or the scrim unless the user
   presses Left.
 - An external launch into a non-top-level route (a `telvy://video/…` intent) has no chrome and is unaffected.
@@ -394,7 +406,9 @@ Desktop has no drawer.
   **last** each time the drawer opens. `ScreenBackHandlers.handleBack()` runs the last active entry, so the
   drawer's step wins over any screen step that is still enabled under it. Today no such step can be enabled at the
   same time: Settings' step needs focus in its pane, the voice panel holds focus while shown, and the player and
-  licence text have no chrome. `PlatformBackHandler`'s order becomes **ModalStack → the drawer → other screen Back
+  licence text have no chrome. *Impl PR:* `TelvyAppContinueWatchingUiTest.drawerIsTheOnlyActiveScreenBackStep`
+  checks it on every top-level destination of the real app (Settings with focus in its pane before Left): one
+  platform Back closes the drawer, and no screen step is active afterwards. `PlatformBackHandler`'s order becomes **ModalStack → the drawer → other screen Back
   steps → NavHost pop** without any change to it. `BackPressTracker` swallows the `KeyUp` the platform already
   acted on, so one press closes the drawer and does nothing else (the `android16Back` pattern of
   `ModalBackDispatcherTest`).
@@ -430,9 +444,10 @@ selected destination, never on the entry. Right and Back from the entry close th
 notice (top end of the content, not a modal) is drawn above the scrim, so it stays readable while the drawer is open
 after a cycle switch (account-switcher AC-22).
 
-**Wiring.** Internal only: `TopLevelNavigation` (`NavigationDrawer.kt`, the drawer's Back key handler, the
-`ScreenBackHandler`, the select-then-focus rule) and `AppChrome`, which passes the content requester already
-there. `DrawerScrimStartAlpha`/`DrawerScrimEndAlpha` are `internal const`s next to `DrawerCollapsedWidth`. No change to `AdaptiveScaffold`,
+**Wiring.** Internal only: `TopLevelNavigation` (`NavigationDrawer.kt`: `drawerScrim`, `ModalDrawer` with the
+drawer's Back key handler and the select-then-focus rule, `DrawerBackHandler` with the `ScreenBackHandler`) and
+`AppChrome`, which passes the content requester already there, `awaitShown` (the select rule's "shown") and
+`appHasFocus`. `DrawerScrimStartAlpha`/`DrawerScrimEndAlpha` are `internal const`s next to `DrawerCollapsedWidth`. No change to `AdaptiveScaffold`,
 `ModalStack`, `ScreenBackHandlers`, `PlatformBackHandler` or `EscapeToBack`; `RootFocus` gains only the Left
 fallback and Home only the `LocalNavigationFocus` check (launch focus above). No new strings, no new dependency.
 `tools/tv-perf/perf.sh` gains the `drawerback` scenario (and `summarize.py` its row).
@@ -611,6 +626,13 @@ focus before Left.
   run 3× each on `fossBenchmarkRelease` in the measured state of tv-performance §3.3, on an API 34 1080p TV
   emulator, this branch vs `main`. Jank rises by ≤ 1 point and p90 by ≤ 2 ms in both. The PR description has the
   `summarize.py` table. The TA1 numbers (tv-performance AC-8, drawer ≤ 2 %) are re-checked only if the user allows it.
+- AC-41 Regression: AC-1 and AC-11…AC-27 of this spec, account-switcher AC-16…AC-24, app-shells AC-5…AC-7 and
+  `RootFocusBackTest` pass, with the amended AC-16 and app-shells AC-7 (§3.8 launch focus) as the only changed
+  expectations. *Impl PR:* tests whose steps relied on the old behaviour now follow §3.8 too: start focus on the
+  drawer (AC-6/AC-8/AC-20 setups press Left first), select keeping focus on the item (AC-6/AC-8/AC-20 now see focus
+  move into the selected destination, AC-35), and account-switcher AC-23's dispatcher test (focus returns to the
+  entry when the picker closes, so the drawer is open and the next Back closes it before a Back pops, AC-37).
+  `./gradlew prePr` passes with no new dependency.
 - AC-42 (TV) Launch with Continue watching (#79), with the real Home and a fake source:
   - With the row `Ready` before the feed, focus lands on its first card. With the row arriving within
     `RowSettleWait` after the feed, focus waits and lands on it. In both cases the drawer stays collapsed and no
@@ -618,9 +640,6 @@ focus before Left.
   - Pressing Left while the row is still settling focuses the selected Home item (drawer expanded). When the row
     and the feed arrive afterwards, focus stays on the item (Home does not steal it), and Right then focuses Home's
     entry target.
-- AC-41 Regression: AC-1 and AC-11…AC-27 of this spec, account-switcher AC-16…AC-24, app-shells AC-5…AC-7 and
-  `RootFocusBackTest` pass, with the amended AC-16 and app-shells AC-7 (§3.8 launch focus) as the only changed
-  expectations. `./gradlew prePr` passes with no new dependency.
 
 ## 5. §3 security checklist
 
@@ -663,8 +682,10 @@ focus before Left.
   app-shells AC-7 (launch focus in the content), account-switcher §3.2 (entry and notice with the scrim) and
   tv-performance (the `drawerback` scenario and the gate of AC-40). It relies on screens-restyle §3.1
   (`ScreenBackHandler`, `ModalStack` first), §3.7 here (#86) and continue-watching §3.5 (#79, initial focus,
-  unchanged). Modules: `:app:shared`, `:core:ui` (`LocalNavigationFocus`), `:feature:home` (the check before its
-  initial focus), `tools/tv-perf`. No change to `:core:designsystem` (`colors.scrim` exists).
+  unchanged). Modules: `:app:shared`, `:core:ui` (new public `LocalNavigationFocus` in `tv.telvy.core.ui.component`,
+  §3.8 "Launch focus"), `:feature:home` (reads `LocalNavigationFocus` before its initial focus), `tools/tv-perf`
+  (`drawerback`; `summarize.py` picks the new scenario up by file name). No change to `:core:designsystem`
+  (`colors.scrim` exists).
 - Modules touched by the implementation: `:app:shared` (`TopLevelNavigation.kt`, `TelvyApp.kt`, tests) and `:core:ui`
   (`TelvyIcons.kt`, §3.6). No change to `:core:navigation`, `:core:designsystem` (`AdaptiveScaffold` unchanged) or
   `:core:resources`.

@@ -17,10 +17,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -28,26 +31,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.ui.component.ModalStack
 import tv.telvy.core.ui.component.ScreenBackHandler
-import tv.telvy.core.designsystem.theme.TelvyTheme
 
 /** Layout width of the TV drawer's navigation node, and of its panel while collapsed (navigation-restyle §3.4). */
 internal val DrawerCollapsedWidth = 72.dp
@@ -71,7 +71,7 @@ internal class DrawerState {
     var reduced by mutableStateOf(false)
     val progress = Animatable(0f)
 
-    /** Width offered to the navigation node by `AdaptiveScaffold`'s Row, in px: the scrim's end (set on resize only). */
+    /** Width offered to the navigation node by `AdaptiveScaffold`'s Row in px: the scrim's end (set on resize). */
     var scaffoldWidth by mutableIntStateOf(0)
 
     /** Drawn reveal fraction; snaps with reduced motion (M4). */

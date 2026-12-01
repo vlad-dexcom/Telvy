@@ -118,7 +118,7 @@ the TA1 only if the user allows it.
 
 ### 3.3 Measurement (`tools/tv-perf`)
 
-- `ANDROID_SERIAL=<tv> tools/tv-perf/perf.sh <out> cold focus focusfast rows rowsfast drawer player search` runs
+- `ANDROID_SERIAL=<tv> tools/tv-perf/perf.sh <out> cold focus focusfast rows rowsfast drawer drawerback player search` runs
   each scenario 3× from a fresh process (`am force-stop` + `am start`, never `pm clear`) and saves
   `dumpsys gfxinfo` per run. `tools/tv-perf/summarize.py <out>…` prints the §1.1 table. Scenarios:
   `focus` (12× → / 12× ← in the first row, 350 ms apart), `focusfast` (15/15 at 120 ms, ≈ a held key), `rows`

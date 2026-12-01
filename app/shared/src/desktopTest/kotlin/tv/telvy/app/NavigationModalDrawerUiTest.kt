@@ -191,22 +191,71 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
             assertEquals(pixels[x, 535.dp], pixels[x, midY], "bottom row at x=$x")
         }
         // The panel (below the items, outside their rings) has no scrim on it.
-        assertTrue(pixels.all(androidx.compose.ui.unit.DpRect(4.dp, 400.dp, 236.dp, 536.dp)).all {
-            it.near(NavColors.surfaceLow)
-        }, "panel pixels are surfaceLow")
+        val panelPixels = pixels.all(androidx.compose.ui.unit.DpRect(4.dp, 400.dp, 236.dp, 536.dp))
+        assertTrue(panelPixels.all { it.near(NavColors.surfaceLow) }, "panel pixels are surfaceLow")
+    }
+
+    private fun ComposeUiTest.assertNoScrimWithItemFocused(deviceType: DeviceType, samples: List<Pair<Dp, Dp>>) {
+        start()
+        modalShell(deviceType)
+        item(TopLevelDestination.Search).requestFocus()
+        waitForIdle()
+        mainClock.advanceTimeBy(medium + 32)
+        val pixels = WindowPixels(this)
+        for ((x, y) in samples) assertTrue(pixels[x, y].near(fill), "$deviceType: no scrim at ($x, $y)")
+    }
+
+    /**
+     * AC-39 (guard, after the TV scrim is shown): Desktop rail and side menu and the phone bottom bar draw no scrim
+     * with a navigation item focused.
+     */
+    @Test
+    fun ac39DesktopAndPhoneHaveNoScrim() {
+        runDesktopComposeUiTest(960, 540) {
+            start()
+            modalShell()
+            keys(listOf(Key.DirectionLeft))
+            waitForIdle()
+            assertTrue(WindowPixels(this)[600.dp, midY].near(expectedScrim(600.dp)), "TV: the scrim is drawn")
+        }
+        org.koin.core.context.stopKoin()
+        runDesktopComposeUiTest(800, 600) {
+            assertNoScrimWithItemFocused(DeviceType.Desktop, listOf(400.dp to 400.dp, 780.dp to 300.dp))
+        }
+        org.koin.core.context.stopKoin()
+        runDesktopComposeUiTest(1280, 800) {
+            assertNoScrimWithItemFocused(DeviceType.Desktop, listOf(400.dp to 500.dp, 1260.dp to 400.dp))
+        }
+        org.koin.core.context.stopKoin()
+        runDesktopComposeUiTest(360, 640) {
+            assertNoScrimWithItemFocused(DeviceType.Phone, listOf(300.dp to 400.dp))
+        }
     }
 
     // AC-29
 
-    /** AC-29: at x = 600dp the scrim rises monotonically while opening and falls while closing. */
+    /**
+     * AC-29: at x = 600dp the scrim rises monotonically while opening and falls while closing; Left then Right 5 times
+     * without advancing the clock leaves no scrim once mediumMillis passed. AC-30: across open, every scrim frame and
+     * close, the content's and X's bounds and X's layout/composition counts are unchanged.
+     */
     @Test
-    fun ac29ScrimFadesWithTheReveal() = runDesktopComposeUiTest(960, 540) {
+    fun ac29ScrimFadesWithTheRevealAc30WithoutContentWork() = runDesktopComposeUiTest(960, 540) {
         start()
         modalShell()
+        val host = onNodeWithTag("home").bounds()
+        val x = onNodeWithTag("home-0").bounds()
+        val layouts = xLayouts
+        val compositions = xCompositions
+        val assertNoContentWork = { frame: String ->
+            assertEquals(host, onNodeWithTag("home").bounds(), "content bounds at $frame")
+            assertEquals(x, onNodeWithTag("home-0").bounds(), "X bounds at $frame")
+        }
         mainClock.autoAdvance = false
         keys(listOf(Key.DirectionLeft))
         val opening = (0..14).map {
             mainClock.advanceTimeByFrame()
+            assertNoContentWork("open frame $it")
             darkening(WindowPixels(this)[600.dp, midY])
         }
         assertTrue(opening.zipWithNext().all { (a, b) -> b >= a }, "rises: $opening")
@@ -216,22 +265,18 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
         keys(listOf(Key.DirectionRight))
         val closing = (0..14).map {
             mainClock.advanceTimeByFrame()
+            assertNoContentWork("close frame $it")
             darkening(WindowPixels(this)[600.dp, midY])
         }
         assertTrue(closing.zipWithNext().all { (a, b) -> b <= a }, "falls: $closing")
         assertTrue(WindowPixels(this)[600.dp, midY].near(fill), "gone after the collapse")
-    }
+        assertEquals(layouts, xLayouts, "X was laid out again")
+        assertEquals(compositions, xCompositions, "X was recomposed")
 
-    /** AC-29: Left then Right 5 times without advancing the clock leaves no scrim once mediumMillis passed. */
-    @Test
-    fun ac29FastLeftRightLeavesNoScrim() = runDesktopComposeUiTest(960, 540) {
-        start()
-        modalShell()
-        mainClock.autoAdvance = false
         repeat(5) { keys(listOf(Key.DirectionLeft, Key.DirectionRight)) }
         mainClock.advanceTimeBy(medium + 32)
         val pixels = WindowPixels(this)
-        for (x in listOf(241, 400, 600, 959)) assertTrue(pixels[x.dp, midY].near(fill), "no scrim at x=$x")
+        for (px in listOf(241, 400, 600, 959)) assertTrue(pixels[px.dp, midY].near(fill), "fast L/R: scrim at x=$px")
         onNodeWithTag("home-0").assertIsFocused()
     }
 
@@ -267,33 +312,6 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
         keys(listOf(Key.DirectionRight))
         mainClock.advanceTimeByFrame()
         assertTrue(WindowPixels(this)[600.dp, midY].near(fill), "gone in the first frame")
-    }
-
-    // AC-30
-
-    /** AC-30: across open, every scrim frame and close, X's bounds and its layout/composition counts are unchanged. */
-    @Test
-    fun ac30ScrimDoesNoContentWork() = runDesktopComposeUiTest(960, 540) {
-        start()
-        modalShell()
-        val host = onNodeWithTag("home").bounds()
-        val x = onNodeWithTag("home-0").bounds()
-        mainClock.autoAdvance = false
-        val layouts = xLayouts
-        val compositions = xCompositions
-        keys(listOf(Key.DirectionLeft))
-        repeat(16) {
-            mainClock.advanceTimeByFrame()
-            assertEquals(host, onNodeWithTag("home").bounds(), "content bounds at open frame $it")
-            assertEquals(x, onNodeWithTag("home-0").bounds(), "X bounds at open frame $it")
-        }
-        keys(listOf(Key.DirectionRight))
-        repeat(16) {
-            mainClock.advanceTimeByFrame()
-            assertEquals(x, onNodeWithTag("home-0").bounds(), "X bounds at close frame $it")
-        }
-        assertEquals(layouts, xLayouts, "X was laid out again")
-        assertEquals(compositions, xCompositions, "X was recomposed")
     }
 
     // AC-31
@@ -347,15 +365,21 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
 
     // AC-34
 
-    /** AC-34: Back with nothing focusable in the content is consumed: focus and drawer stay, no pop. */
+    /**
+     * AC-35: selecting a destination with nothing focusable leaves focus on its item, the drawer expanded. AC-34:
+     * Back there is consumed: focus and drawer stay, no pop (key and platform path).
+     */
     @Test
-    fun ac34BackWithNothingFocusableStays() = runDesktopComposeUiTest(960, 540) {
+    fun ac35NothingFocusableAc34BackStays() = runDesktopComposeUiTest(960, 540) {
         start()
         modalShell(library = { Box(Modifier.fillMaxSize().background(fill)) })
-        goTo(TopLevelDestination.Library)
-        keys(listOf(Key.DirectionLeft))
+        keys(listOf(Key.DirectionLeft, Key.DirectionDown, Key.DirectionDown))
         waitForIdle()
+        keys(listOf(Key.Enter))
+        waitForIdle()
+        assertEquals(TopLevelDestination.Library, destination())
         item(TopLevelDestination.Library).assertIsFocused()
+        assertNear(240.dp, panelWidth(), "expanded")
         val entry = current()
         keys(listOf(Key.Back))
         waitForIdle()
@@ -371,11 +395,14 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
 
     // AC-35
 
-    /** AC-35: Enter on Library shows it and focuses its default entry; the drawer closes, no scrim afterwards. */
+    /**
+     * AC-35: Enter on Library shows it and focuses its default entry; the drawer closes, no scrim afterwards. Then a
+     * destination that focuses its own initial element (Search: its third block) keeps that focus.
+     */
     @Test
     fun ac35SelectFocusesTheNewDestination() = runDesktopComposeUiTest(960, 540) {
         start()
-        modalShell()
+        modalShell(search = { FilledContent("search", initial = true, initialIndex = 2) })
         keys(listOf(Key.DirectionLeft, Key.DirectionDown, Key.DirectionDown))
         waitForIdle()
         item(TopLevelDestination.Library).assertIsFocused()
@@ -386,34 +413,15 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
         assertNear(72.dp, panelWidth(), "collapsed")
         mainClock.advanceTimeBy(medium + 32)
         assertTrue(WindowPixels(this)[600.dp, midY].near(fill), "no scrim")
-    }
 
-    /** AC-35: a destination that focuses its own initial element keeps that focus. */
-    @Test
-    fun ac35DestinationInitialFocusWins() = runDesktopComposeUiTest(960, 540) {
-        start()
-        modalShell(search = { FilledContent("search", initial = true, initialIndex = 2) })
-        keys(listOf(Key.DirectionLeft, Key.DirectionDown))
+        keys(listOf(Key.DirectionLeft, Key.DirectionUp))
         waitForIdle()
+        item(TopLevelDestination.Search).assertIsFocused()
         keys(listOf(Key.Enter))
         waitForIdle()
         assertEquals(TopLevelDestination.Search, destination())
         onNodeWithTag("search-2").assertIsFocused()
         assertNear(72.dp, panelWidth(), "collapsed")
-    }
-
-    /** AC-35: a destination with nothing focusable leaves focus on its item, the drawer expanded. */
-    @Test
-    fun ac35NothingFocusableKeepsTheItem() = runDesktopComposeUiTest(960, 540) {
-        start()
-        modalShell(library = { Box(Modifier.fillMaxSize().background(fill)) })
-        keys(listOf(Key.DirectionLeft, Key.DirectionDown, Key.DirectionDown))
-        waitForIdle()
-        keys(listOf(Key.Enter))
-        waitForIdle()
-        assertEquals(TopLevelDestination.Library, destination())
-        item(TopLevelDestination.Library).assertIsFocused()
-        assertNear(240.dp, panelWidth(), "expanded")
     }
 
     // AC-36
@@ -434,33 +442,5 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
         onNodeWithTag("home-1").assertIsFocused()
         assertSame(entry, current(), "no navigation")
         assertNear(72.dp, panelWidth(), "collapsed")
-    }
-
-    // AC-39
-
-    private fun ComposeUiTest.assertNoScrimWithItemFocused(deviceType: DeviceType, samples: List<Pair<Dp, Dp>>) {
-        start()
-        modalShell(deviceType)
-        item(TopLevelDestination.Search).requestFocus()
-        waitForIdle()
-        mainClock.advanceTimeBy(medium + 32)
-        val pixels = WindowPixels(this)
-        for ((x, y) in samples) assertTrue(pixels[x, y].near(fill), "$deviceType: no scrim at ($x, $y)")
-    }
-
-    /** AC-39: Desktop rail and side menu and the phone bottom bar draw no scrim with a navigation item focused. */
-    @Test
-    fun ac39DesktopAndPhoneHaveNoScrim() {
-        runDesktopComposeUiTest(800, 600) {
-            assertNoScrimWithItemFocused(DeviceType.Desktop, listOf(400.dp to 400.dp, 780.dp to 300.dp))
-        }
-        org.koin.core.context.stopKoin()
-        runDesktopComposeUiTest(1280, 800) {
-            assertNoScrimWithItemFocused(DeviceType.Desktop, listOf(400.dp to 500.dp, 1260.dp to 400.dp))
-        }
-        org.koin.core.context.stopKoin()
-        runDesktopComposeUiTest(360, 640) {
-            assertNoScrimWithItemFocused(DeviceType.Phone, listOf(300.dp to 400.dp))
-        }
     }
 }

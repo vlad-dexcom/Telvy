@@ -2,7 +2,7 @@
 # tv-performance §3.3: scripted D-pad scenarios on a TV over adb, measured with `dumpsys gfxinfo`.
 #
 # Usage: ANDROID_SERIAL=<serial> tools/tv-perf/perf.sh <out-dir> <scenario>... [-r <runs>]
-# Scenarios: cold focus focusfast rows rowsfast drawer player search
+# Scenarios: cold focus focusfast rows rowsfast drawer drawerback player search
 #
 # Safety: the device must be given explicitly (ANDROID_SERIAL); the script only force-stops and starts the app (it
 # never clears data), and it aborts before pressing a key while Telvy is not in the foreground, so keys never reach
@@ -68,6 +68,13 @@ scenario() {
       fresh; keys 1 DPAD_DOWN; sleep 1; reset
       for _ in 1 2 3; do
         keys 1 DPAD_LEFT 0.8; keys 2 DPAD_DOWN 0.4; keys 2 DPAD_UP 0.4; keys 1 DPAD_RIGHT 0.8
+      done
+      dump "$s" "$r" ;;
+    drawerback)
+      # navigation-restyle §3.8: as `drawer`, but Back closes the drawer (on Home: the first Back never exits).
+      fresh; keys 1 DPAD_DOWN; sleep 1; reset
+      for _ in 1 2 3; do
+        keys 1 DPAD_LEFT 0.8; keys 2 DPAD_DOWN 0.4; keys 2 DPAD_UP 0.4; keys 1 BACK 0.8
       done
       dump "$s" "$r" ;;
     player)

@@ -1,13 +1,6 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
-import kotlin.test.assertFalse
-import tv.telvy.core.navigation.navigateToTopLevel
-import tv.telvy.core.ui.component.ScreenBackHandlers
-import tv.telvy.core.ui.component.LocalScreenBack
-import androidx.compose.ui.unit.width
-import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.isFocused
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
@@ -15,11 +8,14 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -31,6 +27,9 @@ import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.TopLevelDestination
+import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.ui.component.LocalScreenBack
+import tv.telvy.core.ui.component.ScreenBackHandlers
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.ContinueWatchingState
@@ -38,12 +37,14 @@ import tv.telvy.data.youtube.api.WatchProgress
 import tv.telvy.data.youtube.testing.FakeContinueWatchingSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** continue-watching AC-23 (TelvyApp, TV): Back from the player restores focus by the played video. */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per acceptance criterion, plus helpers.
 class TelvyAppContinueWatchingUiTest : TelvyAppUiTest() {
     private val rows = FakeContinueWatchingSource()
 
@@ -172,22 +173,25 @@ class TelvyAppContinueWatchingUiTest : TelvyAppUiTest() {
     private fun ComposeUiTest.focused(tag: String): Boolean =
         onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty()
 
-    /** AC-42: with the row Ready before the feed, launch focus lands on its first card; the drawer stays collapsed. */
+    /**
+     * AC-42: a row arriving after the feed gets the launch focus, and a row Ready before the feed too; the drawer
+     * stays collapsed and no navigation item is focused at any frame.
+     */
     @Test
-    fun ac42LaunchFocusOnTheReadyRow() = runDesktopComposeUiTest(960, 540) {
+    fun ac42LaunchFocusLandsOnTheRow() {
+        runDesktopComposeUiTest(960, 540) {
+            tvHome()
+            framesUntil { onAllNodes(hasTestTag("home_root")).fetchSemanticsNodes().isNotEmpty() }
+            rows.state.value = ready(1, 2)
+            framesUntil { focused(tag(1)) }
+        }
+        org.koin.core.context.stopKoin()
         rows.state.value = ready(1, 2)
-        tvHome()
-        framesUntil { focused(tag(1)) }
-        onNodeWithTag(tag(1)).assertIsFocused()
-    }
-
-    /** AC-42: a row arriving after the feed still gets the launch focus; no navigation item is focused meanwhile. */
-    @Test
-    fun ac42LaunchFocusWaitsForALateRow() = runDesktopComposeUiTest(960, 540) {
-        tvHome()
-        framesUntil { onAllNodes(hasTestTag("home_root")).fetchSemanticsNodes().isNotEmpty() }
-        rows.state.value = ready(1, 2)
-        framesUntil { focused(tag(1)) }
+        runDesktopComposeUiTest(960, 540) {
+            tvHome()
+            framesUntil { focused(tag(1)) }
+            onNodeWithTag(tag(1)).assertIsFocused()
+        }
     }
 
     /** AC-42: Left while the row settles opens the drawer; the row arriving then never steals focus; Right enters. */

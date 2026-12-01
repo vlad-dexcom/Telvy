@@ -59,6 +59,7 @@ import kotlin.test.assertTrue
  * after `ModalStack` and before the NavHost.
  */
 @RunWith(RobolectricTestRunner::class)
+@Suppress("TooManyFunctions") // One test per acceptance criterion plus small Robolectric helpers.
 @Config(qualifiers = "w960dp-h540dp")
 class DrawerBackDispatcherTest {
     private lateinit var activity: ComponentActivity
@@ -199,6 +200,7 @@ class DrawerBackDispatcherTest {
     fun ac33DialogShownOverTheDrawerTakesBackFirst() {
         toSearch()
         openDrawer()
+        assertTrue(drawerOpen(), "the drawer's Back step is active under the dialog")
         dialog = true
         frames()
         // Past the dialog's Back guard.

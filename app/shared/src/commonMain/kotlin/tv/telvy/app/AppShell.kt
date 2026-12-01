@@ -18,20 +18,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import tv.telvy.core.navigation.topLevelDestination
-import tv.telvy.core.ui.component.LocalNavigationFocus
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -40,7 +38,9 @@ import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.navigation.topLevelDestination
 import tv.telvy.core.ui.component.LocalModalOpen
+import tv.telvy.core.ui.component.LocalNavigationFocus
 
 // The parts of TelvyAppContent (TelvyApp.kt): NavHost, chrome and root key handlers.
 
@@ -108,9 +108,8 @@ internal fun AppChrome(
     val tv = deviceType == DeviceType.Tv
     // TV only: Home skips its initial focus once the user moved into the drawer (LocalNavigationFocus).
     val navigationFocus = remember { mutableStateOf(false) }
-    val awaitShown: suspend (TopLevelDestination) -> Unit = remember(navController) {
-        { destination -> navController.awaitShown(destination) }
-    }
+    val awaitShown: suspend (TopLevelDestination) -> Unit =
+        remember(navController) { { destination -> navController.awaitShown(destination) } }
     LaunchedEffect(showChrome) { if (!showChrome) focusNavigationOnStart = false }
     when {
         showChrome -> AdaptiveScaffold(
@@ -141,7 +140,9 @@ internal fun AppChrome(
             // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
             modifier = modifier.fillMaxSize().safeDrawingPadding(),
             content = if (tv) {
-                { padding -> CompositionLocalProvider(LocalNavigationFocus provides navigationFocus) { navHost(padding) } }
+                { padding ->
+                    CompositionLocalProvider(LocalNavigationFocus provides navigationFocus) { navHost(padding) }
+                }
             } else {
                 navHost
             },
