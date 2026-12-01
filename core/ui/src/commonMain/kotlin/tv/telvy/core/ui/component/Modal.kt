@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -63,8 +64,22 @@ public class ModalStack {
     public val isOpen: Boolean get() = layers.isNotEmpty()
 
     /** True when [layer] is the topmost shown layer: the last `alwaysOnTop` one, else the last one opened. */
-    public fun isTop(layer: ModalLayerToken): Boolean =
-        (layers.lastOrNull { it.alwaysOnTop } ?: layers.lastOrNull()) === layer
+    public fun isTop(layer: ModalLayerToken): Boolean = top() === layer
+
+    /**
+     * A platform Back that did not arrive as a key event (Android 16+ with targetSdk 36+ delivers the remote's and the
+     * gesture's Back only to `OnBackPressedDispatcher`; on phones in touch mode the dialog has no focus). Routes it to
+     * the top layer, which applies the same rules as its Back key: nothing before its `inputGuard` has elapsed, else
+     * its dismiss request when `dismissOnBack`. Returns true (consumed) whenever a layer is shown, so the screen below
+     * (e.g. the NavHost) never sees it; false when no layer is shown.
+     */
+    public fun handleBack(): Boolean {
+        val layer = top() ?: return false
+        layer.onBack?.invoke()
+        return true
+    }
+
+    private fun top(): ModalLayerToken? = layers.lastOrNull { it.alwaysOnTop } ?: layers.lastOrNull()
 
     internal fun push(layer: ModalLayerToken) {
         layers += layer
@@ -81,7 +96,10 @@ public class ModalStack {
 }
 
 /** One shown modal layer in a [ModalStack]; see [rememberModalLayer]. */
-public class ModalLayerToken internal constructor(internal val alwaysOnTop: Boolean)
+public class ModalLayerToken internal constructor(internal val alwaysOnTop: Boolean) {
+    /** The layer's guard-aware Back action, used by [ModalStack.handleBack]; set by the shared modal layer. */
+    internal var onBack: (() -> Unit)? = null
+}
 
 /**
  * Registers the calling composable as a modal layer of [LocalModalOpen] while it is composed and returns its token;
@@ -160,6 +178,8 @@ internal fun ModalLayer(
     }
     // Back keys whose KeyDown came after the guard: the matching KeyUp dismisses once (a held Back acts once).
     val backDown = remember { mutableSetOf<Key>() }
+    // The same rule for a Back that reaches the app only through the platform dispatcher (ModalStack.handleBack).
+    SideEffect { layer.onBack = { if (armed && dismissable) dismiss() } }
     // Focus on appearing and whenever this layer becomes the top again (a layer above it closed).
     // Read in the effect (after this layer registered), so the first request is not delayed by a frame.
     LaunchedEffect(defaultFocus) {

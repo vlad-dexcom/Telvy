@@ -1,0 +1,200 @@
+package tv.telvy.app
+
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import org.junit.After
+import org.junit.Before
+import org.junit.runner.RunWith
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.component.TelvyButton
+import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.navigation.SettingsRoute
+import tv.telvy.core.ui.component.TelvyDialog
+import tv.telvy.core.ui.component.TelvySheet
+import tv.telvy.data.remote.api.PairingRequest
+import tv.telvy.data.remote.api.PairingRequestId
+import tv.telvy.data.remote.api.PairingVia
+import tv.telvy.data.remote.api.RemoteDevice
+import tv.telvy.data.remote.api.RemoteDeviceId
+import tv.telvy.data.remote.api.RemoteDeviceKind
+import tv.telvy.data.remote.testing.FakeRemoteControl
+import tv.telvy.data.updater.UpdateService
+import tv.telvy.feature.remote.RemotePairingPrompt
+import java.time.Duration
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * screens-restyle §3.1 platform Back (AC-3, AC-51(a)) and remote-control §3.8: on Android 16+ with targetSdk 36+ the
+ * TV remote's Back never arrives as a key event, only through `OnBackPressedDispatcher`. Drives Back exactly that way
+ * through `TelvyAppContent` (NavHost + modals) and checks that a shown modal, never the NavHost, receives it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Suppress("TooManyFunctions") // Three scenarios plus small Robolectric helpers.
+class ModalBackDispatcherTest {
+    private val remote = FakeRemoteControl()
+    private lateinit var activity: ComponentActivity
+    private lateinit var nav: NavHostController
+    private var dialog by mutableStateOf(false)
+    private var sheet by mutableStateOf(false)
+    private var dialogDismissals by mutableIntStateOf(0)
+    private var sheetDismissals by mutableIntStateOf(0)
+
+    @Before
+    fun start() {
+        startKoin {
+            modules(updateUiModule, module { single<UpdateService> { UpdateService.Disabled } })
+        }
+        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            nav = rememberNavController()
+            TelvyAppContent(
+                Modifier,
+                DeviceType.Tv,
+                nav,
+                overlay = { RemotePairingPrompt(remote) },
+            ) {
+                composable<HomeRoute> { BasicText("home") }
+                composable<SettingsRoute> { SettingsLike() }
+            }
+        }
+        idle()
+        nav.navigate(SettingsRoute)
+        idle()
+        assertOnSettings()
+    }
+
+    @After
+    fun stop() = stopKoin()
+
+    /** A Settings-style confirmation (TelvyDialog) and choice list (TelvySheet), as `:feature:settings` builds them. */
+    @androidx.compose.runtime.Composable
+    private fun SettingsLike() {
+        Box(Modifier.fillMaxSize()) {
+            BasicText("settings")
+            if (dialog) {
+                val cancel = remember { FocusRequester() }
+                TelvyDialog("Reset settings?", cancel, onDismissRequest = {
+                    dialogDismissals++
+                    dialog = false
+                }) {
+                    TelvyButton(onClick = {}, modifier = Modifier.focusRequester(cancel)) { TelvyText("Cancel") }
+                }
+            }
+            if (sheet) {
+                val first = remember { FocusRequester() }
+                TelvySheet("Quality", first, onDismissRequest = {
+                    sheetDismissals++
+                    sheet = false
+                }) {
+                    TelvyButton(onClick = {}, modifier = Modifier.focusRequester(first)) { TelvyText("Auto") }
+                }
+            }
+        }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /**
+     * The 1 s guards are `delay`s in `LaunchedEffect`s; on Android, Compose's UI dispatcher has no own `Delay`, so they
+     * run on kotlinx's default (real-time) delay: let real time pass, then run what became due on the main looper.
+     */
+    private fun pass(millis: Long) {
+        Thread.sleep(millis)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        idle()
+    }
+
+    private fun back() {
+        activity.onBackPressedDispatcher.onBackPressed()
+        idle()
+    }
+
+    private fun assertOnSettings() =
+        assertTrue(nav.currentDestination?.hasRoute<SettingsRoute>() == true, "still on Settings, nothing popped")
+
+    private fun prompt(id: String) {
+        val device = RemoteDevice(RemoteDeviceId("p1"), "Pixel", RemoteDeviceKind.Phone)
+        remote.pairingRequests.value = listOf(PairingRequest(PairingRequestId(id), device, PairingVia.LinkCode, false))
+        idle()
+    }
+
+    /** AC-51(a) through the dispatcher: Back before the 1 s guard does nothing; after it, Back dismisses once. */
+    @Test
+    fun pairingPromptIgnoresAnEarlyDispatcherBackAndDismissesAfterTheGuard() {
+        prompt("r1")
+        back()
+        assertEquals(emptyList(), remote.calls, "early Back does nothing")
+        assertOnSettings()
+        pass(GUARD_PASSED)
+        back()
+        assertEquals(listOf("dismiss:r1"), remote.calls)
+        assertOnSettings()
+    }
+
+    /** The prompt stays on top of a Settings dialog: Back goes to the prompt, not to the dialog or the NavHost. */
+    @Test
+    fun dispatcherBackGoesToThePromptAboveADialog() {
+        dialog = true
+        idle()
+        prompt("r2")
+        pass(GUARD_PASSED)
+        back()
+        assertEquals(listOf("dismiss:r2"), remote.calls)
+        assertEquals(0, dialogDismissals, "the dialog below is not dismissed")
+        assertTrue(dialog)
+        assertOnSettings()
+    }
+
+    /** A Settings TelvyDialog and TelvySheet close on a dispatcher Back; the NavHost pops only once none is shown. */
+    @Test
+    fun settingsDialogAndSheetCloseOnDispatcherBack() {
+        dialog = true
+        idle()
+        back()
+        assertEquals(1, dialogDismissals)
+        assertFalse(dialog)
+        assertOnSettings()
+
+        sheet = true
+        idle()
+        back()
+        assertEquals(1, sheetDismissals)
+        assertFalse(sheet)
+        assertOnSettings()
+
+        // Nothing shown: Back reaches the NavHost again.
+        back()
+        assertTrue(nav.currentDestination?.hasRoute<HomeRoute>() == true, "Back pops once no modal is shown")
+    }
+
+    private companion object {
+        /** Past `PromptInputGuard` (1 s). */
+        const val GUARD_PASSED = 1_300L
+    }
+}

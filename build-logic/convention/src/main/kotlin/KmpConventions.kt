@@ -33,7 +33,12 @@ internal fun Project.configureTelvyKmp(
             namespace = telvyNamespace
             compileSdk = libs.intVersion("android-compileSdk")
             minSdk = libs.intVersion("android-minSdk")
-            withHostTest(hostTest)
+            withHostTest {
+                // Host tests that compose real Android views (e.g. :app:shared's dispatcher Back test) need the
+                // library resources of their dependencies (androidx R classes) on the classpath.
+                isIncludeAndroidResources = true
+                hostTest()
+            }
             lint {
                 warningsAsErrors = true
                 abortOnError = true

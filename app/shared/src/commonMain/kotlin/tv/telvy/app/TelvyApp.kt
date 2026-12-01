@@ -136,6 +136,8 @@ internal fun TelvyAppContent(
                 }
             }
             RootKeys(navController, deviceType, content)
+            // After the NavHost: a platform Back while a modal is shown goes to the modal, never to the NavHost.
+            ModalBackHandler(modals)
         }
     }
 }

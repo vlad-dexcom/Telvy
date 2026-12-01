@@ -57,7 +57,14 @@ kotlin {
             implementation(libs.koin.android)
             implementation(projects.player.media3)
             implementation(libs.androidx.activity)
+            // screens-restyle §3.1: BackHandler for modals (platform Back on Android 16+).
+            implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.lifecycle.process)
+        }
+        // screens-restyle §3.1: platform Back (OnBackPressedDispatcher) while a modal is shown.
+        getByName("androidHostTest").dependencies {
+            implementation(libs.robolectric)
+            implementation(projects.data.remoteTesting)
         }
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)
@@ -71,6 +78,23 @@ kotlin {
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
         }
+    }
+}
+
+// Robolectric runs offline with its SDK jar resolved here (covered by dependency verification), as in :app:android.
+val robolectricSdk: Configuration by configurations.creating {
+    isTransitive = false
+}
+
+dependencies {
+    robolectricSdk(libs.robolectric.android.all)
+}
+
+tasks.withType<Test>().matching { it.name.contains("AndroidHostTest") }.configureEach {
+    val sdkJars: FileCollection = robolectricSdk
+    inputs.files(sdkJars).withNormalizer(ClasspathNormalizer::class)
+    jvmArgumentProviders += CommandLineArgumentProvider {
+        listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${sdkJars.singleFile.parentFile}")
     }
 }
 
