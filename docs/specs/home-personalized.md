@@ -316,10 +316,11 @@ public class HomeViewModel(
 | Rows | `ContentRow` per row (`LazyColumn`), mixed cards, Refresh button at the end | same, smaller cards | as TV |
 | Loading | `TelvyLoading` while `accountLoading` or the first personal page loads | same | same |
 
-- Initial focus (TV/Desktop) is the hero's Play when the hero is shown (amended by [tv-home-hero](tv-home-hero.md)
-  §3.3.4), else the first card of the first row, as AC-15. Up from the first row reaches the hero; Up from the hero
-  reaches the chips in personal mode and the notice action in fallback mode (no chips). Only designsystem FocusSystem; no
-  custom key mapping.
+- Initial focus (TV/Desktop) is the first card of the first row, as AC-15; the first row is Continue watching when
+  it is shown (amended by [continue-watching](continue-watching.md) §3.5, which removes the tv-home-hero hero). The
+  Continue watching row sits below the chips (personal) / the notice (fallback) and above the feed rows, on every
+  chip. Up from the first row reaches the chips in personal mode and the notice action in fallback mode (no chips).
+  Only designsystem FocusSystem; no custom key mapping.
 - TV cards open the player directly (features-public AC-51) through `onOpenVideo` → `openVideoCard(id,
   directToPlayer = deviceType == Tv)`; Phone/Desktop open `VideoRoute`.
 - New strings (en / ru), all in `:core:resources`:
@@ -423,16 +424,17 @@ fixtures). Feature tests use `FakeAuthRepository` (holdable at `Loading`), `Fake
   requests nothing); selecting a server chip calls `homeFeedPage(chip.page)`, a topic calls `homeFeed(topic)`; a
   failing chip shows `ErrorState` with Retry and no public fallback; an empty/`Parsing`/non-retryable topic is hidden
   and selection returns to `ForYou`; `refresh` on `ForYou` re-checks hidden topics.
-- AC-22 (UI, TV) Initial focus on the hero's Play (tv-home-hero AC-8; on the first card of the first personal row
-  when no hero is shown); Down reaches the first card; Up from the first row reaches the hero, then the chip row; Enter on a chip
+- AC-22 (UI, TV) Initial focus on the first card of the first row (the Continue watching row when shown,
+  continue-watching AC-22); Up from the first row reaches the chip row; Enter on a chip
   selects it; Down/Left/Right move between rows/cards; Enter on a video card calls `onOpenVideo`, on a channel card
   `onOpenChannel`, on a playlist card `onOpenPlaylist`.
 - AC-23 (UI, `TelvyApp` with fakes) TV: a personal Home video card opens `PlayerRoute` directly (AC-51 rule);
   Phone/Desktop: opens `VideoRoute`. The notice's Sign in navigates to `SignInRoute`; after sign-in Home shows the
   personal feed.
 - AC-24 (UI) Layouts per §3.5 for TV, Phone compact and Desktop: chips present only in personal mode, notice banner
-  only in fallback mode with its action reachable by D-pad (Up from the hero), TV overscan from the app padding
-  (passed to `HomeScreen`, tv-home-hero §3.5); TV/Desktop show the hero between the chips/notice and the rows.
+  only in fallback mode with its action reachable by D-pad (Up from the first row), TV overscan from the app padding
+  (passed to `HomeScreen`, tv-home-hero §3.5); every device type shows the Continue watching row, when non-empty,
+  between the chips/notice and the feed rows (continue-watching §3.5; the hero is removed).
 - AC-25 Strings: all §3.5 keys exist in `values` and `values-ru`; `HardcodedUiText` passes; Russian locale shows the
   Russian chip and notice texts.
 - AC-26 Logs: running the home tests with `Log.minLevel = Verbose` and a `RecordingLogSink`, no entry contains a

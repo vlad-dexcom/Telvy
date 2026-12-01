@@ -54,7 +54,9 @@ Cross-cutting requirements are the same as features-public §1, and they are nor
   separate follow-up task.
 - **Changing library lists**: removing items from Watch later or Liked videos, unsubscribing from the library, and
   removing single account-history items, clearing account history or pausing it (innertube §7 decisions 5–6).
-  Library lists are read-only, except **Clear history** for the guest's local history.
+  Library lists are read-only, except **Clear history** for the guest's local history. (Single-item removal from
+  history was added for Home's Continue watching row by [continue-watching](continue-watching.md); Library History
+  stays read-only.)
 - **User playlists** (`myPlaylists`). The public `PlaylistRoute` screen reads through `YouTubeSource` and cannot open
   private playlists, `WL` or `LL`, so account playlists need their own screen (§7 decision 2).
 - **Playlist context for `WL`/`LL`**: there is no "Play all". Playing an item opens it without `playlistId`, because
@@ -166,6 +168,7 @@ CREATE TABLE watch_history (
 CREATE INDEX watch_history_owner_updated ON watch_history(owner, updated_at_ms);
 -- queries: upsert, selectOne(owner, video_id), selectRecent(owner, limit), deleteOwner(owner),
 --          deleteOwnersExcept(owners), trimOwner(owner, keep)   -- keeps the newest `keep` rows of the owner
+--          deleteOne(owner, video_id)                           -- continue-watching §3.3
 ```
 
 `core-modules.md` §3.6 is updated in the same PR. The raw account ID is never stored (§5 row 3.9).
@@ -192,6 +195,8 @@ public interface LocalWatchHistory {
     /** Upserts with Clock.now() and trims the owner to MAX_ENTRIES_PER_OWNER. */
     public suspend fun put(owner: HistoryOwner, entry: LocalWatchEntry)
     public suspend fun clear(owner: HistoryOwner)
+    /** Deletes the row of [video] for [owner] (added by continue-watching §3.3; query deleteOne). */
+    public suspend fun remove(owner: HistoryOwner, video: VideoId)
     /** Deletes the rows of every owner except Guest and [owners]. */
     public suspend fun retainAccounts(owners: Set<HistoryOwner>)
     public companion object { public const val MAX_ENTRIES_PER_OWNER: Int = 500 }
