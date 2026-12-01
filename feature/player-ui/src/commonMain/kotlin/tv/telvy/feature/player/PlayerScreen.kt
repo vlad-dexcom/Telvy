@@ -368,6 +368,10 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
         }
         if (s.error != null) return false
         if (!s.overlayVisible) {
+            // Focus may stay on a control of the hidden (still composed) overlay after a hide (AC-21), so this
+            // branch must keep consuming every key that can activate or move from it: D-pad, Center, Enter (here)
+            // and Space (above). A key added to the overlay later must be consumed here too, or it would act on an
+            // invisible control.
             when (key) {
                 Key.DirectionLeft -> actions.seekHidden(forward = false)
                 Key.DirectionRight -> actions.seekHidden(forward = true)

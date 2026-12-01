@@ -213,12 +213,12 @@ private fun PublicContent(
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         if (notice != null) {
-            item(key = NoticeKey) {
+            item(key = NoticeKey, contentType = NoticeKey) {
                 Notice(notice, onSignIn = onSignIn, onRetry = viewModel::retryPersonal)
             }
         }
         continueWatchingItem(ctx)
-        items(state.sections, key = { it.category.name }) { section ->
+        items(state.sections, key = { it.category.name }, contentType = { RowContentType }) { section ->
             val category = section.category
             val firstRow = category == firstCategory
             ContentRow(
@@ -233,7 +233,7 @@ private fun PublicContent(
                     video = video,
                     onClick = { onOpenVideo(video.id) },
                     modifier = Modifier.testTag(HomeTags.card(video.id))
-                        .homeCard(ctx, first = firstRow && video == section.items.items.first()),
+                        .homeCard(ctx, first = firstRow && video === section.items.items.first()),
                 )
             }
         }
@@ -355,7 +355,7 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         continueWatchingItem(ctx)
-        items(personal.rows, key = { it.key }) { row ->
+        items(personal.rows, key = { it.key }, contentType = { RowContentType }) { row ->
             ContentRow(
                 title = row.title ?: stringResource(Res.string.home_personal_recommended),
                 state = row.items,
@@ -364,20 +364,22 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
                 onRetry = { viewModel.retryRow(row.key) },
                 modifier = Modifier.testTag(HomeTags.personalRow(row.key)),
             ) { entry ->
-                val first = row.key == firstKey && entry == row.items.items.first()
+                val first = row.key == firstKey && entry === row.items.items.first()
                 Entry(entry, callbacks, Modifier.homeCard(ctx, first))
             }
         }
         if (personal.rows.isEmpty()) {
-            item(key = PagingKey) {
+            item(key = PagingKey, contentType = PagingKey) {
                 RowsPlaceholder(personal, viewModel, Modifier.fillParentMaxHeight(PlaceholderHeight))
             }
             return@LazyColumn
         }
         val error = personal.rowsError
         when {
-            personal.rowsLoading -> item(key = PagingKey) { TelvyText(stringResource(Res.string.state_loading)) }
-            error != null -> item(key = PagingKey) {
+            personal.rowsLoading -> item(key = PagingKey, contentType = PagingKey) {
+                TelvyText(stringResource(Res.string.state_loading))
+            }
+            error != null -> item(key = PagingKey, contentType = PagingKey) {
                 ErrorState(error, onRetry = viewModel::retryRows, modifier = Modifier.testTag(HomeTags.ERROR))
             }
         }
@@ -408,7 +410,7 @@ private fun Entry(entry: FeedEntry, callbacks: Callbacks, modifier: Modifier) {
 }
 
 private fun LazyListScope.refreshItem(viewModel: HomeViewModel, focus: HomeFocus) {
-    item(key = RefreshKey) {
+    item(key = RefreshKey, contentType = RefreshKey) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             TelvyButton(
                 onClick = viewModel::refresh,
@@ -431,6 +433,9 @@ internal fun HomeChipUi.label(): String = when (this) {
 private const val RefreshKey = "tv.telvy.feature.home:refresh"
 private const val NoticeKey = "tv.telvy.feature.home:notice"
 private const val PagingKey = "tv.telvy.feature.home:paging"
+
+/** Content type of every feed row, so rows (and not the notice, paging or Refresh items) share one reuse pool. */
+private const val RowContentType = "tv.telvy.feature.home:row"
 private const val VerticalLoadThreshold = 2
 private const val PlaceholderHeight = 0.5f
 

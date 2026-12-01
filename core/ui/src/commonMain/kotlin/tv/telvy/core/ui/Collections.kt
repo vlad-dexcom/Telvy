@@ -1,5 +1,6 @@
 package tv.telvy.core.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -33,6 +35,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +61,8 @@ private const val SkeletonKeyPrefix = "tv.telvy.core.ui:skeleton:"
 private const val ErrorKey = "tv.telvy.core.ui:error"
 private const val HeaderKey = "tv.telvy.core.ui:header"
 private const val ShowAllKey = "tv.telvy.core.ui:show_all"
+private const val CardContentType = "tv.telvy.core.ui:card"
+private const val SkeletonContentType = "tv.telvy.core.ui:skeleton"
 private const val RestoreFrames = 10
 private val ShowAllIconSize = 48.dp
 
@@ -81,52 +87,52 @@ public fun <T> ContentRow(
     modifier: Modifier = Modifier,
     onShowAll: (() -> Unit)? = null,
     skeleton: CardKind = CardKind.Video,
-    listState: LazyListState = rememberLazyListState(),
+    listState: LazyListState = rememberContentRowState(),
     item: @Composable (T) -> Unit,
 ) {
     val memory = rememberFocusMemory()
     val info = LocalAdaptiveInfo.current
     val cardWidth = info.minCardWidth
     val showAllTile = onShowAll?.takeIf { info.deviceType == DeviceType.Tv && state.items.isNotEmpty() }
+    // The row is never wider than the window, and the LazyRow composes only the skeletons that fit (S3), so no
+    // BoxWithConstraints subcomposition is needed to size the first page (tv-performance AC-30).
+    val firstPageSkeletons = windowCardSlots()
     LoadMoreEffect(state, onLoadMore) { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     Column(modifier) {
         SectionHeader(title = title, onShowAll = onShowAll)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val firstPageSkeletons = skeletonCount(maxWidth, cardWidth, info.gutter)
-            // focusBleed + matching contentPadding: edge cards show their whole focus ring, positions unchanged.
-            LazyRow(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = FocusBleed),
-                horizontalArrangement = Arrangement.spacedBy(info.gutter),
-                modifier = Modifier.fillMaxWidth()
-                    .focusBleed(horizontal = true)
-                    .focusMemory(memory)
-                    .dpadFocusGroup(restoreFocus = true),
-            ) {
-                items(state.items.size, key = { lazyKey(key(state.items[it])) }) { index ->
-                    val value = state.items[index]
-                    Box(Modifier.width(cardWidth).rememberFocus(memory, key(value).toString())) { item(value) }
-                }
-                if (showAllTile != null) {
-                    item(key = ShowAllKey) {
-                        Box(Modifier.width(cardWidth).rememberFocus(memory, ShowAllKey)) {
-                            ShowAllTile(title, skeleton, showAllTile)
-                        }
+        // focusBleed + matching contentPadding: edge cards show their whole focus ring, positions unchanged.
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = FocusBleed),
+            horizontalArrangement = Arrangement.spacedBy(info.gutter),
+            modifier = Modifier.fillMaxWidth()
+                .focusBleed(horizontal = true)
+                .focusMemory(memory)
+                .dpadFocusGroup(restoreFocus = true),
+        ) {
+            items(state.items.size, key = { lazyKey(key(state.items[it])) }, contentType = { CardContentType }) { index ->
+                val value = state.items[index]
+                Box(Modifier.width(cardWidth).rememberFocus(memory, key(value).toString())) { item(value) }
+            }
+            if (showAllTile != null) {
+                item(key = ShowAllKey, contentType = ShowAllKey) {
+                    Box(Modifier.width(cardWidth).rememberFocus(memory, ShowAllKey)) {
+                        ShowAllTile(title, skeleton, showAllTile)
                     }
                 }
-                val error = state.error
-                when {
-                    state.isLoading -> {
-                        val count = if (state.items.isEmpty()) firstPageSkeletons else 1
-                        items(count, key = { "$SkeletonKeyPrefix$it" }) { index ->
-                            SkeletonCard(skeleton, Modifier.width(cardWidth), progressNode = index == 0)
-                        }
+            }
+            val error = state.error
+            when {
+                state.isLoading -> {
+                    val count = if (state.items.isEmpty()) firstPageSkeletons else 1
+                    items(count, key = { "$SkeletonKeyPrefix$it" }, contentType = { SkeletonContentType }) { index ->
+                        SkeletonCard(skeleton, Modifier.width(cardWidth), progressNode = index == 0)
                     }
-                    error != null -> item(key = ErrorKey) {
-                        Box(Modifier.width(cardWidth)) {
-                            CardSizedSlot(skeleton)
-                            ErrorState(error, onRetry, Modifier.matchParentSize(), forceCompact = true)
-                        }
+                }
+                error != null -> item(key = ErrorKey, contentType = ErrorKey) {
+                    Box(Modifier.width(cardWidth)) {
+                        CardSizedSlot(skeleton)
+                        ErrorState(error, onRetry, Modifier.matchParentSize(), forceCompact = true)
                     }
                 }
             }
@@ -166,8 +172,10 @@ public fun <T> ContentGrid(
             verticalArrangement = Arrangement.spacedBy(info.gutter),
             modifier = Modifier.focusBleed(vertical = true).focusMemory(memory).dpadFocusGroup(restoreFocus = true),
         ) {
-            if (header != null) item(key = HeaderKey, span = { GridItemSpan(maxLineSpan) }) { header() }
-            items(state.items.size, key = { lazyKey(key(state.items[it])) }) { index ->
+            if (header != null) {
+                item(key = HeaderKey, span = { GridItemSpan(maxLineSpan) }, contentType = HeaderKey) { header() }
+            }
+            items(state.items.size, key = { lazyKey(key(state.items[it])) }, contentType = { CardContentType }) { index ->
                 val value = state.items[index]
                 Box(Modifier.rememberFocus(memory, key(value).toString())) { item(value) }
             }
@@ -175,11 +183,11 @@ public fun <T> ContentGrid(
             when {
                 state.isLoading -> {
                     val count = if (state.items.isEmpty()) 2 * columns else columns
-                    items(count, key = { "$SkeletonKeyPrefix$it" }) { index ->
+                    items(count, key = { "$SkeletonKeyPrefix$it" }, contentType = { SkeletonContentType }) { index ->
                         SkeletonCard(skeleton, Modifier, progressNode = index == 0)
                     }
                 }
-                error != null -> item(key = ErrorKey, span = { GridItemSpan(maxLineSpan) }) {
+                error != null -> item(key = ErrorKey, span = { GridItemSpan(maxLineSpan) }, contentType = ErrorKey) {
                     Box(Modifier.fillMaxWidth()) {
                         Box(Modifier.width(cellWidth)) { CardSizedSlot(skeleton) }
                         ErrorState(error, onRetry, Modifier.matchParentSize(), forceCompact = true)
@@ -188,6 +196,28 @@ public fun <T> ContentGrid(
             }
         }
     }
+}
+
+/** Card slots (whole or partial) across the window width: the most a [ContentRow] can show at once. */
+@Composable
+private fun windowCardSlots(): Int {
+    val info = LocalAdaptiveInfo.current
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    return skeletonCount(windowWidth, info.minCardWidth, info.gutter)
+}
+
+/**
+ * The default [LazyListState] of a [ContentRow]: when the row sits in a prefetching LazyColumn (Home), the column
+ * prefetches as many of its cards as fit in the window, not only the default 2, so a row entering the screen does
+ * not compose most of its cards in the frame it appears (tv-performance AC-30).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+public fun rememberContentRowState(): LazyListState {
+    val slots = windowCardSlots()
+    return rememberLazyListState(
+        prefetchStrategy = remember(slots) { LazyListPrefetchStrategy(nestedPrefetchItemCount = slots) },
+    )
 }
 
 /**
@@ -209,8 +239,7 @@ private fun CardSizedSlot(kind: CardKind) {
 @Composable
 private fun ShowAllTile(title: String, kind: CardKind, onClick: () -> Unit) {
     val label = stringResource(Res.string.action_show_all)
-    val description = "$label, $title"
-    TelvyCard(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) {
+    TelvyCard(onClick = onClick, modifier = Modifier.semantics { contentDescription = "$label, $title" }) {
         Box(contentAlignment = Alignment.Center) {
             CardSizedSlot(kind)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

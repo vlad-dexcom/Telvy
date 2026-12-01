@@ -1,7 +1,7 @@
 package tv.telvy.core.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +25,8 @@ import tv.telvy.core.model.Thumbnail
 /**
  * AsyncImage over bestFor(measured width). Placeholder: surfaceVariant box. No crossfade on TV. If loading
  * [thumbnails] fails (e.g. HTTP 204 from the DeArrow thumbnail service), [fallback] is shown instead (third-party
- * §3.6.3).
+ * §3.6.3). The thumbnail is picked by [ThumbnailSizeInterceptor] from the size Coil resolves in the layout phase, not
+ * in a `BoxWithConstraints` subcomposition (tv-performance AC-30).
  */
 @Suppress("LongParameterList") // Signature fixed by the specs (features-public §3.2.1, third-party §3.6.3).
 @Composable
@@ -39,16 +40,18 @@ public fun TelvyImage(
 ) {
     val context = LocalPlatformContext.current
     val crossfade = LocalAdaptiveInfo.current.deviceType != DeviceType.Tv
-    BoxWithConstraints(modifier.clip(shape).background(TelvyTheme.colors.surfaceVariant, shape)) {
+    Box(modifier.clip(shape).background(TelvyTheme.colors.surfaceVariant, shape)) {
         var failed by remember(thumbnails) { mutableStateOf(false) }
         val shown = if (failed) fallback else thumbnails
-        val thumbnail = remember(shown, constraints.maxWidth) {
-            shown.bestFor(if (constraints.hasBoundedWidth) constraints.maxWidth else 0)
-        }
-        if (thumbnail != null) {
-            val request = remember(context, thumbnail.url, crossfade) {
-                ImageRequest.Builder(context).data(thumbnail.url).crossfade(crossfade).build()
+        // The largest allowed thumbnail stands in until the interceptor knows the width (and for other loaders).
+        val request = remember(context, shown, crossfade) {
+            shown.bestFor(Int.MAX_VALUE)?.let { largest ->
+                ImageRequest.Builder(context).data(largest.url).crossfade(crossfade)
+                    .apply { extras[ThumbnailsExtra] = shown }
+                    .build()
             }
+        }
+        if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,

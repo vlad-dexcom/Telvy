@@ -5,7 +5,6 @@ package tv.telvy.feature.home
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +52,7 @@ import tv.telvy.core.ui.ContentRow
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.rememberContentRowState
 import tv.telvy.core.ui.component.ItemMenu
 import tv.telvy.core.ui.component.ItemMenuAction
 import tv.telvy.core.ui.component.TelvyDialog
@@ -299,7 +299,7 @@ internal fun LazyListScope.continueWatchingItem(ctx: RowContext) {
 internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContext) {
     val removeLabel = stringResource(Res.string.continue_watching_remove)
     val paged = remember(row.items) { PagedList(row.items, isLoading = false, error = null, endReached = true) }
-    val rowList = rememberLazyListState()
+    val rowList = rememberContentRowState()
     val focus = ctx.focus
     SideEffect { focus.rowList = rowList }
     val items by rememberUpdatedState(row.items)
@@ -322,6 +322,15 @@ internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContex
         val id = item.video.id
         val index = row.items.indexOf(item)
         val ui = ctx.ui
+        // Remembered: a new list per composition would make the itemMenu modifier unequal and re-apply it.
+        val actions = remember(removeLabel, id, index, ctx) {
+            listOf(
+                ItemMenuAction(removeLabel) {
+                    ui.returnTo(id, index)
+                    ctx.viewModel.requestRemoval(id)
+                },
+            )
+        }
         VideoCard(
             video = item.video,
             onClick = {
@@ -333,12 +342,7 @@ internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContex
             modifier = Modifier.testTag(HomeTags.continueWatchingCard(id))
                 .continueWatchingCard(ctx, id, index)
                 .itemMenu(
-                    actions = listOf(
-                        ItemMenuAction(removeLabel) {
-                            ui.returnTo(id, index)
-                            ctx.viewModel.requestRemoval(id)
-                        },
-                    ),
+                    actions = actions,
                     onOpen = { ui.openMenu(row, id, index) },
                 ),
         )

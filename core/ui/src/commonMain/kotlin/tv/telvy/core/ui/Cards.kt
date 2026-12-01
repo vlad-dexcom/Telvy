@@ -80,14 +80,21 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
     val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
-    val description = listOf(
-        stringResource(Res.string.video_card_description, title, video.channel.name),
-        badge,
-        meta,
-        watched?.let { stringResource(Res.string.library_watched_percent, (it * Percent).roundToInt().toString()) }
-            .orEmpty(),
-    ).filter { it.isNotEmpty() }.joinToString(", ")
-    TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
+    // Only the templates are resolved in composition; the description is built when semantics are read (AC-30).
+    val byTemplate = stringResource(Res.string.video_card_description)
+    val watchedTemplate = stringResource(Res.string.library_watched_percent)
+    val channelName = video.channel.name
+    TelvyCard(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            contentDescription = describe(
+                byTemplate.withArgs(title, channelName),
+                badge,
+                meta,
+                watched?.let { watchedTemplate.withArgs((it * Percent).roundToInt().toString()) }.orEmpty(),
+            )
+        },
+    ) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
             TelvyImage(
                 thumbnails = brandedThumbnail?.let(::listOf) ?: video.thumbnails,
@@ -117,11 +124,14 @@ public fun ChannelCard(
     subtitle: String? = null,
 ) {
     val subscribers = subscriberCountText(channel.subscriberCount)
-    val description = listOf(
-        stringResource(Res.string.channel_card_description, channel.name, subscribers).trimEnd(' ', ','),
-        subtitle.orEmpty(),
-    ).filter { it.isNotEmpty() }.joinToString(", ")
-    TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
+    val template = stringResource(Res.string.channel_card_description)
+    TelvyCard(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            contentDescription =
+                describe(template.withArgs(channel.name, subscribers).trimEnd(' ', ','), subtitle.orEmpty())
+        },
+    ) {
         ChannelCardBody(name = channel.name, subscribers = subscribers, subtitle = subtitle.orEmpty()) {
             TelvyImage(
                 channel.avatar,
@@ -137,8 +147,13 @@ public fun ChannelCard(
 @Composable
 public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val count = playlist.videoCount?.let { pluralStringResource(Res.plurals.video_count, it, it.toString()) }.orEmpty()
-    val description = stringResource(Res.string.playlist_card_description, playlist.title, count).trimEnd(' ', ',')
-    TelvyCard(onClick = onClick, modifier = modifier.semantics { contentDescription = description }) {
+    val template = stringResource(Res.string.playlist_card_description)
+    TelvyCard(
+        onClick = onClick,
+        modifier = modifier.semantics {
+            contentDescription = template.withArgs(playlist.title, count).trimEnd(' ', ',')
+        },
+    ) {
         Box(Modifier.fillMaxWidth().aspectRatio(ThumbnailAspect)) {
             TelvyImage(playlist.thumbnails, contentDescription = null, modifier = Modifier.fillMaxSize())
             if (count.isNotEmpty()) {
@@ -240,6 +255,18 @@ private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 internal object VideoCardTags {
     const val PROGRESS: String = "video_card_progress"
 }
+
+/** Card content description: the non-empty [parts] joined by ", ". */
+private fun describe(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString(", ")
+
+private val PositionalArg = Regex("""%(\d+)\$[ds]""")
+
+/**
+ * [this] string-resource template with `%N$s`/`%N$d` replaced by [args], as `stringResource(res, *args)` does, so a
+ * template resolved in composition can be formatted later inside `semantics {}`.
+ */
+internal fun String.withArgs(vararg args: String): String =
+    PositionalArg.replace(this) { args[it.groupValues[1].toInt() - 1] }
 
 @Composable
 private fun separated(first: String, second: String): String = when {
