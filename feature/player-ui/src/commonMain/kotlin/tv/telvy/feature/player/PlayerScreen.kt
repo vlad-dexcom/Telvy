@@ -411,7 +411,12 @@ internal object PlayerTags {
     const val MENU_BACK = "player_menu_back"
     const val KEY_HINTS = "player_key_hints"
 
-    /** Test hooks inside composite nodes (player-overlay-restyle §3.10): ✓ of a menu row, Up next parts. */
+    /**
+     * Test hooks on non-interactive parts (player-overlay-restyle §3.10): the chapter/time line, the Skip icon, the ✓
+     * of a menu row and the Up next thumbnail and countdown bar.
+     */
+    const val TIME_LINE = "player_time_line"
+    const val SKIP_ICON = "player_skip_icon"
     const val MENU_CHECK = "player_menu_check"
     const val UP_NEXT_THUMBNAIL = "player_up_next_thumbnail"
     const val UP_NEXT_COUNTDOWN = "player_up_next_countdown"

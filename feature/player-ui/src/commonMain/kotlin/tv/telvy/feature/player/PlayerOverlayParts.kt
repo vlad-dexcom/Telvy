@@ -44,6 +44,8 @@ import tv.telvy.core.designsystem.focus.focusHighlight
 import tv.telvy.core.designsystem.theme.ElevationLevel
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.designsystem.theme.telvyElevation
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.player_hint_hide
 import tv.telvy.core.resources.player_hint_move
@@ -243,3 +245,12 @@ private class CueObstacleNode(var obstacles: CueObstacles, var kind: CueObstacle
 private const val ArrowKeys = "◀ ▶"
 private val PlayPauseSize = 64.dp
 private val PlayPauseSizeTv = 80.dp
+
+/** Everything the overlay needs from [PlayerScreen] besides the state. */
+internal class OverlayHooks(
+    val onOpenChannel: (ChannelId) -> Unit,
+    val onOpenDetails: ((VideoId) -> Unit)?,
+    val pictureInPicture: PictureInPictureControl?,
+    val fullscreen: FullscreenControl?,
+    val isFullscreen: Boolean,
+)

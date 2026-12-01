@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Menu rows and the menuEntries builders of one panel.
+
 package tv.telvy.feature.player
 
 import androidx.compose.foundation.background
