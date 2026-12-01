@@ -139,7 +139,7 @@ internal fun TopLevelNavigation(
         .selectableGroup()
         .enterOnSelected { currentSelected?.let(requesters::getValue) }
     when (style) {
-        ItemStyle.BottomBar -> BottomBar(container, item)
+        ItemStyle.BottomBar -> BottomBar(item, container)
         ItemStyle.Drawer -> Box(
             modifier = container
                 .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down)
@@ -181,12 +181,12 @@ private fun itemStyle(layout: NavigationLayout, collapsible: Boolean): ItemStyle
 
 /** Opaque 56dp bar with a hairline top edge; no blur, no shadow (§3.3). */
 @Composable
-private fun BottomBar(container: Modifier, item: @Composable (TopLevelDestination, Modifier) -> Unit) {
+private fun BottomBar(item: @Composable (TopLevelDestination, Modifier) -> Unit, modifier: Modifier = Modifier) {
     val colors = TelvyTheme.colors
     val spacing = TelvyTheme.spacing
     val hairline = TelvyTheme.strokes.hairline
     Row(
-        modifier = container
+        modifier = modifier
             .dpadFocusTrap(DpadDirection.Left, DpadDirection.Right)
             .fillMaxWidth()
             .height(BottomBarHeight)
