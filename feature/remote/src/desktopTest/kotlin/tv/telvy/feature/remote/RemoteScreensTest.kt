@@ -11,12 +11,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,6 +31,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.data.remote.api.DiscoveryStatus
 import tv.telvy.data.remote.api.LinkCodeState
 import tv.telvy.data.remote.api.LoungeStatus
@@ -37,6 +45,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 /** remote-control AC-52 (notice), AC-53 (link code), AC-54 and AC-69 (settings section content). */
@@ -208,6 +217,34 @@ class RemoteScreensTest {
         onNodeWithTag(RemoteTags.SETTINGS_RESET).performClick()
         onNodeWithTag(RemoteTags.SETTINGS_DISCOVERY).performClick()
         assertEquals(listOf("enabled:true", "forget:p1", "link", "reset", "discovery:false"), actions.calls)
+    }
+
+    /** screens-restyle AC-55: remote settings rows are §3.2 rows; the tainted warning is a TelvyNotice(Warning). */
+    @Test
+    fun screensRestyleAc55RowsAndWarning() = runComposeUiTest {
+        val phone = device("p1", "Pixel")
+        val state = uiState(control = running(connected = listOf(phone), approved = listOf(phone), tainted = true))
+        setContent { Device { RemoteControlSettingsContent(state, RecordingActions()) } }
+        waitForIdle()
+        fun role(role: Role) = SemanticsMatcher.expectValue(SemanticsProperties.Role, role)
+        onNodeWithTag(RemoteTags.SETTINGS_TOGGLE).assert(role(Role.Switch))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On"))
+        onNodeWithTag(RemoteTags.SETTINGS_DISCOVERY).assert(role(Role.Switch))
+        listOf(RemoteTags.SETTINGS_LINK_CODE, RemoteTags.forget("p1"), RemoteTags.SETTINGS_RESET).forEach {
+            onNodeWithTag(it).assert(role(Role.Button))
+        }
+        val colors = darkTelvyColors()
+        fun count(tag: String, color: Color): Int {
+            val map = onNodeWithTag(tag).captureToImage().toPixelMap()
+            return (0 until map.height).sumOf { y -> (0 until map.width).count { x -> map[x, y] == color } }
+        }
+        // Warning notice: `error` icon and text on its own `surfaceVariant` (Level2) surface.
+        assertTrue(count(RemoteTags.TAINTED, colors.error) > 0)
+        assertTrue(count(RemoteTags.TAINTED, colors.surfaceVariant) > 0)
+        // Forget and Reset pairing are destructive (error label); Link with TV code is not.
+        assertTrue(count(RemoteTags.forget("p1"), colors.error) > 0)
+        assertTrue(count(RemoteTags.SETTINGS_RESET, colors.error) > 0)
+        assertEquals(0, count(RemoteTags.SETTINGS_LINK_CODE, colors.error))
     }
 
     /** AC-54: with SecureStorage unavailable the toggle is disabled with the message. */

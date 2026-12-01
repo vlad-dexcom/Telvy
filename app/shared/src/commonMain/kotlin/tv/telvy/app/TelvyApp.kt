@@ -1,20 +1,14 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -32,13 +26,11 @@ import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -49,7 +41,6 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
-import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
@@ -64,18 +55,16 @@ import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.PlaylistRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SignInRoute
-import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.UpdateRoute
 import tv.telvy.core.navigation.VideoRoute
-import tv.telvy.core.navigation.currentTopLevelDestinationAsState
-import tv.telvy.core.navigation.isFullWindow
-import tv.telvy.core.navigation.navigateToTopLevel
 import tv.telvy.core.navigation.openPlayer
 import tv.telvy.core.navigation.openVideo
 import tv.telvy.core.navigation.videoIdOrNull
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.ValidArgument
 import tv.telvy.core.ui.VideoBrandingProvider
+import tv.telvy.core.ui.component.LocalModalOpen
+import tv.telvy.core.ui.component.ModalOpenCounter
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
@@ -121,7 +110,6 @@ public fun TelvyApp(
 }
 
 /** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
-@Suppress("LongMethod") // The app shell's wiring in one place: chrome, NavHost, focus fallbacks and back keys.
 @Composable
 internal fun TelvyAppContent(
     modifier: Modifier,
@@ -130,88 +118,24 @@ internal fun TelvyAppContent(
     overlay: @Composable () -> Unit = {},
     destinations: NavGraphBuilder.() -> Unit,
 ) {
-    // Movable: a layout switch (e.g. phone rotation across 600dp moves between AdaptiveScaffold's Column and Row)
-    // must move the NavHost, not recreate it, or every rememberSaveable in its destinations would be lost.
     // Updated synchronously by focus events (no snapshot): the side menu's start focus reads it in the same frame.
     val contentFocus = remember { ContentFocus() }
-    val navHost = remember(navController) {
-        movableContentOf { padding: PaddingValues ->
-            // tv-home-hero §3.5: Home pads its own foreground, so its backdrop reaches under the TV overscan.
-            val home = navController.currentBackStackEntryAsState().value?.destination?.hasRoute<HomeRoute>() == true
-            val homePadding = remember { HomePadding() }
-            NavHostContainer(
-                padding = if (home) PaddingValues(0.dp) else padding,
-                focusRequester = contentFocus.requester,
-                onFocusChanged = { contentFocus.hasFocus = it },
-            ) {
-                Box(if (home) Modifier.homeBannerPadding(padding, homePadding) else Modifier) {
-                    AppUpdateBanner(navController)
-                }
-                CompositionLocalProvider(
-                    LocalHomeContentPadding provides if (home) homePadding.below(padding) else PaddingValues(0.dp),
-                ) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = TopLevelDestination.Start.route,
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        builder = destinations,
-                    )
+    val navHost = rememberNavHost(navController, contentFocus, destinations)
+    // screens-restyle §3.1: shown TelvyDialogs/TelvySheets; the root key handlers below ignore keys while one is open.
+    val modals = remember { ModalOpenCounter() }
+    CompositionLocalProvider(LocalModalOpen provides modals) {
+        TelvyRoot(deviceType = deviceType) {
+            val entry by navController.currentBackStackEntryAsState()
+            val destination = entry?.destination
+            PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
+            VoiceSearchNavigation(navController)
+            val content: @Composable () -> Unit = {
+                FallbackFocus(destination, deviceType) {
+                    AppChrome(modifier, deviceType, navController, contentFocus, navHost)
+                    overlay() // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
                 }
             }
-        }
-    }
-    TelvyRoot(deviceType = deviceType) {
-        val selected by navController.currentTopLevelDestinationAsState()
-        val entry by navController.currentBackStackEntryAsState()
-        val destination = entry?.destination
-        // features-public §3.1: chrome only on top-level destinations (and before the first entry exists).
-        val showChrome = destination == null || selected != null
-        val fullWindow = destination.isFullWindow()
-        PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
-        VoiceSearchNavigation(navController)
-        // Initial focus on the selected item only once: returning from a detail route must not steal focus from
-        // the destination, whose rows restore their own focus.
-        var focusNavigationOnStart by rememberSaveable { mutableStateOf(deviceType != DeviceType.Phone) }
-        LaunchedEffect(showChrome) { if (!showChrome) focusNavigationOnStart = false }
-        val scaffold: @Composable () -> Unit = {
-            when {
-                showChrome -> AdaptiveScaffold(
-                    navigation = { layout ->
-                        TopLevelNavigation(
-                            layout = layout,
-                            selected = selected,
-                            onSelect = navController::navigateToTopLevel,
-                            // A destination that already focused its own initial element (Home's first card) keeps it.
-                            focusSelectedOnStart = if (focusNavigationOnStart) {
-                                { !contentFocus.hasFocus }
-                            } else {
-                                null
-                            },
-                            collapsible = deviceType == DeviceType.Tv,
-                            contentFocusRequester = contentFocus.requester,
-                        )
-                    },
-                    // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
-                    modifier = modifier.fillMaxSize().safeDrawingPadding(),
-                    content = navHost,
-                )
-                // Video runs edge to edge: no insets and no TV overscan padding.
-                fullWindow -> Box(modifier.fillMaxSize()) { navHost(PaddingValues(0.dp)) }
-                else -> Box(modifier.fillMaxSize().safeDrawingPadding()) {
-                    navHost(LocalAdaptiveInfo.current.contentPadding)
-                }
-            }
-            overlay() // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
-        }
-        val content: @Composable () -> Unit = { FallbackFocus(destination, deviceType, scaffold) }
-        // Back keys no focused child consumed pop the back stack. Without this, Compose on Android uses an unconsumed
-        // remote Back to move focus out of nested focus groups first, so leaving a detail screen took several presses.
-        val backKeys = if (deviceType == DeviceType.Desktop) DesktopBackKeys else RemoteBackKeys
-        // voice-search §3.4: remote search/voice keys; normal Desktop keyboards have none, so nothing is mapped there.
-        if (deviceType == DeviceType.Desktop) {
-            EscapeToBack(navController, backKeys, content)
-        } else {
-            SearchKeysToVoice(navController) { EscapeToBack(navController, backKeys, content) }
+            RootKeys(navController, deviceType, content)
         }
     }
 }
@@ -240,17 +164,8 @@ private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, 
 
 private const val FallbackFocusFrames = 2
 
-/**
- * Whether the NavHost content holds focus; plain field, read by [TopLevelNavigation]'s start focus. [requester] is
- * the target of Right from the vertical navigation (navigation-restyle §3.5).
- */
-private class ContentFocus {
-    var hasFocus = false
-    val requester = FocusRequester()
-}
-
-private val DesktopBackKeys = setOf(Key.Escape, Key.Back)
-private val RemoteBackKeys = setOf(Key.Back)
+internal val DesktopBackKeys = setOf(Key.Escape, Key.Back)
+internal val RemoteBackKeys = setOf(Key.Back)
 
 internal fun NavGraphBuilder.appDestinations(navController: NavController) {
     composable<HomeRoute> {
@@ -350,7 +265,7 @@ internal fun NavController.openPlaylist(id: PlaylistId) {
 
 /** Non-modal update banner above the NavHost; hidden on the update screen itself, never takes focus. */
 @Composable
-private fun AppUpdateBanner(navController: NavController) {
+internal fun AppUpdateBanner(navController: NavController) {
     val entry by navController.currentBackStackEntryAsState()
     if (entry?.destination?.hasRoute<UpdateRoute>() == true) return
     UpdateBanner(
@@ -376,10 +291,13 @@ internal fun EscapeToBack(
     // Keys whose KeyDown this handler took; the pop happens on the matching KeyUp, so auto-repeated KeyDowns of a
     // held remote Back key pop one screen, not several.
     val pressed = remember { mutableSetOf<Key>() }
+    val modals = LocalModalOpen.current
     Box(
         Modifier.onKeyEvent { event ->
             val keptByTextField = event.key == Key.Escape && textInput.isActive
-            if (event.key !in backKeys || keptByTextField || navController.previousBackStackEntry == null) {
+            // screens-restyle AC-3a: a shown dialog or sheet owns every key (defence in depth; it consumes them).
+            val ignored = event.key !in backKeys || keptByTextField || modals.isOpen
+            if (ignored || navController.previousBackStackEntry == null) {
                 pressed -= event.key
                 return@onKeyEvent false
             }

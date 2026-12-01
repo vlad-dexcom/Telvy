@@ -31,6 +31,8 @@ import tv.telvy.core.resources.settings_speed_value
 import tv.telvy.core.resources.settings_subtitles
 import tv.telvy.core.resources.settings_subtitles_off
 import tv.telvy.core.settings.AppSettings
+import tv.telvy.core.ui.component.TelvyChoiceRow
+import tv.telvy.core.ui.component.TelvyToggleRow
 import tv.telvy.core.ui.displayLanguageName
 
 @Composable
@@ -42,7 +44,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
     ) -> String = { if (it == 0) auto else stringResource(Res.string.settings_quality_value, it) }
     val qualityTitle = stringResource(Res.string.settings_quality)
     val qualityOptions = SettingsRegistry.MaxHeights.map { it to heightLabel(it) }
-    SettingsChoiceRow(
+    TelvyChoiceRow(
         label = qualityTitle,
         value = heightLabel(state.maxHeight),
         onClick = {
@@ -63,7 +65,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
     )
     val codecTitle = stringResource(Res.string.settings_codec)
     val codecOptions = SettingsRegistry.Codecs.map { it to stringResource(codecLabel(it)) }
-    SettingsChoiceRow(
+    TelvyChoiceRow(
         label = codecTitle,
         value = stringResource(codecLabel(state.codec)),
         onClick = {
@@ -83,7 +85,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
     val speedOptions = SettingsRegistry.Speeds.map {
         it to stringResource(Res.string.settings_speed_value, formatNumber(it))
     }
-    SettingsChoiceRow(
+    TelvyChoiceRow(
         label = speedTitle,
         value = stringResource(Res.string.settings_speed_value, formatNumber(state.speed)),
         onClick = {
@@ -118,7 +120,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
     state.softwareDecoding?.let { mode ->
         val title = stringResource(Res.string.settings_software_decoding)
         val options = SettingsRegistry.SoftwareDecodingModes.map { it to stringResource(softwareDecodingLabel(it)) }
-        SettingsChoiceRow(
+        TelvyChoiceRow(
             label = title,
             value = stringResource(softwareDecodingLabel(mode)),
             description = stringResource(Res.string.settings_software_decoding_desc),
@@ -137,7 +139,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
         )
     }
     state.afrEnabled?.let { afr ->
-        SettingsToggleRow(
+        TelvyToggleRow(
             label = stringResource(Res.string.settings_afr),
             description = stringResource(Res.string.settings_afr_desc),
             checked = afr,
@@ -148,7 +150,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
         val options = SettingsRegistry.AfrPauses.map {
             it to stringResource(Res.string.settings_afr_pause_value, formatNumber(it / MillisPerSecond))
         }
-        SettingsChoiceRow(
+        TelvyChoiceRow(
             label = title,
             value = stringResource(
                 Res.string.settings_afr_pause_value,
@@ -169,7 +171,7 @@ internal fun PlaybackSection(state: PlaybackUiState, viewModel: SettingsViewMode
             modifier = Modifier.paneRow(controller, "afr_pause"),
         )
     }
-    SettingsToggleRow(
+    TelvyToggleRow(
         label = stringResource(Res.string.settings_autoplay_next),
         checked = state.autoplayNext,
         onCheckedChange = { viewModel.set(AppSettings.AutoplayNext, it) },
@@ -215,7 +217,7 @@ private fun LanguageChoiceRow(
     fun label(tag: String) = if (tag.isEmpty()) emptyLabel else displayLanguageName(tag, uiLanguage)
     // A stored tag outside the fixed list stays selectable.
     val tags = (listOf("") + SettingsRegistry.ContentLanguages + value).distinct()
-    SettingsChoiceRow(
+    TelvyChoiceRow(
         label = title,
         value = label(value),
         onClick = {

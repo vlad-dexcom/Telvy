@@ -50,6 +50,7 @@ import tv.telvy.core.resources.licenses_title
 import tv.telvy.core.resources.licenses_version
 import tv.telvy.core.resources.settings_back
 import tv.telvy.core.ui.EmptyState
+import tv.telvy.core.ui.component.TelvyActionRow
 
 private val LicenseBackKeys = setOf(Key.Back, Key.Escape)
 
@@ -110,7 +111,7 @@ private fun LicenseList(entries: List<LicenseEntry>, focusIndex: Int, onOpen: (I
     ) {
         itemsIndexed(entries, key = { index, entry -> "$index:${entry.name}" }) { index, entry ->
             val version = entry.version?.let { stringResource(Res.string.licenses_version, it) }
-            SettingsActionRow(
+            TelvyActionRow(
                 label = entry.name,
                 description = listOfNotNull(
                     version,

@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +50,8 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.SettingsSectionRoute
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.settings_back
+import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.component.TelvyActionRow
 
 private val SectionListWidth = 280.dp
 
@@ -108,6 +112,7 @@ public fun SettingsSectionScreen(
             }
             Pane(section, state, viewModel, sectionRequester = null, modifier = Modifier.weight(1f))
         }
+        state.confirmation?.let { ConfirmationDialog(it, viewModel) }
         MessageBar(state.message, viewModel, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -139,8 +144,10 @@ private fun CompactSectionList(
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
         sections.forEach { section ->
-            SettingsActionRow(
+            TelvyActionRow(
                 label = stringResource(section.title),
+                leading = { SectionIcon(section) },
+                trailing = { SectionChevron() },
                 onClick = {
                     viewModel.selectSection(section)
                     onNavigate(SettingsSectionRoute(section.name))
@@ -185,8 +192,9 @@ private fun TwoPanes(
                 } else {
                     Modifier.focusRequester(requester)
                 }
-                SettingsActionRow(
+                TelvyActionRow(
                     label = stringResource(section.title),
+                    leading = { SectionIcon(section) },
                     selected = section == selected,
                     onClick = { viewModel.selectSection(section) },
                     modifier = Modifier
@@ -211,8 +219,8 @@ private fun TwoPanes(
 }
 
 /**
- * The rows of [section] with its in-place choice list and confirmation. With a [sectionRequester] (two panes), Left
- * from the pane's first column and Back return focus to the section list.
+ * The rows of [section] with its choice-list sheet and (two panes) its confirmation dialog. With a [sectionRequester]
+ * (two panes), Left from the pane's first column and Back return focus to the section list.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -271,15 +279,36 @@ private fun Pane(
             SectionContent(section, state, viewModel, controller, remoteControlSection)
         }
         when {
-            confirmation != null -> Overlay(onBack = viewModel::dismissConfirmation) {
-                ConfirmationPane(confirmation, viewModel)
-            }
-            choice != null -> Overlay(onBack = controller::closeChoice) {
-                ChoiceList(choice, controller)
-            }
+            // Compact phones show the confirmation full screen (SettingsSectionScreen); two panes inside the pane.
+            confirmation != null -> if (sectionRequester != null) ConfirmationDialog(confirmation, viewModel)
+            choice != null -> ChoiceSheet(choice, controller)
         }
     }
 }
+
+/** Leading icon of a section row where `TelvyIcon` has one (§3.5); an equal-size spacer keeps labels aligned. */
+@Composable
+private fun SectionIcon(section: SettingsSection) {
+    val icon = when (section) {
+        SettingsSection.Accounts -> TelvyIcon.Login
+        SettingsSection.Playback -> TelvyIcon.Play
+        SettingsSection.Search -> TelvyIcon.Search
+        SettingsSection.About -> TelvyIcon.Info
+        SettingsSection.Privacy, SettingsSection.RemoteControl, SettingsSection.Language, SettingsSection.Backup -> null
+    }
+    if (icon == null) {
+        Spacer(Modifier.size(SectionIconSize))
+    } else {
+        TelvyIcon(icon, contentDescription = null, size = SectionIconSize, tint = TelvyTheme.colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SectionChevron() {
+    TelvyIcon(TelvyIcon.ChevronRight, contentDescription = null, tint = TelvyTheme.colors.onSurfaceVariant)
+}
+
+private val SectionIconSize = 24.dp
 
 /** Registers the platform file pickers of [files] while the screen is shown (Android SAF launchers). */
 @Composable
@@ -291,7 +320,6 @@ internal object SettingsTags {
     const val SECTION_LIST = "settings_section_list"
     const val TWO_PANES = "settings_two_panes"
     const val OVERLAY = "settings_overlay"
-    const val CONFIRMATION_TEXT = "settings_confirmation_text"
     const val CONFIRM = "settings_confirm"
     const val CANCEL = "settings_cancel"
     const val MESSAGE = "settings_message"

@@ -16,6 +16,7 @@ import org.koin.mp.KoinPlatform
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.ui.component.LocalModalOpen
 import tv.telvy.feature.search.SearchRequest
 import tv.telvy.feature.search.SearchRequests
 
@@ -23,14 +24,21 @@ private val SearchKeys = setOf(Key.Search, Key.VoiceAssist)
 
 /**
  * voice-search §3.4: `Key.Search`/`Key.VoiceAssist` that no focused child consumed open Search and start voice input
- * on key up (from the player route too: it is left like with the Search menu item).
+ * on key up (from the player route too: it is left like with the Search menu item). Ignored while
+ * [LocalModalOpen] reports a shown dialog or sheet.
  */
 @Composable
 internal fun SearchKeysToVoice(navController: NavController, content: @Composable () -> Unit) {
     val pressed = remember { mutableSetOf<Key>() }
+    val modals = LocalModalOpen.current
     Box(
         Modifier.onKeyEvent { event ->
             if (event.key !in SearchKeys) return@onKeyEvent false
+            // screens-restyle AC-3a: nothing opens voice search while a dialog or sheet is shown.
+            if (modals.isOpen) {
+                pressed -= event.key
+                return@onKeyEvent false
+            }
             when (event.type) {
                 KeyEventType.KeyDown -> pressed += event.key
                 KeyEventType.KeyUp -> if (pressed.remove(event.key)) requestVoiceSearch(navController)

@@ -187,6 +187,8 @@
     <string name="home_notice_unavailable">Не удалось загрузить ваши рекомендации. Показаны популярные видео.</string>
     <string name="home_notice_empty">У YouTube пока нет рекомендаций для этого аккаунта. Показаны популярные видео.</string>
     <string name="action_refresh">Обновить</string>
+    <string name="action_expand_state">Развёрнуто</string>
+    <string name="action_collapse_state">Свёрнуто</string>
 
     <!-- features-public: search -->
     <string name="search_field_hint">Поиск видео, каналов и плейлистов</string>
@@ -395,6 +397,7 @@
     <string name="settings_sponsorblock">SponsorBlock</string>
     <string name="settings_sponsorblock_views">Отправлять просмотры</string>
     <string name="settings_sponsorblock_categories">Категории сегментов</string>
+    <string name="settings_sponsorblock_categories_summary">Категорий: %1$d</string>
     <string name="settings_sponsorblock_reset">Сбросить категории</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_dearrow">DeArrow</string>

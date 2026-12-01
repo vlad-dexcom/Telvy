@@ -1,39 +1,20 @@
 package tv.telvy.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
-import tv.telvy.core.designsystem.component.TelvyButton
-import tv.telvy.core.designsystem.component.TelvyButtonStyle
-import tv.telvy.core.designsystem.component.TelvyText
-import tv.telvy.core.designsystem.focus.DpadDirection
-import tv.telvy.core.designsystem.focus.dpadFocusTrap
-import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.remote_confirm_reset
@@ -45,56 +26,55 @@ import tv.telvy.core.resources.settings_confirm_ok
 import tv.telvy.core.resources.settings_confirm_reset
 import tv.telvy.core.resources.settings_confirm_reset_categories
 import tv.telvy.core.resources.settings_confirm_sign_out
+import tv.telvy.core.ui.component.TelvyDialog
+import tv.telvy.core.ui.component.TelvyDialogActions
+import tv.telvy.core.ui.component.TelvyNotice
+import tv.telvy.core.ui.component.TelvyRadioRow
+import tv.telvy.core.ui.component.TelvySheet
+import tv.telvy.core.ui.component.TelvyTone
 import kotlin.time.Duration.Companion.seconds
 
 internal val BackKeys: Set<Key> = setOf(Key.Back, Key.Escape)
 private val MessageDuration = 5.seconds
 
-/** A modal layer over the pane: focus cannot leave it (`dpadFocusTrap`), Back closes it, pointer input stops here. */
+/**
+ * A choice list as a [TelvySheet] over the pane (screens-restyle §3.5): radio rows, initial focus on the selected
+ * option (or the first); focus cannot leave it; Back closes it. The pane is already inside the TV overscan.
+ */
 @Composable
-internal fun Overlay(onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(TelvyTheme.colors.surface)
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .testTag(SettingsTags.OVERLAY)
-            .onKeyEvent { event ->
-                if (event.key !in BackKeys) return@onKeyEvent false
-                if (event.type == KeyEventType.KeyUp) onBack()
-                true
-            }
-            .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down, DpadDirection.Left, DpadDirection.Right)
-            .verticalScroll(rememberScrollState())
-            .padding(TelvyTheme.spacing.m),
-        verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+internal fun BoxScope.ChoiceSheet(choice: ChoiceRequest, controller: PaneController) {
+    val initial = remember(choice) { FocusRequester() }
+    TelvySheet(
+        title = choice.title,
+        defaultFocus = initial,
+        onDismissRequest = controller::closeChoice,
+        modifier = Modifier.testTag(SettingsTags.OVERLAY),
+        contentPadding = PaddingValues(0.dp),
     ) {
-        content()
+        choice.options.forEachIndexed { index, option ->
+            val isInitial = option.selected || (index == 0 && choice.options.none { it.selected })
+            TelvyRadioRow(
+                label = option.label,
+                selected = option.selected,
+                onClick = {
+                    option.onSelect()
+                    controller.closeChoice()
+                },
+                modifier = Modifier
+                    .testTag(SettingsTags.option(index))
+                    .then(if (isInitial) Modifier.focusRequester(initial) else Modifier),
+            )
+        }
     }
 }
 
-@Composable
-internal fun ChoiceList(choice: ChoiceRequest, controller: PaneController) {
-    val initial = remember { FocusRequester() }
-    SettingsSubheading(choice.title)
-    choice.options.forEachIndexed { index, option ->
-        val isInitial = option.selected || (index == 0 && choice.options.none { it.selected })
-        SettingsActionRow(
-            label = option.label,
-            selected = option.selected,
-            onClick = {
-                option.onSelect()
-                controller.closeChoice()
-            },
-            modifier = Modifier.testTag(
-                SettingsTags.option(index)
-            ).then(if (isInitial) Modifier.initialFocus(initial) else Modifier),
-        )
-    }
-}
+/** Confirm-tone of a confirmation: every destructive one renders its confirm label in `error` (§3.5). */
+private val Confirmation.tone: TelvyTone
+    get() = if (this is Confirmation.ApplyImport) TelvyTone.Neutral else TelvyTone.Error
 
+/** A [Confirmation] as a [TelvyDialog]: Cancel has the default focus; only Confirm calls `confirm()`. */
 @Composable
-internal fun ConfirmationPane(confirmation: Confirmation, viewModel: SettingsViewModel) {
+internal fun ConfirmationDialog(confirmation: Confirmation, viewModel: SettingsViewModel) {
     val text = when (confirmation) {
         is Confirmation.SignOut -> stringResource(Res.string.settings_confirm_sign_out)
         Confirmation.ClearSearchHistory -> stringResource(Res.string.settings_confirm_clear_search)
@@ -105,26 +85,34 @@ internal fun ConfirmationPane(confirmation: Confirmation, viewModel: SettingsVie
         Confirmation.ResetRemotePairing -> stringResource(Res.string.remote_confirm_reset)
     }
     val cancel = remember { FocusRequester() }
-    TelvyText(
-        text,
-        style = TelvyTheme.typography.titleMedium,
-        modifier = Modifier.testTag(SettingsTags.CONFIRMATION_TEXT)
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
-        TelvyButton(
-            onClick = viewModel::dismissConfirmation,
-            style = TelvyButtonStyle.Secondary,
-            modifier = Modifier.testTag(SettingsTags.CANCEL).initialFocus(cancel),
-        ) {
-            TelvyText(stringResource(Res.string.settings_confirm_cancel))
-        }
-        TelvyButton(onClick = viewModel::confirm, modifier = Modifier.testTag(SettingsTags.CONFIRM)) {
-            TelvyText(stringResource(Res.string.settings_confirm_ok))
-        }
+    TelvyDialog(
+        title = text,
+        defaultFocus = cancel,
+        onDismissRequest = viewModel::dismissConfirmation,
+        modifier = Modifier.testTag(SettingsTags.OVERLAY),
+    ) {
+        TelvyDialogActions(
+            dismissLabel = stringResource(Res.string.settings_confirm_cancel),
+            onDismiss = viewModel::dismissConfirmation,
+            dismissModifier = Modifier.testTag(SettingsTags.CANCEL).focusRequester(cancel),
+            confirmLabel = stringResource(Res.string.settings_confirm_ok),
+            onConfirm = viewModel::confirm,
+            confirmModifier = Modifier.testTag(SettingsTags.CONFIRM),
+            confirmTone = confirmation.tone,
+        )
     }
 }
 
-/** The one-shot message as a polite live region; cleared after a few seconds. */
+/** Failures show the Error tone, everything else Info. */
+private val SettingsMessage.tone: TelvyTone
+    get() = when (this) {
+        SettingsMessage.Exported, SettingsMessage.Imported, SettingsMessage.SearchHistoryCleared,
+        SettingsMessage.CrashLogsCleared, SettingsMessage.SettingsReset, SettingsMessage.LanguageAppliesAfterRestart,
+        -> TelvyTone.Info
+        else -> TelvyTone.Error
+    }
+
+/** The one-shot message as a polite live-region [TelvyNotice]; cleared after 5 s. */
 @Composable
 internal fun MessageBar(message: SettingsMessage?, viewModel: SettingsViewModel, modifier: Modifier) {
     if (message == null) return
@@ -132,15 +120,10 @@ internal fun MessageBar(message: SettingsMessage?, viewModel: SettingsViewModel,
         delay(MessageDuration)
         viewModel.messageShown()
     }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .padding(TelvyTheme.spacing.m)
-            .background(TelvyTheme.colors.surfaceVariant, TelvyTheme.shapes.medium)
-            .padding(TelvyTheme.spacing.m)
-            .testTag(SettingsTags.MESSAGE)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-    ) {
-        TelvyText(stringResource(message.text))
-    }
+    TelvyNotice(
+        text = stringResource(message.text),
+        modifier = modifier.fillMaxWidth().padding(TelvyTheme.spacing.m).testTag(SettingsTags.MESSAGE),
+        tone = message.tone,
+        liveRegion = true,
+    )
 }

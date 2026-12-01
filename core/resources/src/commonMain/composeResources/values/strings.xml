@@ -170,6 +170,8 @@
     <string name="home_notice_unavailable">Your recommendations couldn't be loaded. Showing popular videos.</string>
     <string name="home_notice_empty">YouTube has no recommendations for this account yet. Showing popular videos.</string>
     <string name="action_refresh">Refresh</string>
+    <string name="action_expand_state">Expanded</string>
+    <string name="action_collapse_state">Collapsed</string>
 
     <!-- features-public: search -->
     <string name="search_field_hint">Search videos, channels and playlists</string>
@@ -378,6 +380,7 @@
     <string name="settings_sponsorblock">SponsorBlock</string>
     <string name="settings_sponsorblock_views">Send views</string>
     <string name="settings_sponsorblock_categories">Segment categories</string>
+    <string name="settings_sponsorblock_categories_summary">%1$d categories</string>
     <string name="settings_sponsorblock_reset">Reset categories</string>
     <string name="settings_ryd">Return YouTube Dislike</string>
     <string name="settings_dearrow">DeArrow</string>

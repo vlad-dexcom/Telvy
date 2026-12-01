@@ -40,12 +40,13 @@ class UiFixture(
     val environment: SettingsEnvironment = testEnvironment,
     val files: FakeFileGateway = FakeFileGateway(),
     val language: FakeLanguageApplier = FakeLanguageApplier(),
+    val remotePairing: RemotePairingResetter? = null,
 ) {
     val navigated = mutableListOf<Any>()
     val viewModel: SettingsViewModel by lazy {
         SettingsViewModel(
             settings, auth, categories, crash, crashLogs, environment, FakeSearchHistory(), language,
-            SettingsBackup(RecordingBackupCrypto()), files, UnconfinedDispatchers,
+            SettingsBackup(RecordingBackupCrypto()), files, UnconfinedDispatchers, remotePairing,
         )
     }
 }
