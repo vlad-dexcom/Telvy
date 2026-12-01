@@ -35,6 +35,8 @@ kotlin {
         }
         getByName("desktopTest").dependencies {
             implementation(libs.compose.ui.test)
+            // progressive-seek AC-18/AC-19: sprites through the app ImageLoader over a mock HTTP engine.
+            implementation(libs.ktor.client.mock)
             implementation(compose.desktop.currentOs)
         }
     }

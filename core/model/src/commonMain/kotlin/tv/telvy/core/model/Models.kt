@@ -93,7 +93,8 @@ public data class SubtitleTrack(val url: String, val language: String, val isAut
  * other hosts. Keys are limited to `User-Agent`, `Referer` and `Origin` (case-insensitive) and values must not
  * contain line breaks; anything else (e.g. `Authorization`, `Cookie`) makes the constructor throw
  * [IllegalArgumentException]. [expiresAt] is when the stream URLs stop working, if known. [isLive] marks a live
- * stream (usually played from [hlsUrl]/[dashUrl]); [duration] is the length of a VOD, if known.
+ * stream (usually played from [hlsUrl]/[dashUrl]); [duration] is the length of a VOD, if known. [storyboard] holds
+ * the seek-preview sprites, if any (progressive-seek §3.9).
  *
  * Value semantics like a data class (`equals`/`hashCode`/`copy`), but the lists and the header map are defensive
  * copies taken at construction, so validated content cannot be changed later through a caller's mutable collection.
@@ -110,6 +111,7 @@ public class StreamInfo(
     requestHeaders: Map<String, String> = emptyMap(),
     public val isLive: Boolean = false,
     public val duration: Duration? = null,
+    public val storyboard: Storyboard? = null,
 ) {
     public val video: List<VideoStream> = video.toList()
     public val audio: List<AudioStream> = audio.toList()
@@ -137,24 +139,28 @@ public class StreamInfo(
         requestHeaders: Map<String, String> = this.requestHeaders,
         isLive: Boolean = this.isLive,
         duration: Duration? = this.duration,
-    ): StreamInfo =
-        StreamInfo(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders, isLive, duration)
+        storyboard: Storyboard? = this.storyboard,
+    ): StreamInfo = StreamInfo(
+        videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders, isLive, duration, storyboard,
+    )
 
     override fun equals(other: Any?): Boolean = this === other || (
         other is StreamInfo && videoId == other.videoId && video == other.video && audio == other.audio &&
             subtitles == other.subtitles && hlsUrl == other.hlsUrl && dashUrl == other.dashUrl &&
             expiresAt == other.expiresAt && requestHeaders == other.requestHeaders && isLive == other.isLive &&
-            duration == other.duration
+            duration == other.duration && storyboard == other.storyboard
         )
 
     override fun hashCode(): Int =
-        listOf(videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders, isLive, duration)
-            .hashCode()
+        listOf(
+            videoId, video, audio, subtitles, hlsUrl, dashUrl, expiresAt, requestHeaders, isLive, duration, storyboard,
+        ).hashCode()
 
     /** Never prints URLs or header values. */
     override fun toString(): String = "StreamInfo(videoId=$videoId, video=$video, audio=$audio, " +
         "subtitles=$subtitles, hlsUrl=${hlsUrl?.let { UrlMask }}, dashUrl=${dashUrl?.let { UrlMask }}, " +
-        "expiresAt=$expiresAt, requestHeaders=${requestHeaders.keys}, isLive=$isLive, duration=$duration)"
+        "expiresAt=$expiresAt, requestHeaders=${requestHeaders.keys}, isLive=$isLive, duration=$duration, " +
+        "storyboard=$storyboard)"
 }
 
 private const val UrlMask = "[URL]"

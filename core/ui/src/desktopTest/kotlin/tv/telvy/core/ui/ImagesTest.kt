@@ -12,6 +12,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import tv.telvy.core.model.Thumbnail
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import java.awt.image.BufferedImage

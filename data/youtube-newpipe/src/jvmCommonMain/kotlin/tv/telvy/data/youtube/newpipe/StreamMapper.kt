@@ -4,22 +4,27 @@ import io.ktor.http.Url
 import org.schabi.newpipe.extractor.exceptions.ParsingException
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.Frameset
 import org.schabi.newpipe.extractor.stream.Stream
 import tv.telvy.core.common.Log
 import tv.telvy.core.model.AudioStream
 import tv.telvy.core.model.AudioTrackType
 import tv.telvy.core.model.Channel
 import tv.telvy.core.model.ChannelRef
+import tv.telvy.core.model.Storyboard
+import tv.telvy.core.model.StoryboardLevel
 import tv.telvy.core.model.StreamInfo
 import tv.telvy.core.model.SubtitleTrack
 import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoCodec
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.model.VideoStream
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.newpipe.NewPipeMapper.isLive
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import org.schabi.newpipe.extractor.stream.AudioStream as NpAudioStream
@@ -96,7 +101,37 @@ internal object StreamMapper {
             requestHeaders = requestHeaders(urls, visionOsUserAgent),
             isLive = live,
             duration = if (live) null else NewPipeMapper.durationOrNull(info.duration),
+            storyboard = if (live) null else storyboard(info.previewFrames.orEmpty()),
         )
+    }
+
+    /**
+     * Storyboard levels (progressive-seek §3.9). NewPipe has already filled in the URL template (`$L`, `$N`,
+     * `$M`, `sigh`), so every final sprite URL is checked: a level with an URL that is not HTTPS or not allowed by
+     * [YouTubeImagePolicy], or with an invalid grid, is dropped. Only counts are logged.
+     */
+    fun storyboard(framesets: List<Frameset>): Storyboard? {
+        val levels = framesets.mapNotNull(::storyboardLevel).sortedBy { it.frameWidth }
+        if (levels.size < framesets.size) Log.d(TAG) { "Dropped ${framesets.size - levels.size} storyboard level(s)" }
+        return levels.takeIf { it.isNotEmpty() }?.let(::Storyboard)
+    }
+
+    private fun storyboardLevel(set: Frameset): StoryboardLevel? {
+        val urls = set.urls.orEmpty()
+        if (urls.isEmpty() || !urls.all(YouTubeImagePolicy::isAllowed)) return null
+        return try {
+            StoryboardLevel(
+                urls = urls,
+                frameWidth = set.frameWidth,
+                frameHeight = set.frameHeight,
+                columns = set.framesPerPageX,
+                rows = set.framesPerPageY,
+                frameCount = set.totalCount,
+                frameDuration = set.durationPerFrame.milliseconds,
+            )
+        } catch (@Suppress("SwallowedException") e: IllegalArgumentException) {
+            null
+        }
     }
 
     /** Whether any returned stream URL carries a PoToken (`pot=`). */

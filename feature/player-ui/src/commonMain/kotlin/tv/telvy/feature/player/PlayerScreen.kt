@@ -108,6 +108,7 @@ public fun PlayerScreen(
     actions.onBack = onBack
     val keys = remember(actions) { PlayerKeyHandler(stateHolder, actions) }
     val scrub = viewModel.scrub.collectAsState()
+    val storyboard = viewModel.storyboard.collectAsState()
     // Changes twice per gesture (start, end); the ticks are read only by the bar containers' leaves (§3.8).
     val scrubbing by remember(scrub) { derivedStateOf { scrub.value != null } }
     // §3.7.4 Back order for a Back that never arrives as a key event (Android 16+): cancel a seek gesture (progressive-
@@ -124,8 +125,13 @@ public fun PlayerScreen(
     actions.modalOpen = { modals.isOpen }
     LaunchedEffect(actions, modals) { snapshotFlow { modals.isOpen }.collect { if (it) actions.cancelGesture() } }
     val window = LocalWindowInfo.current
-    LaunchedEffect(actions, window) {
-        snapshotFlow { window.isWindowFocused }.collect { if (!it) actions.onWindowFocusLost() }
+    LaunchedEffect(actions, keys, window) {
+        snapshotFlow { window.isWindowFocused }.collect {
+            if (!it) {
+                actions.onWindowFocusLost()
+                keys.onWindowFocusLost()
+            }
+        }
     }
 
     // The root's preview handler sees every key first, in every state. When the overlay opens, play/pause takes focus
@@ -144,46 +150,48 @@ public fun PlayerScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .testTag(PlayerTags.ROOT)
-            .onPreviewKeyEvent(keys::onKeyEvent)
-            .onFocusChanged {
-                playerHasFocus[0] = it.hasFocus
-                // Focus moved from the root to another element of the player (or away): commit (§3.3 rule 6).
-                if (playerHasFocus[1] && !it.isFocused) actions.onGestureFocusLost()
-                playerHasFocus[1] = it.isFocused
+    CompositionLocalProvider(LocalSeekStoryboard provides storyboard) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .testTag(PlayerTags.ROOT)
+                .onPreviewKeyEvent(keys::onKeyEvent)
+                .onFocusChanged {
+                    playerHasFocus[0] = it.hasFocus
+                    // Focus moved from the root to another element of the player (or away): commit (§3.3 rule 6).
+                    if (playerHasFocus[1] && !it.isFocused) actions.onGestureFocusLost()
+                    playerHasFocus[1] = it.isFocused
+                }
+                .focusRequester(rootFocus)
+                .focusable()
+                .pointerInput(actions) { detectPlayerTaps(stateHolder, actions) }
+                .pointerInput(actions) { detectMouseMoves(actions) },
+        ) {
+            surfaceRenderer.VideoSurface(viewModel.controller, Modifier.fillMaxSize(), ScaleMode.Fit)
+            val error = state.error
+            if (error != null) {
+                ErrorOverlay(error, viewModel::retry, onBack)
+            } else {
+                PlayingLayers(
+                    state = state,
+                    progress = progress,
+                    flashProgress = flashProgress,
+                    overlayScrub = overlayScrub,
+                    flashScrub = flashScrub,
+                    scrubbing = scrubbing,
+                    actions = actions,
+                    playPauseFocus = playPauseFocus,
+                    seekFlash = seekFlash,
+                    onSeekFlashDone = { seekFlash = 0 },
+                    onOpenChannel = onOpenChannel,
+                    onOpenDetails = onOpenDetails,
+                    pictureInPicture = pictureInPicture?.takeIf { it.isSupported },
+                    fullscreen = fullscreen,
+                    isFullscreen = isFullscreen?.value == true,
+                    resumedMessage = resumedMessage,
+                )
             }
-            .focusRequester(rootFocus)
-            .focusable()
-            .pointerInput(actions) { detectPlayerTaps(stateHolder, actions) }
-            .pointerInput(actions) { detectMouseMoves(actions) },
-    ) {
-        surfaceRenderer.VideoSurface(viewModel.controller, Modifier.fillMaxSize(), ScaleMode.Fit)
-        val error = state.error
-        if (error != null) {
-            ErrorOverlay(error, viewModel::retry, onBack)
-        } else {
-            PlayingLayers(
-                state = state,
-                progress = progress,
-                flashProgress = flashProgress,
-                overlayScrub = overlayScrub,
-                flashScrub = flashScrub,
-                scrubbing = scrubbing,
-                actions = actions,
-                playPauseFocus = playPauseFocus,
-                seekFlash = seekFlash,
-                onSeekFlashDone = { seekFlash = 0 },
-                onOpenChannel = onOpenChannel,
-                onOpenDetails = onOpenDetails,
-                pictureInPicture = pictureInPicture?.takeIf { it.isSupported },
-                fullscreen = fullscreen,
-                isFullscreen = isFullscreen?.value == true,
-                resumedMessage = resumedMessage,
-            )
         }
     }
 }
@@ -412,6 +420,15 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
     private fun Key.isBackKey(): Boolean = this == Key.Back || this == Key.Escape
 
     /**
+     * The window lost focus (#87 follow-up): the KeyUp of a Back press that cancelled a gesture may never arrive, so
+     * forget that press; otherwise the screen's Back step would stay enabled and swallow the next platform Back.
+     */
+    fun onWindowFocusLost() {
+        backCancelled = false
+        consumedDown.removeAll { it.isBackKey() }
+    }
+
+    /**
      * True when Back would act inside the player (seek gesture, menu, overlay, fullscreen) instead of leaving it.
      * [scrubbing]: a seek gesture is active.
      */
@@ -565,6 +582,8 @@ internal object PlayerTags {
     const val SEEK_BAR = "player_seek_bar"
     const val SEEK_FLASH = "player_seek_flash"
     const val SEEK_DELTA = "player_seek_delta"
+    const val SEEK_THUMBNAIL = "player_seek_thumbnail"
+    const val SEEK_PREVIEW_TIME = "player_seek_preview_time"
     const val TIME = "player_time"
     const val CUES = "player_cues"
     const val SKIP = "player_skip"

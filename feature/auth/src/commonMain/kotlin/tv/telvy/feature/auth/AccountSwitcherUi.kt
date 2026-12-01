@@ -30,6 +30,7 @@ import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.Thumbnail
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.account_switched_to
 import tv.telvy.core.resources.account_switched_to_guest
@@ -46,7 +47,6 @@ import tv.telvy.core.resources.settings_accounts_secure_storage_unavailable
 import tv.telvy.core.resources.settings_accounts_sign_in_again
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyImage
-import tv.telvy.core.ui.YouTubeImagePolicy
 import tv.telvy.core.ui.component.LocalModalLayer
 import tv.telvy.core.ui.component.LocalModalOpen
 import tv.telvy.core.ui.component.TelvyActionRow

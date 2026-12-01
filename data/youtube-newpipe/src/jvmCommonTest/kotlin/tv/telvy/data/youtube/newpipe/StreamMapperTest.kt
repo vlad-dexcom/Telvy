@@ -10,6 +10,8 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Description
+import org.schabi.newpipe.extractor.stream.Frameset
+import org.schabi.newpipe.extractor.stream.StreamType
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.UnavailableReason
 import tv.telvy.core.model.VideoCodec
@@ -23,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import tv.telvy.core.model.AudioTrackType as TelvyAudioTrackType
 
@@ -288,5 +291,46 @@ class StreamMapperTest : LogCheckingTest() {
         val text = NewPipeMapper.plainText(Description(html, Description.Type.HTML))
         assertEquals("Line 1\nLine 2 & more\nhttps://example.com/very/long/path #tag", text)
         assertFalse("<" in text)
+    }
+
+    private fun frameset(vararg urls: String, width: Int = 160, perPage: Int = 5, count: Int = 25, every: Int = 2000) =
+        Frameset(urls.toList(), width, width * 9 / 16, count, every, perPage, perPage)
+
+    /** progressive-seek AC-16: levels, grid, frame size and duration are mapped; bad final URLs drop their level. */
+    @Test
+    fun progressiveSeekAc16StoryboardLevelsAreMappedAndUnsafeUrlsDropTheirLevel() {
+        val sheet = "https://i.ytimg.com/sb/${NewPipeData.VIDEO_ID}/storyboard3_L2/M0.jpg?sqp=x&sigh=rs%24S"
+        val info = NewPipeData.streamInfo().apply {
+            previewFrames = listOf(
+                frameset(sheet, sheet.replace("M0", "M1"), count = 50),
+                frameset("https://i.ytimg.com/sb/L1/M0.jpg", width = 80, perPage = 10, count = 100),
+                // Filled-in template whose host is no longer YouTube's (`$L`/`$M` carried a host part).
+                frameset(sheet, "https://i.ytimg.com.evil.example/sb/M1.jpg", count = 50),
+                frameset("https://i.ytimg.com@evil.example/sb/M0.jpg"),
+                frameset("http://i.ytimg.com/sb/M0.jpg"),
+                frameset("https://evil.example/sb/M0.jpg"),
+                // More frames than the sheets hold.
+                frameset(sheet, count = 26),
+            )
+        }
+        val levels = map(info).storyboard!!.levels
+        assertEquals(listOf(80, 160), levels.map { it.frameWidth })
+        val l2 = levels[1]
+        assertEquals(listOf(sheet, sheet.replace("M0", "M1")), l2.urls)
+        assertEquals(listOf(90, 5, 5, 50), listOf(l2.frameHeight, l2.columns, l2.rows, l2.frameCount))
+        assertEquals(2.seconds, l2.frameDuration)
+        assertEquals(10 to 10, levels[0].columns to levels[0].rows)
+        assertTrue(logs.entries.none { "ytimg" in it.message || "evil" in it.message })
+    }
+
+    /** progressive-seek AC-16: no preview frames (or none valid) → no storyboard; live items get none. */
+    @Test
+    fun progressiveSeekAc16NoPreviewFramesMeansNoStoryboard() {
+        assertNull(map(NewPipeData.streamInfo()).storyboard)
+        val bad = NewPipeData.streamInfo().apply { previewFrames = listOf(frameset("https://evil.example/M0.jpg")) }
+        assertNull(map(bad).storyboard)
+        val live = NewPipeData.streamInfo(type = StreamType.LIVE_STREAM, hls = "https://manifest.googlevideo.com/x")
+            .apply { previewFrames = listOf(frameset("https://i.ytimg.com/sb/M0.jpg")) }
+        assertNull(map(live).storyboard)
     }
 }

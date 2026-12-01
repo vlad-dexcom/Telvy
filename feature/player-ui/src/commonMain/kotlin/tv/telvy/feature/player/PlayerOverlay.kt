@@ -104,7 +104,11 @@ internal fun SeekBar(
     val vm = actions.viewModel
     val description = stringResource(Res.string.player_seek_bar)
     var focused by remember { mutableStateOf(false) }
-    ScrubbedBar(progress, Modifier.fillMaxWidth().height(seekBarHeight())) {
+    ScrubbedBar(
+        progress,
+        Modifier.fillMaxWidth().height(seekBarHeight()),
+        label = { SeekPreviewLabel(state.chapters, progress) },
+    ) {
         TimelineBar(
             state = state,
             progress = progress,

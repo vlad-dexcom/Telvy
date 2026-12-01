@@ -30,6 +30,7 @@ import tv.telvy.core.common.Log
 import tv.telvy.core.model.ChannelRef
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.Segment
+import tv.telvy.core.model.Storyboard
 import tv.telvy.core.model.StreamInfo
 import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoCodec
@@ -199,6 +200,14 @@ public class PlayerViewModel(
     /** The seek gesture in progress, or null (progressive-seek §3.2); read only by the bar, time, chapter and pill. */
     public val scrub: StateFlow<SeekScrub?> = scrubState.asStateFlow()
     private var scrubJob: Job? = null
+
+    private val storyboardState = MutableStateFlow<Storyboard?>(null)
+
+    /**
+     * Seek-preview storyboard of the current item (progressive-seek §3.9), null for a live item, without one or while
+     * resolving. Outside [state] like [scrub]; replaced when the item changes so the old sprites can be freed.
+     */
+    public val storyboard: StateFlow<Storyboard?> = storyboardState.asStateFlow()
 
     /** The current gesture has held at some point (a release then commits `seekTo(target)`, not a tap). */
     private var scrubHeld = false
@@ -558,6 +567,7 @@ public class PlayerViewModel(
 
     private fun resolve() {
         cancelScrub()
+        storyboardState.value = null
         resolveJob?.cancel()
         refreshJob?.cancel()
         ui.update { it.copy(isResolving = true, error = null) }
@@ -581,6 +591,7 @@ public class PlayerViewModel(
             val isLive = newItem.isLive || d.video.isLive
             val resume = resumePosition(d, isLive)
             item = newItem
+            storyboardState.value = newItem.streams.storyboard.takeUnless { isLive }
             val chapters = sanitizeChapters(d.chapters, d.video.duration, isLive)
             ui.update { it.copy(isResolving = false, resumedFrom = resume, chapters = chapters) }
             val start = resume ?: args.startPosition.coerceAtLeast(Duration.ZERO)
@@ -651,6 +662,7 @@ public class PlayerViewModel(
             val newItem = buildItem((result as AppResult.Success).value, d) ?: return@launch
             val preferences = currentPreferences(newItem)
             item = newItem
+            storyboardState.value = newItem.streams.storyboard.takeUnless { newItem.isLive || d.video.isLive }
             lastRefreshAt = clock.now()
             ui.update { it.copy(isResolving = false) }
             command { controller.load(newItem, preferences, position, playWhenReady) }

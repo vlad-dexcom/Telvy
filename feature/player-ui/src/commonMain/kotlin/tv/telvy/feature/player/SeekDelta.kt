@@ -3,12 +3,15 @@ package tv.telvy.feature.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -16,8 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -31,6 +36,7 @@ import tv.telvy.core.resources.player_seek_step_minutes
 import tv.telvy.core.resources.player_seek_step_seconds
 import tv.telvy.core.ui.TelvyFormat
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.player.api.PlaybackProgress
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -66,19 +72,29 @@ internal fun rememberPreviewProgress(progress: State<PlaybackProgress>): State<P
 }
 
 /**
- * A seek bar with the `SEEK_DELTA` pill (§3.7) centred above the preview point, `spacing.s` above the bar and kept
- * inside the bar's horizontal bounds. The pill's position is read in the placement phase only.
+ * A seek bar with the preview cluster (§3.7, §3.9) centred above the preview point, `spacing.s` above the bar and kept
+ * inside the bar's horizontal bounds: `SEEK_THUMBNAIL` while holding, then [label] (overlay: the preview's chapter
+ * and time), then the `SEEK_DELTA` pill. The cluster's position is read in the placement phase only.
  */
 @Composable
-internal fun ScrubbedBar(progress: State<PlaybackProgress>, modifier: Modifier, bar: @Composable () -> Unit) {
+internal fun ScrubbedBar(
+    progress: State<PlaybackProgress>,
+    modifier: Modifier,
+    label: (@Composable () -> Unit)? = null,
+    bar: @Composable () -> Unit,
+) {
     val scrub = LocalSeekScrub.current
     val gap = TelvyTheme.spacing.s
     Layout(content = {
         bar()
-        SeekDelta(scrub)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            SeekThumbnail(scrub)
+            label?.invoke()
+            SeekDelta(scrub)
+        }
     }, modifier = modifier) { measurables, constraints ->
         val track = measurables[0].measure(constraints)
-        val pill = measurables[1].measure(Constraints())
+        val cluster = measurables[1].measure(Constraints())
         layout(track.width, track.height) {
             track.place(0, 0)
             val target = scrub.value?.target
@@ -88,11 +104,45 @@ internal fun ScrubbedBar(progress: State<PlaybackProgress>, modifier: Modifier, 
             } else {
                 0f
             }
-            val x = seekDeltaX(track.width.toFloat(), pill.width.toFloat(), fraction).roundToInt()
-            pill.place(x, -pill.height - gap.roundToPx())
+            val x = seekDeltaX(track.width.toFloat(), cluster.width.toFloat(), fraction).roundToInt()
+            cluster.place(x, -cluster.height - gap.roundToPx())
         }
     }
 }
+
+/**
+ * The overlay's preview label (#87 follow-up, §3.7): "chapter · time" at the preview target, between the thumbnail
+ * and the pill, replacing the chapter/time line that is hidden while a gesture is active. Decorative (no semantics:
+ * `CHAPTER_TITLE` and `TIME` keep theirs); hidden without a gesture.
+ */
+@Composable
+internal fun SeekPreviewLabel(chapters: List<Chapter>, progress: State<PlaybackProgress>) {
+    val scrub = LocalSeekScrub.current
+    val active by remember(scrub) { derivedStateOf { scrub.value != null } }
+    val preview = rememberPreviewProgress(progress)
+    val text by remember(chapters, preview) {
+        derivedStateOf {
+            val p = preview.value
+            val time = TelvyFormat.duration(p.position)
+            currentChapter(chapters, p.position)?.title?.let { "$it \u00B7 $time" } ?: time
+        }
+    }
+    Box(if (active) Modifier.padding(bottom = TelvyTheme.spacing.s) else HiddenOverlay) {
+        TelvyText(
+            text,
+            style = TelvyTheme.typography.labelLarge.tabularNumbers(),
+            color = TelvyTheme.colors.onScrim,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag(PlayerTags.SEEK_PREVIEW_TIME).clearAndSetSemantics {}
+                .widthIn(max = SeekPreviewLabelMaxWidth)
+                .background(TelvyTheme.colors.scrim, TelvyTheme.shapes.small)
+                .padding(horizontal = TelvyTheme.spacing.s, vertical = TelvyTheme.spacing.xs),
+        )
+    }
+}
+
+private val SeekPreviewLabelMaxWidth = 320.dp
 
 /** Left edge of a [pillWidthPx] pill centred on [fraction] of a [barWidthPx] bar, clamped inside the bar (§3.7). */
 internal fun seekDeltaX(barWidthPx: Float, pillWidthPx: Float, fraction: Float): Float {
