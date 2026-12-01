@@ -424,11 +424,13 @@ internal class NavigationAnatomyUiTest : NavigationRestyleUiTest() {
                 }
             }
         }
-        val card = { n: Int -> onAllNodes(hasContentDescription("Clip $n", substring = true)).onFirst() }
+        // tv-home-hero: the hero buttons also name the featured clip; initial focus is on its Play (AC-8).
+        val card = { n: Int -> onAllNodes(hasContentDescription("Clip $n", substring = true) and notInHero).onFirst() }
         waitUntil(timeoutMillis = 5_000) {
             onAllNodes(hasContentDescription("Clip 0", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         waitForIdle()
+        press(Key.DirectionDown)
         card(0).assertIsFocused()
         press(Key.DirectionRight)
         card(1).assertIsFocused()

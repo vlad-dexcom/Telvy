@@ -136,14 +136,27 @@ internal fun TelvyAppContent(
     val contentFocus = remember { ContentFocus() }
     val navHost = remember(navController) {
         movableContentOf { padding: PaddingValues ->
-            NavHostContainer(padding, contentFocus.requester, onFocusChanged = { contentFocus.hasFocus = it }) {
-                AppUpdateBanner(navController)
-                NavHost(
-                    navController = navController,
-                    startDestination = TopLevelDestination.Start.route,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    builder = destinations,
-                )
+            // tv-home-hero §3.5: Home pads its own foreground, so its backdrop reaches under the TV overscan.
+            val home = navController.currentBackStackEntryAsState().value?.destination?.hasRoute<HomeRoute>() == true
+            val homePadding = remember { HomePadding() }
+            NavHostContainer(
+                padding = if (home) PaddingValues(0.dp) else padding,
+                focusRequester = contentFocus.requester,
+                onFocusChanged = { contentFocus.hasFocus = it },
+            ) {
+                Box(if (home) Modifier.homeBannerPadding(padding, homePadding) else Modifier) {
+                    AppUpdateBanner(navController)
+                }
+                CompositionLocalProvider(
+                    LocalHomeContentPadding provides if (home) homePadding.below(padding) else PaddingValues(0.dp),
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = TopLevelDestination.Start.route,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        builder = destinations,
+                    )
+                }
             }
         }
     }
@@ -248,6 +261,11 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenChannel = { navController.openChannel(it) },
             onOpenPlaylist = { navController.openPlaylist(it) },
             onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
+            // tv-home-hero §3.5: Play opens the player, Details the video details, on every device type.
+            onPlay = { navController.openVideoCard(it, directToPlayer = true) },
+            onOpenDetails = { navController.openVideoCard(it, directToPlayer = false) },
+            contentPadding = LocalHomeContentPadding.current,
+            backdropFollowsFocus = rememberBackdropFollowsFocus(),
         )
     }
     composable<SearchRoute> {

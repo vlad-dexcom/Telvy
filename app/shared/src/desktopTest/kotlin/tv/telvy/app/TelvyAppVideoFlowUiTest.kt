@@ -142,7 +142,8 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
         waitForIdle()
     }
 
-    private val homeCard = hasContentDescription("Trending clip", substring = true)
+    // tv-home-hero: the hero buttons also name the video; cards are the nodes outside the hero.
+    private val homeCard = hasContentDescription("Trending clip", substring = true) and notInHero
 
     private fun ComposeUiTest.clickHomeCard(card: SemanticsMatcher = homeCard) {
         onAllNodes(card).onFirst().performSemanticsAction(SemanticsActions.OnClick)
@@ -250,7 +251,7 @@ class TelvyAppVideoFlowUiTest : TelvyAppUiTest() {
             FakeAuthenticatedYouTube().apply { homeFeedResults = mapOf(HomeTopic.ForYou to AppResult.Success(feed)) }
         }
     }
-    private val personalCard = hasContentDescription("Personal clip", substring = true)
+    private val personalCard = hasContentDescription("Personal clip", substring = true) and notInHero
 
     /** home-personalized AC-23 (TV): a personal Home video card opens PlayerRoute directly (AC-51 rule). */
     @Test
