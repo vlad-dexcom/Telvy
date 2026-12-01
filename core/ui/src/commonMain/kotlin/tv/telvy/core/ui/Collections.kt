@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -240,16 +241,19 @@ private fun LoadMoreEffect(state: PagedList<*>, onLoadMore: () -> Unit, lastVisi
 }
 
 /**
- * Last focused item key of a row/grid and when it was focused ([stamp], 0 = never), saved across navigation.
- * A container cannot tell "focus moved to another row" from "the screen was left" (both clear its focus), so on
- * return only the most recently focused container of the restored screen takes focus back.
+ * Last focused key of one container (row, grid, button group) and when it was focused ([stamp], 0 = never), saved
+ * across navigation; the most recently focused container restores (tv-home-hero §3.4). A container cannot tell
+ * "focus moved to another container" from "the screen was left" (both clear its focus), so on return only the most
+ * recently focused container of the restored screen takes focus back. Create it with [rememberFocusMemory]; use
+ * [focusMemory] on the container and [rememberFocus] on each focusable child.
  */
-private class FocusMemory(focusedKey: String?, stamp: Long) {
-    var focusedKey by mutableStateOf(focusedKey)
-    var stamp by mutableStateOf(stamp)
-    val requesters = mutableMapOf<String, FocusRequester>()
+@Stable
+public class FocusMemory internal constructor(focusedKey: String?, stamp: Long) {
+    internal var focusedKey by mutableStateOf(focusedKey)
+    internal var stamp by mutableStateOf(stamp)
+    internal val requesters = mutableMapOf<String, FocusRequester>()
 
-    companion object {
+    internal companion object {
         val Saver = listSaver<FocusMemory, Any?>(
             save = { listOf(it.focusedKey, it.stamp) },
             restore = { FocusMemory(it[0] as String?, it[1] as Long) },
@@ -267,8 +271,9 @@ private object FocusRestore {
     val focused = mutableSetOf<FocusMemory>()
 }
 
+/** A [FocusMemory] saved with `rememberSaveable`; on return it restores focus if it was focused most recently. */
 @Composable
-private fun rememberFocusMemory(): FocusMemory {
+public fun rememberFocusMemory(): FocusMemory {
     val memory = rememberSaveable(saver = FocusMemory.Saver) { FocusMemory(null, 0L) }
     LaunchedEffect(memory) {
         if (memory.stamp == 0L || memory.focusedKey == null) return@LaunchedEffect
@@ -295,13 +300,14 @@ private fun rememberFocusMemory(): FocusMemory {
     return memory
 }
 
-/** Container side of [FocusMemory]: tracks whether focus is currently inside this composed row/grid. */
-private fun Modifier.focusMemory(memory: FocusMemory): Modifier = onFocusChanged {
+/** Container side of [FocusMemory]: tracks whether focus is currently inside this container. */
+public fun Modifier.focusMemory(memory: FocusMemory): Modifier = onFocusChanged {
     if (it.hasFocus) FocusRestore.focused += memory else FocusRestore.focused -= memory
 }
 
+/** Item side of [FocusMemory]: registers a focusable child under [key] and records it when focused. */
 @Composable
-private fun Modifier.rememberFocus(memory: FocusMemory, key: String): Modifier {
+public fun Modifier.rememberFocus(memory: FocusMemory, key: String): Modifier {
     val requester = remember { FocusRequester() }
     DisposableEffect(memory, key) {
         memory.requesters[key] = requester

@@ -174,6 +174,15 @@
     <string name="home_topic_news">Новости</string>
     <string name="home_topic_sports">Спорт</string>
     <string name="home_personal_recommended">Рекомендации</string>
+    <!-- tv-home-hero §3.6 -->
+    <string name="home_hero_label_trending">Сейчас в тренде</string>
+    <string name="home_hero_label_continue">Продолжить просмотр</string>
+    <string name="home_hero_label_for_you">Рекомендуем вам</string>
+    <string name="home_hero_play">Смотреть</string>
+    <string name="home_hero_resume">Продолжить</string>
+    <string name="home_hero_details">Подробнее</string>
+    <string name="home_hero_play_description">Смотреть: %1$s</string>
+    <string name="home_hero_details_description">Подробнее: %1$s</string>
     <string name="home_notice_sign_in_again">Войдите снова, чтобы видеть свои рекомендации. Показаны популярные видео.</string>
     <string name="home_notice_unavailable">Не удалось загрузить ваши рекомендации. Показаны популярные видео.</string>
     <string name="home_notice_empty">У YouTube пока нет рекомендаций для этого аккаунта. Показаны популярные видео.</string>

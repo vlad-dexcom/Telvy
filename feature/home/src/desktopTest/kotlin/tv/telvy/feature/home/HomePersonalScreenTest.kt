@@ -129,6 +129,9 @@ class HomePersonalScreenTest {
     @Test
     fun ac22TvFocusChipsAndCards() = runComposeUiTest {
         home(DeviceType.Tv, 1920, 1080, await = firstVideoTag)
+        // tv-home-hero AC-8: initial focus on the hero's Play; Down reaches the first card of the first row.
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
+        press(Key.DirectionDown)
         card(1, "r").assertIsFocused()
         onNode(hasTestTag("video_card_progress") and hasAnyAncestor(hasTestTag(firstVideoTag)), useUnmergedTree = true)
             .assertExists()
@@ -153,6 +156,9 @@ class HomePersonalScreenTest {
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         press(Key.DirectionUp)
+        // tv-home-hero AC-9: Up from the first row reaches the hero, then the chips.
+        onNode(isFocused() and hasAnyAncestor(hasTestTag(HomeTags.HERO))).assertExists()
+        press(Key.DirectionUp)
         onNode(isFocused() and hasAnyAncestor(hasTestTag(HomeTags.CHIPS))).assertExists()
         val calls = youtube.calls
         // Move to the Music chip (ForYou, Music, …): focus alone requests nothing.
@@ -165,6 +171,8 @@ class HomePersonalScreenTest {
         press(Key.Enter)
         waitUntil(timeoutMillis = 5_000) { exists(HomeTags.card(video(1, "mu").id)) }
         assertEquals("homeFeed(Music)", youtube.calls.last())
+        press(Key.DirectionDown)
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
         press(Key.DirectionDown)
         card(1, "mu").assertIsFocused()
     }
@@ -193,7 +201,12 @@ class HomePersonalScreenTest {
         home(DeviceType.Tv, 1920, 1080, await = HomeTags.card(video(1, "l").id))
         onNodeWithTag(HomeTags.CHIPS).assertDoesNotExist()
         onNode(hasText("Sign in again to see your recommendations. Showing popular videos.")).assertExists()
+        // tv-home-hero AC-8/AC-9: Play first; Up from the first card reaches the hero, Up from the hero the notice.
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
+        press(Key.DirectionDown)
         card(1, "l").assertIsFocused()
+        press(Key.DirectionUp)
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
         press(Key.DirectionUp)
         onNodeWithTag(HomeTags.NOTICE_ACTION).assertIsFocused()
         onNode(hasText("Sign in") and hasAnyAncestor(hasTestTag(HomeTags.NOTICE_ACTION)), useUnmergedTree = true)
@@ -228,12 +241,12 @@ class HomePersonalScreenTest {
         onNodeWithTag(HomeTags.NOTICE).assertDoesNotExist()
     }
 
-    /** AC-24 (Desktop): chips and rows, first card focused. */
+    /** AC-24 (Desktop): chips, hero and rows; the hero's Play focused (tv-home-hero AC-8). */
     @Test
     fun ac24DesktopLayout() = runComposeUiTest {
         home(DeviceType.Desktop, 1280, 800, await = firstVideoTag)
         onNodeWithTag(HomeTags.CHIPS).assertExists()
-        card(1, "r").assertIsFocused()
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
     }
 
     /** AC-25: Russian locale shows the Russian chip and notice texts. */
