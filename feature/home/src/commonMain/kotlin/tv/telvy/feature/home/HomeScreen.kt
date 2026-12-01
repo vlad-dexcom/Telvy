@@ -35,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -146,7 +146,8 @@ public fun HomeScreen(
     val chipLabel = personal?.selected?.takeIf { it != HomeChipUi.ForYou }?.label()
     val play = remember { FocusRequester() }
     val buttons = remember { FocusRequester() }
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    val entry = remember { EntryTarget() }
+    BoxWithConstraints(modifier.fillMaxSize().testTag(HomeTags.ROOT)) {
         if (showHero) HeroBackdrop(hero?.video, heroState, backdropFollowsFocus, restoring)
         val ui = HeroUi(
             hero = hero,
@@ -166,13 +167,21 @@ public fun HomeScreen(
             },
             guest = personal == null && state.notice == null,
             backdropFollowsFocus = backdropFollowsFocus,
+            entry = entry,
         )
         Box(
             Modifier.fillMaxSize()
                 .padding(contentPadding)
                 .onFocusChanged { if (it.hasFocus) initialFocusDone = true }
-                // Entry from the navigation (§3.3.4): the remembered element, else the hero's Play.
-                .then(if (showHero && hero != null) Modifier.focusRestorer(play) else Modifier)
+                // Entry from the navigation (§3.3.4): the last focused hero button or card, else the hero's Play.
+                // Programmatic requests (restore, initial focus) enter with FocusDirection.Enter and pass through.
+                .focusProperties {
+                    onEnter = {
+                        if (showHero && hero != null && requestedFocusDirection != FocusDirection.Enter) {
+                            entry.requestFocus(fallback = play)
+                        }
+                    }
+                }
                 .focusGroup(),
         ) {
             when {
@@ -201,6 +210,7 @@ private class HomeFocus(
     /** No chips and no notice above the hero: Up from the hero buttons goes nowhere. */
     val guest: Boolean,
     val backdropFollowsFocus: Boolean,
+    val entry: EntryTarget,
 ) {
     val firstCard = FirstCard()
     private val featured: HeroItem? get() = hero?.hero
@@ -216,6 +226,17 @@ private class HomeFocus(
 
     fun onCardFocused(target: BackdropTarget?) {
         if (backdropFollowsFocus && target != null) hero?.state?.target = target
+    }
+}
+
+/** Element that a D-pad entry into Home restores: the last focused hero button group or card (§3.3.4). */
+private class EntryTarget {
+    var target: FocusRequester? = null
+
+    /** Requesting focus inside `onEnter` redirects the entry (and cancels the original change). */
+    fun requestFocus(fallback: FocusRequester) {
+        val restored = target?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
+        if (!restored) runCatching { fallback.requestFocus() }
     }
 }
 
@@ -250,6 +271,7 @@ private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listSt
                     if (focus.firstCard.attached) down = focus.firstCard.requester
                 },
                 onButtonsFocused = {
+                    focus.entry.target = ui.buttons
                     // Up from the first row: the whole hero comes back into view (offset 0).
                     val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == HeroKey }
                     if (info == null || info.offset < 0) {
@@ -295,7 +317,9 @@ private fun Modifier.homeCard(
         }
     }
     val hero = focus.hero
+    val own = remember { FocusRequester() }
     return this
+        .focusRequester(own)
         .then(if (first && focus.cardInitial) Modifier.initialFocus(initial) else Modifier)
         .then(if (first) Modifier.focusRequester(focus.firstCard.requester) else Modifier)
         .then(
@@ -306,7 +330,12 @@ private fun Modifier.homeCard(
                 Modifier
             },
         )
-        .onFocusChanged { if (it.isFocused) focus.onCardFocused(target()) }
+        .onFocusChanged {
+            if (it.isFocused) {
+                focus.entry.target = own
+                focus.onCardFocused(target())
+            }
+        }
 }
 
 /** Row neighbours of item [index] that are videos (prefetched with the backdrop, §3.3.3). */
@@ -596,6 +625,7 @@ internal val HomeTopic.title: StringResource
 
 /** Test tags of the home screen nodes. */
 internal object HomeTags {
+    const val ROOT = "home_root"
     const val LIST = "home_list"
     const val EMPTY = "home_empty"
     const val REFRESH = "home_refresh"
