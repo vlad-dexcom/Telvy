@@ -1,7 +1,6 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
@@ -56,7 +53,6 @@ import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
-import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -125,6 +121,7 @@ public fun TelvyApp(
 }
 
 /** [TelvyApp] with the [destinations] of its NavHost as a parameter (tests use stateful destinations). */
+@Suppress("LongMethod") // The app shell's wiring in one place: chrome, NavHost, focus fallbacks and back keys.
 @Composable
 internal fun TelvyAppContent(
     modifier: Modifier,
@@ -137,19 +134,9 @@ internal fun TelvyAppContent(
     // must move the NavHost, not recreate it, or every rememberSaveable in its destinations would be lost.
     // Updated synchronously by focus events (no snapshot): the side menu's start focus reads it in the same frame.
     val contentFocus = remember { ContentFocus() }
-    // navigation-restyle §3.5: target of Right from the vertical navigation, restoring the last focused element.
-    val contentFocusRequester = remember { FocusRequester() }
     val navHost = remember(navController) {
         movableContentOf { padding: PaddingValues ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .onFocusChanged { contentFocus.hasFocus = it.hasFocus }
-                    .focusRequester(contentFocusRequester)
-                    .restoreOnHorizontalEntryOnly()
-                    .dpadFocusGroup(),
-            ) {
+            NavHostContainer(padding, contentFocus.requester, onFocusChanged = { contentFocus.hasFocus = it }) {
                 AppUpdateBanner(navController)
                 NavHost(
                     navController = navController,
@@ -188,7 +175,7 @@ internal fun TelvyAppContent(
                                 null
                             },
                             collapsible = deviceType == DeviceType.Tv,
-                            contentFocusRequester = contentFocusRequester,
+                            contentFocusRequester = contentFocus.requester,
                         )
                     },
                     // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.
@@ -241,23 +228,12 @@ private fun FallbackFocus(destination: NavDestination?, deviceType: DeviceType, 
 private const val FallbackFocusFrames = 2
 
 /**
- * Limits the following `dpadFocusGroup`'s focus restore to horizontal entries (Right from the vertical navigation,
- * navigation-restyle §3.4). A destination's own `requestFocus()` (initial focus, `FocusMemory` after Back) enters
- * with `Enter` and must not be redirected to an element of a destination that was left (AC-22); the bottom bar's Up
- * stays geometric (AC-21).
+ * Whether the NavHost content holds focus; plain field, read by [TopLevelNavigation]'s start focus. [requester] is
+ * the target of Right from the vertical navigation (navigation-restyle §3.5).
  */
-private fun Modifier.restoreOnHorizontalEntryOnly(): Modifier = focusProperties {
-    val restore = onEnter
-    onEnter = {
-        if (requestedFocusDirection == FocusDirection.Right || requestedFocusDirection == FocusDirection.Left) {
-            restore()
-        }
-    }
-}
-
-/** Whether the NavHost content holds focus; plain field, read by [TopLevelNavigation]'s start focus. */
 private class ContentFocus {
     var hasFocus = false
+    val requester = FocusRequester()
 }
 
 private val DesktopBackKeys = setOf(Key.Escape, Key.Back)
