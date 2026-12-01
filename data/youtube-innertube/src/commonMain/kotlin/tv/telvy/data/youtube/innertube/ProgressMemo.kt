@@ -45,6 +45,11 @@ internal class ProgressMemo(
         mutex.withLock { entries.keys.removeAll { it.first !in accountIds } }
     }
 
+    /** Forgets the progress of [video] for [accountId] (after it was removed from the account's history). */
+    suspend fun forget(accountId: String, video: VideoId) {
+        mutex.withLock { entries.remove(accountId to video) }
+    }
+
     suspend fun get(accountId: String, video: VideoId): WatchProgress? = mutex.withLock { entries[accountId to video] }
 
     private companion object {

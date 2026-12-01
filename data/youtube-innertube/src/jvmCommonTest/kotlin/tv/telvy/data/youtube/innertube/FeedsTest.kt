@@ -79,7 +79,7 @@ class FeedsTest {
         signIn("a")
         load("history")
         val items = youtube().history().success().items
-        assertEquals(listOf(1, 2, 3, 4).map(Synthetic::video), items.map { it.video.id })
+        assertEquals(listOf(1, 2, 3, 4, 11, 12, 13, 14, 15, 16, 17).map(Synthetic::video), items.map { it.video.id })
         assertEquals(WatchProgress(0.45f, 96.seconds), items[0].progress)
         assertEquals(WatchProgress(1f), items[1].progress)
         assertNull(items[2].progress)

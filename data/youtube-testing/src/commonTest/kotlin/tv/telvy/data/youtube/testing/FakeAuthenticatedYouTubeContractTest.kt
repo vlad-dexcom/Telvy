@@ -13,7 +13,12 @@ import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.testing.Fixtures
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import kotlinx.coroutines.flow.first
 import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.ContinueWatchingItem
+import tv.telvy.data.youtube.api.ContinueWatchingSource
+import tv.telvy.data.youtube.api.ContinueWatchingState
+import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
 import tv.telvy.data.youtube.api.HomeFeed
@@ -98,6 +103,45 @@ class FakeAuthenticatedYouTubeContractTest : AuthenticatedYouTubeContract() {
         assertIs<AppResult.Failure>(fake.homeFeed(HomeTopic.Music))
         assertIs<AppResult.Success<HomeFeed>>(fake.homeFeedPage(next))
         assertEquals(listOf("homeFeed(ForYou)", "homeFeed(Music)", "homeFeedPage()"), fake.calls)
+    }
+
+    /** continue-watching §3.2: the removal is recorded by video only; the token stays out of `calls`. */
+    @Test
+    fun fakeRecordsRemovalsWithoutTheToken() = runTest {
+        val fake = FakeAuthenticatedYouTube()
+        val video = VideoId("dQw4w9WgXcQ")
+        val removal = HistoryRemoval("secret-removal-token")
+        assertIs<AppResult.Success<Unit>>(fake.removeFromHistory(video, removal))
+        fake.removeFromHistoryResult = AppResult.Failure(AppError.Network("offline"))
+        assertIs<AppError.Network>(assertIs<AppResult.Failure>(fake.removeFromHistory(video, removal)).error)
+        assertEquals(listOf("removeFromHistory($video)", "removeFromHistory($video)"), fake.calls)
+        assertEquals(listOf(removal, removal), fake.removals)
+        assertFalse(fake.calls.any { "secret" in it })
+    }
+
+    @Test
+    fun fakeContinueWatchingSourceRecordsAndGates() = runTest {
+        val source = FakeContinueWatchingSource()
+        assertEquals(ContinueWatchingState.Loading, source.observe(5).first())
+        val item = ContinueWatchingItem(Fixtures.video, WatchProgress(0.5f, 30.seconds), removal = null)
+        source.state.value = ContinueWatchingState.Ready("acct", listOf(item))
+        assertEquals(listOf(item), assertIs<ContinueWatchingState.Ready>(source.observe().first()).items)
+        source.refresh()
+        val gate = CompletableDeferred<Unit>()
+        source.removeGate = gate
+        source.removeResult = AppResult.Failure(AppError.Network("offline"))
+        val call = async { source.remove("acct", item) }
+        runCurrent()
+        assertFalse(call.isCompleted)
+        gate.complete(Unit)
+        assertIs<AppResult.Failure>(call.await())
+        assertEquals(1, source.refreshes)
+        assertEquals(listOf("acct" to item), source.removals)
+        assertEquals(listOf(5, ContinueWatchingSource.DEFAULT_LIMIT), source.limits)
+        assertEquals(ContinueWatchingState.Ready(null, emptyList()), ContinueWatchingSource.None.observe().first())
+        assertIs<AppResult.Failure>(ContinueWatchingSource.None.remove(null, item))
+        assertEquals("ContinueWatchingItem(fraction=0.5)", item.toString())
+        assertEquals("Ready(guest=false, items=1)", source.state.value.toString())
     }
 
     private companion object {

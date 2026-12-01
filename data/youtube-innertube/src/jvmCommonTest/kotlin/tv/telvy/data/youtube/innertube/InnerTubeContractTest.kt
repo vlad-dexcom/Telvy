@@ -2,6 +2,7 @@ package tv.telvy.data.youtube.innertube
 
 import kotlinx.coroutines.test.TestScope
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.testing.AuthenticatedScenario
 import tv.telvy.data.youtube.testing.AuthenticatedYouTubeContract
 
@@ -18,6 +19,9 @@ class InnerTubeContractTest : AuthenticatedYouTubeContract() {
 
     private var test = ""
     private var env: InnerTubeEnv? = null
+
+    override fun removalOfAnotherAccount(): HistoryRemoval =
+        HistoryRemovals.encode("another-account", scenario.videoId, "synthFeedbackOther")
 
     override fun onContractTest(name: String) {
         test = name
@@ -46,7 +50,7 @@ class InnerTubeContractTest : AuthenticatedYouTubeContract() {
     override fun afterContractTest(name: String) {
         val env = checkNotNull(env)
         env.assertNoUnexpectedRequests()
-        if (name == "signedOut" || name == "malformedToken") {
+        if (name == "signedOut" || name == "malformedToken" || name == "otherAccountRemoval") {
             check(
                 env.innerTube.isEmpty()
             ) { "requests sent for $name" }

@@ -3,6 +3,7 @@ package tv.telvy.data.youtube.innertube
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -22,9 +23,11 @@ import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.api.HomeFeed
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
@@ -94,8 +97,20 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
     override suspend fun sectionItems(page: PageToken): AppResult<Page<FeedEntry>> =
         browse(browseId = null, TokenKind.Section, page, parse = TvParser::sectionEntries)
 
-    override suspend fun history(page: PageToken?): AppResult<Page<FeedEntry>> =
-        browse(BROWSE_HISTORY, TokenKind.History, page, parse = TvParser::entries)
+    /** Only here are removal tokens accepted and wrapped (continue-watching §3.2). */
+    override suspend fun history(page: PageToken?): AppResult<Page<FeedEntry>> = call(Endpoint.Browse.path) {
+        browseRaw(BROWSE_HISTORY, TokenKind.History, page, parse = TvParser::historyEntries).flatMap { raw ->
+            val items = raw.items.map { withRemoval(it) }
+            progressMemo.remember(accountId, items)
+            AppResult.Success(Page(items, PageTokens.encode(accountId, TokenKind.History, raw.continuation)))
+        }
+    }
+
+    private fun AccountScope.withRemoval(raw: RawHistoryEntry): FeedEntry {
+        val item = raw.entry.item as? ContentItem.VideoItem ?: return raw.entry
+        val token = raw.removalToken ?: return raw.entry
+        return raw.entry.copy(removal = HistoryRemovals.encode(accountId, item.video.id, token))
+    }
 
     override suspend fun subscribedChannels(page: PageToken?): AppResult<Page<Channel>> =
         browse(BROWSE_CHANNELS, TokenKind.Channels, page, parse = TvParser::channels)
@@ -203,6 +218,33 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
             AppResult.Success(session)
         }
     }
+
+    override suspend fun removeFromHistory(video: VideoId, removal: HistoryRemoval): AppResult<Unit> {
+        // The removal is validated against the account snapshotted here, and the request is pinned to it.
+        val accountId = accounts.activeAccountId() ?: return notSignedIn()
+        val token = when (val decoded = HistoryRemovals.decode(removal, accountId, video)) {
+            is HistoryRemovals.Decoded.Ok -> decoded.token
+            HistoryRemovals.Decoded.Malformed, HistoryRemovals.Decoded.OtherVideo ->
+                return AppResult.Failure(AppError.Parsing("feedback: invalid removal"))
+            HistoryRemovals.Decoded.OtherAccount -> return notSignedIn()
+            HistoryRemovals.Decoded.InvalidToken ->
+                return AppResult.Failure(AppError.Security("feedback: invalid removal"))
+        }
+        return mutation(
+            Endpoint.Feedback,
+            lockKey = { listOf("history", it, video.value) },
+            pinnedAccount = accountId,
+            check = ::isProcessed,
+            notApplied = { AppError.Unknown("$it: not processed") },
+        ) {
+            putJsonArray("feedbackTokens") { add(JsonPrimitive(token)) }
+            put("isFeedbackTokenUnencrypted", false)
+            put("shouldMerge", false)
+        }.also { if (it is AppResult.Success) progressMemo.forget(accountId, video) }
+    }
+
+    private fun isProcessed(root: JsonObject): Boolean = (root["feedbackResponses"] as? JsonArray).orEmpty()
+        .any { it.bool("isProcessed") == true }
 
     // ---- Internals
 
@@ -350,23 +392,26 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
      * A mutation, serialised per [lockKey] (computed from the account) and never retried automatically. Success
      * needs a 2xx body without an `error` object that also passes [check].
      */
+    @Suppress("LongParameterList")
     private suspend fun mutation(
         endpoint: Endpoint,
         lockKey: (accountId: String) -> Any,
+        pinnedAccount: String? = null,
         check: (JsonObject) -> Boolean = { true },
+        notApplied: (name: String) -> AppError = { AppError.Parsing("$it: not applied") },
         payload: JsonObjectBuilder.() -> Unit,
     ): AppResult<Unit> {
         // The account snapshot and the queue position are taken in the caller's context, before switching to
         // dispatchers.io: on a multi-threaded io pool, two calls launched in order could otherwise reach the lock in
         // either order.
-        val accountId = accounts.activeAccountId() ?: return notSignedIn()
+        val accountId = pinnedAccount ?: accounts.activeAccountId() ?: return notSignedIn()
         return locks.withLock(lockKey(accountId)) {
             call(endpoint.path, pinnedAccount = accountId) {
                 post(endpoint, body(extra = payload)).flatMap { root ->
                     if (check(root)) {
                         AppResult.Success(Unit)
                     } else {
-                        AppResult.Failure(AppError.Parsing("${endpoint.path}: not applied"))
+                        AppResult.Failure(notApplied(endpoint.path))
                     }
                 }
             }

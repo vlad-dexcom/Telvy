@@ -42,6 +42,40 @@ def video_tile(n, title, channel=CH1, channel_name="Synthetic Channel One", dura
             "text": text("Go to channel"), "navigationEndpoint": {"browseEndpoint": {"browseId": channel}}}}]}}
     return {"tileRenderer": tile}
 
+def feedback_item(token, icon=None, hide=True, label="Remove from watch history"):
+    """A menu entry with a feedback token (continue-watching §3.2). The real TV FEhistory entry has no icon."""
+    fe = {"feedbackToken": token, "actions": [{"clickTrackingParams": "SCRUBBED", "openPopupAction": {"popup": {
+        "overlayMessageRenderer": {"title": {"runs": [{"text": "Removed from watch history"}]}}}, "popupType": "TOAST"}}]}
+    if hide:
+        fe["uiActions"] = {"hideEnclosingContainer": True}
+    item = {"text": {"runs": [{"text": label}]},
+            "serviceEndpoint": {"clickTrackingParams": "SCRUBBED", "feedbackEndpoint": fe}, "trackingParams": "SCRUBBED"}
+    if icon:
+        item["icon"] = {"iconType": icon}
+    return {"menuServiceItemRenderer": item}
+
+def watch_later_item(n):
+    return {"menuServiceItemRenderer": {"text": {"runs": [{"text": "Save to Watch later"}]}, "serviceEndpoint": {
+        "clickTrackingParams": "SCRUBBED", "playlistEditEndpoint": {"playlistId": "WL", "actions": [
+            {"addedVideoId": v(n), "action": "ACTION_ADD_VIDEO"}]}}, "trackingParams": "SCRUBBED"}}
+
+def with_menu(t, items):
+    """The SmartTube-documented `menu` shape."""
+    t["tileRenderer"]["menu"] = {"menuRenderer": {"items": items}}
+    return t
+
+def with_long_press(t, items):
+    """The shape of the real TV FEhistory (2026): the menu of `onLongPressCommand`."""
+    t["tileRenderer"]["onLongPressCommand"] = {"clickTrackingParams": "SCRUBBED",
+                                               "showMenuCommand": {"menu": {"menuRenderer": {"items": items}}}}
+    return t
+
+def history_tile(n, title, **kw):
+    """A real-shaped history tile: watch entry, remove-from-history (no icon), Watch later."""
+    return with_long_press(video_tile(n, title, **kw), [
+        {"menuNavigationItemRenderer": {"text": text("Play"), "navigationEndpoint": {"watchEndpoint": {"videoId": v(n)}}}},
+        feedback_item("synthFeedback%03dReal" % n), watch_later_item(n)])
+
 def playlist_tile(pid, title, count):
     return {"tileRenderer": {"contentId": pid, "contentType": "TILE_CONTENT_TYPE_PLAYLIST",
         "header": {"tileHeaderRenderer": {"thumbnail": thumbs(url="https://i.ytimg.com/vi/%s/hqdefault.jpg" % v(1)),
@@ -77,7 +111,7 @@ def ex(endpoint, key, body, status=200, method="POST"):
 S = {}
 S["subscriptions"] = [
     ex("browse", "FEsubscriptions", browse({"sectionListRenderer": {"contents": [
-        shelf("Today", [video_tile(1, "Synthetic video one"), video_tile(2, "Synthetic video two", duration="1:02:03")],
+        shelf("Today", [history_tile(1, "Synthetic video one"), video_tile(2, "Synthetic video two", duration="1:02:03")],
               "4qmFsgSyntheticShelfToday"),
         shelf("Yesterday", [
             video_tile(3, "Synthetic video three", channel=CH2, channel_name="Synthetic Channel Two", channel_in_menu=True,
@@ -111,8 +145,31 @@ S["history"] = [
         video_tile(2, "Synthetic video two", resume=150),
         video_tile(3, "Synthetic video three"),
         video_tile(4, "Synthetic video four", resume=-5),
-    ]}})),
+        # continue-watching §3.2 / AC-1: where the remove-from-history token is and when it is accepted.
+        with_long_press(with_menu(video_tile(11, "Synthetic history eleven", resume=40),
+                                  [feedback_item("synthFeedback011Menu", icon="DELETE")]),
+                        [feedback_item("synthFeedback011Menu", icon="DELETE")]),
+        with_long_press(video_tile(12, "Synthetic history twelve"),
+                        [feedback_item("synthFeedback012Press", icon="REMOVE")]),
+        history_tile(13, "Synthetic history thirteen", resume=30),
+        with_long_press(with_menu(video_tile(14, "Synthetic history fourteen"),
+                                  [feedback_item("synthFeedback014First", icon="DELETE")]),
+                        [feedback_item("synthFeedback014Second")]),
+        with_long_press(video_tile(15, "Synthetic history fifteen"),
+                        [feedback_item("synthFeedback015NotInterested", icon="NOT_INTERESTED", label="Not interested")]),
+        with_long_press(video_tile(16, "Synthetic history sixteen"), [feedback_item("synthFeedback016/bad token")]),
+        with_long_press(video_tile(17, "Synthetic history seventeen"),
+                        [feedback_item("synthFeedback017NoHide", hide=False), watch_later_item(17)]),
+    ], "continuations": cont("4qmFsgSyntheticHistoryPage2")}})),
 ]
+S["history-continuation"] = [
+    ex("browse", "4qmFsgSyntheticHistoryPage2", continuation("gridContinuation", {"items": [
+        history_tile(18, "Synthetic history eighteen", resume=20)]})),
+]
+S["history-remove"] = [ex("feedback", "", dict(RC, feedbackResponses=[{"isProcessed": True}]))]
+S["history-remove-unprocessed"] = [ex("feedback", "", dict(RC, feedbackResponses=[{"isProcessed": False}]))]
+S["history-remove-error"] = [ex("feedback", "", {"error": {"code": 400, "message": "Request contains an invalid argument.",
+                                                           "status": "INVALID_ARGUMENT"}})]
 S["channels"] = [
     ex("browse", "FEchannels", browse({"gridRenderer": {"items": [
         channel_tile(CH1, "Synthetic Channel One", avatar="https://yt3.ggpht.com/synthetic-one=s176"),
@@ -136,7 +193,7 @@ S["playlist-private"] = [
     ex("browse", "4qmFsgSyntheticPrivPage2", dict(RC, onResponseReceivedActions=[{"appendContinuationItemsAction": {
         "continuationItems": [video_tile(3, "Synthetic video three"), video_tile(4, "Synthetic video four")]}}])),
 ]
-S["playlist-wl"] = [ex("browse", "VLWL", plist("WL", [video_tile(1, "Synthetic video one", resume=30), video_tile(5, "Synthetic video five")]))]
+S["playlist-wl"] = [ex("browse", "VLWL", plist("WL", [history_tile(1, "Synthetic video one", resume=30), video_tile(5, "Synthetic video five")]))]
 S["playlist-ll"] = [ex("browse", "VLLL", plist("LL", [video_tile(2, "Synthetic video two")]))]
 S["save-targets"] = [ex("playlist/get_add_to_playlist", v(1), dict(RC, contents=[{"addToPlaylistRenderer": {"playlists": [
     {"playlistAddToOptionRenderer": {"playlistId": "WL", "title": text("Watch later"), "containsSelectedVideos": "ALL", "privacy": "PRIVATE"}},
@@ -204,6 +261,7 @@ def home_video(n, title, channel=CH3, channel_name="Synthetic Channel Three", **
     t = video_tile(n, title, channel=None, channel_name=channel_name, **kw)
     t["tileRenderer"]["onLongPressCommand"] = {"showMenuCommand": {"menu": {"menuRenderer": {"items": [
         {"menuServiceItemRenderer": {"text": text("Not interested"), "trackingParams": "SCRUBBED"}},
+        feedback_item("synthFeedbackHome%03d" % n, label="Remove"),
         {"menuNavigationItemRenderer": {"text": text("Go to channel"),
                                         "navigationEndpoint": {"browseEndpoint": {"browseId": channel}}}}]}}}}
     return t

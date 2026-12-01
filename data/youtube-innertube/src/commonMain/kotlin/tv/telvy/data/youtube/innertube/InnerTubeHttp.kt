@@ -102,4 +102,5 @@ internal enum class Endpoint(val path: String, val isRead: Boolean) {
     RemoveLike("like/removelike", isRead = false),
     Subscribe("subscription/subscribe", isRead = false),
     Unsubscribe("subscription/unsubscribe", isRead = false),
+    Feedback("feedback", isRead = false),
 }

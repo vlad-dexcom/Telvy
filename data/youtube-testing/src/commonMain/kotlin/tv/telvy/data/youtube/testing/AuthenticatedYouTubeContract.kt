@@ -13,6 +13,7 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
+import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
@@ -60,6 +61,12 @@ public abstract class AuthenticatedYouTubeContract {
 
     protected open val timeout: Duration = 1.minutes
 
+    /**
+     * A [HistoryRemoval] of [scenario]'s video produced for another account than the signed-in one, or null when the
+     * implementation cannot produce one (then [removalOfAnotherAccountIsRefused] checks nothing).
+     */
+    protected open fun removalOfAnotherAccount(): HistoryRemoval? = null
+
     private fun signedIn(name: String, body: suspend (AuthenticatedYouTube) -> Unit): TestResult =
         runTest(timeout = timeout) {
             onContractTest(name)
@@ -90,12 +97,21 @@ public abstract class AuthenticatedYouTubeContract {
             youtube.homeFeed(),
             youtube.homeFeed(HomeTopic.Music),
             youtube.homeFeedPage(PageToken("not-a-token")),
+            youtube.removeFromHistory(video, HistoryRemoval("not-a-removal")),
         )
         results.forEach { result ->
             val error = assertIs<AppResult.Failure>(result).error
             assertEquals(AuthRequiredReason.NotSignedIn, assertIs<AppError.AuthRequired>(error).reason)
         }
         afterContractTest("signedOut")
+    }
+
+    /** continue-watching §3.2: a removal produced for another account is refused before any request. */
+    @Test
+    public fun removalOfAnotherAccountIsRefused(): TestResult = signedIn("otherAccountRemoval") { youtube ->
+        val removal = removalOfAnotherAccount() ?: return@signedIn
+        val error = assertIs<AppResult.Failure>(youtube.removeFromHistory(scenario.videoId, removal)).error
+        assertEquals(AuthRequiredReason.NotSignedIn, assertIs<AppError.AuthRequired>(error).reason)
     }
 
     @Test

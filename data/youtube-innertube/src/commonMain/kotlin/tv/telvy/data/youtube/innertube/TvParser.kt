@@ -24,6 +24,11 @@ import kotlin.time.Duration.Companion.seconds
 /** One page of a response before its continuation is wrapped into an account-bound page token. */
 internal data class RawPage<T>(val items: List<T>, val continuation: String?)
 
+/** A `history()` item with its raw remove-from-history token (continue-watching §3.2); never logged. */
+internal class RawHistoryEntry(val entry: FeedEntry, val removalToken: String?) {
+    override fun toString(): String = "RawHistoryEntry(removal=${removalToken != null})"
+}
+
 internal data class RawSection(val title: String?, val items: List<FeedEntry>, val continuation: String?)
 
 internal data class RawChip(val title: String, val continuation: String)
@@ -95,6 +100,14 @@ internal object TvParser {
     /** Flat feeds (subscriptions, history, playlist contents): every tile, page continuation of the outer list. */
     fun entries(body: JsonElement): RawPage<FeedEntry> =
         RawPage(tiles(body).mapNotNull(::entry), continuation(body, flatContainers))
+
+    /** History pages (`FEhistory`, initial and continuation): [entries] plus each video's removal token. */
+    fun historyEntries(body: JsonElement): RawPage<RawHistoryEntry> = RawPage(
+        tiles(body).mapNotNull { tile ->
+            entry(tile)?.let { RawHistoryEntry(it, if (it.item is ContentItem.VideoItem) removalToken(tile) else null) }
+        },
+        continuation(body, flatContainers),
+    )
 
     /** Continuation of one recommendation shelf. */
     fun sectionEntries(body: JsonElement): RawPage<FeedEntry> =
@@ -332,6 +345,34 @@ internal object TvParser {
         return ChannelRef(fromMenu, lineTexts(tile).firstOrNull().orEmpty())
     }
 
+    /**
+     * The tile's remove-from-history token (continue-watching §3.2): the feedback tokens of the menu items identified
+     * as the remove action, in `menu`, then in `onLongPressCommand`. Exactly one distinct valid token, else null (fails
+     * closed: a wrong token must never be sent). Logs name the renderer type only.
+     */
+    @Suppress("ReturnCount")
+    private fun removalToken(tile: JsonObject): String? {
+        val items = tile.obj("menu").obj("menuRenderer").arr("items").orEmpty() +
+            tile.obj("onLongPressCommand").obj("showMenuCommand").obj("menu").obj("menuRenderer").arr("items").orEmpty()
+        val tokens = items.mapNotNull { it.obj("menuServiceItemRenderer") }.mapNotNull { item ->
+            val feedback = item.obj("serviceEndpoint").obj("feedbackEndpoint") ?: return@mapNotNull null
+            val icon = item.obj("icon").str("iconType")
+            val identified = if (icon != null) {
+                icon in HistoryRemovalIcons
+            } else {
+                feedback.obj("uiActions").bool("hideEnclosingContainer") == true
+            }
+            if (identified) feedback.str("feedbackToken") else null
+        }.distinct()
+        if (tokens.size != 1) {
+            if (tokens.size > 1) Log.d(TAG) { "No history removal for $TILE: ${tokens.size} candidates" }
+            return null
+        }
+        return tokens.single().takeIf(HistoryRemovals::isValidToken).also {
+            if (it == null) Log.d(TAG) { "No history removal for $TILE: invalid token" }
+        }
+    }
+
     private fun progress(overlay: JsonObject, position: Duration?): WatchProgress? {
         val percent = overlay.number("percentDurationWatched") ?: return null
         return WatchProgress((percent / PERCENT).toFloat().coerceIn(0f, 1f), position)
@@ -386,6 +427,13 @@ internal object TvParser {
     }
 
     const val WATCH_LATER = "WL"
+
+    /**
+     * Icons of the remove-from-history menu entry (continue-watching §3.2, §7 decision 10); updated only from recorded
+     * responses. The real TV `FEhistory` entry has no icon: then the entry counts only when its feedback endpoint
+     * hides the item (`uiActions.hideEnclosingContainer`).
+     */
+    val HistoryRemovalIcons: Set<String> = setOf("DELETE", "REMOVE")
     private const val PERCENT = 100.0
     private const val MINUTES_SECONDS = 2
     private const val HOURS_MINUTES_SECONDS = 3

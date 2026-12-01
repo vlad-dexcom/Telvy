@@ -2,6 +2,7 @@ package tv.telvy.data.youtube.innertube
 
 import tv.telvy.core.network.HttpLogLevel
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Rating
 import java.io.File
@@ -17,13 +18,14 @@ class PrivacyTest {
         it.isFile && it.name.endsWith(".json.gz")
     }.toList()
 
-    /** Continuation strings, titles and channel names of every fixture. */
+    /** Continuation strings, feedback tokens, titles and channel names of every fixture. */
     private fun fixtureSecrets(): Set<String> {
         val bodies = fixtureFiles.map { FixtureFormat.read(it).body }
         val continuations = bodies.flatMap { body ->
-            Regex(""""(?:continuation|token)":"([^"]+)"""").findAll(body).map { it.groupValues[1] }.toList()
+            Regex(""""(?:continuation|token|feedbackToken)"\s*:\s*"([^"]+)"""").findAll(body).map { it.groupValues[1] }.toList()
         }
         val title = Regex("Synthetic [A-Za-z]+ [A-Za-z]+")
+        check(continuations.any { it.startsWith("synthFeedback") }) { "feedback tokens not scanned" }
         val titles = bodies.flatMap { body -> title.findAll(body).map { it.value }.toList() }
         return (continuations + titles).toSet()
     }
@@ -33,7 +35,7 @@ class PrivacyTest {
         signIn("a")
         load("recommendations")
         load("subscriptions")
-        load("history", "playlists", "playlist-private", "save-targets", "video-state", "actions", "player")
+        load("history", "history-remove", "playlists", "playlist-private", "save-targets", "video-state", "actions", "player")
         val youtube = youtube()
         exerciseEverything(youtube)
         // Failures and refreshes are logged too.
@@ -82,7 +84,9 @@ class PrivacyTest {
 
     @Test
     fun ac9HomeFixturesAreSyntheticAndCoveredByTheScan() {
-        val home = listOf("home-2025", "home-chips", "home-nav", "home-topics", "home-2026", "home-unknown-tiles")
+        // continue-watching AC-6: the history-removal fixtures too.
+        val home = listOf("home-2025", "home-chips", "home-nav", "home-topics", "home-2026", "home-unknown-tiles") +
+            listOf("history", "history-continuation", "history-remove", "history-remove-unprocessed", "history-remove-error")
         val generator = File("tools/generate_synthetic_fixtures.py").readText()
         home.forEach { scenario ->
             assertTrue("S[\"$scenario\"]" in generator, "$scenario is not generated")
@@ -99,7 +103,8 @@ class PrivacyTest {
         youtube.sectionItems(recommendations.items.first().next!!).success()
         var page = youtube.subscriptionsFeed().success()
         while (page.next != null) page = youtube.subscriptionsFeed(page.next).success()
-        youtube.history().success()
+        val removable = youtube.history().success().items.first { it.removal != null }
+        youtube.removeFromHistory((removable.item as ContentItem.VideoItem).video.id, removable.removal!!).success()
         youtube.myPlaylists().success()
         val entries = youtube.playlistEntries(Synthetic.privatePlaylist).success()
         youtube.playlistEntries(Synthetic.privatePlaylist, entries.next).success()
