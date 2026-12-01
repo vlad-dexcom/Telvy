@@ -189,8 +189,9 @@ Design: cards-and-rows-restyle §3.3 R6.
   Refresh have their own), and a row's `LazyListState` (`rememberContentRowState`) prefetches as many nested cards
   as fit the window (`RowsPerformanceTest`).
 - **AC-31** TA1, measured state of §3.3: rowsfast jank ≤ 6%, rows ≤ 4%. Other scenarios do not regress by more than
-  1 point. Until the TA1 may be used again (user, 2026-12-01), PR 3 reports the same scenarios before/after on a TV
-  emulator; the TA1 table follows.
+  1 point. Measured once before the release, all scenarios, with the user's permission (§7 decision 8). PR 3 itself
+  gives a rough emulator check of the scenarios on the changed paths (cold, focus, focusfast, rows, rowsfast): no
+  regression beyond ~3 points of jank or ~3 ms of p90, in rounds interleaved with `main`.
 - **AC-32** Re-created but equal rows and cards do not recompose. Home rebuilds every row on each feed update;
   `PersonalRow`, `HomeSection` and `ContinueWatchingRow` are `@Immutable`, `RowContext` is a `@Stable` data class,
   Home's callbacks are remembered, and `compose-stability.conf` (applied by `telvy.compose`) declares the immutable
@@ -246,3 +247,7 @@ above. PR 2 follows PR 1, and PR 3 follows PR 2, each rebased onto `main` after 
    removes the clean 4 Hz progress-tick frames (≈ 35% of the scenario's frames) from the denominator. The remaining
    janky frames are the visible focus-move animation and the show/hide frames drawn over 4K video (GPU
    back-pressure); removing them would change the look.
+8. **Perf gates** (user, 2026-12-01). A PR measures only changes to hot rendering paths. On a TV emulator this is a
+   rough check: no big regression (within ~3 points of jank and ~3 ms of p90), measured in rounds interleaved with
+   `main`. The precise TA1 measurement of all scenarios happens once before a release, only with the user's
+   permission.
