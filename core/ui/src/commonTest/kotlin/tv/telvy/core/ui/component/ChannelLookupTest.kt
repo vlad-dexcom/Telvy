@@ -20,6 +20,7 @@ import tv.telvy.core.testing.Fixtures
 import tv.telvy.core.testing.RecordingLogSink
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -64,6 +65,12 @@ class ChannelLookupTest {
     private fun withChannel(video: Video, id: ChannelId?): Video = video.copy(channel = ChannelRef(id, "x"))
 
     private fun TestScope.lookup(details: Details) = ChannelLookup(backgroundScope, details::call)
+
+    /** Every test logs into a recording sink (android.util.Log is not available in host tests). */
+    @BeforeTest
+    fun installSink() {
+        Log.sink = RecordingLogSink()
+    }
 
     @AfterTest
     fun restoreLog() {

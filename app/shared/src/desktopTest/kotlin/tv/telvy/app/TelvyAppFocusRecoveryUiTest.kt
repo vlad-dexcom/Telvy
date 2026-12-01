@@ -33,6 +33,7 @@ import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.ChannelRef
 import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
+import tv.telvy.core.navigation.ChannelRoute
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.VideoRoute
 import tv.telvy.data.auth.AuthRepository
@@ -94,6 +95,11 @@ class TelvyAppFocusRecoveryUiTest : TelvyAppUiTest() {
                     composable<PlayerRoute> {
                         val focus = remember { FocusRequester() }
                         Box(Modifier.fillMaxSize().initialFocus(focus).focusable()) { BasicText("player") }
+                    }
+                    // Home's item menu opens the channel (video-card-menu): a destination with its own initial focus.
+                    composable<ChannelRoute> {
+                        val focus = remember { FocusRequester() }
+                        Box(Modifier.fillMaxSize().initialFocus(focus).focusable()) { BasicText("channel") }
                     }
                     // A detail destination that focuses nothing by itself: FallbackFocus gives the app root focus.
                     composable<VideoRoute> {
