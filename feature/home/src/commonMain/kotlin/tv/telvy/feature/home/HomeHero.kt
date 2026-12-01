@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -50,7 +51,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -58,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -110,6 +116,7 @@ import kotlin.math.min
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.ui.relocation.bringIntoView as bringIntoViewOfParent
 
 /** Hero geometry, scrim and backdrop constants (tv-home-hero §3.3). */
 internal object HeroDefaults {
@@ -267,7 +274,7 @@ internal fun HomeHero(
     }
     val playDescription = stringResource(Res.string.home_hero_play_description, title)
     val detailsDescription = stringResource(Res.string.home_hero_details_description, title)
-    Box(modifier.fillMaxWidth().height(ui.height).testTag(HomeTags.HERO)) {
+    Box(modifier.fillMaxWidth().height(ui.height).revealWhole().testTag(HomeTags.HERO)) {
         Box(
             Modifier.align(Alignment.BottomStart)
                 .padding(start = spacing.xl, bottom = spacing.m)
@@ -652,3 +659,27 @@ private fun Size.isUnspecifiedOrEmpty(): Boolean = this == Size.Unspecified || w
 internal const val HeroKey = "tv.telvy.feature.home:hero"
 private const val PlayKey = "tv.telvy.feature.home:hero:play"
 private const val DetailsKey = "tv.telvy.feature.home:hero:details"
+
+/**
+ * Turns every bring-into-view request from inside the hero (a focused button) into one for the whole hero, so the
+ * list shows the hero entirely; Android TV's default pivot `BringIntoViewSpec` would otherwise scroll a button to
+ * 30 % of the viewport and cut off the title above it.
+ */
+private fun Modifier.revealWhole(): Modifier = this then RevealWholeElement
+
+private data object RevealWholeElement : ModifierNodeElement<RevealWholeNode>() {
+    override fun create(): RevealWholeNode = RevealWholeNode()
+
+    override fun update(node: RevealWholeNode): Unit = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "revealWhole"
+    }
+}
+
+private class RevealWholeNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        val own = requireLayoutCoordinates()
+        bringIntoViewOfParent { if (own.isAttached) Rect(Offset.Zero, own.size.toSize()) else null }
+    }
+}

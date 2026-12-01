@@ -581,8 +581,10 @@ Decisions taken while implementing, within the spec; none adds public API beyond
    a programmatic request) goes to the last focused hero button group or card, else to Play, through
    `focusProperties { onEnter }` on Home's root group; `focusRestorer` is not used there because it also redirects
    programmatic restores. Up from a first-row card goes to the buttons group (restoring the last focused button);
-   if the hero is scrolled out of composition, the list's beyond-bounds search composes it. Focusing a hero button
-   scrolls the hero back to offset 0 after the button's own bring-into-view.
+   if the hero is scrolled out of composition, the list's beyond-bounds search composes it. A bring-into-view request
+   from a hero button is widened to the whole hero (Android TV's default pivot `BringIntoViewSpec` would otherwise
+   place the button at 30 % of the viewport and cut the title off), and the hero is scrolled back to offset 0 once
+   that scroll ends.
 7. **Initial focus flag.** One saveable `initialFocusDone` for the whole Home (set when anything on Home gains
    focus), so a chip change no longer moves focus to the new feed's first card.
 8. **AC-20a** runs against the merged navigation-restyle (#64): Left from Play lands on the selected Home item with

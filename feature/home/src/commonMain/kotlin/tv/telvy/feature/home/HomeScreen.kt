@@ -264,6 +264,11 @@ private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listSt
             HeroPlaceholder(ui.height, positioned)
         } else {
             val playInitial = remember { FocusRequester() }
+            if (focus.playInitial) {
+                // Rows laid out before the hero arrived keep their scroll anchor, which would leave the hero (inserted
+                // above them) partly scrolled away; the first featured video starts with Home at its top.
+                LaunchedEffect(Unit) { listState.scrollToItem(0) }
+            }
             HomeHero(
                 ui = ui,
                 hero = hero,
@@ -275,15 +280,13 @@ private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listSt
                 },
                 onButtonsFocused = {
                     focus.entry.target = ui.buttons
-                    // Up from the first row: the whole hero comes back into view (offset 0).
-                    val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == HeroKey }
-                    if (info == null || info.offset < 0) {
-                        scope.launch {
-                            // After the focused button's own bring-into-view scroll, which would cancel this one.
-                            withFrameNanos { }
-                            snapshotFlow { listState.isScrollInProgress }.first { !it }
-                            listState.animateScrollToItem(index)
-                        }
+                    // Up from the first row (or a TV pivot bring-into-view of the button, Android TV's default
+                    // BringIntoViewSpec): once that scroll ends, the whole hero comes back into view (offset 0).
+                    scope.launch {
+                        withFrameNanos { }
+                        snapshotFlow { listState.isScrollInProgress }.first { !it }
+                        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == HeroKey }
+                        if (info == null || info.offset < 0) listState.animateScrollToItem(index)
                     }
                 },
                 modifier = positioned,

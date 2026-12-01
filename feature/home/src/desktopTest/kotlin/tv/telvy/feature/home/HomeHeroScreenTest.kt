@@ -325,6 +325,40 @@ class HomeHeroScreenTest {
         assertEquals(emptyList(), opened)
     }
 
+    /**
+     * AC-9 (Android TV): under a pivot BringIntoViewSpec (Android TV's default puts a focused element at 30 % of the
+     * viewport) focusing Play, initially and with Up from the first row, shows the whole hero at the list's top.
+     */
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    @Test
+    fun ac9HeroStaysWholeUnderATvPivotSpec() = runComposeUiTest {
+        val pivot = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                offset - containerSize * 0.3f
+        }
+        val viewModel = HomeViewModel(source, auth = { TestAuthRepository() }, youtube = { error("guest") })
+        setContent {
+            Box(Modifier.requiredSize(960.dp, 540.dp)) {
+                TelvyRoot(deviceType = DeviceType.Tv) {
+                    CompositionLocalProvider(
+                        LocalHeroImageLoader provides images.loader,
+                        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot,
+                    ) {
+                        HomeScreen(viewModel, onOpenVideo = {}, onOpenChannel = {}, onOpenPlaylist = {}, onSignIn = {})
+                    }
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { exists(HomeTags.HERO_PLAY) }
+        waitForIdle()
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
+        assertEquals(bounds(HomeTags.LIST).top, bounds(HomeTags.HERO).top)
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        onNodeWithTag(HomeTags.HERO_PLAY).assertIsFocused()
+        assertEquals(bounds(HomeTags.LIST).top, bounds(HomeTags.HERO).top)
+    }
+
     /** AC-9 (personal): Up from Play reaches a chip. */
     @Test
     fun ac9UpFromPlayReachesTheChips() = runComposeUiTest {
