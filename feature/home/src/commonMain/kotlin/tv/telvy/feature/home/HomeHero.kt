@@ -504,7 +504,9 @@ private fun BackdropImages(
     motion: TelvyMotion,
 ) {
     val context = LocalPlatformContext.current
-    val loader = LocalHeroImageLoader.current ?: SingletonImageLoader.get(context)
+    // Resolved on the first real request only: the app installs the singleton factory before any image loads.
+    val provided = LocalHeroImageLoader.current
+    val loader = remember(context, provided) { lazy { provided ?: SingletonImageLoader.get(context) } }
     val branding = LocalVideoBranding.current
     val layers = remember { Layers() }
     LaunchedEffect(layers, followsFocus, targetPx) {
@@ -547,7 +549,7 @@ private fun BackdropImages(
 /** Requests backdrop-size images: `bestFor(min(width, 1280))`, at most 1280 × 720 (§3.3.3 size cap). */
 private class BackdropSource(
     private val context: PlatformContext,
-    private val loader: ImageLoader,
+    private val loader: Lazy<ImageLoader>,
     private val branding: tv.telvy.core.ui.VideoBrandingProvider,
     private val targetPx: Int,
 ) {
@@ -557,13 +559,13 @@ private class BackdropSource(
         val sources = if (branded != null) listOf(listOf(branded), video.thumbnails) else listOf(video.thumbnails)
         sources.forEach { thumbnails ->
             val thumbnail = thumbnails.bestFor(targetPx) ?: return@forEach
-            val result = loader.execute(request(thumbnail))
+            val result = loader.value.execute(request(thumbnail))
             if (result is SuccessResult) return result.image.asPainter(context)
         }
         return null
     }
 
-    fun prefetch(video: Video): Disposable? = video.thumbnails.bestFor(targetPx)?.let { loader.enqueue(request(it)) }
+    fun prefetch(video: Video): Disposable? = video.thumbnails.bestFor(targetPx)?.let { loader.value.enqueue(request(it)) }
 
     private fun request(thumbnail: Thumbnail): ImageRequest = ImageRequest.Builder(context)
         .data(thumbnail.url)
