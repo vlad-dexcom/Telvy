@@ -6,7 +6,7 @@ Status: **accepted**. The user accepted all proposals; decisions are in §7. The
 `AC-n` IDs below (as `designsystem-v2 AC-n`) in test names or KDoc and in their descriptions.
 *Amended (user, 2026-12-01): "давай попробуем вариант 1"* — a cheap **focus glow** (radial gradient drawn behind
 focused cards, TV only) is added as §3.7.1, PR-D3 and AC-31…AC-41; it reverses the "no glow anywhere" decision of
-§7 Q6. Open questions on the glow are in §7.1.
+§7 Q6. Its decisions are in §7.1.
 
 Modules: `:core:designsystem`, `:core:resources` (fonts), `:tools:detekt-rules` (two rules), and minimal call-site
 changes in `:core:ui`, `:feature:player-ui`, `:feature:settings`, `:feature:auth` tests and `:app:shared` (§8).
@@ -498,7 +498,7 @@ a semantic role, so a light theme supplies its own value through `ThemeVariant`)
   fill hides the glow's inner part; content is never tinted. The glow is decorative; the ring stays the normative
   indicator (§3.2.3 glow amendment).
 - **G4 Colour**: exactly `colors.focusGlow` (hue of the brand accent), not derived from the thumbnail (the guide
-  allows "image" colour; rejected: palette extraction per focus = CPU work and allocation, §7.1 Q-G5).
+  allows "image" colour; rejected: palette extraction per focus = CPU work and allocation, §7.1 G-5).
 
 **Which elements** (recommendation following the guide, which shows glow on cards and ring/colour on buttons and
 chips): only **`TelvyCard`** passes `glow = true` — i.e. `VideoCard`, `ChannelCard`, `PlaylistCard` and the TV "All"
@@ -508,7 +508,7 @@ are packed closer than `FocusGlowBleed`, or sit over video. Features using `focu
 
 **Mode.** The glow is drawn only while focused **and** `LocalInputMode == Remote` **and**
 `LocalAdaptiveInfo.deviceType == Tv`. Never in Touch or Mouse mode; not on phone or desktop even with a keyboard
-(Remote mode there keeps the §3.7 ring; phone's 12dp gutter is smaller than `FocusGlowBleed`; §7.1 Q-G3).
+(Remote mode there keeps the §3.7 ring; phone's 12dp gutter is smaller than `FocusGlowBleed`; §7.1 G-3).
 
 **Animation.** Glow alpha = `peak × progress`, using the **same** `progress` `Animatable` as the ring and scale
 (§3.6 M2–M4: `fastMillis` + `standard`, retargeted, snapped when `motion.reduced`). No separate animation, no delay,
@@ -676,8 +676,8 @@ element on every side.
 
 **PR-D3 — focus glow (amendment, §3.7.1)**
 
-31. **AC-31** Glow token and contrast: `telvyColors(Dark).focusGlow` = `#FF5722` at alpha 0.35 and
-    `TelvyStrokes().focusGlow` = 20dp; for each glow backdrop (`background`, `surfaceLow`, `surface`)
+31. **AC-31** Glow token and contrast: `telvyColors(Dark).focusGlow` = `#FF5722` at the shipped alpha (0.35, or the
+    value tuned per §7.1 G-1) and `TelvyStrokes().focusGlow` = 20dp; for each glow backdrop (`background`, `surfaceLow`, `surface`)
     contrast(`focusRing`, backdrop ⊕ `focusGlow`) ≥ 3 (unit test with the AC-2 helper, run for every `ThemeVariant`);
     the AC-4 synthetic-palette test also changes `focusGlow` and sees it in a focused card's glow pixels (no hard-coded
     glow colour).
@@ -774,7 +774,7 @@ All proposals below were accepted by the user.
    and large tiles never overflow `FocusBleed`; call sites passing explicit scales (`1.02f`, `1f`) keep them.
 6. **Glow on phone/desktop?** — *Decided: no glow anywhere.* Focus is not drawn for mouse/touch, and Remote mode on
    desktop (keyboard) should look like TV. *Amended (user, 2026-12-01, "давай попробуем вариант 1"):* focused cards on
-   **TV** get a cheap radial-gradient glow (§3.7.1, PR-D3); phone and desktop still have no glow (§7.1 Q-G3).
+   **TV** get a cheap radial-gradient glow (§3.7.1, PR-D3); phone and desktop still have no glow (§7.1 G-3).
 7. **Reduced motion on Desktop?** — *Decided: not detected (false)*; there is no portable JVM API. Android uses
    `ANIMATOR_DURATION_SCALE`. A settings toggle can feed `TelvyMotion.reduced` later.
 8. **Third accent (cyan) for links/channel names?** — *Decided: no.* Two accents with distinct meaning (gold =
@@ -785,24 +785,24 @@ All proposals below were accepted by the user.
 10. **Inter weight 500?** — *Decided: not bundled.* 400/600/700 cover body, labels and emphasis; adding a weight is
     one file + lock entry if a restyle needs it.
 
-### 7.1 Open questions — focus glow (amendment; recommendations in bold)
+### 7.1 Focus glow decisions (amendment)
 
-- **Q-G1 Intensity**: peak alpha of `focusGlow`. **35 %** (the concept's value; the ring-vs-tinted-backdrop rule
-  holds on `background` at 3.5:1). Alternatives: 25 % (subtler, 4.2:1) or 45 % (stronger, fails the 3:1 rule already on
-  `background`, 2.8:1). Final tuning on the TV emulator screenshots in PR-D3, within the AC-31 rule.
-- **Q-G2 Extent**: `strokes.focusGlow`. **20dp** (inside the guide's 2–32dp "glow level"; `FocusGlowBleed` 27dp fits
-  the 40dp TV gutter with 13dp to spare). 16dp is tighter; 28dp+ would need a larger gutter.
-- **Q-G3 Where**: **cards only, TV only** (guide: glow is "commonly used on cards"; buttons/chips/nav items keep ring +
-  scale — they sit on `surfaceVariant`/`scrim` or closer than 27dp). Alternatives: also primary buttons on the
-  channel/video screens; also desktop in Remote (keyboard) mode — desktop gutter is 24dp < 27dp, so it would need
-  `FocusGlowBleed` ≤ 24dp or a bigger desktop gutter.
-- **Q-G4 Row edges**: **grow the bleed to 27dp on TV** (a partly scrolled-out card may show up to 27dp beyond a row's
-  edge, inside the overscan). Alternative: keep 12dp bleed and let the containers clip the glow (cheaper diff, but a
-  visible hard cut on edge cards and above the first row).
-- **Q-G5 Colour source**: **fixed brand accent** `focusGlow`. The guide also allows an image-derived colour; that
-  needs per-thumbnail palette extraction (CPU + allocation on focus) — rejected for TV performance.
-- **Q-G6 Pressed state**: **keep the glow while pressed** (the pressed overlay of §3.7 already differs); the guide's
-  pressed card drops the elevation, which we can add later by animating the glow to ~50 % while pressed.
+All decided by the user on PR #84 (2026-12-01), accepting the recommendations.
+
+- **G-1 Intensity** — *Decided: 35 %* peak alpha of `focusGlow` (the concept's value; ring vs tinted backdrop 3.5:1
+  on `background`). **Fine-tuning**: PR-D3 may adjust it from TV-emulator screenshots within ±10 % of 35 %, i.e.
+  31.5–38.5 % alpha, and only to a value that still passes AC-31 (on `surface` that caps it at 38 %: 38.5 % gives
+  2.98:1). The chosen value and the screenshots go in the PR description; AC-31/AC-33 use the shipped value.
+- **G-2 Extent** — *Decided: 20dp* (`strokes.focusGlow`; inside the guide's 2–32dp glow level; `FocusGlowBleed` 27dp
+  fits the 40dp TV gutter).
+- **G-3 Where** — *Decided: cards only, TV only.* `TelvyCard` (video, channel, playlist cards and the TV "All" tile);
+  buttons, chips, navigation items, rows, tabs and player controls keep ring + scale; phone and desktop (including
+  desktop Remote/keyboard mode) have no glow.
+- **G-4 Row edges** — *Decided: grow the bleed to 27dp on TV, do not clip the glow* (`containerFocusBleed`); a partly
+  scrolled-out card may show up to 27dp beyond a row's edge, inside the overscan.
+- **G-5 Colour source** — *Decided: fixed brand accent* `focusGlow`; no colour taken from the thumbnail.
+- **G-6 Pressed state** — *Decided: keep the glow while pressed* (unchanged alpha; the pressed overlay of §3.7 already
+  differs).
 
 ## 8. Migration plan and implementation PRs
 
