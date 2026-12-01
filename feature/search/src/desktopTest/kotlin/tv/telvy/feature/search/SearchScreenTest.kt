@@ -125,6 +125,7 @@ class SearchScreenTest {
     /**
      * AC-21 (TV): the field has initial focus, Enter submits, Down goes history/suggestions → filter chips →
      * results; results render video, channel and playlist cards whose clicks call the matching callback.
+     * screens-restyle AC-26/AC-31: unchanged on the restyled screen.
      */
     @Test
     fun ac21TvFocusOrderSubmitAndResults() = runComposeUiTest {
@@ -159,7 +160,10 @@ class SearchScreenTest {
         waitUntil { source.calls.last() == "search(cat, Playlists, false)" }
     }
 
-    /** AC-21: a history entry offers remove (localized description), and "Clear history" empties the list. */
+    /**
+     * AC-21: a history entry offers remove (localized description), and "Clear history" empties the list
+     * (screens-restyle AC-26).
+     */
     @Test
     fun ac21RemoveAndClearHistory() = runComposeUiTest {
         search(DeviceType.Desktop, 1280, 800)
@@ -174,7 +178,10 @@ class SearchScreenTest {
         onNodeWithTag(SearchTags.CLEAR_HISTORY).assertDoesNotExist()
     }
 
-    /** AC-49 (Desktop): field with initial focus, two columns (entries left, results right) after submit. */
+    /**
+     * AC-49 (Desktop): field with initial focus, two columns (entries left, results right) after submit
+     * (screens-restyle AC-31).
+     */
     @Test
     fun ac49DesktopTwoColumns() = runComposeUiTest {
         search(DeviceType.Desktop, 1280, 800)
@@ -187,7 +194,8 @@ class SearchScreenTest {
 
     /**
      * AC-49 (Phone compact): no initial focus; the history list is replaced by results after submit. AC-19 (UI): the
-     * correction reads "Did you mean …?" and selecting it submits the corrected text.
+     * correction reads "Did you mean …?" and selecting it submits the corrected text (screens-restyle AC-31; the
+     * correction is now a TelvyNotice whose action keeps the tag and behaviour, §3.6).
      */
     @Test
     fun ac49PhoneResultsReplaceListAndCorrection() = runComposeUiTest {
@@ -261,7 +269,7 @@ class SearchScreenTest {
     /**
      * voice-search AC-10 (TV): Right from the focused field goes to the mic, Enter starts listening, the panel's
      * Cancel has focus, partial text shows in the field; AC-7 (UI): Back cancels, restores the text and focus
-     * returns to the mic button.
+     * returns to the mic button. screens-restyle AC-26: unchanged with the TelvyIconButton mic and notice panel.
      */
     @Test
     fun voiceAc10TvFocusAndAc7BackCancels() = runComposeUiTest {
@@ -285,7 +293,10 @@ class SearchScreenTest {
         onNodeWithTag(SearchTags.VOICE_BUTTON).assertIsFocused()
     }
 
-    /** voice-search AC-10 (Desktop): no mic button and no panel are composed for NoVoiceInput. */
+    /**
+     * voice-search AC-10 (Desktop): no mic button and no panel are composed for NoVoiceInput (screens-restyle
+     * AC-26).
+     */
     @Test
     fun voiceAc10DesktopHasNoMic() = runComposeUiTest {
         search(DeviceType.Desktop, 1280, 800)
