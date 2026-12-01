@@ -53,6 +53,8 @@ import tv.telvy.core.resources.remote_prompt_deny
 import tv.telvy.core.resources.remote_prompt_deny_caption
 import tv.telvy.core.resources.remote_prompt_spoof_warning
 import tv.telvy.core.resources.remote_prompt_title
+import tv.telvy.core.ui.component.LocalModalOpen
+import tv.telvy.core.ui.component.rememberModalLayer
 import tv.telvy.data.remote.api.PairingRequest
 import tv.telvy.data.remote.api.RemoteControl
 import kotlin.time.Duration
@@ -106,13 +108,16 @@ private fun PromptDialog(request: PairingRequest, remote: RemoteControl, modifie
         remote.dismiss(request.id)
     }
     val deny = remember { FocusRequester() }
+    // screens-restyle §3.1/§3.10: a modal layer above every TelvyDialog/TelvySheet, so those yield focus to it.
+    val modals = LocalModalOpen.current
+    val layer = rememberModalLayer(alwaysOnTop = true)
     Box(
         modifier
             .fillMaxSize()
             .background(TelvyTheme.colors.scrim)
             // The screen below may request focus while the prompt is open (e.g. the player overlay): take it back.
             .onFocusChanged { focus ->
-                if (!focus.hasFocus) {
+                if (!focus.hasFocus && modals.isTop(layer)) {
                     scope.launch {
                         withFrameNanos { }
                         runCatching { deny.requestFocus() }

@@ -27,7 +27,8 @@ Android phones/tablets and Desktop:
 - Wiring the theme into `app/android` and `app/desktop` (`app-shells`). This task does not change app modules.
 - Image loading, video thumbnails, icons as vector assets. (Custom fonts — bundled Manrope + Inter — were added by
   [designsystem-v2](designsystem-v2.md) §3.3.)
-- Screen-specific components (video card content, player overlay, settings rows) — built in `feature/*`.
+- Screen-specific components (video card content, player overlay) — built in `feature/*`. *Update:* settings rows,
+  dialogs, sheets, notices and tabs are shared `:core:ui` components (screens-restyle §3.1–§3.3).
 - Locale-aware number/date formatting (plan §2 lists it under `core/resources`; deferred, see Resolved decisions).
 - Material 3 / `androidx.tv:tv-material` (see Resolved decisions).
 - Runtime language switch inside the app (system locale is used). *Update:* settings-feature provides it (System /

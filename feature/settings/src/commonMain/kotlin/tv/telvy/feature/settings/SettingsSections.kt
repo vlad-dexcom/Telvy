@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -66,7 +68,14 @@ import tv.telvy.core.resources.settings_search_suggestions_desc
 import tv.telvy.core.resources.settings_search_tv_global
 import tv.telvy.core.resources.settings_search_tv_global_desc
 import tv.telvy.core.settings.AppSettings
+import tv.telvy.core.ui.SectionHeader
 import tv.telvy.core.ui.TelvyImage
+import tv.telvy.core.ui.component.TelvyActionRow
+import tv.telvy.core.ui.component.TelvyRadio
+import tv.telvy.core.ui.component.TelvyRadioRow
+import tv.telvy.core.ui.component.TelvyRowNote
+import tv.telvy.core.ui.component.TelvyToggleRow
+import tv.telvy.core.ui.component.TelvyTone
 
 /** The rows of [section]. The first focusable row carries [PaneController.first] (D-pad Right from the list). */
 @Composable
@@ -98,25 +107,27 @@ internal fun SectionContent(
 @Composable
 private fun AccountsSection(state: AccountsUiState, viewModel: SettingsViewModel, controller: PaneController) {
     state.accounts.forEachIndexed { index, account -> AccountItem(account, viewModel, controller, first = index == 0) }
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_accounts_use_guest),
         description = stringResource(Res.string.settings_accounts_guest_desc),
-        selected = state.guestActive,
+        trailing = { TelvyRadio(state.guestActive) },
         onClick = viewModel::switchToGuest,
-        modifier = Modifier.paneRow(controller, "guest", first = state.accounts.isEmpty()),
+        modifier = Modifier
+            .paneRow(controller, "guest", first = state.accounts.isEmpty())
+            .activeAccount(state.guestActive),
     )
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_accounts_add),
         enabled = state.canAddAccount,
         onClick = viewModel::addAccount,
         modifier = Modifier.paneRow(controller, "add_account"),
     )
     when {
-        state.secureStorageUnavailable -> SettingsNote(
+        state.secureStorageUnavailable -> TelvyRowNote(
             stringResource(Res.string.settings_accounts_secure_storage_unavailable),
             Modifier.testTag(SettingsTags.ADD_ACCOUNT_REASON),
         )
-        !state.canAddAccount -> SettingsNote(
+        !state.canAddAccount -> TelvyRowNote(
             stringResource(Res.string.settings_accounts_limit_reached),
             Modifier.testTag(SettingsTags.ADD_ACCOUNT_REASON),
         )
@@ -138,10 +149,10 @@ private fun AccountItem(account: AccountRow, viewModel: SettingsViewModel, contr
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SettingsActionRow(
+        TelvyActionRow(
             label = label,
             description = description.joinToString(" · ").ifEmpty { null },
-            selected = account.active,
+            trailing = { TelvyRadio(account.active) },
             onClick = {
                 if (account.reauthRequired) {
                     viewModel.reauthenticate(account.id)
@@ -150,7 +161,10 @@ private fun AccountItem(account: AccountRow, viewModel: SettingsViewModel, contr
                 }
             },
             leading = { Avatar(account.avatarUrl) },
-            modifier = Modifier.weight(1f).paneRow(controller, "account_${account.id}", first),
+            modifier = Modifier
+                .weight(1f)
+                .paneRow(controller, "account_${account.id}", first)
+                .activeAccount(account.active),
         )
         val signOutId = "sign_out_${account.id}"
         TelvyButton(
@@ -161,10 +175,17 @@ private fun AccountItem(account: AccountRow, viewModel: SettingsViewModel, contr
             style = TelvyButtonStyle.Secondary,
             modifier = Modifier.paneRow(controller, signOutId),
         ) {
-            TelvyText(stringResource(Res.string.settings_accounts_sign_out))
+            TelvyText(
+                stringResource(Res.string.settings_accounts_sign_out),
+                style = TelvyTheme.typography.labelLarge,
+                color = TelvyTheme.colors.error,
+            )
         }
     }
 }
+
+/** The active account (or guest) keeps `selected` semantics (settings AC-10); the trailing radio shows it. */
+private fun Modifier.activeAccount(active: Boolean): Modifier = if (active) semantics { selected = true } else this
 
 @Composable
 private fun Avatar(url: String?) {
@@ -182,22 +203,23 @@ private const val AvatarPixels = 176
 
 @Composable
 private fun SearchSection(state: SearchUiState, viewModel: SettingsViewModel, controller: PaneController) {
-    SettingsToggleRow(
+    TelvyToggleRow(
         label = stringResource(Res.string.settings_search_suggestions),
         description = stringResource(Res.string.settings_search_suggestions_desc),
         checked = state.suggestionsEnabled,
         onCheckedChange = { viewModel.set(AppSettings.SearchSuggestionsEnabled, it) },
         modifier = Modifier.paneRow(controller, "search_suggestions", first = true),
     )
-    SettingsToggleRow(
+    TelvyToggleRow(
         label = stringResource(Res.string.settings_search_history),
         description = stringResource(Res.string.settings_search_history_desc),
         checked = state.historyEnabled,
         onCheckedChange = { viewModel.set(AppSettings.SearchHistoryEnabled, it) },
         modifier = Modifier.paneRow(controller, "search_history"),
     )
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_search_clear_history),
+        tone = TelvyTone.Error,
         onClick = {
             controller.confirmFrom("clear_search_history")
             viewModel.requestClearSearchHistory()
@@ -205,7 +227,7 @@ private fun SearchSection(state: SearchUiState, viewModel: SettingsViewModel, co
         modifier = Modifier.paneRow(controller, "clear_search_history"),
     )
     state.tvGlobalSearchEnabled?.let { enabled ->
-        SettingsToggleRow(
+        TelvyToggleRow(
             label = stringResource(Res.string.settings_search_tv_global),
             description = stringResource(Res.string.settings_search_tv_global_desc),
             checked = enabled,
@@ -217,16 +239,16 @@ private fun SearchSection(state: SearchUiState, viewModel: SettingsViewModel, co
 
 @Composable
 private fun LanguageSection(state: LanguageUiState, viewModel: SettingsViewModel, controller: PaneController) {
-    SettingsSubheading(stringResource(Res.string.settings_language_app))
+    SectionHeader(stringResource(Res.string.settings_language_app))
     SettingsRegistry.UiLanguages.forEachIndexed { index, tag ->
-        SettingsActionRow(
+        TelvyRadioRow(
             label = stringResource(uiLanguageLabel(tag)),
             selected = tag == state.selected,
             onClick = { viewModel.setUiLanguage(tag) },
             modifier = Modifier.paneRow(controller, "ui_language_${tag.ifEmpty { "system" }}", first = index == 0),
         )
     }
-    if (state.restartRequired) SettingsNote(stringResource(Res.string.settings_msg_language_restart))
+    if (state.restartRequired) TelvyRowNote(stringResource(Res.string.settings_msg_language_restart))
 }
 
 private fun uiLanguageLabel(tag: String): StringResource = when (tag) {
@@ -248,9 +270,9 @@ private fun BackupSection(state: BackupUiState, viewModel: SettingsViewModel, co
         }
     }
     val idle = state.busy == null && state.fileAccessAvailable
-    SettingsNote(stringResource(Res.string.settings_backup_desc))
+    TelvyRowNote(stringResource(Res.string.settings_backup_desc))
     if (!state.fileAccessAvailable) {
-        SettingsNote(
+        TelvyRowNote(
             stringResource(Res.string.settings_msg_no_file_picker),
             Modifier.testTag(SettingsTags.NO_FILE_PICKER)
         )
@@ -269,7 +291,7 @@ private fun BackupSection(state: BackupUiState, viewModel: SettingsViewModel, co
         enabled = idle,
         modifier = Modifier.paneRow(controller, "password_confirm"),
     )
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_backup_export),
         enabled = idle,
         onClick = {
@@ -281,7 +303,7 @@ private fun BackupSection(state: BackupUiState, viewModel: SettingsViewModel, co
         },
         modifier = Modifier.paneRow(controller, "export"),
     )
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_backup_import),
         enabled = idle,
         onClick = {
@@ -293,8 +315,9 @@ private fun BackupSection(state: BackupUiState, viewModel: SettingsViewModel, co
         },
         modifier = Modifier.paneRow(controller, "import"),
     )
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_backup_reset),
+        tone = TelvyTone.Error,
         enabled = state.busy == null,
         onClick = {
             controller.confirmFrom("reset")
@@ -303,15 +326,15 @@ private fun BackupSection(state: BackupUiState, viewModel: SettingsViewModel, co
         modifier = Modifier.paneRow(controller, "reset", first = !idle),
     )
     when (state.busy) {
-        BackupOperation.Exporting -> SettingsNote(stringResource(Res.string.settings_backup_exporting))
-        BackupOperation.Importing -> SettingsNote(stringResource(Res.string.settings_backup_importing))
+        BackupOperation.Exporting -> TelvyRowNote(stringResource(Res.string.settings_backup_exporting))
+        BackupOperation.Importing -> TelvyRowNote(stringResource(Res.string.settings_backup_importing))
         null -> Unit
     }
 }
 
 @Composable
 private fun AboutSection(state: AboutUiState, viewModel: SettingsViewModel, controller: PaneController) {
-    TelvyText(stringResource(Res.string.app_name), style = TelvyTheme.typography.titleMedium)
+    SectionHeader(stringResource(Res.string.app_name))
     val distribution = stringResource(
         when (state.distribution) {
             SettingsDistribution.AndroidFull -> Res.string.settings_about_dist_full
@@ -319,26 +342,26 @@ private fun AboutSection(state: AboutUiState, viewModel: SettingsViewModel, cont
             SettingsDistribution.Desktop -> Res.string.settings_about_dist_desktop
         },
     )
-    SettingsNote(
+    TelvyRowNote(
         stringResource(Res.string.settings_about_version, state.versionName) + " · " + distribution,
         Modifier.testTag(SettingsTags.VERSION)
     )
-    SettingsNote(stringResource(Res.string.settings_about_license))
-    SettingsNote(stringResource(Res.string.settings_about_source))
+    TelvyRowNote(stringResource(Res.string.settings_about_license))
+    TelvyRowNote(stringResource(Res.string.settings_about_source))
     if (state.updatesSupported) {
-        SettingsActionRow(
+        TelvyActionRow(
             label = stringResource(Res.string.settings_about_check_updates),
             onClick = viewModel::checkForUpdates,
             modifier = Modifier.paneRow(controller, "check_updates", first = true),
         )
-        SettingsToggleRow(
+        TelvyToggleRow(
             label = stringResource(Res.string.settings_about_auto_check),
             checked = state.autoCheck,
             onCheckedChange = { viewModel.set(AppSettings.UpdateAutoCheck, it) },
             modifier = Modifier.paneRow(controller, "auto_check"),
         )
     }
-    SettingsActionRow(
+    TelvyActionRow(
         label = stringResource(Res.string.settings_about_licenses),
         onClick = viewModel::openLicenses,
         modifier = Modifier.paneRow(controller, "licenses", first = !state.updatesSupported),

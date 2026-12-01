@@ -21,7 +21,8 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
 /**
  * Player and search icons (features-public §3.2.6; Mic: voice-search §3.2), card, header and state icons
  * (cards-and-rows-restyle §3.6), navigation: navigation-restyle §3.6 (outlined `FILL 0` and `*Filled` `FILL 1`
- * variants), menu icons Check and ArrowBack (player-overlay-restyle §3.1). Path data from Google Material Symbols
+ * variants), menu icons Check and ArrowBack (player-overlay-restyle §3.1), dialogs/notices/sign-in/update/library
+ * (screens-restyle §3.4). Path data from Google Material Symbols
  * (Outlined, 24 px), Apache-2.0; see NOTICE.
  */
 public enum class TelvyIcon {
@@ -57,6 +58,10 @@ public enum class TelvyIcon {
     SettingsFilled,
     Check,
     ArrowBack,
+    Warning,
+    ContentCopy,
+    SystemUpdate,
+    Refresh,
 }
 
 /** Icon tinted with [tint] (default `onSurface`). Decorative when [contentDescription] is null. */
@@ -163,5 +168,13 @@ internal object TelvyIcons {
         TelvyIcon.LibraryFilled -> "m460-380 280-180-280-180v360ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320ZM160-80q-33 0-56.5-23.5T80-160v-560h80v560h560v80H160Z"
         // settings, FILL 1
         TelvyIcon.SettingsFilled -> "m370-80-16-128q-13-5-24.5-12T307-235l-119 50L78-375l103-78q-1-7-1-13.5v-27q0-6.5 1-13.5L78-585l110-190 119 50q11-8 23-15t24-12l16-128h220l16 128q13 5 24.5 12t22.5 15l119-50 110 190-103 78q1 7 1 13.5v27q0 6.5-2 13.5l103 78-110 190-118-50q-11 8-23 15t-24 12L590-80H370Zm112-260q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Z"
+        // warning
+        TelvyIcon.Warning -> "m40-120 440-760 440 760H40Zm138-80h604L480-720 178-200Zm302-40q17 0 28.5-11.5T520-280q0-17-11.5-28.5T480-320q-17 0-28.5 11.5T440-280q0 17 11.5 28.5T480-240Zm-40-120h80v-200h-80v200Zm40-100Z"
+        // content_copy
+        TelvyIcon.ContentCopy -> "M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"
+        // system_update
+        TelvyIcon.SystemUpdate -> "M280-40q-33 0-56.5-23.5T200-120v-720q0-33 23.5-56.5T280-920h400q33 0 56.5 23.5T760-840v720q0 33-23.5 56.5T680-40H280Zm0-120v40h400v-40H280Zm0-80h400v-480H280v480Zm200-80L320-480l56-56 64 62v-166h80v166l64-62 56 56-160 160ZM280-800h400v-40H280v40Zm0 0v-40 40Zm0 640v40-40Z"
+        // refresh
+        TelvyIcon.Refresh -> "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"
     }
 }

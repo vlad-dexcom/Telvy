@@ -183,6 +183,8 @@ public fun AdaptiveInfo.sheetPlacement(): TelvySheetPlacement
  * in `outlineStrong`); both `telvyElevation(Level3)`. [scrim] draws `colors.scrim` over the rest of the parent (off
  * for panels over video). Same focus, Back and pointer rules as [TelvyDialog]; [defaultFocus] is required for the same
  * reason. Scrolls vertically (`focusBleed(vertical = true)`); the focused child is brought into view.
+ * [contentPadding] (S1 addition) is the overscan inset of the panel; a parent already inside it (a settings pane)
+ * passes zero so the panel is not inset twice. [modifier] applies to the panel.
  */
 @Composable
 public fun BoxScope.TelvySheet(
@@ -192,6 +194,7 @@ public fun BoxScope.TelvySheet(
     modifier: Modifier = Modifier,
     placement: TelvySheetPlacement = LocalAdaptiveInfo.current.sheetPlacement(),
     scrim: Boolean = true,
+    contentPadding: PaddingValues = LocalAdaptiveInfo.current.contentPadding,
     content: @Composable ColumnScope.() -> Unit,
 )
 
@@ -214,15 +217,26 @@ public fun TelvyNotice(
 `TelvySheet` uses the same container (`telvyElevation(Level3)`) and the same focus-retention, key-blocking and Back
 rules (without `inputGuard`).
 
-`LocalModalOpen` (`:core:ui`; a counter provided by `TelvyApp`, default a no-op counter): each shown
-`TelvyDialog`/`TelvySheet` increments it while composed. Today's root key handlers of `:app:shared` (the `TelvyApp`
-root `onKeyEvent` and `VoiceSearchKeys`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
+`LocalModalOpen` (`:core:ui`; an ordered **modal stack** provided by `TelvyApp`): each shown
+`TelvyDialog`/`TelvySheet` registers in it while composed. Shape (S1, after review of #67):
+`public class ModalStack { val count: Int; val isOpen: Boolean; fun isTop(layer: ModalLayerToken): Boolean;
+companion object { val Default } }`, `LocalModalOpen: ProvidableCompositionLocal<ModalStack>` (default
+`ModalStack.Default`) and `@Composable fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken`.
+**Only the top layer** requests `defaultFocus` (on appearing, on losing focus, and again when the layers above it
+close); a lower layer never reclaims, so stacked layers cannot take focus from each other (no focus livelock), and keys
+reach only the top layer because focus stays there. The top is the last `alwaysOnTop` layer, else the last one opened.
+`RemotePairingPrompt` registers with `alwaysOnTop = true` (S3 keeps this when it moves the prompt onto `TelvyDialog`,
+e.g. via an internal `alwaysOnTop` on the shared modal layer), so it stays above every dialog or sheet whenever it
+appeared (§3.10 layering). Today's root key handlers of `:app:shared` (the `TelvyApp` root `onKeyEvent`, i.e.
+`EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
 additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
-counter is non-zero (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
+stack is open (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
 off on TV per v2), `shapes.medium`, tone icon 24 dp (TV 30 dp).
 
-Motion: dialog and sheet enter/exit fade (`motion.mediumMillis`, `decelerate`/`accelerate`; the sheet also slides by
-alpha/translation in `graphicsLayer`, never by layout) and snap when `motion.reduced` is true. A dialog is fully
+Motion: dialog and sheet enter with a fade (`motion.mediumMillis`, `decelerate`; the sheet also slides by
+alpha/translation in `graphicsLayer`, never by layout) and snap when `motion.reduced` is true. *S1:* they leave
+instantly — callers remove them from composition (`if (shown) TelvyDialog(…)`), so an exit fade would need the
+caller to keep them composed; the `accelerate` exit is left to a later change if wanted. A dialog is fully
 interactive from its first frame; the enter animation never delays focus.
 
 ### 3.2 Settings rows and selection controls
@@ -266,6 +280,8 @@ stays in `:feature:settings` (only its decoration is restyled). Semantics are un
     label: String, onClick: () -> Unit, modifier: Modifier = Modifier, description: String? = null,
     enabled: Boolean = true, tone: TelvyTone = TelvyTone.Neutral, leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    selected: Boolean = false, // S1 addition: navigation-style selection of the §3.5 section list (indicator bar +
+                               // `primary` label + `selected` semantics; never a fill)
 )
 
 /** Non-focusable description/attribution text inside a pane (designsystem-v2 muted text role). */
@@ -319,7 +335,7 @@ New (exactly four): `Warning`, `ContentCopy`, `SystemUpdate`, `Refresh` — Mate
 
 Reused, not redefined: `Play` (Material `play_arrow`), `History`, `Close`, `Search`, `Mic` (on main);
 `ChevronRight`, `Info`, `Error`, `Login`, `WifiOff` (cards-and-rows-restyle #57); `Check` (player-overlay-restyle
-#58).
+#58; added by its implementation PR #65, together with `ArrowBack`).
 
 ### 3.5 Settings (`:feature:settings`, S1)
 
@@ -505,7 +521,9 @@ re-implemented.
   dialog is shown and acts again after it closes); D-pad moves still move focus inside the dialog.
 - AC-3b (UI) Focus retention: while a `TelvyDialog` is shown, a `requestFocus()` on a focusable of the screen below
   (simulating the player overlay) ends, within one frame, with focus back on `defaultFocus`; the same holds for
-  `TelvySheet`.
+  `TelvySheet`. With stacked layers (dialog over dialog, dialog over sheet, the pairing prompt over a dialog opened before or
+  after it) only the top layer holds and reclaims focus, the UI goes idle (no focus ping-pong), the lower layer gets no
+  keys, and when the top closes the lower layer's `defaultFocus` is focused again.
 - AC-4 (UI) `TelvyDialog` semantics: `paneTitle` = title, the title node is a heading. For a 300-character notice in
   a 360×640 dp window the notice's `TextLayoutResult` has `hasVisualOverflow == false` and the notice can be scrolled
   fully into the visible area while the action buttons remain visible.
@@ -676,7 +694,9 @@ re-implemented.
 ### 4.9 Cross-cutting (every PR, for its modules)
 
 - AC-60 designsystem-v2 `HardcodedColor` reports nothing in the restyled modules, and a JVM source-scan test in
-  `:core:ui` `desktopTest` finds no `Color.Black`/`Color.White` in their `commonMain` except `QrCodeImage.kt`.
+  `:core:ui` `desktopTest` finds no `Color.Black`/`Color.White` in their `commonMain` except `QrCodeImage.kt`. The
+  scan lists its directories (S1: `:core:ui` `component` package, `:feature:settings`, `:feature:remote`); S2 and S3
+  add theirs. `TelvyIcons.kt` keeps its `Color.Black` vector mask (always re-tinted), outside the scanned package.
 - AC-61 Every new string exists in `values` and `values-ru` (designsystem AC-17 parity test); `HardcodedUiText` reports
   nothing.
 - AC-62 Motion: with `TelvyMotion(reduced = true)`, dialogs, sheets, the switch thumb and the disclosure chevron reach
@@ -724,7 +744,7 @@ check Deny is focused; Russian locale (long labels in rows, tabs and buttons do 
 ### 6.2 Changes to other modules and specs
 
 - `:core:ui`: new `component` package (§3.1–§3.3), `LocalModalOpen`, and icons (§3.4). No new dependency.
-- `:app:shared` (S1): `TelvyApp` provides `LocalModalOpen`; its root `onKeyEvent` and `VoiceSearchKeys` ignore keys
+- `:app:shared` (S1): `TelvyApp` provides `LocalModalOpen`; its root `onKeyEvent` and `SearchKeysToVoice` ignore keys
   while it is non-zero (AC-3a). No other wiring change.
 - `:feature:settings`, `:feature:search`, `:feature:channel`, `:feature:playlist`, `:feature:library`, `:feature:auth`,
   `:feature:remote`, `:feature:update`: UI code only; view models, states, routes and tags unchanged.

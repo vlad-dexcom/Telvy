@@ -103,4 +103,52 @@ class TelvyAppRemoteUiTest : TelvyAppUiTest() {
         assertEquals(listOf("dismiss:r1"), fake.calls)
         assertTrue(runOnIdle { nav.currentDestination?.hasRoute<PlayerRoute>() == true })
     }
+
+    /**
+     * screens-restyle §3.1/§3.10 (review of #67): a pairing request while a Settings confirmation (TelvyDialog) is
+     * open: the prompt is the top modal layer, focus stays on Deny (no focus ping-pong, the UI goes idle), keys reach
+     * neither the confirmation nor anything else, Enter after the guard denies, and once the prompt is gone the
+     * confirmation's Cancel is focused again with nothing confirmed.
+     */
+    @Test
+    fun screensRestyleAc3bPromptAboveASettingsConfirmation() = runComposeUiTest {
+        val fake = FakeRemoteControl()
+        start(remoteModule, module { single<RemoteControl> { fake } })
+        mainClock.autoAdvance = false
+        app(DeviceType.Tv, 960.dp, 540.dp)
+        runOnIdle { nav.navigate(SettingsRoute) }
+        mainClock.advanceTimeBy(500)
+        waitForIdle()
+        onNodeWithTag("settings_section_Search").performClick()
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+        onNodeWithTag("settings_row_clear_search_history").performClick()
+        mainClock.advanceTimeBy(100)
+        waitForIdle()
+        onNodeWithTag("settings_cancel").assertIsFocused()
+
+        val device = RemoteDevice(RemoteDeviceId("p1"), "Pixel", RemoteDeviceKind.Phone)
+        fake.pairingRequests.value = listOf(PairingRequest(PairingRequestId("r1"), device, PairingVia.LinkCode, false))
+        repeat(5) {
+            mainClock.advanceTimeByFrame()
+            waitForIdle()
+        }
+        onNodeWithTag("remote_prompt_deny").assertIsFocused()
+        // Within the guard: no key reaches the confirmation below (Enter/Back on Deny do nothing yet).
+        listOf(Key.Enter, Key.DirectionLeft, Key.DirectionDown, Key.MediaPlayPause, Key.Back).forEach { press(it) }
+        onNodeWithTag("remote_prompt_deny").assertIsFocused()
+        assertEquals(emptyList(), fake.calls)
+        onNodeWithTag("settings_confirm").assertExists()
+        mainClock.advanceTimeBy(1_500)
+        waitForIdle()
+        press(Key.Enter)
+        assertEquals(listOf("deny:r1"), fake.calls)
+        fake.pairingRequests.value = emptyList()
+        repeat(3) {
+            mainClock.advanceTimeByFrame()
+            waitForIdle()
+        }
+        onNodeWithTag("settings_cancel").assertIsFocused()
+        onNodeWithTag("settings_confirm").assertExists()
+    }
 }

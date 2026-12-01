@@ -1,0 +1,153 @@
+package tv.telvy.core.ui.component
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.component.TelvyButton
+import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.theme.TelvyMotion
+import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.core.ui.Colors
+import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.near
+import tv.telvy.core.ui.samePixelsAs
+import tv.telvy.core.ui.screen
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** screens-restyle AC-16 (icons), AC-60 (no Color.Black/White), AC-62 (motion) for the S1 components. */
+@OptIn(ExperimentalTestApi::class)
+class IconsMotionAndSourcesTest {
+    /** AC-16: exactly the four new icons relative to main + the #57/#58 entries; each renders a non-empty vector. */
+    @Test
+    fun ac16Icons() = runComposeUiTest {
+        val before = listOf(
+            "Play", "Pause", "Replay10", "Forward10", "SkipNext", "Settings", "Subtitles", "AudioTrack", "Speed",
+            "Quality", "Fullscreen", "FullscreenExit", "PictureInPicture", "Search", "History", "Close", "Clear", "Mic",
+            "ChevronRight", "PlaylistPlay", "Info", "Error", "WifiOff", "Login", "Home", "Library", "HomeFilled",
+            "SearchFilled", "LibraryFilled", "SettingsFilled", "Check", "ArrowBack",
+        )
+        val added = listOf("Warning", "ContentCopy", "SystemUpdate", "Refresh")
+        assertEquals(before + added, TelvyIcon.entries.map { it.name })
+        // Reused by the restyled screens, not redefined (Check: player-overlay-restyle).
+        listOf("Play", "History", "Close", "Check", "ChevronRight", "Info", "Error", "Login").forEach {
+            assertTrue(it in before, it)
+        }
+        screen(DeviceType.Phone) {
+            Column {
+                added.forEach { name ->
+                    TelvyIcon(TelvyIcon.valueOf(name), contentDescription = name, modifier = Modifier.testTag(name))
+                }
+            }
+        }
+        added.forEach { name ->
+            val map = onNodeWithTag(name).captureToImage().toPixelMap()
+            val drawn = (0 until map.height).sumOf { y ->
+                (0 until map.width).count { x -> map[x, y].near(Colors.onSurface) }
+            }
+            assertTrue(drawn > 0, "$name draws its path")
+        }
+    }
+
+    /** AC-60: no Color.Black / Color.White in the S1-restyled sources (QrCodeImage.kt is the only allowed file). */
+    @Test
+    fun ac60NoBlackOrWhite() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "settings.gradle.kts").exists() }
+        val dirs = listOf(
+            "core/ui/src/commonMain/kotlin/tv/telvy/core/ui/component",
+            "feature/settings/src/commonMain",
+            "feature/remote/src/commonMain",
+        )
+        val offenders = dirs.flatMap { dir -> File(root, dir).walk().filter { it.extension == "kt" }.toList() }
+            .filter { it.name != "QrCodeImage.kt" }
+            .filter { file -> Regex("""Color\.(Black|White)\b""").containsMatchIn(file.readText()) }
+        assertTrue(dirs.all { File(root, it).isDirectory })
+        assertEquals(emptyList(), offenders.map { it.relativeTo(root).path })
+    }
+
+    private fun ComposeUiTest.settled(advance: () -> Unit) {
+        val first = onRoot().captureToImage()
+        advance()
+        assertTrue(first.samePixelsAs(onRoot().captureToImage()), "no change after the settle time")
+    }
+
+    private fun ComposeUiTest.motionScene(
+        reduced: Boolean,
+        show: () -> Boolean,
+        checked: () -> Boolean,
+        expanded: () -> Boolean,
+    ) {
+        setContent {
+            Box(Modifier.size(800.dp, 600.dp)) {
+                tv.telvy.core.designsystem.theme.TelvyRoot(deviceType = DeviceType.Tv) {
+                    TelvyTheme(motion = TelvyMotion(reduced = reduced)) {
+                        Box(Modifier.fillMaxSize()) {
+                            Column {
+                                TelvySwitch(checked())
+                                TelvyDisclosureRow("Group", expanded(), {}) { TelvyText("Child") }
+                            }
+                            if (show()) {
+                                val first = remember { FocusRequester() }
+                                TelvyDialog("Dialog", first, onDismissRequest = {}) {
+                                    TelvyButton(onClick = {}, modifier = Modifier.focusRequester(first)) {
+                                        TelvyText("OK")
+                                    }
+                                }
+                                TelvySheet("Sheet", first, onDismissRequest = {}) { TelvyText("Sheet content") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** AC-62: reduced motion: final rendering on the first frame; otherwise settled within mediumMillis + a frame. */
+    @Test
+    fun ac62Motion() {
+        listOf(true, false).forEach { reduced ->
+            runComposeUiTest {
+                var show by mutableStateOf(false)
+                var checked by mutableStateOf(false)
+                var expanded by mutableStateOf(false)
+                motionScene(reduced, { show }, { checked }, { expanded })
+                waitForIdle()
+                mainClock.autoAdvance = false
+                show = true
+                checked = true
+                expanded = true
+                mainClock.advanceTimeByFrame()
+                if (!reduced) mainClock.advanceTimeBy(TelvyMotion().mediumMillis.toLong() + FrameMillis)
+                settled { mainClock.advanceTimeBy(SettleCheckMillis) }
+                mainClock.autoAdvance = true
+                waitForIdle() // Returns: no animation keeps producing frames.
+            }
+        }
+    }
+
+    private companion object {
+        const val FrameMillis = 16L
+        const val SettleCheckMillis = 1_000L
+    }
+}

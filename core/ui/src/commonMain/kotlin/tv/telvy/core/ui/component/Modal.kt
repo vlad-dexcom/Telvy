@@ -1,0 +1,209 @@
+package tv.telvy.core.ui.component
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import tv.telvy.core.designsystem.focus.DpadDirection
+import tv.telvy.core.designsystem.focus.dpadFocusTrap
+import tv.telvy.core.designsystem.theme.TelvyTheme
+import kotlin.time.Duration
+
+/** Visual weight of a dialog action or notice (screens-restyle §3.1 "Tones"). */
+public enum class TelvyTone { Neutral, Info, Warning, Error }
+
+/**
+ * The ordered stack of shown modal layers ([TelvyDialog], [TelvySheet], and the remote pairing prompt), provided by
+ * `TelvyApp` through [LocalModalOpen] (screens-restyle §3.1). Only the [top][isTop] layer reclaims focus, so stacked
+ * layers never take focus from each other; when it closes, the next one becomes top and takes focus back. Layers
+ * registered with `alwaysOnTop` (the pairing prompt, §3.10) stay above every other layer, whenever they appeared.
+ * Global key handlers return `false` without acting while [isOpen] (AC-3a).
+ */
+@Stable
+public class ModalStack {
+    private val layers = mutableStateListOf<ModalLayerToken>()
+
+    /** Shown modal layers. */
+    public val count: Int get() = layers.size
+
+    public val isOpen: Boolean get() = layers.isNotEmpty()
+
+    /** True when [layer] is the topmost shown layer: the last `alwaysOnTop` one, else the last one opened. */
+    public fun isTop(layer: ModalLayerToken): Boolean =
+        (layers.lastOrNull { it.alwaysOnTop } ?: layers.lastOrNull()) === layer
+
+    internal fun push(layer: ModalLayerToken) {
+        layers += layer
+    }
+
+    internal fun remove(layer: ModalLayerToken) {
+        layers -= layer
+    }
+
+    public companion object {
+        /** The default of [LocalModalOpen] when nothing provides one (previews, isolated tests). */
+        public val Default: ModalStack = ModalStack()
+    }
+}
+
+/** One shown modal layer in a [ModalStack]; see [rememberModalLayer]. */
+public class ModalLayerToken internal constructor(internal val alwaysOnTop: Boolean)
+
+/**
+ * Registers the calling composable as a modal layer of [LocalModalOpen] while it is composed and returns its token;
+ * use [ModalStack.isTop] to act only while it is the top layer. Modal layers outside `:core:ui` (the remote pairing
+ * prompt until it moves onto [TelvyDialog]) must register, so the dialogs and sheets below them yield focus.
+ */
+@Composable
+public fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken {
+    val stack = LocalModalOpen.current
+    val token = remember(stack, alwaysOnTop) { ModalLayerToken(alwaysOnTop) }
+    DisposableEffect(stack, token) {
+        stack.push(token)
+        onDispose { stack.remove(token) }
+    }
+    return token
+}
+
+/** The app's [ModalStack]; [ModalStack.Default] when nothing provides one. */
+public val LocalModalOpen: ProvidableCompositionLocal<ModalStack> = staticCompositionLocalOf { ModalStack.Default }
+
+/** True inside a dialog or sheet (level 3, `surfaceActive`): [TelvyRowNote] switches to `onSurfaceVariant`. */
+internal val LocalOnLevel3: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
+
+private val BackKeys = setOf(Key.Back, Key.Escape)
+
+/**
+ * Key handling of a modal layer (after its children): Back/Escape is always consumed and acts on the KeyUp of a KeyDown
+ * seen after the guard ([armed]); D-pad moves bubble (to the root's `dpadNavigation`, trapped by the layer); every
+ * other key is consumed.
+ */
+private fun modalKey(event: KeyEvent, backDown: MutableSet<Key>, armed: () -> Boolean, onBack: () -> Unit): Boolean =
+    when {
+        event.key in BackKeys -> {
+            when (event.type) {
+                KeyEventType.KeyDown -> if (armed()) backDown += event.key
+                KeyEventType.KeyUp -> if (backDown.remove(event.key)) onBack()
+            }
+            true
+        }
+        DpadDirection.fromKey(event.key) != null -> false
+        else -> true
+    }
+
+/**
+ * The shared modal behaviour of [TelvyDialog] and [TelvySheet] on a layer sized by [modifier]: scrim, D-pad focus
+ * trap, pointer blocking, focus on [defaultFocus] when shown and whenever the layer loses focus, key blocking, Back
+ * with [inputGuard], [onUserInput], registration in [LocalModalOpen] and the enter fade. Focus is reclaimed only while
+ * this layer is the top of the [ModalStack].
+ */
+@Suppress("LongParameterList", "LongMethod") // Internal: the union of the dialog and sheet behaviour in one place.
+@Composable
+internal fun ModalLayer(
+    paneTitle: String?,
+    defaultFocus: FocusRequester,
+    onDismissRequest: () -> Unit,
+    dismissOnBack: Boolean,
+    inputGuard: Duration,
+    onUserInput: (() -> Unit)?,
+    scrim: Boolean,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val stack = LocalModalOpen.current
+    val layer = rememberModalLayer()
+    val scope = rememberCoroutineScope()
+    val dismiss by rememberUpdatedState(onDismissRequest)
+    val dismissable by rememberUpdatedState(dismissOnBack)
+    val userInput by rememberUpdatedState(onUserInput)
+    var armed by remember { mutableStateOf(inputGuard <= Duration.ZERO) }
+    if (!armed) {
+        LaunchedEffect(Unit) {
+            delay(inputGuard)
+            armed = true
+        }
+    }
+    // Back keys whose KeyDown came after the guard: the matching KeyUp dismisses once (a held Back acts once).
+    val backDown = remember { mutableSetOf<Key>() }
+    // Focus on appearing and whenever this layer becomes the top again (a layer above it closed).
+    // Read in the effect (after this layer registered), so the first request is not delayed by a frame.
+    LaunchedEffect(defaultFocus) {
+        snapshotFlow { stack.isTop(layer) }.collect { top -> if (top) runCatching { defaultFocus.requestFocus() } }
+    }
+    val motion = TelvyTheme.motion
+    val alpha = remember { Animatable(if (motion.reduced) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!motion.reduced) alpha.animateTo(1f, tween(motion.mediumMillis, easing = motion.decelerate))
+    }
+    CompositionLocalProvider(LocalOnLevel3 provides true) {
+        Box(
+            modifier
+                .graphicsLayer { this.alpha = alpha.value }
+                .semantics {
+                    isTraversalGroup = true
+                    if (paneTitle != null) this.paneTitle = paneTitle
+                }
+                // Pointer input never reaches the content below; every event inside restarts timeouts.
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            userInput?.invoke()
+                        }
+                    }
+                }
+                .onPreviewKeyEvent {
+                    userInput?.invoke()
+                    false
+                }
+                .onKeyEvent { event ->
+                    modalKey(event, backDown, armed = { armed }, onBack = { if (dismissable) dismiss() })
+                }
+                // The screen below may take focus (e.g. the player overlay): take it back before the next frame.
+                // Only the top layer does, so a layer above this one (a dialog, the pairing prompt) keeps its focus.
+                .onFocusChanged { focus ->
+                    if (!focus.hasFocus && stack.isTop(layer)) {
+                        scope.launch { if (stack.isTop(layer)) runCatching { defaultFocus.requestFocus() } }
+                    }
+                }
+                .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down, DpadDirection.Left, DpadDirection.Right),
+        ) {
+            if (scrim) Box(Modifier.matchParentSize().background(TelvyTheme.colors.scrim))
+            content()
+        }
+    }
+}

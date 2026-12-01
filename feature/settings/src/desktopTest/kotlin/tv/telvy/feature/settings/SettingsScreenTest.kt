@@ -192,8 +192,8 @@ class SettingsScreenTest {
         onNodeWithTag(SettingsTags.ADD_ACCOUNT_REASON).assertExists()
         onNodeWithTag(SettingsTags.row("sign_out_acc-alice")).performScrollTo().performClick()
         waitForIdle()
-        onNodeWithTag(SettingsTags.CONFIRMATION_TEXT).assertExists()
-        onNodeWithTag(SettingsTags.CONFIRM).performScrollTo().performClick()
+        onNodeWithText("Sign out of this account on this device?").assertExists()
+        onNodeWithTag(SettingsTags.CONFIRM).performClick()
         waitForIdle()
         assertEquals(listOf("signOut:acc-alice"), fixture.auth.calls)
     }

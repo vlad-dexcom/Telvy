@@ -323,11 +323,15 @@ appear immediately.
 @Composable public fun LicensesScreen(catalog: LicenseCatalog, onBack: () -> Unit)
 ```
 
-Internal building blocks (in the feature, not in designsystem, designsystem §2: "settings rows — built in
-`feature/*`"): `SettingsToggleRow`, `SettingsChoiceRow` (opens an in-place choice list), `SettingsActionRow`,
-`SettingsPasswordField` (masked, no autofill/suggestions, `KeyboardType.Password`), `ConfirmationPane`. Each row is
-one focus target built on `TelvyCard`/`TelvyButton` + `focusHighlight`, has a localized label, an optional
-localized description, and `Role.Switch`/`Role.Button` semantics with its state description.
+Building blocks: *Update (screens-restyle S1):* the rows are the shared `:core:ui` components of screens-restyle
+§3.2 (`TelvyToggleRow`, `TelvyChoiceRow`, `TelvyRadioRow`, `TelvyActionRow`, `TelvyRowNote`,
+`TelvyDisclosureRow`; sub-headings are `SectionHeader`), because `:feature:remote` renders settings rows too. A
+choice list opens as a `TelvySheet` of `TelvyRadioRow`s (SidePanel inside the right pane, BottomSheet on compact
+phones), confirmations as a `TelvyDialog` with `TelvyDialogActions` (Cancel focused), messages as a
+`TelvyNotice(liveRegion = true)`, and the SponsorBlock categories sit under a `TelvyDisclosureRow` that is expanded on
+entry. Only `SettingsPasswordField` (masked, no autofill/suggestions, `KeyboardType.Password`) stays in the feature.
+Each row is one focus target with a localized label, an optional localized description, and
+`Role.Switch`/`Role.Button`/`Role.RadioButton` semantics with its state description.
 
 Layouts (all read `LocalAdaptiveInfo`):
 
