@@ -7,7 +7,7 @@ AC-32, decision 16) and player-overlay-restyle ([spec](player-overlay-restyle.md
 performance rules of tv-performance ([spec](tv-performance.md) F3/F4, AC-20/AC-21; player-overlay-restyle §3.9.1),
 and the recording rules of library ([spec](library.md) §3.7, AC-30) and innertube ([spec](innertube.md) watch
 session pings).
-Status: **draft**. Open questions with recommendations are in §7. The implementation PRs must reference the `AC-n`
+Status: **accepted**. The user decided every open question (2026-12-01); decisions are in §7. The implementation PRs must reference the `AC-n`
 IDs below in test names or KDoc (for example `progressiveSeekAc4HoldCommitsOnce`) and in their descriptions.
 
 ## 0. What exists today
@@ -56,12 +56,12 @@ history seek per gesture, and the user sees where it will land before it lands:
 
 ## 2. Out of scope
 
-- Phone: double-tap seeking stays `seekBy(∓10 s)` per double-tap; no drag-to-scrub on the video or the bar (§7 q5).
+- Phone: double-tap seeking stays `seekBy(∓10 s)` per double-tap; no drag-to-scrub on the video or the bar (§7 decision 5).
 - Touch/mouse on the seek bar: tap/click-to-seek is unchanged; no drag scrubbing.
 - Replay10/Forward10 buttons: unchanged (one `seekBy(∓10 s)` per activation).
 - Remote-control protocol: no new commands; the phone app's absolute `SeekTo` is unchanged (§3.6).
-- User settings for steps or acceleration (§7 q4). The constants live in `ProgressiveSeek` (§3.1).
-- Chapter snapping and chapter jumps (§7 q3; player-overlay-restyle decision 9 stays).
+- User settings for steps or acceleration (§7 decision 4). The constants live in `ProgressiveSeek` (§3.1).
+- Chapter snapping and chapter jumps (§7 decision 3; player-overlay-restyle decision 9 stays).
 - Playback speed changes while scrubbing (YouTube Phone "hold for 2×"): not this task.
 - Pausing playback while scrubbing: playback state is never changed by a scrub (§3.3).
 
@@ -203,7 +203,7 @@ public fun cancelScrub()                // drop the preview without seeking
   `HiddenOverlay` rule when `scrub == null`.
 - `SEEK_FLASH`'s frozen-progress rule stays: its progress updates only while it is shown.
 
-### 3.9 PR-2: storyboard thumbnails (§7 q2)
+### 3.9 PR-2: storyboard thumbnails (§7 decision 2)
 
 - `:core:model` (additive): `StreamInfo.storyboard: Storyboard?` with
   `Storyboard(levels: List<StoryboardLevel>)`, `StoryboardLevel(urls: List<String>, frameWidth, frameHeight,
@@ -325,22 +325,17 @@ during a hold; a live stream; ru locale; Desktop arrows held; PR-2: thumbnails f
   1. `progressive-seek PR-1: scrub gestures and indicator (AC-1…AC-15)`.
   2. `progressive-seek PR-2: storyboard thumbnails (AC-16…AC-20)`, after PR-1.
 
-## 7. Open questions (recommendations)
+## 7. Resolved decisions (user, 2026-12-01)
 
-1. **Tap step for short videos: 5 s or always 10 s?** *Recommendation*: always 10 s. It matches YouTube and every
-   existing test; short videos still benefit from the hold (40 s per second, capped at 10 s steps).
-2. **Storyboard thumbnails: PR-2 of this spec or a separate follow-up?** NewPipe already provides them, so the data
-   is free. *Recommendation*: PR-2 here (§3.9), landed after PR-1 so the gesture ships first.
-3. **Snap to chapters while holding?** *Recommendation*: no snapping in this task; `CHAPTER_TITLE` follows the
-   preview (AC-11). Snapping fights the acceleration on videos with many short chapters; it can be a later Up/Down
-   "chapter jump" task.
-4. **Settings for the step / acceleration?** *Recommendation*: none for now. The duration cap makes one model fit
-   both short and long videos; SmartTube's interval setting exists because it has no cap. Revisit if users ask.
-5. **Phone**: accelerate repeated double-taps (YouTube Phone: 10, 20, 30 s…) or drag-to-scrub? *Recommendation*:
-   out of scope; Phone already has tap-to-seek on the bar.
-6. **Tap commit on `KeyUp` instead of `KeyDown`**: a tap now seeks ≈ 50–150 ms later (when the key is released) so
-   that a hold never sends a first real seek. *Recommendation*: accept; `SEEK_FLASH`/`SEEK_DELTA` appear on
-   `KeyDown`, so feedback is still immediate. Alternative: seek on `KeyDown` and commit the hold separately (two
-   seeks and two history pings per hold).
-7. **Pause while scrubbing?** YouTube TV pauses on some devices. *Recommendation*: keep playing (§3.3 rule 7); the
-   preview, delta and (PR-2) thumbnail are enough, and nothing changes the playback state behind the user's back.
+1. **Tap step**: always 10 s, also for short videos. It matches YouTube and every existing test; short videos still
+   benefit from the hold (40 s per second, capped at 10 s steps).
+2. **Storyboard thumbnails**: PR-2 of this spec (§3.9), landed after PR-1 so the gesture ships first. NewPipe
+   already provides the frames.
+3. **Chapters**: no snapping while holding; `CHAPTER_TITLE` follows the preview (AC-11). Snapping fights the
+   acceleration on videos with many short chapters; a chapter jump can be a later task.
+4. **Settings**: none. The duration cap makes one model fit short and long videos (SmartTube needs an interval
+   setting because it has no cap). Revisit if users ask.
+5. **Phone**: out of scope (no double-tap acceleration, no drag-to-scrub); Phone keeps tap-to-seek on the bar.
+6. **Tap seeks on `KeyUp`**: accepted. A tap seeks ≈ 50–150 ms later, so a hold never sends a first real seek;
+   `SEEK_FLASH`/`SEEK_DELTA` appear on `KeyDown`, so feedback stays immediate.
+7. **Playback while scrubbing**: continues (§3.3 rule 7); nothing changes the playback state behind the user's back.
