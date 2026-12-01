@@ -30,7 +30,8 @@ This task also implements features-public §7 decision 8 ("`library` owns histor
 - **Shown history.** A signed-in user sees the **account** history, which is the same on every device. A guest sees
   the **local** history of guest playback on this device.
 - **Resume position.** The local entry is used first, because it has exact seconds. Otherwise the account's
-  watched fraction × duration is used (innertube §7 decision 10).
+  watched fraction × duration is used (innertube §7 decision 10). A local entry before `MinResume` (a playback
+  stopped right at its start) does not count, so it never hides the account's progress.
 - **Local rows** are owned by an identity (guest, or a hash of the account ID). One identity never sees or resumes
   another identity's rows. Rows of an account are deleted when that account is signed out (§3.3).
 
@@ -252,11 +253,15 @@ Normative behaviour:
 3. **`resumePosition`**, the whole lookup inside `withTimeoutOrNull(ResumeLookupTimeout)`, including the wait for
    the loaded identity (step 1). If loading has not finished within the timeout, the result is null:
    - The result is null for a live item or an unknown duration.
-   - If a local row exists for (owner, video), it decides alone. The result is its position if
-     `MinResume ≤ position ≤ duration − CompletedMargin` and the row is not completed, else null.
-   - If there is no local row and the user is signed in, the result comes from
+   - If a local row exists for (owner, video) and it is completed or at `MinResume` or later, it decides alone. The
+     result is its position if `MinResume ≤ position ≤ duration − CompletedMargin` and the row is not completed,
+     else null. A row before `MinResume` is ignored: otherwise a playback that started at 0 (for example before
+     the account's progress was available) and was stopped at once would hide the account's progress for good.
+   - If there is no deciding local row and the user is signed in, the result comes from
      `youtube.videoState(video).progress`. Its position is `progress.position ?: fraction × duration`, and the same
-     window applies. A fraction of at least `COMPLETED_FRACTION` gives null.
+     window applies. A fraction of at least `COMPLETED_FRACTION` gives null. The TV `next` response has no
+     progress for the requested video itself, so `videoState` returns the progress that video's feed tile showed
+     the same account (innertube §8).
    - Any `Failure` gives null. The error type is logged at `Debug`.
 4. **`startRecording`.** If the subject is live, the call returns a no-op recording. Otherwise it returns a
    recording whose first queued step reads `RecordWatchHistory` and, when it is true, snapshots the identity
@@ -512,8 +517,9 @@ features-public TV/Phone/Desktop window sizes. Code that triggers `Log.w`/`Log.e
   `YouTubeImagePolicy`.
 
 **`DefaultPlaybackHistory`**
-- AC-8 Resume from local: with a row at 125 s of 600 s → 125 s. At 5 s → null. At 590 s → null. A completed row →
-  null, and `videoState` is not called when a local row exists. A live subject or unknown duration → null.
+- AC-8 Resume from local: with a row at 125 s of 600 s → 125 s. At 590 s → null. A completed row → null, and
+  `videoState` is not called for these rows. A row at 5 s does not decide: signed in with account progress
+  `position = 270 s` → 270 s; as a guest → null. A live subject or unknown duration → null.
 - AC-9 Resume from the account (no local row, signed in): `progress.position = 200 s` → 200 s;
   `fraction = 0.5`, duration 600 s, no position → 300 s; `fraction = 0.97` → null; `Failure` → null. A
   `videoState` that never answers gives null after exactly `ResumeLookupTimeout` of virtual time. As a guest,
