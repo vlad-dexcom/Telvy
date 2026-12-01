@@ -374,8 +374,9 @@ YouTube fills again comes back. It is reachable at any time: a **Refresh** butto
 list, and when no section is left Home shows a localized empty state (`home_empty`) with the same action. A new app
 start (new `HomeViewModel`) checks every category again. The order stays `DefaultCategories` (Live and Music first). TV overscan comes from
 the app's content padding: for Home, `TelvyApp` passes it to `HomeScreen(contentPadding = …)`, which pads its
-foreground and draws the hero backdrop under it (amended by [tv-home-hero](tv-home-hero.md) §3.5). On TV and Desktop
-windows ≥ 600 dp a hero (featured video with Play and Details) sits above the rows (tv-home-hero §3.3).
+foreground (tv-home-hero §3.5). On every device type a Continue watching row (unfinished videos of the current
+identity) is the first row when non-empty ([continue-watching](continue-watching.md) §3.5); the tv-home-hero hero is
+removed.
 
 **Search fallback (AC-14b, Home trending fix).** A live probe (2026-11-30, NewPipe v0.27.1, still the latest release)
 gave Live 8 videos, Gaming 50, Music 0, Movies and trailers 0 and Podcasts `Parsing`, so with hiding alone Home shows
@@ -791,7 +792,7 @@ pages looking for the current video, so an endless or very long list cannot keep
 
 | Screen | TV | Phone compact (< 600 dp) | Phone medium/expanded, Desktop |
 |---|---|---|---|
-| Home | hero, then a vertical list of `ContentRow`s; overscan padding (backdrop under it); focus on the hero's Play (first card of the first row without a hero, tv-home-hero §3.3.4) | same rows, smaller cards (`minCardWidth`), no hero | same rows; hero on windows ≥ 600 dp |
+| Home | vertical list of `ContentRow`s, Continue watching first when non-empty (continue-watching §3.5); overscan padding; focus on the first card of the first row | same rows, smaller cards (`minCardWidth`) | same rows |
 | Search | field on top, suggestion/history column on the left, results grid on the right | field, then a suggestions/history list replaced by the results grid after submit | field, two columns as TV |
 | Video | two columns: details + Play on the left, related column on the right | single column: thumbnail, Play, details, description, chapters, related | two columns as TV |
 | Player | full window, overlay, side-panel menus | full window, bottom-sheet menus, double-tap seek | full window, side-panel menus |
@@ -925,8 +926,8 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   videos in the same row and position, and pages through the search continuation. The category is hidden only if the
   fallback would also hide it (empty, `Parsing`, non-retryable `Unavailable`); a transient fallback error keeps the
   row with Retry. Retry and `refresh` re-check the chart first. The default queries come from localized resources.
-- AC-15 (UI) Home on TV: rows titled from resources, focus starts on the hero's Play (amended by tv-home-hero AC-8;
-  the first card of the first row when no hero is shown), Down reaches the first card of the first row,
+- AC-15 (UI) Home on TV: rows titled from resources, focus starts on the first card of the first row (the Continue
+  watching row when shown, continue-watching AC-22; the tv-home-hero Play rule is removed), Down reaches the next row,
   Down/Right/Left move between rows/cards, and Enter on a card calls `onOpenVideo` with its ID. Phone and Desktop
   render the same rows without overscan padding.
 - AC-16 (UI) Reaching the last 3 cards of a row requests the next page exactly once. Rows show inline loading and
@@ -1014,8 +1015,8 @@ locale unless a test states otherwise. "TV"/"Phone"/"Desktop" in a UI test means
   - **Phone and Desktop**: a card opens `VideoRoute`, and Play opens `PlayerRoute`. Back returns to `VideoRoute`.
     The overlay has no Details button.
   - The same rules hold for search results and related items (PR-C) and for channel/playlist cards (PR-D, AC-48).
-  - **Home hero** (tv-home-hero AC-10, all device types): Play opens `PlayerRoute` directly, Details opens
-    `VideoRoute`; Home cards keep the rules above.
+  - Home Continue watching cards follow the rules above (continue-watching §3.5); the tv-home-hero Play/Details
+    buttons are removed.
 
 ### 4.4 PR-D — channel and playlist
 

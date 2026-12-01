@@ -46,7 +46,8 @@ Packages are `tv.telvy.data.youtube.api` (additions), `tv.telvy.data.youtube.inn
   stay in `YouTubeSource` (`youtube-newpipe`). This task does **not** fetch stream URLs. The `/player` call made by
   `WatchSession` reads only `playbackTracking` and discards `streamingData`.
 - Creating, renaming, or deleting playlists, and changing playlist privacy or order (§7 decision 5).
-- Removing single items from watch history, clearing history, or pausing history on the server (§7 decision 6).
+- Clearing history or pausing history on the server (§7 decision 6). Removing a single item from watch history was
+  added later by [continue-watching](continue-watching.md) §3.1–3.2 (`removeFromHistory`, `feedback` endpoint).
 - Notifications bell or subscription notification level, comments, community posts, Shorts feed, "Not interested" or
   "Don't recommend channel" feedback, and the YouTube Music library.
 - Brand accounts / channel switching inside one Google account (also excluded by auth §2).
@@ -292,6 +293,7 @@ YouTube needs a different browse ID.
 | `setRating` | `like/like`, `like/dislike`, `like/removelike` | `target: {videoId}` |
 | `subscribe` / `unsubscribe` | `subscription/subscribe`, `subscription/unsubscribe` | `channelIds: [id]` |
 | `startWatchSession` | `player` | `videoId`, `playbackContext.contentPlaybackContext.signatureTimestamp`, as `TvClient.Player` (see above); only `playbackTracking` is read |
+| `removeFromHistory` | `feedback` | `feedbackTokens: [token]`, `isFeedbackTokenUnencrypted: false`, `shouldMerge: false` ([continue-watching](continue-watching.md) §3.2) |
 
 Read endpoints (`browse`, `next`, `player`, `get_add_to_playlist`) are marked with `retryNonIdempotent()` (core
 network retry policy). Mutations are never retried automatically. Playback-stats pings are `GET`s, which the core
@@ -642,7 +644,9 @@ All proposals below were accepted by the coordinator on behalf of the user.
    an endpoint and fixtures. They can be added to `AuthenticatedYouTube` later without breaking changes.
 6. **History management (remove item, clear, pause).** *Decision:* out of scope for MVP. It is not in the plan §7
    description, and it is destructive and hard to test safely against a live account. Users can manage it on
-   youtube.com.
+   youtube.com. *Amended by [continue-watching](continue-watching.md) §7 decision 1 (user, 2026-12-01):* removing a
+   **single** item is in scope (`removeFromHistory` with the item's history feedback token, continue-watching §3.2);
+   clearing and pausing stay out.
 7. **"Record watch history" toggle.** YouTube history writes are a privacy-relevant side effect of playback.
    *Decision:* this module stays stateless, and `settings-feature` adds a non-secret `AppSettings` key
    (`record_watch_history`, default **on** to match YouTube behaviour). `player-ui` checks it before

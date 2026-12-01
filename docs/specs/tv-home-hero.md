@@ -9,7 +9,12 @@ tv-home-hero"). It adds a hero (billboard) to Home on TV and Desktop. It builds 
 `designsystem-v2` (#55: tokens, fonts, focus states v2, motion), `cards-and-rows-restyle` (#57: cards, badges,
 section header, skeletons) and `navigation-restyle` (#56: collapsed TV drawer), all read as of their open spec PRs
 (§7 decision 9).
-Status: **accepted**. The user accepted every proposal, changing only decision 2 (a guest's hero is the first
+Status: **superseded** by [continue-watching](continue-watching.md) (user request, 2026-12-01): the hero is
+removed from Home with its code, tests and strings (continue-watching §3.8), and a Continue watching row on every
+platform replaces it. Kept from this spec: the public `FocusMemory` API (§3.4), the single `initialFocusDone` flag
+(§8 note 7), Home's `contentPadding` wiring (§3.5, without the backdrop) and the D-pad entry rule (§8 note 6,
+retargeted to the first card of the first row). The text below documents the removed implementation (#66).
+Previous status: **accepted**. The user accepted every proposal, changing only decision 2 (a guest's hero is the first
 non-live video); decisions are in §7. The implementation PR must reference the `AC-n` IDs below in test names or KDoc and in its
 description.
 
