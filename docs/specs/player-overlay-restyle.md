@@ -304,7 +304,7 @@ constant `CueLiftedPadding`:
 
 - **Progress.** Playback progress is not part of `PlayerUiState`; it is `PlayerViewModel.progress`
   (`StateFlow<PlaybackProgress>`, the controller's 250 ms ticks). The screen passes it down as a `State` that is
-  frozen while neither the overlay nor `SEEK_FLASH` is shown. Only three leaves read it: `TimelineBar` in its draw
+  frozen while the overlay is hidden. Only three leaves read it: `TimelineBar` in its draw
   phase (its `progressBarRangeInfo` from a value rounded to whole percent), `TIME` (recomposes when the formatted text
   changes, at most once per second) and `CHAPTER_TITLE` (when the chapter changes). Event handlers (tap-to-seek) read
   it without observing it.
@@ -313,7 +313,11 @@ constant `CueLiftedPadding`:
   semantics (`OVERLAY`, `PLAY_PAUSE` and the rest do not exist for tests or accessibility services) and its cue
   obstacles stop counting (§3.9). Showing it relayouts the host only: the overlay receives the UI state with
   `overlayVisible` normalised, so a show or hide recomposes nothing inside it. Focus and Back are unchanged:
-  play/pause takes focus after the show frame, the root after a hide (features-public §3.7.4, #69/#70).
+  play/pause takes focus after the show frame (features-public §3.7.4, #69/#70); the root's key handler sees every
+  key first in every state. A hide leaves focus where it was (the root takes it only when nothing in the player is
+  focused): moving focus out of the unplaced overlay would only run an invisible focus-ring animation, i.e. frames
+  drawn over the video. `SEEK_FLASH` is kept composed the same way, with its own progress that updates only while it
+  is shown.
 
 ### 3.10 Test tags
 

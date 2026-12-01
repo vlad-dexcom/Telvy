@@ -121,7 +121,6 @@ class PlayerPerformanceTest {
             waitForIdle()
             assertFalse(exists(PlayerTags.OVERLAY), "hidden overlay has no semantics")
             assertFalse(exists(PlayerTags.PLAY_PAUSE), "hidden overlay has no semantics")
-            onNodeWithTag(PlayerTags.ROOT).assertIsFocused()
             onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
             waitForIdle()
             assertTrue(exists(PlayerTags.OVERLAY))
@@ -132,7 +131,10 @@ class PlayerPerformanceTest {
         assertEquals(controls, probe.controlsCompositions, "controls recomposed by show/hide")
     }
 
-    /** AC-21: focus never enters the hidden overlay (Tab is not a player key and reaches the focus system). */
+    /**
+     * AC-21: hidden, the overlay is never entered by focus search (Tab is not a player key and reaches the focus
+     * system), the root handler still gets the keys, and Center shows it with play/pause focused.
+     */
     @Test
     fun ac21HiddenOverlayTakesNoFocus() = runComposeUiTest {
         val h = player()
@@ -142,7 +144,14 @@ class PlayerPerformanceTest {
             onRoot().performKeyInput { pressKey(Key.Tab) }
             waitForIdle()
         }
-        onNodeWithTag(PlayerTags.ROOT).assertIsFocused()
+        assertFalse(exists(PlayerTags.OVERLAY))
+        onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        assertEquals(listOf("seekBy(10s)"), h.controller.commands.filter { it.startsWith("seekBy") })
+        assertFalse(exists(PlayerTags.OVERLAY), "a hidden seek does not show the overlay")
+        onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        waitForIdle()
+        onNodeWithTag(PlayerTags.PLAY_PAUSE).assertIsFocused()
     }
 
     /** F3: while hidden, progress is frozen (no recomposition); on show the label is current at once. */

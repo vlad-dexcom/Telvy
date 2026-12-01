@@ -140,25 +140,33 @@ internal fun SeekBar(
 private fun seekBarHeight(): Dp =
     if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) SeekBarHeight * TvScale else SeekBarHeight
 
-/** Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end. */
+/**
+ * Seek feedback while the overlay is hidden (§3.4): thin bar and time on the bottom scrim's strong end. Like the
+ * overlay it stays composed (tv-performance F4); [generation] > 0 starts its timeout, and while not [shown] its host
+ * hides it and it is no cue obstacle.
+ */
+@Suppress("LongParameterList")
 @Composable
 internal fun BoxScope.SeekFlash(
     state: PlayerUiState,
     progress: State<PlaybackProgress>,
     generation: Int,
+    shown: Boolean,
     obstacles: CueObstacles,
     onDone: () -> Unit,
 ) {
     LaunchedEffect(generation) {
+        if (generation == 0) return@LaunchedEffect
         delay(SeekFlashDuration)
         onDone()
     }
     val scrim = TelvyTheme.colors.scrim
+    val band = remember(scrim) { Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim)) }
     Row(
         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(scrim.copy(alpha = 0f), scrim)))
+            .background(band)
             .padding(LocalAdaptiveInfo.current.contentPadding).padding(TelvyTheme.spacing.m)
-            .cueObstacle(obstacles, CueObstacle.Bottom)
+            .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.Bottom) else Modifier)
             .testTag(PlayerTags.SEEK_FLASH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),

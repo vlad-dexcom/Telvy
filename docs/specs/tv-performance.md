@@ -162,13 +162,14 @@ Design: player-overlay-restyle §3.3 (scrim) and §3.9.1 (progress, overlay kept
 
 - **AC-20** Playback progress no longer recomposes the overlay as a whole. Progress is `PlayerViewModel.progress`,
   not a `PlayerUiState` field; the seek bar reads it in the draw phase, the time label and chapter title through
-  derived values, and it is frozen while the overlay and the seek flash are hidden. Verified with an internal
+  derived values, and it is frozen while the overlay (and, for the seek flash's own bar and time, the flash) is
+  hidden. Verified with an internal
   composition probe (`LocalPlayerProbe`): 20 ticks of 250 ms on TV and Phone recompose neither the overlay nor the
   controls row, and the time label exactly once per second; while hidden, nothing recomposes
   (`PlayerPerformanceTest`).
 - **AC-21** Showing the overlay does not compose it from scratch each time: it is created once, and 4 hide/show
-  cycles recompose neither it nor its controls. Hidden, it has no semantics nodes and takes no focus (Tab from the
-  root stays on the root); on show, play/pause is focused as before (`PlayerPerformanceTest`, and the unchanged
+  cycles recompose neither it nor its controls. Hidden, it has no semantics nodes and focus search never enters it;
+  a hide does not move focus (no invisible focus animation); on show, play/pause is focused as before (`PlayerPerformanceTest`, and the unchanged
   `PlayerScreenTest`/`PlayerOverlayRestyleTest` focus, Back and semantics tests).
 - **AC-22** The scrim is drawn only as a bottom band and a top band (user decision, §7 decision 3), each the
   background of its panel; player-overlay-restyle §3.3 and its AC-5 are amended (AC-5 pixel test unchanged).

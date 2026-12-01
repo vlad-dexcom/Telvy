@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -105,16 +106,22 @@ public fun PlayerScreen(
     // fullscreen; with none of them pending the NavHost pops (the same as `onBack`).
     ScreenBackHandler(enabled = keys.hasBackStep(state, isFullscreen?.value == true), onBack = keys::onBack)
     val resumedMessage = rememberResumedMessage(state.resumedFrom)
-    val progress = rememberShownProgress(viewModel.progress) { stateHolder.value.overlayVisible || seekFlash > 0 }
+    val progress = rememberShownProgress(viewModel.progress) { stateHolder.value.overlayVisible }
+    val flashProgress = rememberShownProgress(viewModel.progress) { !stateHolder.value.overlayVisible && seekFlash > 0 }
 
-    // Keys reach the root while the overlay is hidden; when it opens, play/pause takes focus (TV remote first).
+    // The root's preview handler sees every key first, in every state. When the overlay opens, play/pause takes focus
+    // (TV remote first). A hide leaves focus where it is (tv-performance F4): the hidden overlay is not placed, so
+    // moving focus out of it would only run an invisible focus-ring animation, i.e. frames drawn over the video.
+    // With nothing in the player focused (or on an error), the root takes focus.
+    val playerHasFocus = remember { BooleanArray(1) }
     LaunchedEffect(state.overlayVisible, state.menu, state.error) {
         // After (re-)entering composition the targets attach only once this frame is applied.
         withFrameNanos { }
-        if (state.overlayVisible && state.menu == null && state.error == null) {
-            runCatching { playPauseFocus.requestFocus() }.onFailure { rootFocus.requestFocus() }
-        } else if (!state.overlayVisible || state.error != null) {
-            rootFocus.requestFocus()
+        when {
+            state.error != null -> rootFocus.requestFocus()
+            state.overlayVisible && state.menu == null ->
+                runCatching { playPauseFocus.requestFocus() }.onFailure { rootFocus.requestFocus() }
+            !state.overlayVisible && !playerHasFocus[0] -> rootFocus.requestFocus()
         }
     }
 
@@ -124,6 +131,7 @@ public fun PlayerScreen(
             .background(Color.Black)
             .testTag(PlayerTags.ROOT)
             .onPreviewKeyEvent(keys::onKeyEvent)
+            .onFocusChanged { playerHasFocus[0] = it.hasFocus }
             .focusRequester(rootFocus)
             .focusable()
             .pointerInput(actions) { detectPlayerTaps(stateHolder, actions) }
@@ -137,6 +145,7 @@ public fun PlayerScreen(
             PlayingLayers(
                 state = state,
                 progress = progress,
+                flashProgress = flashProgress,
                 actions = actions,
                 playPauseFocus = playPauseFocus,
                 seekFlash = seekFlash,
@@ -179,6 +188,7 @@ private fun rememberResumedMessage(resumedFrom: Duration?): Duration? {
 private fun BoxScope.PlayingLayers(
     state: PlayerUiState,
     progress: State<PlaybackProgress>,
+    flashProgress: State<PlaybackProgress>,
     actions: PlayerActions,
     playPauseFocus: FocusRequester,
     seekFlash: Int,
@@ -194,13 +204,16 @@ private fun BoxScope.PlayingLayers(
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
     val obstacles = remember { CueObstacles() }
     if (loading) TelvyLoading(Modifier.testTag(PlayerTags.LOADING))
-    if (!state.overlayVisible && seekFlash > 0) SeekFlash(state, progress, seekFlash, obstacles, onSeekFlashDone)
-    // tv-performance F4 (AC-21): the overlay stays composed. Hidden, it is neither measured, placed nor drawn, has
+    // tv-performance F4 (AC-21): the seek flash and the overlay stay composed. Hidden, it is neither measured, placed nor drawn, has
     // no semantics and so no focusable node; its state ignores the visibility flag, so showing and hiding it relayouts
     // the host only and recomposes nothing inside it.
     val visible = state.overlayVisible
     SideEffect { obstacles.overlayShown = visible }
     val overlayState = rememberEqual(state.copy(overlayVisible = true))
+    val flashShown = !visible && seekFlash > 0
+    Box(Modifier.matchParentSize().then(if (flashShown) Modifier else HiddenOverlay)) {
+        SeekFlash(overlayState, flashProgress, seekFlash, flashShown, obstacles, onSeekFlashDone)
+    }
     val hooks = remember(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen) {
         OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen)
     }
