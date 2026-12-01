@@ -59,6 +59,9 @@ install on every attached device:
 ANDROID_SERIAL=emulator-5590 ./gradlew :app:android:generateBaselineProfile
 ```
 
+The `nonMinifiedRelease` build that `generateBaselineProfile` installs is for profile generation only: it is not minified and
+exports `ProfileInstallReceiver`. Never distribute it or install it on a user's device.
+
 ## Firebase Crashlytics (`full` only)
 
 No Firebase credentials are committed. Without `app/android/src/full/google-services.json` (the default) the build

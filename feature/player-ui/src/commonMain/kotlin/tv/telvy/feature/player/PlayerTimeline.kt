@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,25 +30,32 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.player.api.PlaybackProgress
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 /**
  * Seek bar track (player-overlay-restyle §3.4): track, buffered, SponsorBlock segments, played, chapter gaps and, when
  * [thumb], the thumb. The track is [TrackThin] thick, [TrackThick] while [active] (focused) or pressed; the change
  * animates in the draw phase only ([TelvyTheme.motion]) and snaps under reduced motion. [onSeek] gets a 0..1 fraction.
+ * [progress] is read in the draw phase (and, rounded to whole percent, for the semantics), so a progress tick redraws
+ * the bar without recomposing it (tv-performance AC-20).
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun TimelineBar(
     state: PlayerUiState,
+    progress: State<PlaybackProgress>,
     modifier: Modifier,
     onSeek: ((Float) -> Unit)?,
     active: Boolean = false,
     thumb: Boolean = false,
 ) {
-    val progress = state.progress
     val isLive = state.player.isLive
-    val duration = progress.duration
-    val played = duration?.takeIf { it > Duration.ZERO && !isLive }?.let { fraction(progress.position, it) } ?: 0f
+    val live by rememberUpdatedState(isLive)
+    val percent by remember(progress) {
+        derivedStateOf { (playedFraction(progress.value, live) * Percent).roundToInt() }
+    }
     val colors = TelvyTheme.colors
     val motion = TelvyTheme.motion
     val seek by rememberUpdatedState(onSeek)
@@ -71,7 +80,7 @@ internal fun TimelineBar(
     )
     Box(
         modifier
-            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(played, 0f..1f) }
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(percent / Percent, 0f..1f) }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -86,11 +95,12 @@ internal fun TimelineBar(
         Canvas(Modifier.fillMaxSize()) {
             // Reduced motion: the target thickness on the very first frame (M4); otherwise the animated value.
             val t = if (motion.reduced) (if (grown) 1f else 0f) else growth.value
+            val p = progress.value
             val geometry = timelineGeometry(
                 size.width,
-                progress.position,
-                progress.bufferedPosition,
-                duration,
+                p.position,
+                p.bufferedPosition,
+                p.duration,
                 state.segments,
                 state.chapters,
                 isLive,
@@ -99,6 +109,9 @@ internal fun TimelineBar(
         }
     }
 }
+
+private fun playedFraction(progress: PlaybackProgress, isLive: Boolean): Float =
+    progress.duration?.takeIf { it > Duration.ZERO && !isLive }?.let { fraction(progress.position, it) } ?: 0f
 
 private class TimelineColors(
     val track: Color,
@@ -153,3 +166,4 @@ private val ThumbSmall = 12.dp
 private val ThumbLarge = 16.dp
 private val ThumbDot = 6.dp
 private const val BufferedAlpha = 0.4f
+private const val Percent = 100f

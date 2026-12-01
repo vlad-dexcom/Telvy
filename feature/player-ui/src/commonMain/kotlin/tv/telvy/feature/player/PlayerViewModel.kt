@@ -107,7 +107,6 @@ public data class PlayerUiState(
     val channel: ChannelRef?,
     /** Mirrored from PlayerController.state. */
     val player: PlayerState,
-    val progress: PlaybackProgress,
     val cues: List<SubtitleCue>,
     val overlayVisible: Boolean,
     val menu: PlayerMenu?,
@@ -158,7 +157,6 @@ public class PlayerViewModel(
             title = null,
             channel = null,
             player = controller.state.value,
-            progress = controller.progress.value,
             cues = emptyList(),
             overlayVisible = true,
             menu = null,
@@ -170,6 +168,12 @@ public class PlayerViewModel(
         ),
     )
     public val state: StateFlow<PlayerUiState> = ui.asStateFlow()
+
+    /**
+     * Playback position, buffered position and duration, kept out of [state] (tv-performance F3, AC-20): it changes
+     * every 250 ms, so only the seek bar, the time label and the chapter title read it.
+     */
+    public val progress: StateFlow<PlaybackProgress> = controller.progress
 
     private val navigation = MutableSharedFlow<PlayerRoute>(extraBufferCapacity = 1)
 
@@ -653,9 +657,9 @@ public class PlayerViewModel(
 
     private fun onProgress(progress: PlaybackProgress) {
         forwardProgress(progress.position, controller.state.value.isPlaying)
-        ui.update { s ->
-            val prompt = s.segmentPrompt?.takeIf { progress.position >= it.start && progress.position < it.end }
-            s.copy(progress = progress, segmentPrompt = prompt)
+        val prompt = ui.value.segmentPrompt ?: return
+        if (progress.position < prompt.start || progress.position >= prompt.end) {
+            ui.update { s -> if (s.segmentPrompt == prompt) s.copy(segmentPrompt = null) else s }
         }
     }
 

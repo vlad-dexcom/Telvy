@@ -692,7 +692,8 @@ class PlayerOverlayRestyleTest {
         val st = s.h.viewModel.state.value
         assertTrue(
             exists(PlayerTags.SKIP) && exists(PlayerTags.UP_NEXT),
-            "$device: Skip and Up next shown: ${st.segmentPrompt} ${st.upNext} ${st.progress} ${st.player.status}",
+            "$device: Skip and Up next shown: ${st.segmentPrompt} ${st.upNext} ${s.h.viewModel.progress.value} " +
+                "${st.player.status}",
         )
         check("prompts")
         runOnIdle { s.h.viewModel.openMenu(PlayerMenu.Subtitles) }
