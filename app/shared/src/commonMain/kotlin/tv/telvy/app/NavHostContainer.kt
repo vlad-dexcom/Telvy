@@ -2,9 +2,7 @@ package tv.telvy.app
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -15,13 +13,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 
 /**
- * The NavHost's container (update banner + NavHost): reports whether it holds focus and is the target of Right
- * from the vertical navigation ([focusRequester]), which returns to the element focused before Left
- * (navigation-restyle §3.5).
+ * The NavHost's container (update banner + NavHost; never padded, app-shells §3.2a): reports whether it holds focus
+ * and is the target of Right from the vertical navigation ([focusRequester]), which returns to the element focused
+ * before Left (navigation-restyle §3.5).
  */
 @Composable
 internal fun NavHostContainer(
-    padding: PaddingValues,
     focusRequester: FocusRequester,
     onFocusChanged: (hasFocus: Boolean) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -29,7 +26,6 @@ internal fun NavHostContainer(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(padding)
             .onFocusChanged { onFocusChanged(it.hasFocus) }
             .focusRequester(focusRequester)
             .restoreOnHorizontalEntryOnly()

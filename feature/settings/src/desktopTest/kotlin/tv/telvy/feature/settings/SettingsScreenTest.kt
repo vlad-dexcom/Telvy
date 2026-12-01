@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -479,7 +480,9 @@ class SettingsScreenTest {
     }
 
     /**
-     * AC-47: on TV the focused row draws the focus highlight and the layout keeps the overscan padding.
+     * AC-47: on TV the focused row draws the focus highlight and the layout keeps the overscan padding — exactly once
+     * (TV spacing audit: the screen used to add it inside the already padded shell, 96/54dp): the section list sits on
+     * the 48/27dp safe area and the pane scrolls up to the screen edges with it as content padding.
      * designsystem-v2 AC-30: the ring is sampled in the theme's `focusRing` colour (vermilion), and — focus states
      * v2 — it is drawn outside the focused row (on all four sides), not inside it.
      */
@@ -487,9 +490,17 @@ class SettingsScreenTest {
     fun ac47TvFocusHighlightAndOverscan() = runComposeUiTest {
         showSettings(UiFixture(), TestDevice.Tv)
         val list = onNodeWithTag(SettingsTags.SECTION_LIST).getBoundsInRoot()
-        assertTrue(list.left >= 48.dp && list.top >= 27.dp, "overscan: $list")
+        assertEquals(48f, list.left.value, 0.5f, "overscan once: $list")
+        val firstSection = onNodeWithTag(SettingsTags.section(SettingsSection.Accounts)).getBoundsInRoot()
+        assertEquals(27f, firstSection.top.value, 0.5f, "overscan once: $firstSection")
+        assertEquals(540f, list.bottom.value, 0.5f, "section list scrolls to the bottom edge: $list")
         val pane = onNodeWithTag(SettingsTags.pane(SettingsSection.Accounts)).getBoundsInRoot()
-        assertTrue(pane.right <= (960 - 48).dp, "overscan: $pane")
+        assertEquals(960f, pane.right.value, 0.5f, "pane edge to edge: $pane")
+        assertEquals(0f, pane.top.value, 0.5f, "pane edge to edge: $pane")
+        assertEquals(40f, (pane.left - list.right).value, 0.5f, "pane gap ≥ FocusGlowBleed")
+        val rows = onAllNodes(isFocusable() and hasAnyAncestor(hasTestTag(SettingsTags.pane(SettingsSection.Accounts))))
+            .fetchSemanticsNodes().map { it.boundsInRoot.right / it.layoutInfo.density.density }
+        assertTrue(rows.isNotEmpty() && rows.all { it <= 960 - 48 + 0.5f }, "pane content inside the overscan: $rows")
         val focused = onNodeWithTag(SettingsTags.section(SettingsSection.Accounts))
         focused.assertIsFocused()
         val ring = darkTelvyColors().focusRing
@@ -517,7 +528,8 @@ class SettingsScreenTest {
         val focusedInPane = onAllNodes(isFocused() and hasAnyAncestor(hasTestTag(paneTag))).fetchSemanticsNodes()
         val row = focusedInPane.single()
         val paneTop = onNodeWithTag(paneTag).getBoundsInRoot().top
-        assertEquals(paneTop.value, row.boundsInRoot.top / row.layoutInfo.density.density, 0.5f, "first pane row top")
+        val rowTop = row.boundsInRoot.top / row.layoutInfo.density.density
+        assertEquals(paneTop.value + 27f, rowTop, 0.5f, "first pane row on the top safe area")
         val tag = row.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
         assertEquals(RingSides(0, top = true, bottom = true, left = true, right = true), ringSides(tag, ring))
     }

@@ -127,11 +127,11 @@ class HomeScreenTest {
      */
     @Test
     fun designsystemV2Ac26HomeFirstRowRingIsNotClipped() = runComposeUiTest {
-        // Fits the test window, so the whole layout is captured; the app shell's TV overscan around the screen.
-        home(DeviceType.Tv, 960, 540, overscan = 48.dp)
+        // Fits the test window, so the whole layout is captured; no shell padding: the safe area is contentPadding.
+        home(DeviceType.Tv, 960, 540)
         val list = onNodeWithTag(HomeTags.LIST).getBoundsInRoot()
-        assertEquals(list.top, onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().top)
-        assertEquals(list.left, card(1, "l").getBoundsInRoot().left)
+        assertEquals(list.top + 27.dp, onNodeWithTag(HomeTags.row(Live)).getBoundsInRoot().top)
+        assertEquals(list.left + 48.dp, card(1, "l").getBoundsInRoot().left)
         card(1, "l").assertIsFocused()
         assertEquals(listOf(true, true, true, true), ringSides(HomeTags.card(video(1, "l").id)))
         press(Key.DirectionDown)

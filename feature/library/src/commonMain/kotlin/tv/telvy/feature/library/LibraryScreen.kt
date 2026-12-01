@@ -5,9 +5,13 @@ package tv.telvy.feature.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -25,12 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
@@ -101,19 +107,30 @@ public fun LibraryScreen(
     val state by viewModel.state.collectAsState()
     val spacing = TelvyTheme.spacing
     val focus = remember { LibraryFocus() }
+    // Edge to edge (designsystem-v2 §3.5a): the grid and rows run to the screen edges with the safe area as their
+    // contentPadding; the title, tabs and states are padded.
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    val horizontal = Modifier.padding(
+        start = safe.calculateStartPadding(direction),
+        end = safe.calculateEndPadding(direction),
+    )
     Box(modifier.fillMaxSize().testTag(LibraryTags.SCREEN)) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
-            Header(state, onSignIn)
+        Column(
+            Modifier.fillMaxSize().padding(top = safe.calculateTopPadding()),
+            verticalArrangement = Arrangement.spacedBy(spacing.m),
+        ) {
+            Header(state, onSignIn, horizontal)
             if (state.accountLoading) {
-                SkeletonRow(CardKind.Video, Modifier.testTag(LibraryTags.LOADING))
+                SkeletonRow(CardKind.Video, horizontal.testTag(LibraryTags.LOADING))
                 return@Column
             }
-            Tabs(state.selected, focus, onSelect = viewModel::select, onRefresh = viewModel::refresh)
+            Tabs(state.selected, focus, onSelect = viewModel::select, onRefresh = viewModel::refresh, horizontal)
             val holder = rememberSaveableStateHolder()
             Box(Modifier.fillMaxSize().testTag(LibraryTags.CONTENT)) {
                 val prompt = state.prompt
                 if (prompt != null) {
-                    Prompt(prompt, state.selected, onSignIn)
+                    Prompt(prompt, state.selected, onSignIn, Modifier.padding(safe))
                 } else {
                     holder.SaveableStateProvider(state.selected.name) {
                         SectionContent(state, viewModel, Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist), focus)
@@ -162,11 +179,11 @@ private class Callbacks(
 )
 
 @Composable
-private fun Header(state: LibraryUiState, onSignIn: () -> Unit) {
+private fun Header(state: LibraryUiState, onSignIn: () -> Unit, modifier: Modifier) {
     val compact = LocalAdaptiveInfo.current.windowSizeClass.width == WindowWidthSizeClass.Compact
     val typography = TelvyTheme.typography
     Row(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -210,6 +227,7 @@ private fun Tabs(
     focus: LibraryFocus,
     onSelect: (LibrarySection) -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier,
 ) {
     val info = LocalAdaptiveInfo.current
     var initialFocusDone by rememberSaveable { mutableStateOf(info.deviceType == DeviceType.Phone) }
@@ -218,7 +236,7 @@ private fun Tabs(
         selected = selected,
         onSelect = onSelect,
         label = { stringResource(it.title) },
-        modifier = Modifier.fillMaxWidth().testTag(LibraryTags.CHIPS),
+        modifier = modifier.fillMaxWidth().testTag(LibraryTags.CHIPS),
         tabModifier = { section ->
             Modifier.testTag(LibraryTags.chip(section))
                 .then(if (section == selected) Modifier.focusRequester(focus.selectedTab) else Modifier)
@@ -237,7 +255,7 @@ private fun Tabs(
 }
 
 @Composable
-private fun Prompt(prompt: SignInPrompt, section: LibrarySection, onSignIn: () -> Unit) {
+private fun Prompt(prompt: SignInPrompt, section: LibrarySection, onSignIn: () -> Unit, modifier: Modifier) {
     val text = when (prompt) {
         SignInPrompt.SignIn -> stringResource(section.signInPrompt)
         SignInPrompt.SignInAgain -> stringResource(Res.string.library_sign_in_again)
@@ -246,7 +264,7 @@ private fun Prompt(prompt: SignInPrompt, section: LibrarySection, onSignIn: () -
     val canSignIn = prompt != SignInPrompt.StorageUnavailable
     EmptyState(
         text = text,
-        modifier = Modifier.testTag(LibraryTags.PROMPT),
+        modifier = modifier.testTag(LibraryTags.PROMPT),
         icon = TelvyIcon.Login,
         actionLabel = if (canSignIn) stringResource(Res.string.library_sign_in) else null,
         onAction = if (canSignIn) onSignIn else null,
@@ -263,11 +281,28 @@ private fun SectionContent(
     val section = state.selected
     val feed = state.feeds[section] ?: PagedList.initial()
     val error = feed.error
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    // Non-grid content keeps the safe area at the sides and bottom; the grid takes it as contentPadding.
+    val padded = Modifier.padding(
+        start = safe.calculateStartPadding(direction),
+        end = safe.calculateEndPadding(direction),
+        bottom = safe.calculateBottomPadding(),
+    )
     Column(Modifier.fillMaxSize().testTag(LibraryTags.section(section))) {
         val clearable = section == LibrarySection.History && state.historySource == HistorySource.Local
         if (clearable && feed.items.isNotEmpty()) {
-            // A full-width group, so Down from any tab enters it (as the former in-place row did).
-            Row(Modifier.fillMaxWidth().dpadFocusGroup(restoreFocus = false)) {
+            // A full-width group, so Down from any tab enters it (as the former in-place row did). spacing.m below
+            // it keeps the button off the grid (screens-restyle §3.8).
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(
+                        start = safe.calculateStartPadding(direction),
+                        end = safe.calculateEndPadding(direction),
+                        bottom = TelvyTheme.spacing.m,
+                    )
+                    .dpadFocusGroup(restoreFocus = false),
+            ) {
                 TelvyButton(
                     onClick = viewModel::requestClearHistory,
                     style = TelvyButtonStyle.Secondary,
@@ -277,9 +312,9 @@ private fun SectionContent(
         }
         when {
             feed.items.isEmpty() && error != null && section != LibrarySection.Subscriptions ->
-                ErrorState(error, onRetry = viewModel::retry, modifier = Modifier.testTag(LibraryTags.ERROR))
+                ErrorState(error, onRetry = viewModel::retry, modifier = padded.testTag(LibraryTags.ERROR))
             feed.items.isEmpty() && feed.endReached && section != LibrarySection.Subscriptions ->
-                Empty(section)
+                Empty(section, padded)
             else -> Grid(state, feed, viewModel, callbacks)
         }
     }
@@ -296,8 +331,15 @@ private fun Grid(state: LibraryUiState, feed: PagedList<FeedEntry>, viewModel: L
     val emptyFeed = feed.items.isEmpty() && feed.endReached && feed.error == null
     Column(Modifier.fillMaxSize()) {
         if (section == LibrarySection.Subscriptions) ChannelsRow(state, viewModel, callbacks)
+        val safe = safeContentPadding
+        val direction = LocalLayoutDirection.current
+        val padding = PaddingValues(
+            start = safe.calculateStartPadding(direction),
+            end = safe.calculateEndPadding(direction),
+            bottom = safe.calculateBottomPadding(),
+        )
         if (emptyFeed) {
-            Empty(section)
+            Empty(section, Modifier.padding(padding))
         } else {
             ContentGrid(
                 state = feed,
@@ -305,6 +347,7 @@ private fun Grid(state: LibraryUiState, feed: PagedList<FeedEntry>, viewModel: L
                 onLoadMore = viewModel::loadMore,
                 onRetry = viewModel::retry,
                 modifier = Modifier.fillMaxSize().testTag(LibraryTags.grid(section)),
+                contentPadding = padding,
             ) { entry -> Entry(entry, callbacks) }
         }
     }
@@ -387,10 +430,10 @@ private fun ClearHistoryDialog(viewModel: LibraryViewModel, onConfirm: () -> Uni
 }
 
 @Composable
-private fun Empty(section: LibrarySection) {
+private fun Empty(section: LibrarySection, modifier: Modifier) {
     EmptyState(
         text = stringResource(section.empty),
-        modifier = Modifier.testTag(LibraryTags.EMPTY),
+        modifier = modifier.testTag(LibraryTags.EMPTY),
         icon = if (section == LibrarySection.History) TelvyIcon.History else TelvyIcon.Info,
     )
 }

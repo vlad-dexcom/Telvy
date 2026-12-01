@@ -1,7 +1,6 @@
 package tv.telvy.feature.settings
 
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -12,7 +11,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.theme.TelvyTheme
@@ -39,7 +37,8 @@ private val MessageDuration = 5.seconds
 
 /**
  * A choice list as a [TelvySheet] over the pane (screens-restyle §3.5): radio rows, initial focus on the selected
- * option (or the first); focus cannot leave it; Back closes it. The pane is already inside the TV overscan.
+ * option (or the first); focus cannot leave it; Back closes it. The pane reaches the screen edges, so the sheet
+ * keeps the default safe-area insets (designsystem-v2 §3.5a).
  */
 @Composable
 internal fun BoxScope.ChoiceSheet(choice: ChoiceRequest, controller: PaneController) {
@@ -49,7 +48,6 @@ internal fun BoxScope.ChoiceSheet(choice: ChoiceRequest, controller: PaneControl
         defaultFocus = initial,
         onDismissRequest = controller::closeChoice,
         modifier = Modifier.testTag(SettingsTags.OVERLAY),
-        contentPadding = PaddingValues(0.dp),
     ) {
         choice.options.forEachIndexed { index, option ->
             val isInitial = option.selected || (index == 0 && choice.options.none { it.selected })

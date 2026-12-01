@@ -127,6 +127,10 @@ class TelvyAppLayoutUiTest : TelvyAppUiTest() {
         waitUntil(timeoutMillis = 5_000) { onAllNodes(hasTestTag("home_empty")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty(), "nothing in the drawer is focused")
         assertEquals(72.dp, onNodeWithTag(NavigationDrawerPanelTestTag).getBoundsInRoot().width, "collapsed")
+        // TV spacing audit (navigation-restyle §3.8): the first item starts inside the 27dp top safe area (was 8dp).
+        val panelTop = onNodeWithTag(NavigationDrawerPanelTestTag).getBoundsInRoot().top
+        val accountTop = onNodeWithTag(NavigationAccountTestTag).getBoundsInRoot().top
+        assertTrue(accountTop - panelTop >= 27.dp, "drawer top inset ${accountTop - panelTop}")
         press(Key.DirectionLeft)
         item(TopLevelDestination.Home).assertIsFocused()
         press(Key.DirectionDown)

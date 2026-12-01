@@ -113,7 +113,8 @@ class SettingsRestyleTest {
         val sheet = onNodeWithTag(SettingsTags.OVERLAY).getBoundsInRoot()
         val pane = onNodeWithTag(SettingsTags.pane(SettingsSection.Playback)).getBoundsInRoot()
         assertTrue(pane.contains(sheet), "$sheet inside $pane")
-        assertEquals(360f, (sheet.right - sheet.left).value, 0.5f)
+        // 360dp of content plus the 48dp end safe area inside the panel, flush with the screen edge (§3.1a).
+        assertEquals(408f, (sheet.right - sheet.left).value, 0.5f)
         assertTrue(abs((sheet.right - pane.right).value) < 0.5f, "at the end edge")
         onNodeWithTag(SettingsTags.option(2)).assertIsFocused() // VP9 is selected
         listOf(Key.DirectionLeft, Key.DirectionUp, Key.DirectionUp, Key.DirectionUp, Key.DirectionRight).forEach {

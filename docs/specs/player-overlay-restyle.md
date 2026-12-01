@@ -117,6 +117,11 @@ All sizes below are base (phone/desktop) dp; on TV, sizes that come from tokens 
 video use `colors.onScrim`; `onSurfaceMuted` is never used over the scrim or on `surfaceActive` (designsystem-v2
 §3.2.3 disallowed pairs).
 
+**Panel inset** (*amended, TV spacing PR, 2026-12-02*): the top and bottom panels, the seek flash, the Skipped toast
+and the side prompts sit inside the content padding plus `overlayInset()`: **0 on TV**, so they sit exactly on the
+48 × 27 dp safe area (they were inset 64 × 43 dp, about 16 dp of seek bar lost per side), `spacing.m` on phone and
+desktop (unchanged). Menus and cues keep their `spacing.m` inside the safe area.
+
 **Scrim** (amended by tv-performance F5, §7 decision 3). Two gradient bands, one per panel, and nothing between
 them (designsystem-v2 §3.8: `colors.scrim` plus vertical gradients; no blur): `OVERLAY_TOP` draws a
 `Brush.verticalGradient` from `colors.scrim` at its top edge (the window top) to transparent at its bottom edge, and

@@ -3,8 +3,11 @@ package tv.telvy.feature.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,12 +36,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
@@ -46,6 +51,7 @@ import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.SettingsSectionRoute
 import tv.telvy.core.resources.Res
@@ -53,6 +59,7 @@ import tv.telvy.core.resources.settings_back
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.core.ui.component.TelvyActionRow
+import tv.telvy.core.ui.paneGap
 
 private val SectionListWidth = 280.dp
 
@@ -189,13 +196,23 @@ private fun TwoPanes(
     val requesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     val selected = state.selectedSection.takeIf { it in sections } ?: SettingsSection.Accounts
     val controller = remember(selected) { PaneController() }
-    val padding = if (info.deviceType == DeviceType.Tv) Modifier.padding(info.contentPadding) else Modifier
+    // Safe area once (designsystem-v2 §3.5a): the section list is padded, the pane scrolls up to the top, bottom and
+    // end screen edges with the safe area as its content padding.
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    val top = safe.calculateTopPadding()
+    val bottom = safe.calculateBottomPadding()
+    val listPadding = PaddingValues(top = top, bottom = bottom)
     Row(
-        Modifier.fillMaxSize().then(padding).testTag(SettingsTags.TWO_PANES),
-        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.l),
+        Modifier.fillMaxSize().padding(start = safe.calculateStartPadding(direction))
+            .testTag(SettingsTags.TWO_PANES),
+        horizontalArrangement = Arrangement.spacedBy(paneGap()),
     ) {
         Column(
-            Modifier.width(SectionListWidth).fillMaxHeight().testTag(SettingsTags.SECTION_LIST).dpadFocusGroup(),
+            // Scrolls edge to edge too: eight sections are taller than the TV safe area.
+            Modifier.width(SectionListWidth).fillMaxHeight().testTag(SettingsTags.SECTION_LIST)
+                .focusBleed(listPadding, FocusBleed).verticalScroll(rememberScrollState())
+                .padding(listPadding.withFocusBleed(FocusBleed)).dpadFocusGroup(),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
             sections.forEach { section ->
@@ -227,6 +244,7 @@ private fun TwoPanes(
             controller = controller,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             remoteControlSection = remoteControlSection,
+            contentPadding = PaddingValues(top = top, end = safe.calculateEndPadding(direction), bottom = bottom),
         )
     }
 }
@@ -245,6 +263,7 @@ private fun Pane(
     modifier: Modifier = Modifier,
     controller: PaneController = remember(section) { PaneController() },
     remoteControlSection: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val choice = controller.choice
     val confirmation = state.confirmation
@@ -266,9 +285,9 @@ private fun Pane(
         Column(
             Modifier
                 .fillMaxSize()
-                .focusBleed(vertical = true)
+                .focusBleed(contentPadding, FocusBleed)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = FocusBleed)
+                .padding(contentPadding.withFocusBleed(FocusBleed))
                 .then(
                     if (sectionRequester != null) {
                         Modifier

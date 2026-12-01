@@ -117,14 +117,19 @@ internal fun MicButton(viewModel: SearchViewModel, mic: FocusRequester) {
  * [onCompose] is passed on as the panel's test hook.
  */
 @Composable
-internal fun VoicePanel(state: SearchUiState, viewModel: SearchViewModel, onCompose: () -> Unit = {}) {
+internal fun VoicePanel(
+    state: SearchUiState,
+    viewModel: SearchViewModel,
+    modifier: Modifier = Modifier,
+    onCompose: () -> Unit = {},
+) {
     val voice = state.voice
     if (!voice.hasPanel) {
         if (state.voicePermissionDenied) {
             TelvyText(
                 stringResource(Res.string.search_voice_permission_denied),
                 color = TelvyTheme.colors.onSurfaceVariant,
-                modifier = Modifier.testTag(SearchTags.VOICE_DENIED),
+                modifier = modifier.testTag(SearchTags.VOICE_DENIED),
             )
         }
         return
@@ -133,7 +138,13 @@ internal fun VoicePanel(state: SearchUiState, viewModel: SearchViewModel, onComp
     // Remembered by equality: the same kind instance keeps VoicePanelContent skippable while only the level changes.
     val kind = voice.panelKind()
     val stableKind = remember(kind) { kind }
-    VoicePanelContent(stableKind, level = { level.value }, viewModel = viewModel, onCompose = onCompose)
+    VoicePanelContent(
+        stableKind,
+        level = { level.value },
+        viewModel = viewModel,
+        modifier = modifier,
+        onCompose = onCompose,
+    )
 }
 
 /** [onCompose] is called after each composition of the panel content (test hook of AC-30). */
@@ -142,6 +153,7 @@ internal fun VoicePanelContent(
     kind: VoiceUiState,
     level: () -> Float,
     viewModel: SearchViewModel,
+    modifier: Modifier = Modifier,
     onCompose: () -> Unit = {},
 ) {
     SideEffect(onCompose)
@@ -149,7 +161,7 @@ internal fun VoicePanelContent(
     val cancel = Res.string.action_cancel
     TelvyNotice(
         text = stringResource(kind.message),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag(SearchTags.VOICE_PANEL)
             .dpadFocusGroup(restoreFocus = false),

@@ -21,7 +21,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -33,7 +32,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import tv.telvy.core.designsystem.adaptive.AdaptiveScaffold
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
-import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.designsystem.adaptive.LocalSafeContentPadding
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.isFullWindow
@@ -55,20 +54,16 @@ internal fun rememberNavHost(
     destinations: NavGraphBuilder.() -> Unit,
 ): @Composable (PaddingValues) -> Unit = remember(navController) {
     movableContentOf { padding: PaddingValues ->
-        // Home pads its own foreground (continue-watching §3.8).
-        val home = navController.currentBackStackEntryAsState().value?.destination?.hasRoute<HomeRoute>() == true
-        val homePadding = remember { HomePadding() }
+        // The container never pads (app-shells §3.2a): destinations apply the safe area as contentPadding.
+        val safeArea = remember { SafeAreaPadding() }
         NavHostContainer(
-            padding = if (home) PaddingValues(0.dp) else padding,
             focusRequester = contentFocus.requester,
             onFocusChanged = { contentFocus.hasFocus = it },
         ) {
-            Box(if (home) Modifier.homeBannerPadding(padding, homePadding) else Modifier) {
+            Box(Modifier.bannerPadding(padding, safeArea)) {
                 AppUpdateBanner(navController)
             }
-            CompositionLocalProvider(
-                LocalHomeContentPadding provides if (home) homePadding.below(padding) else PaddingValues(0.dp),
-            ) {
+            CompositionLocalProvider(LocalSafeContentPadding provides safeArea.below(padding)) {
                 NavHost(
                     navController = navController,
                     startDestination = TopLevelDestination.Start.route,

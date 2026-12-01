@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -254,6 +255,10 @@ class LibraryScreenTest {
         runBlocking { local.put(HistoryOwner.Guest, localEntry(1, 300.seconds)) }
         val vm = library(TestAuthRepository(), ScriptedYouTube(TestAuthRepository()))
         waitUntil { exists(LibraryTags.videoCard(videoId(1))) }
+        // TV spacing audit (screens-restyle §3.8): spacing.m between Clear history and the grid (it touched it).
+        val clear = onNodeWithTag(LibraryTags.CLEAR).getBoundsInRoot()
+        val card = onNodeWithTag(LibraryTags.videoCard(videoId(1))).getBoundsInRoot()
+        assertTrue(card.top - clear.bottom >= 16.dp, "Clear history → grid ${card.top - clear.bottom}")
         onNodeWithTag(LibraryTags.videoCard(videoId(1))).assert(
             SemanticsMatcher("watched") {
                 it.config.getOrElse(
@@ -364,7 +369,11 @@ class LibraryScreenTest {
             onAllNodes(hasTestTag(LibraryTags.videoCard(videoId(n, "ah")))).fetchSemanticsNodes().isNotEmpty() &&
                 videoCard(videoId(n, "ah")).getBoundsInRoot().top == top
         }
-        assertEquals(AdaptiveInfo.of(deviceType, width.dp, height.dp).gridColumns(gridWidth), columns, "$deviceType")
+        // The grid spans the screen; its cells sit inside the safe area (contentPadding, designsystem-v2 §3.5a).
+        val info = AdaptiveInfo.of(deviceType, width.dp, height.dp)
+        val inner = gridWidth - info.contentPadding.calculateLeftPadding(LayoutDirection.Ltr) -
+            info.contentPadding.calculateRightPadding(LayoutDirection.Ltr)
+        assertEquals(info.gridColumns(inner), columns, "$deviceType")
     }
 
     /** AC-25 (TV). */

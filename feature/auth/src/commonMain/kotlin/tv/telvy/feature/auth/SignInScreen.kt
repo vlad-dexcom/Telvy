@@ -46,6 +46,7 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
@@ -121,11 +122,11 @@ internal fun SignInContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val adaptive = LocalAdaptiveInfo.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(adaptive.contentPadding)
+            // Once: the shell no longer pads destinations (designsystem-v2 §3.5a).
+            .padding(safeContentPadding)
             .padding(TelvyTheme.spacing.l)
             .focusBleed(vertical = true)
             .verticalScroll(rememberScrollState())

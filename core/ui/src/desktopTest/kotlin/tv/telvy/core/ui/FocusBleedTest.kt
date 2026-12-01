@@ -2,6 +2,7 @@ package tv.telvy.core.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -60,7 +61,14 @@ class FocusBleedTest {
                 TelvyRoot(deviceType = DeviceType.Tv) {
                     focusManager = LocalFocusManager.current
                     Column(Modifier.padding(24.dp).testTag("row")) {
-                        ContentRow("Row", items(count), key = { it }, onLoadMore = {}, onRetry = {}) { item ->
+                        ContentRow(
+                            "Row",
+                            items(count),
+                            key = { it },
+                            onLoadMore = {},
+                            onRetry = {},
+                            contentPadding = PaddingValues(),
+                        ) { item ->
                             TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(120.dp).testTag(item)) {
                                 SideEffect { recompositions?.merge(item, 1, Int::plus) }
                                 BasicText(item)
@@ -83,6 +91,7 @@ class FocusBleedTest {
                         onLoadMore = {},
                         onRetry = {},
                         modifier = Modifier.padding(24.dp).testTag("grid"),
+                        contentPadding = PaddingValues(),
                     ) {
                         TelvyCard(onClick = {}, modifier = Modifier.fillMaxWidth().height(120.dp).testTag(it)) {
                             BasicText(it)

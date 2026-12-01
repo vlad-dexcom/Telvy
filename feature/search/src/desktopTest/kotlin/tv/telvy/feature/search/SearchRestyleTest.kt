@@ -345,5 +345,30 @@ class SearchRestyleTest {
         }
     }
 
+    /**
+     * TV spacing audit (screens-restyle §3.6, §3.1a): in the TV content area beside the rail (888×540dp) the
+     * results are a two-column grid (it was one 448dp column), 40dp (≥ the glow bleed) after the history pane, and
+     * run to the bottom screen edge; the field sits on the 48/27dp safe area, once.
+     */
+    @Test
+    fun tvResultsAreATwoColumnGridBesideTheHistoryPane() = runComposeUiTest(888, 540) {
+        search(DeviceType.Tv, 888, 540)
+        submit("cat")
+        val first = SearchTags.result(itemKey(videoItem(1)))
+        waitUntil { exists(first) }
+        val a = onNodeWithTag(first).getBoundsInRoot()
+        val b = onNodeWithTag(SearchTags.result(itemKey(videoItem(2)))).getBoundsInRoot()
+        assertEquals(a.top, b.top, "two results side by side")
+        assertTrue(b.left > a.right, "two columns: $a, $b")
+        val entries = onNodeWithTag(SearchTags.ENTRIES).getBoundsInRoot()
+        assertEquals(40f, (a.left - entries.right).value, 0.5f, "pane gap")
+        assertTrue(b.right <= (888 - 48).dp, "results inside the end safe area: $b")
+        val results = onNodeWithTag(SearchTags.RESULTS).getBoundsInRoot()
+        assertEquals(540f, results.bottom.value, 0.5f, "to the bottom edge")
+        val field = onNodeWithTag(SearchTags.FIELD).getBoundsInRoot()
+        assertEquals(48f, field.left.value, 0.5f, "field start")
+        assertEquals(27f, field.top.value, 0.5f, "field top")
+    }
+
     private fun playlistItem() = ContentItem.PlaylistItem(Playlist(PlaylistId("PLcats"), "Cat playlist", null, 4))
 }

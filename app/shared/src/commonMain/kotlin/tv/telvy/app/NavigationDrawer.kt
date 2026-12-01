@@ -37,11 +37,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.ui.component.ModalStack
@@ -152,6 +154,7 @@ internal fun Modifier.drawerScrim(state: DrawerState, scrim: Color, modals: Moda
 @Composable
 internal fun DrawerPanel(state: DrawerState, items: @Composable () -> Unit) {
     val spacing = TelvyTheme.spacing
+    val safe = LocalAdaptiveInfo.current.contentPadding
     Column(
         modifier = Modifier
             .wrapContentWidth(Alignment.Start, unbounded = true)
@@ -169,7 +172,8 @@ internal fun DrawerPanel(state: DrawerState, items: @Composable () -> Unit) {
                     this@drawWithContent.drawContent()
                 }
             }
-            .padding(spacing.s),
+            // The items start inside the 27dp top/bottom safe area (navigation-restyle §3.8).
+            .padding(horizontal = spacing.s, vertical = max(spacing.s, safe.calculateTopPadding())),
         verticalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
         items()

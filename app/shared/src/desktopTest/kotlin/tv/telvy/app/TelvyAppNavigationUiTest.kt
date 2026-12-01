@@ -1,6 +1,7 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.text.BasicText
@@ -22,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import tv.telvy.core.designsystem.adaptive.DeviceType
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.navigation.ChannelRoute
 import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.navigation.PlaylistRoute
@@ -43,6 +45,8 @@ import kotlin.test.assertEquals
 /** features-public AC-6 (routes, invalid IDs) and AC-7 (navigation chrome rules) in the app shell. */
 @OptIn(ExperimentalTestApi::class)
 class TelvyAppNavigationUiTest : TelvyAppUiTest() {
+    private var detailPadding: PaddingValues? = null
+
     private val previousLocale = Locale.getDefault()
 
     /** Stand-in for YouTubeSource requests: destinations record the IDs they would load. */
@@ -70,6 +74,7 @@ class TelvyAppNavigationUiTest : TelvyAppUiTest() {
                 TelvyAppContent(Modifier, deviceType, nav) {
                     appDestinations(nav)
                     composable<VideoRoute> { entry ->
+                        detailPadding = safeContentPadding
                         ValidArgument(entry.toRoute<VideoRoute>().videoIdOrNull()) { Loaded("video", it.value) }
                     }
                     composable<PlayerRoute> { entry ->
@@ -149,8 +154,11 @@ class TelvyAppNavigationUiTest : TelvyAppUiTest() {
         go { navigate(VideoRoute(videoId)) }
         // The 1920×1080 app is centered in the smaller test window, so sizes are compared, not offsets.
         val video = onNodeWithTag("video").getBoundsInRoot()
-        assertEquals(1920.dp - 96.dp, video.width, "detail routes keep the TV overscan padding (48dp per side)")
-        assertEquals(1080.dp - 54.dp, video.height)
+        // designsystem-v2 §3.5a: the shell never pads; a detail route fills the window and gets the overscan
+        // (48/27dp) as its safe content padding, applied once by the screen.
+        assertEquals(1920.dp, video.width, "detail routes are not padded by the shell")
+        assertEquals(1080.dp, video.height)
+        assertEquals(PaddingValues(horizontal = 48.dp, vertical = 27.dp), detailPadding, "the TV overscan, once")
         go { openPlayer(PlayerRoute(videoId)) }
         waitUntil { onNodeWithTag("player").getBoundsInRoot().width == 1920.dp }
         assertEquals(1080.dp, onNodeWithTag("player").getBoundsInRoot().height, "the player is full window")

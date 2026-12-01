@@ -215,7 +215,8 @@ class HomeContinueWatchingScreenTest {
         rows.state.value = ready(null, IntRange.EMPTY)
         home(await = HomeTags.card(video(1, "l").id))
         onNodeWithTag(HomeTags.CONTINUE_WATCHING).assertDoesNotExist()
-        assertEquals(top(HomeTags.LIST), top(HomeTags.row(Live)), 1f)
+        // The first row directly at the top of the list content (its 27dp safe-area contentPadding on TV).
+        assertEquals(top(HomeTags.LIST) + 27f, top(HomeTags.row(Live)), 1f)
         onNodeWithTag(HomeTags.card(video(1, "l").id)).assertIsFocused()
     }
 

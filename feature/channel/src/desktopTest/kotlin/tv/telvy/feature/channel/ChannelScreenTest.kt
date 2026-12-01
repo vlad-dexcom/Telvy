@@ -94,13 +94,16 @@ class ChannelScreenTest {
             .performScrollToIndex(25)
         waitForIdle()
         onNode(card("Video 25")).assertIsDisplayed()
+        // With 224dp TV cards the 30 videos fit in few lines, so the grid may stop short of index 25 at its top: the
+        // scroll position is compared directly.
+        val scrolled = onNode(card("Video 25")).getBoundsInRoot()
         source.channelTabResult = AppResult.Success(Page(ChannelFixtures.videos(100..129), next = null))
         onNodeWithTag(ChannelTags.tab(ChannelTab.Shorts)).performClick()
         awaitNode(card("Video 100"))
         onNodeWithTag(ChannelTags.tab(ChannelTab.Videos)).performClick()
         awaitNode(card("Video 25"))
         onNode(card("Video 25")).assertIsDisplayed()
-        assertTrue(onAllNodes(card("Video 0")).fetchSemanticsNodes().isEmpty(), "Videos tab scrolled back to top")
+        assertEquals(scrolled, onNode(card("Video 25")).getBoundsInRoot(), "Videos tab scrolled back to top")
         onNodeWithTag(ChannelTags.tab(ChannelTab.Shorts)).performClick()
         awaitNode(card("Video 100"))
         onNode(card("Video 100")).assertIsDisplayed()

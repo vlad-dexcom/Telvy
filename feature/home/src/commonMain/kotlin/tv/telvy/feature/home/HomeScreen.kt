@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -45,16 +49,19 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
+import tv.telvy.core.designsystem.focus.TvPivot
 import tv.telvy.core.designsystem.focus.containerFocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -86,6 +93,7 @@ import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.component.LocalNavigationFocus
+import tv.telvy.core.ui.contentGroupGap
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.HomeTopic
@@ -100,8 +108,11 @@ import tv.telvy.data.youtube.api.TrendingCategory
  * A row requests its first page when it is composed and further pages near its end.
  *
  * Initial focus (TV/Desktop, once): the first card of the first row, waiting at most [RowSettleWait] for the Continue
- * watching row to settle; returning from another route restores the last focused element instead. [contentPadding]
- * is the safe-area padding (TV overscan) of the whole Home foreground.
+ * watching row to settle; returning from another route restores the last focused element instead.
+ *
+ * Edge to edge (designsystem-v2 §3.5a): the row list fills the content area up to the screen edge; the safe area
+ * (`safeContentPadding`, TV overscan) is its contentPadding and the rows' start/end inset, and pads the chips and the
+ * other non-scrolling content. On TV the list pins the focused row (header included) at its top padding.
  */
 @Suppress("LongParameterList", "LongMethod", "ModifierParameter") // `modifier` stays last (continue-watching §3.8).
 @Composable
@@ -111,8 +122,6 @@ public fun HomeScreen(
     onOpenChannel: (ChannelId) -> Unit,
     onOpenPlaylist: (PlaylistId) -> Unit,
     onSignIn: () -> Unit,
-    /** Safe-area padding for Home's foreground (TV overscan). Default: none (the caller already padded the screen). */
-    contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
@@ -145,7 +154,6 @@ public fun HomeScreen(
     Box(modifier.fillMaxSize().testTag(HomeTags.ROOT)) {
         Box(
             Modifier.fillMaxSize()
-                .padding(contentPadding)
                 .onFocusChanged { if (it.hasFocus) initialFocusDone = true }
                 // Entry from the navigation: the last focused card, else the first card of the first row.
                 // Programmatic requests (restore, initial focus) enter with FocusDirection.Enter and pass through.
@@ -158,7 +166,7 @@ public fun HomeScreen(
                 .focusGroup(),
         ) {
             when {
-                state.accountLoading -> TelvyLoading(Modifier.testTag(HomeTags.LOADING))
+                state.accountLoading -> TelvyLoading(Modifier.padding(safeContentPadding).testTag(HomeTags.LOADING))
                 personal != null ->
                     PersonalContent(personal, viewModel, callbacks, ctx)
                 else -> PublicContent(state, viewModel, onOpenVideo, onSignIn, ctx)
@@ -217,7 +225,7 @@ private fun PublicContent(
     if (state.sections.isEmpty() && notice == null && ctx.row == null) {
         EmptyState(
             text = stringResource(Res.string.home_empty),
-            modifier = Modifier.testTag(HomeTags.EMPTY),
+            modifier = Modifier.padding(safeContentPadding).testTag(HomeTags.EMPTY),
             actionLabel = stringResource(Res.string.action_refresh),
             onAction = viewModel::refresh,
         )
@@ -226,14 +234,8 @@ private fun PublicContent(
     val firstCategory = state.sections.firstOrNull()?.category
     val listState = rememberLazyListState()
     HomeListEffects(ctx, listState)
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST)
-            .focusBleed(vertical = true, bleed = containerFocusBleed)
-            .dpadFocusGroup(restoreFocus = false),
-        contentPadding = PaddingValues(vertical = containerFocusBleed),
-        verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-    ) {
+    val safe = safeContentPadding
+    HomeList(listState, PaddingValues(top = safe.calculateTopPadding(), bottom = safe.calculateBottomPadding())) {
         if (notice != null) {
             item(key = NoticeKey, contentType = NoticeKey) {
                 Notice(notice, onSignIn = onSignIn, onRetry = viewModel::retryPersonal)
@@ -276,6 +278,7 @@ private fun Notice(notice: HomeNotice, onSignIn: () -> Unit, onRetry: () -> Unit
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .safeHorizontalPadding()
             .testTag(HomeTags.NOTICE)
             .padding(vertical = TelvyTheme.spacing.s)
             .dpadFocusGroup(restoreFocus = false),
@@ -299,16 +302,21 @@ private fun PersonalContent(
     callbacks: Callbacks,
     ctx: RowContext,
 ) {
+    val safe = safeContentPadding
     Column(
         modifier = Modifier.fillMaxSize().testTag(HomeTags.PERSONAL),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        Chips(personal, onSelect = viewModel::selectChip)
+        Chips(personal, onSelect = viewModel::selectChip, Modifier.padding(top = safe.calculateTopPadding()))
         Box(Modifier.fillMaxSize().testTag(HomeTags.CONTENT)) {
             when {
                 // The Continue watching row keeps its list item (and focus) while the feed loads or fails.
                 personal.rows.isNotEmpty() || ctx.row != null -> Rows(personal, viewModel, callbacks, ctx)
-                else -> RowsPlaceholder(personal, viewModel, Modifier)
+                else -> RowsPlaceholder(
+                    personal,
+                    viewModel,
+                    Modifier.safeHorizontalPadding().padding(bottom = safe.calculateBottomPadding()),
+                )
             }
         }
     }
@@ -332,11 +340,12 @@ private fun RowsPlaceholder(personal: PersonalHome, viewModel: HomeViewModel, mo
 
 /** Selection on Enter/click only (library §7 decision 9); scrollable on compact phones. */
 @Composable
-private fun Chips(personal: PersonalHome, onSelect: (HomeChipUi) -> Unit) {
+private fun Chips(personal: PersonalHome, onSelect: (HomeChipUi) -> Unit, modifier: Modifier) {
     val scrollable = LocalAdaptiveInfo.current.windowSizeClass.width == WindowWidthSizeClass.Compact
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .safeHorizontalPadding()
             .testTag(HomeTags.CHIPS)
             .then(if (scrollable) Modifier.chipScroll() else Modifier)
             .dpadFocusGroup(restoreFocus = true),
@@ -369,14 +378,8 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
         }.distinctUntilChanged().filter { it }.collect { viewModel.loadMoreRows() }
     }
     val firstKey = personal.rows.firstOrNull()?.key
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST)
-            .focusBleed(vertical = true, bleed = containerFocusBleed)
-            .dpadFocusGroup(restoreFocus = false),
-        contentPadding = PaddingValues(vertical = containerFocusBleed),
-        verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-    ) {
+    // Below the chips: no top safe-area inset (the chips took it).
+    HomeList(listState, PaddingValues(bottom = safeContentPadding.calculateBottomPadding())) {
         continueWatchingItem(ctx)
         items(personal.rows, key = { it.key }, contentType = { RowContentType }) { row ->
             ContentRow(
@@ -393,17 +396,25 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
         }
         if (personal.rows.isEmpty()) {
             item(key = PagingKey, contentType = PagingKey) {
-                RowsPlaceholder(personal, viewModel, Modifier.fillParentMaxHeight(PlaceholderHeight))
+                RowsPlaceholder(
+                    personal,
+                    viewModel,
+                    Modifier.fillParentMaxHeight(PlaceholderHeight).safeHorizontalPadding(),
+                )
             }
-            return@LazyColumn
+            return@HomeList
         }
         val error = personal.rowsError
         when {
             personal.rowsLoading -> item(key = PagingKey, contentType = PagingKey) {
-                TelvyText(stringResource(Res.string.state_loading))
+                TelvyText(stringResource(Res.string.state_loading), Modifier.safeHorizontalPadding())
             }
             error != null -> item(key = PagingKey, contentType = PagingKey) {
-                ErrorState(error, onRetry = viewModel::retryRows, modifier = Modifier.testTag(HomeTags.ERROR))
+                ErrorState(
+                    error,
+                    onRetry = viewModel::retryRows,
+                    modifier = Modifier.safeHorizontalPadding().testTag(HomeTags.ERROR),
+                )
             }
         }
         refreshItem(viewModel, ctx.focus)
@@ -434,7 +445,7 @@ private fun Entry(entry: FeedEntry, callbacks: Callbacks, modifier: Modifier) {
 
 private fun LazyListScope.refreshItem(viewModel: HomeViewModel, focus: HomeFocus) {
     item(key = RefreshKey, contentType = RefreshKey) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().safeHorizontalPadding(), contentAlignment = Alignment.Center) {
             TelvyButton(
                 onClick = viewModel::refresh,
                 style = TelvyButtonStyle.Secondary,
@@ -518,3 +529,36 @@ internal object HomeTags {
 @Composable
 private fun Modifier.chipScroll(): Modifier =
     focusBleed(horizontal = true).horizontalScroll(rememberScrollState()).padding(horizontal = FocusBleed)
+
+/**
+ * Home's row list (designsystem-v2 §3.5a): fills the content area edge to edge with [padding] (the vertical safe area)
+ * as contentPadding, the focus glow unclipped where it is smaller, rows [contentGroupGap] apart; on TV the focused row
+ * is pinned at the top padding (the row relays its own bounds, header included).
+ */
+@Composable
+private fun HomeList(state: LazyListState, padding: PaddingValues, content: LazyListScope.() -> Unit) {
+    val bleed = containerFocusBleed
+    val scrollerPadding = padding.withFocusBleed(bleed)
+    TvPivot(
+        leading = scrollerPadding.calculateTopPadding(),
+        enabled = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv,
+    ) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST)
+                .focusBleed(padding, bleed)
+                .dpadFocusGroup(restoreFocus = false),
+            contentPadding = scrollerPadding,
+            verticalArrangement = Arrangement.spacedBy(contentGroupGap()),
+            content = content,
+        )
+    }
+}
+
+/** The start/end safe-area inset for non-scrolling Home content (rows inset themselves). */
+@Composable
+private fun Modifier.safeHorizontalPadding(): Modifier {
+    val safe = safeContentPadding
+    val direction = LocalLayoutDirection.current
+    return padding(start = safe.calculateStartPadding(direction), end = safe.calculateEndPadding(direction))
+}

@@ -173,11 +173,22 @@ class ChannelRestyleTest {
         setContent(content(TestWindow.Tv))
         awaitNode(hasText("Video 0"))
         val window = onNode(isRoot()).getBoundsInRoot()
-        listOf(ChannelTags.Header, ChannelTags.Banner, ChannelTags.Tabs, ChannelTags.grid(ChannelTab.Videos)).forEach {
+        listOf(ChannelTags.Header, ChannelTags.Banner, ChannelTags.Tabs).forEach {
             val bounds = onNodeWithTag(it).getBoundsInRoot()
             assertTrue(bounds.left >= 48.dp && bounds.top >= 27.dp, "$it inside the start/top overscan")
             assertTrue(bounds.right <= window.right - 48.dp, "$it inside the end overscan")
         }
+        // The overscan once (TV spacing audit: it was doubled, 96/54dp): the header starts on the safe area.
+        val header = onNodeWithTag(ChannelTags.Header).getBoundsInRoot()
+        assertEquals(48f, header.left.value, 0.5f, "header start")
+        assertEquals(27f, header.top.value, 0.5f, "header top")
+        // designsystem-v2 §3.5a: the grid scrolls up to the screen edges; its cards sit inside the safe area.
+        val grid = onNodeWithTag(ChannelTags.grid(ChannelTab.Videos)).getBoundsInRoot()
+        assertEquals(window.left, grid.left, "grid edge to edge (start)")
+        assertEquals(window.right, grid.right, "grid edge to edge (end)")
+        assertEquals(window.bottom, grid.bottom, "grid edge to edge (bottom)")
+        val card = onNode(hasContentDescription("Video 0", substring = true)).getBoundsInRoot()
+        assertEquals(48f, card.left.value, 0.5f, "first card on the start safe area")
     }
 
     /** AC-39: channel grid cards keep the card semantics (Role.Button and a content description). */

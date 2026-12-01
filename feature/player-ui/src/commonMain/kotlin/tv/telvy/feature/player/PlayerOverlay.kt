@@ -178,7 +178,7 @@ internal fun BoxScope.SeekFlash(
     Row(
         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .background(band)
-            .padding(LocalAdaptiveInfo.current.contentPadding).padding(TelvyTheme.spacing.m)
+            .padding(LocalAdaptiveInfo.current.contentPadding).padding(overlayInset())
             .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.Bottom) else Modifier)
             .testTag(PlayerTags.SEEK_FLASH),
         verticalAlignment = Alignment.CenterVertically,
@@ -248,13 +248,13 @@ internal fun BoxScope.SidePrompts(state: PlayerUiState, actions: PlayerActions, 
         PlayerToast(
             text = stringResource(Res.string.player_skipped, segmentCategoryLabel(segment.category)),
             icon = TelvyIcon.Check,
-            modifier = Modifier.align(Alignment.TopCenter).padding(padding).padding(spacing.m)
+            modifier = Modifier.align(Alignment.TopCenter).padding(padding).padding(overlayInset())
                 .testTag(PlayerTags.SKIPPED),
         )
     }
     val shown = state.segmentPrompt != null || state.upNext != null
     Column(
-        modifier = Modifier.align(Alignment.CenterEnd).padding(padding).padding(spacing.m)
+        modifier = Modifier.align(Alignment.CenterEnd).padding(padding).padding(overlayInset())
             .then(if (shown) Modifier.cueObstacle(obstacles, CueObstacle.End) else Modifier)
             .dpadFocusGroup(),
         verticalArrangement = Arrangement.spacedBy(spacing.s),

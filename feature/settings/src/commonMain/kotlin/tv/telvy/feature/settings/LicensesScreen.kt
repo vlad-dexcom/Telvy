@@ -33,7 +33,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.stringResource
-import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
+import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
@@ -79,7 +79,7 @@ internal fun LicensesContent(list: List<LicenseEntry>?, onBack: () -> Unit, init
     // Back from the text, for a Back that never arrives as a key event (Android 16+): back to the list, not out.
     ScreenBackHandler(enabled = list != null && openIndex in list.indices, onBack = closeText)
     Column(
-        Modifier.fillMaxSize().padding(LocalAdaptiveInfo.current.contentPadding).testTag(LicensesTags.SCREEN),
+        Modifier.fillMaxSize().padding(safeContentPadding).testTag(LicensesTags.SCREEN),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         Row(
