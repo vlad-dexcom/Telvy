@@ -64,7 +64,7 @@ import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.ValidArgument
 import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.core.ui.component.LocalModalOpen
-import tv.telvy.core.ui.component.ModalOpenCounter
+import tv.telvy.core.ui.component.ModalStack
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
@@ -122,7 +122,7 @@ internal fun TelvyAppContent(
     val contentFocus = remember { ContentFocus() }
     val navHost = rememberNavHost(navController, contentFocus, destinations)
     // screens-restyle §3.1: shown TelvyDialogs/TelvySheets; the root key handlers below ignore keys while one is open.
-    val modals = remember { ModalOpenCounter() }
+    val modals = remember { ModalStack() }
     CompositionLocalProvider(LocalModalOpen provides modals) {
         TelvyRoot(deviceType = deviceType) {
             val entry by navController.currentBackStackEntryAsState()

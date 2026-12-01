@@ -217,14 +217,20 @@ public fun TelvyNotice(
 `TelvySheet` uses the same container (`telvyElevation(Level3)`) and the same focus-retention, key-blocking and Back
 rules (without `inputGuard`).
 
-`LocalModalOpen` (`:core:ui`; a counter provided by `TelvyApp`, default a no-op counter): each shown
-`TelvyDialog`/`TelvySheet` increments it while composed. Its type (S1):
-`public class ModalOpenCounter { val count: Int; val isOpen: Boolean; companion object { val None } }` with
-`LocalModalOpen: ProvidableCompositionLocal<ModalOpenCounter>` (default `ModalOpenCounter.None`, which never counts);
-only the `:core:ui` modal layers change the count. Today's root key handlers of `:app:shared` (the `TelvyApp`
-root `onKeyEvent`, i.e. `EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
+`LocalModalOpen` (`:core:ui`; an ordered **modal stack** provided by `TelvyApp`): each shown
+`TelvyDialog`/`TelvySheet` registers in it while composed. Shape (S1, after review of #67):
+`public class ModalStack { val count: Int; val isOpen: Boolean; fun isTop(layer: ModalLayerToken): Boolean;
+companion object { val Default } }`, `LocalModalOpen: ProvidableCompositionLocal<ModalStack>` (default
+`ModalStack.Default`) and `@Composable fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken`.
+**Only the top layer** requests `defaultFocus` (on appearing, on losing focus, and again when the layers above it
+close); a lower layer never reclaims, so stacked layers cannot take focus from each other (no focus livelock), and keys
+reach only the top layer because focus stays there. The top is the last `alwaysOnTop` layer, else the last one opened.
+`RemotePairingPrompt` registers with `alwaysOnTop = true` (S3 keeps this when it moves the prompt onto `TelvyDialog`,
+e.g. via an internal `alwaysOnTop` on the shared modal layer), so it stays above every dialog or sheet whenever it
+appeared (§3.10 layering). Today's root key handlers of `:app:shared` (the `TelvyApp` root `onKeyEvent`, i.e.
+`EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
 additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
-counter is non-zero (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
+stack is open (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow
 off on TV per v2), `shapes.medium`, tone icon 24 dp (TV 30 dp).
 
 Motion: dialog and sheet enter with a fade (`motion.mediumMillis`, `decelerate`; the sheet also slides by
@@ -515,7 +521,9 @@ re-implemented.
   dialog is shown and acts again after it closes); D-pad moves still move focus inside the dialog.
 - AC-3b (UI) Focus retention: while a `TelvyDialog` is shown, a `requestFocus()` on a focusable of the screen below
   (simulating the player overlay) ends, within one frame, with focus back on `defaultFocus`; the same holds for
-  `TelvySheet`.
+  `TelvySheet`. With stacked layers (dialog over dialog, dialog over sheet, the pairing prompt over a dialog opened before or
+  after it) only the top layer holds and reclaims focus, the UI goes idle (no focus ping-pong), the lower layer gets no
+  keys, and when the top closes the lower layer's `defaultFocus` is focused again.
 - AC-4 (UI) `TelvyDialog` semantics: `paneTitle` = title, the title node is a heading. For a 300-character notice in
   a 360×640 dp window the notice's `TextLayoutResult` has `hasVisualOverflow == false` and the notice can be scrolled
   fully into the visible area while the action buttons remain visible.

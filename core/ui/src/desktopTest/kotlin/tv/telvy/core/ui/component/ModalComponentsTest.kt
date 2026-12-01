@@ -45,6 +45,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import tv.telvy.core.designsystem.adaptive.AdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.component.TelvyButton
@@ -220,7 +221,7 @@ class ModalComponentsTest {
         var shown by mutableStateOf(true)
         val below = FocusRequester()
         screen(DeviceType.Tv) {
-            val counter = remember { ModalOpenCounter() }
+            val counter = remember { ModalStack() }
             CompositionLocalProvider(LocalModalOpen provides counter) {
                 Box(
                     Modifier
@@ -301,6 +302,92 @@ class ModalComponentsTest {
             sheet = true
             waitForIdle()
         }
+    }
+
+    /**
+     * AC-3b with stacked layers: only the top layer reclaims focus (no livelock: `waitForIdle` returns); the lower
+     * layer gets no keys; when the top closes the lower layer's defaultFocus is focused again. Dialog over dialog and
+     * dialog over sheet.
+     */
+    @Test
+    fun ac3bStackedLayersOnlyTheTopReclaimsFocus() = runComposeUiTest {
+        var sheetBelow by mutableStateOf(false)
+        var top by mutableStateOf(false)
+        val lowerKeys = mutableListOf<Key>()
+        val below = FocusRequester()
+        screen(DeviceType.Tv) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.size(48.dp).focusRequester(below).focusable())
+                val lower = remember { FocusRequester() }
+                val record = Modifier.onPreviewKeyEvent {
+                    lowerKeys += it.key
+                    false
+                }
+                if (sheetBelow) {
+                    TelvySheet("Sheet", lower, onDismissRequest = {}, modifier = record) {
+                        TelvyActionRow("Row", {}, Modifier.testTag(LOWER).focusRequester(lower))
+                    }
+                } else {
+                    TelvyDialog("Lower", lower, onDismissRequest = {}, modifier = record) {
+                        TelvyButton(onClick = {}, modifier = Modifier.testTag(LOWER).focusRequester(lower)) {
+                            TelvyText(LOWER)
+                        }
+                    }
+                }
+                if (top) TwoButtonDialog(remember { FocusRequester() })
+            }
+        }
+        repeat(2) {
+            onNodeWithTag(LOWER).assertIsFocused()
+            top = true
+            waitForIdle()
+            onNodeWithTag(A).assertIsFocused()
+            runOnIdle { below.requestFocus() }
+            waitForIdle()
+            onNodeWithTag(A).assertIsFocused()
+            listOf(Key.DirectionRight, Key.Enter, Key.MediaPlayPause, Key.DirectionLeft).forEach { press(it) }
+            onNodeWithTag(A).assertIsFocused()
+            assertEquals(emptyList(), lowerKeys, "keys go to the top layer only")
+            top = false
+            waitForIdle()
+            onNodeWithTag(LOWER).assertIsFocused()
+            sheetBelow = true
+            waitForIdle()
+        }
+    }
+
+    /** An `alwaysOnTop` layer (the pairing prompt) stays top even when a dialog opens after it; no livelock. */
+    @Test
+    fun ac3bAlwaysOnTopLayerStaysAboveLaterDialogs() = runComposeUiTest {
+        var prompt by mutableStateOf(true)
+        var dialog by mutableStateOf(false)
+        screen(DeviceType.Tv) {
+            Box(Modifier.fillMaxSize()) {
+                if (dialog) TwoButtonDialog(remember { FocusRequester() })
+                if (prompt) {
+                    // The RemotePairingPrompt pattern: registers alwaysOnTop and reclaims focus while it is the top.
+                    val stack = LocalModalOpen.current
+                    val layer = rememberModalLayer(alwaysOnTop = true)
+                    val deny = remember { FocusRequester() }
+                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                    Box(
+                        Modifier.fillMaxSize().onFocusChanged {
+                            if (!it.hasFocus && stack.isTop(layer)) scope.launch { runCatching { deny.requestFocus() } }
+                        },
+                    ) {
+                        Box(Modifier.size(48.dp).testTag(DENY).focusRequester(deny).focusable())
+                        androidx.compose.runtime.LaunchedEffect(Unit) { deny.requestFocus() }
+                    }
+                }
+            }
+        }
+        onNodeWithTag(DENY).assertIsFocused()
+        dialog = true
+        waitForIdle()
+        onNodeWithTag(DENY).assertIsFocused()
+        prompt = false
+        waitForIdle()
+        onNodeWithTag(A).assertIsFocused()
     }
 
     /** AC-4: paneTitle, heading; a 300-character notice in 360×640 is never clipped and the buttons stay visible. */
@@ -494,6 +581,8 @@ class ModalComponentsTest {
         const val AREA = "area"
         const val BELOW = "below"
         const val REFERENCE = "reference"
+        const val LOWER = "lower"
+        const val DENY = "deny"
         const val ROWS = 20
         val DirectionKeys = listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
     }

@@ -42,7 +42,8 @@ private val DialogMaxWidthTv = 640.dp
  * - Focus goes to [defaultFocus] when it appears (no implicit default) and returns there whenever the dialog loses
  *   focus (e.g. the screen below calls `requestFocus`).
  * - Every key event except the four D-pad moves is consumed after the children saw it, so no other key reaches
- *   anything outside; [LocalModalOpen] counts the dialog while composed.
+ *   anything outside; [LocalModalOpen] holds the dialog while composed, and only the top layer of that stack
+ *   reclaims focus.
  * - Back/Escape is always consumed; before [inputGuard] has elapsed since the dialog appeared it does nothing, after
  *   it [onDismissRequest] is called on KeyUp when [dismissOnBack] (a held Back acts once).
  * - [onUserInput] is called for every key and pointer event inside it.
