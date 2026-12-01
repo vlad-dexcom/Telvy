@@ -6,6 +6,7 @@
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_retry">Retry</string>
+    <string name="action_show_all">All</string>
     <string name="action_back">Back</string>
 
     <string name="state_loading">Loading…</string>

@@ -49,7 +49,6 @@ import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyChip
-import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
@@ -75,6 +74,7 @@ import tv.telvy.core.resources.search_showing_results_for
 import tv.telvy.core.resources.search_suggestions_title
 import tv.telvy.core.ui.ChannelCard
 import tv.telvy.core.ui.ContentGrid
+import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.VideoCard
@@ -352,7 +352,11 @@ private fun Results(
         }
         val results = state.results ?: return@Column
         if (results.items.isEmpty() && results.endReached && results.error == null) {
-            TelvyMessage(stringResource(Res.string.search_no_results), Modifier.testTag(SearchTags.NO_RESULTS))
+            EmptyState(
+                stringResource(Res.string.search_no_results),
+                Modifier.testTag(SearchTags.NO_RESULTS),
+                icon = TelvyIcon.Search,
+            )
             return@Column
         }
         val correction = state.correction

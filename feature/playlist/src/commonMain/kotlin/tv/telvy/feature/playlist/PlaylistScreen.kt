@@ -29,7 +29,6 @@ import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyLoading
-import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
@@ -45,6 +44,7 @@ import tv.telvy.core.resources.playlist_empty
 import tv.telvy.core.resources.playlist_play_all
 import tv.telvy.core.resources.video_count
 import tv.telvy.core.ui.ContentGrid
+import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.LoadState
 import tv.telvy.core.ui.PagedList
@@ -188,7 +188,7 @@ private fun Items(
     if (items.items.isEmpty() && items.endReached && items.error == null) {
         Column(modifier) {
             header?.invoke()
-            TelvyMessage(stringResource(Res.string.playlist_empty))
+            EmptyState(stringResource(Res.string.playlist_empty))
         }
         return
     }

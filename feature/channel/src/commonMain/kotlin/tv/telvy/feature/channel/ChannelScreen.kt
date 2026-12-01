@@ -33,7 +33,6 @@ import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
 import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyLoading
-import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
@@ -52,6 +51,7 @@ import tv.telvy.core.resources.channel_tab_videos
 import tv.telvy.core.resources.channel_verified
 import tv.telvy.core.resources.format_separated
 import tv.telvy.core.ui.ContentGrid
+import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.LoadState
 import tv.telvy.core.ui.PagedList
@@ -128,7 +128,7 @@ private fun ChannelContent(
         if (selected == null) {
             Column {
                 header()
-                TelvyMessage(stringResource(Res.string.channel_no_tabs))
+                EmptyState(stringResource(Res.string.channel_no_tabs))
             }
             return@Box
         }
@@ -253,7 +253,7 @@ private fun TabGrid(
     if (shown.items.isEmpty() && paged.endReached && paged.error == null) {
         Column(modifier) {
             header?.invoke()
-            TelvyMessage(stringResource(Res.string.channel_tab_empty))
+            EmptyState(stringResource(Res.string.channel_tab_empty))
         }
         return
     }

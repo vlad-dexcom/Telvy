@@ -64,12 +64,15 @@ import tv.telvy.core.resources.library_sign_in_prompt_subscriptions
 import tv.telvy.core.resources.library_sign_in_prompt_watch_later
 import tv.telvy.core.resources.library_storage_unavailable
 import tv.telvy.core.resources.library_title
+import tv.telvy.core.ui.CardKind
 import tv.telvy.core.ui.ChannelCard
 import tv.telvy.core.ui.ContentGrid
 import tv.telvy.core.ui.ContentRow
+import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.PlaylistCard
+import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
@@ -254,6 +257,7 @@ private fun ChannelsRow(state: LibraryUiState, viewModel: LibraryViewModel, call
         onLoadMore = viewModel::loadMoreChannels,
         onRetry = viewModel::retry,
         modifier = Modifier.testTag(LibraryTags.CHANNELS),
+        skeleton = CardKind.Channel,
     ) { channel ->
         ChannelCard(
             channel,
@@ -316,7 +320,11 @@ private fun ClearHistory(confirming: Boolean, viewModel: LibraryViewModel) {
 
 @Composable
 private fun Empty(section: LibrarySection) {
-    TelvyMessage(text = stringResource(section.empty), modifier = Modifier.testTag(LibraryTags.EMPTY))
+    EmptyState(
+        text = stringResource(section.empty),
+        modifier = Modifier.testTag(LibraryTags.EMPTY),
+        icon = if (section == LibrarySection.History) TelvyIcon.History else TelvyIcon.Info,
+    )
 }
 
 private val LibrarySection.title: StringResource

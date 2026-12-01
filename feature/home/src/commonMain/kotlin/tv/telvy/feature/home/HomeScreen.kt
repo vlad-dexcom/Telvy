@@ -40,7 +40,6 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyLoading
-import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
@@ -72,6 +71,7 @@ import tv.telvy.core.resources.library_sign_in
 import tv.telvy.core.resources.state_loading
 import tv.telvy.core.ui.ChannelCard
 import tv.telvy.core.ui.ContentRow
+import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.VideoCard
@@ -124,7 +124,7 @@ private fun PublicContent(
 ) {
     val notice = state.notice
     if (state.sections.isEmpty() && notice == null) {
-        TelvyMessage(
+        EmptyState(
             text = stringResource(Res.string.home_empty),
             modifier = modifier.testTag(HomeTags.EMPTY),
             actionLabel = stringResource(Res.string.action_refresh),
@@ -219,7 +219,7 @@ private fun PersonalContent(
                 personal.rowsLoading -> TelvyLoading(Modifier.testTag(HomeTags.LOADING))
                 error != null ->
                     ErrorState(error, onRetry = viewModel::retryRows, modifier = Modifier.testTag(HomeTags.ERROR))
-                else -> TelvyMessage(
+                else -> EmptyState(
                     text = stringResource(Res.string.home_empty),
                     modifier = Modifier.testTag(HomeTags.EMPTY),
                     actionLabel = stringResource(Res.string.action_refresh),
