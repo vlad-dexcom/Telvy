@@ -10,7 +10,8 @@ class PlayerStateTest {
         PlaybackStatus.entries.forEach { status ->
             listOf(true, false).forEach { playWhenReady ->
                 val state = PlayerState.Initial.copy(status = status, playWhenReady = playWhenReady)
-                assertEquals(playWhenReady && status in awake, state.keepsScreenOn, "$status playWhenReady=$playWhenReady")
+                val expected = playWhenReady && status in awake
+                assertEquals(expected, state.keepsScreenOn, "$status playWhenReady=$playWhenReady")
             }
         }
     }
