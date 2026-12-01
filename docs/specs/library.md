@@ -419,7 +419,8 @@ flow changes as follows. `features-public.md` is updated in the same PR.
      `resumePosition` with `withTimeoutOrNull(ResumeLookupTimeout)`, so an implementation that ignores its contract
      still cannot block playback (AC-29).
    - Each `onSeek` is forwarded before the seek command, with the target clamped to `[0, duration]`.
-   - `seekTo`, `seekBy`, `skipSegment` and `startOver` each forward `onSeek(from, to)`.
+   - `seekTo`, `seekBy`, `skipSegment` and `startOver` each forward `onSeek(from, to)`. A held seek key forwards one
+     `onSeek` on release, not one per step ([progressive-seek](progressive-seek.md) §3.6).
    - On `ItemEnded` it calls `finish(duration)`. In `onCleared` it calls `finish(lastPosition)`; that is a no-op if
      the item already ended. Autoplay replacement clears the VM, so it also calls `finish`.
    - A `SourceExpired` reload keeps the same recording.

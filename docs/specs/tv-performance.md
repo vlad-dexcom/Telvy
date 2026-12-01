@@ -171,6 +171,8 @@ Design: player-overlay-restyle §3.3 (scrim) and §3.9.1 (progress, overlay kept
   cycles recompose neither it nor its controls. Hidden, it has no semantics nodes and focus search never enters it;
   a hide does not move focus (no invisible focus animation); on show, play/pause is focused as before (`PlayerPerformanceTest`, and the unchanged
   `PlayerScreenTest`/`PlayerOverlayRestyleTest` focus, Back and semantics tests).
+  *Extended by [progressive-seek](progressive-seek.md) (AC-12):* the seek preview is a separate `PlayerViewModel.scrub` flow, not a
+  `PlayerUiState` field, and follows the same rules.
 - **AC-22** The scrim is drawn only as a bottom band and a top band (user decision, §7 decision 3), each the
   background of its panel; player-overlay-restyle §3.3 and its AC-5 are amended (AC-5 pixel test unchanged).
 - **AC-23** TA1, measured state of §3.3, before = `main` and after = the PR, measured the same way: player p99
