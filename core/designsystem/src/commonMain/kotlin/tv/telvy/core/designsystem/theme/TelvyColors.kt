@@ -34,6 +34,8 @@ public data class TelvyColors(
     val outlineStrong: Color,
     val onScrim: Color,
     val segmentMarker: Color,
+    /** Peak colour of the focus glow behind focused TV cards (designsystem-v2 §3.7.1); decorative. */
+    val focusGlow: Color = TelvyPalette.Vermilion500.copy(alpha = FocusGlowAlpha),
 )
 
 /** Semantic colours for [variant]. `telvyColors(Dark) == darkTelvyColors()`. */
@@ -66,6 +68,7 @@ internal object TelvyPalette {
 private const val OutlineAlpha = 0.10f
 private const val OutlineStrongAlpha = 0.16f
 private const val ScrimAlpha = 0.80f
+private const val FocusGlowAlpha = 0.37f
 
 private val DarkColors = with(TelvyPalette) {
     TelvyColors(
@@ -91,5 +94,6 @@ private val DarkColors = with(TelvyPalette) {
         outlineStrong = Stone50.copy(alpha = OutlineStrongAlpha),
         onScrim = Stone50,
         segmentMarker = Green400,
+        focusGlow = Vermilion500.copy(alpha = FocusGlowAlpha),
     )
 }

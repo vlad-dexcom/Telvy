@@ -37,4 +37,6 @@ public data class TelvyStrokes(
     val focusRing: Dp = 3.dp,
     /** Selected indicator bar. */
     val indicator: Dp = 3.dp,
+    /** Focus glow extent beyond the scaled outline (designsystem-v2 §3.7.1). */
+    val focusGlow: Dp = 28.dp,
 )

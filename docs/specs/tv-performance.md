@@ -141,6 +141,11 @@ scenarios, only with permission.
   `adb shell pm art clear-app-profiles tv.telvy.foss`, start the app once and wait 10 s (ProfileInstaller writes the
   bundled profile), force-stop, and `adb shell cmd package compile -m speed-profile tv.telvy.foss`. This is the state
   ART reaches by itself after its idle dexopt.
+- **Perf gates in PRs** (user, 2026-12-01): only changes to hot rendering paths (focus, rows/cards, the player
+  overlay, the drawer) are measured. Per PR this is a **rough check on a TV emulator**: rounds interleaved with a
+  `main` build on the same emulator, in the measured state above, with no big regression (jank within ~3 points,
+  p90 within ~3 ms per scenario). The precise measurement against the TA1 targets of §4 (all scenarios) runs once
+  **before a release**, on the user's TV and only with the user's permission.
 
 ## 4. Acceptance criteria
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -106,6 +107,7 @@ public fun SkeletonRow(kind: CardKind = CardKind.Video, modifier: Modifier = Mod
                     .background(TelvyTheme.colors.surfaceVariant),
             )
         }
+        Spacer(Modifier.height(sectionHeaderGlowGap()))
         BoxWithConstraints(Modifier.fillMaxWidth().clipToBounds()) {
             val count = skeletonCount(maxWidth, info.minCardWidth, info.gutter)
             Row(

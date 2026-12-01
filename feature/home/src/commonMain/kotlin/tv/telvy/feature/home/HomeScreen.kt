@@ -51,6 +51,7 @@ import tv.telvy.core.designsystem.component.TelvyChip
 import tv.telvy.core.designsystem.component.TelvyLoading
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.FocusBleed
+import tv.telvy.core.designsystem.focus.containerFocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
@@ -227,9 +228,10 @@ private fun PublicContent(
     HomeListEffects(ctx, listState)
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST).focusBleed(vertical = true)
+        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST)
+            .focusBleed(vertical = true, bleed = containerFocusBleed)
             .dpadFocusGroup(restoreFocus = false),
-        contentPadding = PaddingValues(vertical = FocusBleed),
+        contentPadding = PaddingValues(vertical = containerFocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         if (notice != null) {
@@ -369,9 +371,10 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
     val firstKey = personal.rows.firstOrNull()?.key
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST).focusBleed(vertical = true)
+        modifier = Modifier.fillMaxSize().testTag(HomeTags.LIST)
+            .focusBleed(vertical = true, bleed = containerFocusBleed)
             .dpadFocusGroup(restoreFocus = false),
-        contentPadding = PaddingValues(vertical = FocusBleed),
+        contentPadding = PaddingValues(vertical = containerFocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
         continueWatchingItem(ctx)
