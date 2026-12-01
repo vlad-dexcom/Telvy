@@ -10,6 +10,11 @@ import tv.telvy.core.ui.component.ScreenBackHandlers
  * always added after (above) the NavHost's and wins over the NavHost pop. Modals always come first.
  */
 @Composable
-internal actual fun PlatformBackHandler(modals: ModalStack, screens: ScreenBackHandlers) {
-    if (modals.isOpen || screens.isActive) BackHandler { modals.handleBack() || screens.handleBack() }
+internal actual fun PlatformBackHandler(modals: ModalStack, screens: ScreenBackHandlers, backPress: BackPressTracker) {
+    if (modals.isOpen || screens.isActive) {
+        BackHandler {
+            backPress.onPlatformBack()
+            modals.handleBack() || screens.handleBack()
+        }
+    }
 }

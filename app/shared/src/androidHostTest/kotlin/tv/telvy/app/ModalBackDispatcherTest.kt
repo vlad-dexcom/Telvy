@@ -1,6 +1,7 @@
 package tv.telvy.app
 
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,7 @@ import kotlin.test.assertTrue
  * that a screen's own Back step (`ScreenBackHandler`) runs below the modals and above the NavHost.
  */
 @RunWith(RobolectricTestRunner::class)
-@Suppress("TooManyFunctions") // Three scenarios plus small Robolectric helpers.
+@Suppress("TooManyFunctions") // One test per scenario plus small Robolectric helpers.
 class ModalBackDispatcherTest {
     private val remote = FakeRemoteControl()
     private lateinit var activity: ComponentActivity
@@ -75,7 +76,8 @@ class ModalBackDispatcherTest {
         startKoin {
             modules(updateUiModule, module { single<UpdateService> { UpdateService.Disabled } })
         }
-        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        // Window focus, so key events reach Compose (the Android 16 double-delivery scenarios below).
+        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().windowFocusChanged(true).get()
         activity.setContent {
             nav = rememberNavController()
             TelvyAppContent(
@@ -209,6 +211,39 @@ class ModalBackDispatcherTest {
         assertTrue(nav.currentDestination?.hasRoute<HomeRoute>() == true, "Back pops once no modal is shown")
     }
 
+    /**
+     * Back as an Android 16+ device (API 36 TV emulator) delivers it with focus in the app: the Back KeyDown reaches
+     * the focused view, then the platform back callback runs, then the KeyUp reaches the focused view as well.
+     */
+    private fun android16Back() {
+        // Frames: FallbackFocus gives the app root focus after the destination's own first frames.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAMES_MS))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)), "app has focus")
+        activity.onBackPressedDispatcher.onBackPressed()
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAMES_MS))
+    }
+
+    /** A press delivered as keys and through the dispatcher pops one screen, not two (BackPressTracker). */
+    @Test
+    fun aBackDeliveredAsKeysAndThroughTheDispatcherPopsOnce() {
+        nav.navigate(SearchRoute)
+        idle()
+        android16Back()
+        assertOnSettings()
+    }
+
+    /** The same press runs a screen step once and does not pop as well. */
+    @Test
+    fun aBackDeliveredAsKeysAndThroughTheDispatcherRunsTheScreenStepOnce() {
+        nav.navigate(SearchRoute)
+        idle()
+        screenStep = true
+        android16Back()
+        assertEquals(1, screenSteps)
+        assertOnPlayerLike()
+    }
+
     private fun assertOnPlayerLike() =
         assertTrue(nav.currentDestination?.hasRoute<SearchRoute>() == true, "still on the screen, nothing popped")
 
@@ -248,7 +283,7 @@ class ModalBackDispatcherTest {
         assertEquals(1, screenSteps, "with the prompt gone, the screen step runs")
     }
 
-    /** A covered entry (not RESUMED) keeps its step registered but never takes Back: the top route pops. */
+    /** A covered entry (CREATED) never takes Back: the top route pops. */
     @Test
     fun aCoveredScreenNeverTakesDispatcherBack() {
         nav.navigate(SearchRoute)
@@ -264,5 +299,6 @@ class ModalBackDispatcherTest {
     private companion object {
         /** Past `PromptInputGuard` (1 s). */
         const val GUARD_PASSED = 1_300L
+        const val FRAMES_MS = 100L
     }
 }

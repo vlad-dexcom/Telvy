@@ -281,7 +281,7 @@ an unconsumed `Back` key event on every device (TV remotes), which Compose on An
 focus out of nested focus groups; `Back` is not blocked by text fields (the IME consumes it while shown).
 On Android 16+ with targetSdk ≥ 36 Back is never a key event; it reaches the NavHost's own `OnBackPressedDispatcher`
 handler, which pops the same way, after a shown modal and a screen's own Back step (screens-restyle §3.1 "Platform
-Back", "Screen Back steps").
+Back", "Screen Back steps"); a press that is delivered both ways acts once ("One press, one step").
 
 `AppInfo` (`desktopAppModule(crashReporting)`, internal; it also binds the eagerly created `DesktopCrashReporting` as
 `CrashReporting`/`CrashReporter`, crash-reporting §3.4): `versionName` = system property `jpackage.app-version` (set by the packaged

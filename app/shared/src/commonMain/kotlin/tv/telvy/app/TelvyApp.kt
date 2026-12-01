@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,6 +22,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
@@ -127,6 +129,13 @@ internal fun TelvyAppContent(
     val modals = remember { ModalStack() }
     // screens-restyle §3.1 "Platform Back": screen Back steps that run before the NavHost pops.
     val screenBack = remember { ScreenBackHandlers() }
+    val backPress = remember { BackPressTracker() }
+    // A NavHost pop by the platform back callback during a held Back key press counts as the platform acting on it.
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, _, _ -> backPress.onPlatformBack() }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     CompositionLocalProvider(LocalModalOpen provides modals, LocalScreenBack provides screenBack) {
         TelvyRoot(deviceType = deviceType) {
             val entry by navController.currentBackStackEntryAsState()
@@ -134,15 +143,19 @@ internal fun TelvyAppContent(
             PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
             VoiceSearchNavigation(navController)
             val content: @Composable () -> Unit = {
-                FallbackFocus(destination, deviceType) {
-                    AppChrome(modifier, deviceType, navController, contentFocus, navHost)
-                    overlay() // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
+                // Outermost key observer: sees every Back key press first (BackPressTracker).
+                Box(Modifier.fillMaxSize().onPreviewKeyEvent(backPress::onKeyEvent)) {
+                    FallbackFocus(destination, deviceType) {
+                        AppChrome(modifier, deviceType, navController, contentFocus, navHost)
+                        // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
+                        overlay()
+                    }
                 }
             }
             RootKeys(navController, deviceType, content)
             // After the NavHost: a platform Back goes to a shown modal first, then to the screen's own Back step, and
             // only then to the NavHost.
-            PlatformBackHandler(modals, screenBack)
+            PlatformBackHandler(modals, screenBack, backPress)
         }
     }
 }

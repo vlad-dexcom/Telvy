@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.currentStateAsState
 public class ScreenBackHandlers {
     private val handlers = mutableStateListOf<ScreenBackEntry>()
 
-    /** True while some registered handler is enabled on a resumed screen: a platform Back would go to it. */
+    /** True while some registered handler is enabled on a started screen: a platform Back would go to it. */
     public val isActive: Boolean get() = handlers.any { it.active }
 
     /** Runs the last registered active handler; false (not consumed) when none is active. */
@@ -53,9 +53,9 @@ public class ScreenBackHandlers {
 
 internal class ScreenBackEntry {
     var enabled by mutableStateOf(false)
-    var resumed by mutableStateOf(false)
+    var started by mutableStateOf(false)
     var onBack: () -> Unit = {}
-    val active: Boolean get() = enabled && resumed
+    val active: Boolean get() = enabled && started
 }
 
 /** The app's [ScreenBackHandlers]; [ScreenBackHandlers.Default] when nothing provides one. */
@@ -63,18 +63,20 @@ public val LocalScreenBack: ProvidableCompositionLocal<ScreenBackHandlers> =
     staticCompositionLocalOf { ScreenBackHandlers.Default }
 
 /**
- * Registers [onBack] as a screen Back step while [enabled] and while the hosting lifecycle (the NavHost entry) is
- * RESUMED, so a screen that is covered or leaving never takes a platform Back. Not a replacement for the screen's
+ * Registers [onBack] as a screen Back step while [enabled] and while the hosting lifecycle (the NavHost entry) is at
+ * least STARTED, so a covered screen (its entry is CREATED) never takes a platform Back (STARTED, as for the player's
+ * remote target, remote-control §3.7). Not a replacement for the screen's
  * key handler: it covers only the Back that never arrives as a key event.
  */
 @Composable
 public fun ScreenBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     val handlers = LocalScreenBack.current
     val entry = remember { ScreenBackEntry() }
-    val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    // Read in composition (not only in the SideEffect), so a lifecycle change recomposes and updates the entry.
+    val started = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     SideEffect {
         entry.enabled = enabled
-        entry.resumed = state.isAtLeast(Lifecycle.State.RESUMED)
+        entry.started = started
         entry.onBack = onBack
     }
     DisposableEffect(handlers, entry) {
