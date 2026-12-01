@@ -3,7 +3,7 @@
 Task `packaging` from [`telvy-plan.md`](../../telvy-plan.md) §7. Depends on `updater` ([spec](updater.md)); uses
 `tv-performance` ([spec](tv-performance.md)), `player-mpv` ([spec](player-mpv.md)), `crash-reporting`
 ([spec](crash-reporting.md)) and `app-shells` ([spec](app-shells.md)).
-Status: **proposed** (open questions in §7). The implementation PR must reference the acceptance-criteria IDs
+Status: **accepted** (decisions in §7, confirmed by the user). The implementation PR must reference the acceptance-criteria IDs
 (`AC-n`) below in test names/KDoc and in its description.
 
 ## 1. Goal
@@ -47,7 +47,7 @@ certificate (`tools/release/apk-signer-sha256.txt`, §3.4).
   in the release notes footer instead.
 - **CI automation of releases** — plan §8: no GitHub Actions; releases are built on the maintainer's Mac.
 - **AAB / Google Play, Firebase Crashlytics configuration for releases** (§7 decision 4), **beta channel** (updater
-  §7 decision 13: test runs use prereleases).
+  §7 decision 13). Releases are published directly as latest (§7 decision 6).
 
 ## 3. Public interfaces
 
@@ -113,9 +113,9 @@ release-tool check-apk   --apk <f> --version <x.y.z> --expected-cert-file tools/
 release-tool check-dmg   --dmg <f>                # mounts read-only (hdiutil), app arm64-only (lipo), codesign --verify --deep
                                                   # --strict passes (ad-hoc), version resource == expected, natives manifest present
 release-tool checksums   --dir dist --out dist/SHA256SUMS
-release-tool verify-public --version <x.y.z> --dist dist [--tag-only]
-                                                  # downloads WITHOUT credentials from releases/latest/download/... (or
-                                                  # releases/download/v<x.y.z>/... with --tag-only): json + sig bytes == dist,
+release-tool verify-public --version <x.y.z> --dist dist
+                                                  # downloads WITHOUT credentials from releases/latest/download/... and
+                                                  # releases/download/v<x.y.z>/...: json + sig bytes == dist,
                                                   # every artifact == SHA256SUMS, ManifestVerifier with the embedded keys
 ```
 
@@ -130,8 +130,7 @@ Thin shell wrappers (`set -euo pipefail`, no `set -x`, never echo variables that
 | `tools/release/build.sh <x.y.z>` | `preflight` → `./gradlew --no-daemon clean :app:android:assembleFullRelease :app:desktop:packageDmg` → copies to `dist/` with the exact asset names of §1 → `check-apk`, `check-dmg` → `checksums` |
 | `tools/release/manifest.sh <x.y.z>` | `update-signer manifest` with `--artifact android:apk:universal:dist/telvy-<v>.apk --artifact macos:dmg:arm64:dist/Telvy-<v>-arm64.dmg --apk-package tv.telvy --apk-version-code <code> --apk-cert-sha256 <pin> --notes-en/--notes-ru` → `dist/telvy-update.json` |
 | *(manual)* | `update-signer sign` (interactive passphrase, `docs/updates.md` §5 step 5) → `dist/telvy-update.json.sig` |
-| `tools/release/publish.sh <x.y.z>` | refuses unless `update-signer verify --embedded --artifacts dist` passes and `SHA256SUMS` matches; `gh release create v<v> --draft --verify-tag`; uploads APK, DMG, mapping, `SHA256SUMS`, then `telvy-update.json` and `.sig` **last**; publishes as **prerelease** |
-| `tools/release/promote.sh <x.y.z>` | `release-tool verify-public --tag-only`, then `gh release edit --prerelease=false --latest`, then `release-tool verify-public` |
+| `tools/release/publish.sh <x.y.z>` | refuses unless `update-signer verify --embedded --artifacts dist` passes and `SHA256SUMS` matches; `gh release create v<v> --draft --verify-tag`; uploads APK, DMG, mapping, `SHA256SUMS`, then `telvy-update.json` and `.sig` **last**; publishes the draft directly as **latest** (`gh release edit --draft=false --latest`), then runs `release-tool verify-public` |
 
 Generated output goes to `dist/` (gitignored).
 
@@ -153,9 +152,10 @@ Generated output goes to `dist/` (gitignored).
   `~/Workspace/Keystores`, passwords in the Keychain, passing them to the build, which public values to hand over,
   backups, moving from the debug `foss` build to the release `full` APK, sideloading without adb, the macOS
   Gatekeeper override.
-- `docs/release.md` (English, maintainer): the procedure of §8 with exact commands, rollback (§8 step 13).
+- `docs/release.md` (English, maintainer): the procedure of §8 with exact commands, rollback (§8 step 12).
 - `README.md`: an "Install" section (APK on TV/phone, DMG on macOS incl. Gatekeeper, verifying `SHA256SUMS`).
-- `docs/updates.md`: §2/§4 gain the single-machine variant of §7 decision 2; §5 examples use the asset names of §1.
+- `docs/updates.md`: the single-machine variant of §7 decision 2 (done in the spec PR); §5 examples use the asset
+  names of §1 (implementation PR).
 - `player-mpv.md` / `MpvNativesInstaller`: the "private repository, set GH_TOKEN" fallback is removed (§7
   decision 5).
 
@@ -196,8 +196,9 @@ Generated output goes to `dist/` (gitignored).
   `GITHUB_TOKEN`; fails if the served manifest or signature bytes differ from `dist/`, any artifact hash differs, or
   `ManifestVerifier` with the embedded keys rejects the signature.
 - AC-13 `publish.sh` refuses when `update-signer verify --embedded --artifacts dist` fails or the release `v<x.y.z>`
-  already exists as a non-draft; the upload order is artifacts → `SHA256SUMS` → `telvy-update.json` →
-  `telvy-update.json.sig` (dry-run mode prints the planned `gh` commands; reviewed in the PR).
+  already exists as a non-draft; the upload order (into the draft) is artifacts → `SHA256SUMS` →
+  `telvy-update.json` → `telvy-update.json.sig`, then the draft is published as latest and `verify-public` runs
+  (dry-run mode prints the planned `gh` commands; reviewed in the PR).
 
 **End to end (manual, recorded in the PR / the release checklist)**
 - AC-14 The real v0.1.0 run of §8 completes; `release-tool verify-public` passes against
@@ -253,34 +254,37 @@ Shared-file changes (implementation PR):
 - `tools/release/**` (new), `README.md`, `docs/release.md` (new), `docs/updates.md`, `docs/specs/player-mpv.md`,
   `telvy-plan.md` §7 (row reflects the narrowed v0.1.0 scope).
 
-## 7. Open questions (with recommendations)
+## 7. Resolved decisions
 
-1. **macOS bundle version for 0.x.** jpackage rejects a zero major on macOS, and today the DMG would report `1.0.0`
-   to the updater (it reads `jpackage.app-version`), so it would never update to 0.2.0. *Recommendation*: the app
-   reads its real version from the build resource (§3.1); the CFBundle version is `1.0.<versionCode>` for every
-   release (0.1.0 → `1.0.100`, 1.2.3 → `1.0.10203`): monotonic forever and clearly a build number, not a release
-   version. Only Finder's "Get Info" shows it; the About screen shows `0.1.0`. Alternatives: `<MAJOR+1>.MINOR.PATCH`
-   (looks like a wrong release version) or starting at 1.0.0 (contradicts the user's 0.1.0).
-2. **Where the Ed25519 key lives.** `docs/updates.md` §2 requires an air-gapped machine; the user chose
-   `~/Workspace/Keystores` on the dev Mac. *Recommendation*: accept for v0.1.0 as a documented "single-machine
-   variant": the key file is still encrypted (Argon2id + AES-GCM), mode `600`, passphrase only on paper/in memory
-   (never in the Keychain or a file), two offline USB backups, fingerprint on paper; record the residual risk (malware
-   on the dev Mac can capture the passphrase while signing) and revisit before 1.0.
-3. **No macOS Team ID.** *Recommendation*: accept the deviation from updater §7 decision 8 for macOS (manifest
-   signature + hash only, updater shows the "not verified by the OS" note), revisit when an Apple Developer account
-   exists.
-4. **Crashlytics in the released `full` APK.** *Recommendation*: ship without `google-services.json` (Crashlytics
-   `Unavailable`, no consent prompt, no Google traffic); configure it in a later release if wanted.
-5. **`GH_TOKEN` natives fallback.** The repository is public now. *Recommendation*: remove the token path from
-   `MpvNativesInstaller` (less code touching tokens) and the "private repository" text from player-mpv.md (AC-18).
-6. **End-to-end test before or after "latest".** *Recommendation*: publish as prerelease, run `verify-public
-   --tag-only`, then promote to latest and run AC-15/AC-16 against the live manifest with the production code path.
-   No public app has a non-empty `PUBLIC_KEYS` yet, so nobody can receive a broken first manifest; rollback = delete
-   the `.json`/`.sig` assets (apps fail closed) — §8 step 13.
-7. **Upload the R8 mapping?** *Recommendation*: yes (source is public, helps bug reports); keep a copy with the keys'
-   backups too.
-8. **APK file name.** `telvy-0.1.0.apk` (no flavor suffix, since only `full` is published). If `foss` ships later
-   it becomes `telvy-foss-<v>.apk`, and the `full` name stays.
+All decided by the user on the spec PR (#89).
+
+1. **macOS bundle version for 0.x.** jpackage rejects a zero major on macOS, and the DMG used to report `1.0.0` to
+   the updater (it read `jpackage.app-version`), so it would never update to 0.2.0. *Decision*: the app reads its real
+   version from the build resource (§3.1); the CFBundle version is `1.0.<versionCode>` for every release
+   (0.1.0 → `1.0.100`, 1.2.3 → `1.0.10203`): monotonic forever and clearly a build number. Only Finder's "Get Info"
+   shows it; the About screen shows `0.1.0`.
+2. **Where the Ed25519 key lives.** `docs/updates.md` required an air-gapped machine; the user keeps the key in
+   `~/Workspace/Keystores` on the dev Mac. *Decision*: the documented **single-machine variant** (`docs/updates.md`
+   §2): the key file stays encrypted (Argon2id + AES-GCM), mode `600`, the passphrase only on paper/in memory (never
+   in the Keychain or any file), two offline USB backups, fingerprint on paper. Residual risk (malware on the dev Mac
+   can capture the passphrase while signing) is accepted; revisit before 1.0.
+3. **No macOS Team ID.** *Decision*: macOS auto-update without Apple signing is allowed — a recorded deviation from
+   updater §7 decision 8: `MACOS_TEAM_ID` stays `null`, the OS check is `NotAvailable` (the UI shows the
+   "not verified by the OS" note) and the update relies on the manifest signature + SHA-256. Revisit when an Apple
+   Developer account exists.
+4. **Crashlytics.** *Decision*: v0.1.0 ships without `google-services.json` (Crashlytics `Unavailable`, no consent
+   prompt, no Google traffic).
+5. **`GH_TOKEN` natives fallback.** *Decision*: removed from `MpvNativesInstaller`, and the "private repository"
+   text from player-mpv.md (AC-18); the repository is public.
+6. **Publishing.** *Decision*: publish **directly as latest**, no prerelease step (assets go into a draft, the
+   manifest and signature last, then the draft is published as latest). Verification after publishing:
+   `verify-public`, then AC-15/AC-16 end to end (V1–V7) with a local `0.0.9` build against the live manifest. No
+   public app has a non-empty `PUBLIC_KEYS` yet, so nobody can receive a broken first manifest. Rollback = delete
+   the `.json`/`.sig` assets (apps fail closed) — §8 step 12.
+7. **R8 mapping.** *Decision*: uploaded as the release asset `telvy-<v>-mapping.txt`; a copy is kept with the
+   keys' backups.
+8. **APK file name.** *Decision*: `telvy-<v>.apk` (no flavor suffix; only `full` is published). If `foss` ships
+   later it becomes `telvy-foss-<v>.apk`.
 
 ## 8. Release procedure (checklist, every release)
 
@@ -300,12 +304,12 @@ Machine: the maintainer's Mac (arm64), JDK 21, Android SDK build-tools; emulator
    (passphrase typed); compare the printed fingerprint with the paper record.
 8. **Verify locally**: `update-signer verify --embedded --manifest dist/telvy-update.json --sig
    dist/telvy-update.json.sig --artifacts dist`.
-9. **Publish prerelease**: `tools/release/publish.sh <v>` (draft → assets → manifest + sig last → prerelease).
-10. **Verify by tag**: `release-tool verify-public --version <v> --dist dist --tag-only` (no credentials).
-11. **Promote**: `tools/release/promote.sh <v>` (latest) → `verify-public` against `releases/latest/download/…`.
-12. **End to end**: AC-15 (Android emulators) and AC-16 (macOS) against the live release; record results in the
+9. **Publish**: `tools/release/publish.sh <v>` (draft → assets → manifest + sig last → published as latest).
+10. **Verify public**: `release-tool verify-public --version <v> --dist dist` (no credentials) against
+    `releases/latest/download/…` and `releases/download/v<v>/…`.
+11. **End to end**: AC-15 (Android emulators) and AC-16 (macOS) against the live release; record results in the
     release PR / `docs/release.md` log.
-13. **Rollback** (any failure after step 9): delete `telvy-update.json` and `.sig` from the release first (apps fail
+12. **Rollback** (any failure after step 9): delete `telvy-update.json` and `.sig` from the release first (apps fail
     closed and keep their version), then fix and re-run from step 5 with a **new patch version** (never re-use a
     version whose manifest was public: the rollback guard and installed `versionCode`s depend on it).
-14. **Archive**: copy `dist/` (incl. mapping) next to the key backups; delete local test builds (`0.0.9`).
+13. **Archive**: copy `dist/` (incl. mapping) next to the key backups; delete local test builds (`0.0.9`).

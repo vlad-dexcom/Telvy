@@ -85,7 +85,7 @@ tools/update-signer/build/install/update-signer/bin/update-signer keygen \
 - Запишите отпечаток на бумагу: при каждой подписи релиза утилита печатает отпечаток, и его надо сверять.
 
 Отступление от [updates.md](updates.md) §2: там ключ хранится на машине без сети. Для 0.1.0 по вашему решению он
-лежит в `~/Workspace/Keystores` на рабочем Mac (spec packaging §7, вопрос 2). Файл зашифрован (Argon2id +
+лежит в `~/Workspace/Keystores` на рабочем Mac (spec packaging §7, решение 2; [updates.md](updates.md) §2). Файл зашифрован (Argon2id +
 AES-256-GCM), но вредоносная программа на этом Mac могла бы перехватить пароль во время подписи — поэтому
 пароль не храните в цифровом виде и не вводите его нигде, кроме `update-signer sign`.
 
