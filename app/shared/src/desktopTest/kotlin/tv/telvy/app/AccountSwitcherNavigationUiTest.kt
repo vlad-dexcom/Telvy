@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -203,17 +204,17 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
         val account = entry().bounds()
         assertTrue(account.bottom <= item(TopLevelDestination.Home).bounds().top, "entry above Home")
         assertTrue("Anna Alpha" in entry().description())
-        // Collapsed: right of the 32dp avatar only the item background, no label pixels.
+        // Collapsed: right of the 32dp avatar only the window background (no rail background), no label pixels.
         var pixels = WindowPixels(this)
         val right = pixels.all(DpRect(53.dp, account.top, account.right, account.bottom))
-        assertTrue(right.all { it.near(NavColors.surfaceLow) }, "no name drawn while collapsed")
+        assertTrue(right.all { it.near(NavColors.background) }, "no name drawn while collapsed")
 
         focusEntry()
         mainClock.advanceTimeBy(1_000)
         pixels = WindowPixels(this)
         val expanded = entry().bounds()
         val label = pixels.all(DpRect(64.dp, expanded.top, expanded.right, expanded.bottom))
-        assertTrue(label.any { !it.near(NavColors.surfaceLow) && !it.near(NavColors.surfaceActive) }, "name drawn")
+        assertTrue(label.any { it.luminance() > 0.5f }, "name drawn")
         assertNoText("anna@example.com")
 
         auth.activeAccount.value = null

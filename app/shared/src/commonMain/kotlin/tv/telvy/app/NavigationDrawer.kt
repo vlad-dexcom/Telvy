@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,11 +53,16 @@ internal val DrawerCollapsedWidth = 72.dp
 /** Panel width while the drawer holds focus. */
 internal val DrawerExpandedWidth = 240.dp
 
-/** Scrim alpha factor at the expanded panel's end edge (navigation-restyle §3.8, §7 decision 12). */
-internal const val DrawerScrimStartAlpha: Float = 0.7f
+/**
+ * Alpha of the scrim colour (`colors.scrim` at this alpha) from the window's start edge to the expanded drawer's end
+ * edge (240dp), under the rail and the items (navigation-restyle §3.8, user decision 2026-12-01: no panel background).
+ * Chosen for the worst case of white content under the items: labels (`onSurfaceVariant`, `primary`) keep ≥ 8:1 and
+ * the `focusRing` ≥ 4:1 (the suggested 0.72 left the ring at 2.4:1).
+ */
+internal const val DrawerScrimStartAlpha: Float = 0.88f
 
-/** Scrim alpha factor at the scaffold's end edge. */
-internal const val DrawerScrimEndAlpha: Float = 0.1f
+/** Alpha of the scrim colour at the scaffold's end edge; linear from [DrawerScrimStartAlpha] at 240dp. */
+internal const val DrawerScrimEndAlpha: Float = 0.08f
 
 /**
  * TV drawer state (§3.4): [expanded] follows the navigation group's focus and switches the panel's layout width;
@@ -101,15 +105,15 @@ internal fun DrawerAnimation(state: DrawerState) {
 }
 
 /**
- * The modal drawer's scrim (navigation-restyle §3.8): a horizontal gradient of `colors.scrim` over the content, drawn
- * by the 72dp navigation node outside its own bounds, from the panel's drawn end edge to the scaffold's end, below the
- * panel. The gradient is anchored at the expanded edge (240dp, [DrawerScrimStartAlpha]) and the scaffold's end
- * ([DrawerScrimEndAlpha]); its `Brush` is cached and rebuilt only when the node or scaffold size changes. Each frame
- * draws one rectangle with the reveal fraction as alpha and allocates nothing; nothing is drawn at fraction 0. No
- * `graphicsLayer` here: a layer that draws outside its own bounds doubled the drawer's jank on a TV emulator.
- * Not drawn while a [ModalStack] layer is open: a destination's dialog is drawn inside the content, below this node,
- * and takes focus, so the drawer is closing anyway. Apply before the node's width: it records the width offered by
- * the scaffold's Row.
+ * The modal drawer's only background (navigation-restyle §3.8): a horizontal gradient of the `colors.scrim` colour over
+ * the whole scaffold, drawn by the 72dp navigation node below its items and outside its own bounds. Flat at
+ * [DrawerScrimStartAlpha] from the window's start edge to the expanded edge (240dp), then linear to
+ * [DrawerScrimEndAlpha] at the scaffold's end. Its `Brush` is cached and rebuilt only when the node or scaffold size
+ * changes. Each frame draws one rectangle with the reveal fraction as alpha and allocates nothing; nothing is drawn at
+ * fraction 0. No `graphicsLayer` here: a layer that draws outside its own bounds doubled the drawer's jank on a TV
+ * emulator. Not drawn while a [ModalStack] layer is open: a destination's dialog is drawn inside the content, below
+ * this node, and takes focus, so the drawer is closing anyway. Apply before the node's width: it records the width
+ * offered by the scaffold's Row.
  */
 internal fun Modifier.drawerScrim(state: DrawerState, scrim: Color, modals: ModalStack): Modifier = this
     .layout { measurable, constraints ->
@@ -121,23 +125,19 @@ internal fun Modifier.drawerScrim(state: DrawerState, scrim: Color, modals: Moda
     }
     .drawWithCache {
         val end = state.scaffoldWidth.toFloat()
-        val start = DrawerExpandedWidth.toPx()
-        val collapsed = DrawerCollapsedWidth.toPx()
-        val expanded = start
+        val flat = (DrawerExpandedWidth.toPx() / end).coerceIn(0f, 1f)
         val brush = Brush.horizontalGradient(
-            colors = listOf(
-                scrim.copy(alpha = scrim.alpha * DrawerScrimStartAlpha),
-                scrim.copy(alpha = scrim.alpha * DrawerScrimEndAlpha),
-            ),
-            startX = start,
-            endX = end.coerceAtLeast(start + 1f),
+            0f to scrim.copy(alpha = DrawerScrimStartAlpha),
+            flat to scrim.copy(alpha = DrawerScrimStartAlpha),
+            1f to scrim.copy(alpha = DrawerScrimEndAlpha),
+            startX = 0f,
+            endX = end,
             tileMode = TileMode.Clamp,
         )
         onDrawWithContent {
             val fraction = state.fraction()
-            if (fraction > 0f && end > collapsed && !modals.isOpen) {
-                val left = lerp(collapsed, expanded, fraction)
-                drawRect(brush, topLeft = Offset(left, 0f), size = Size(end - left, size.height), alpha = fraction)
+            if (fraction > 0f && end > 0f && !modals.isOpen) {
+                drawRect(brush, size = Size(end, size.height), alpha = fraction)
             }
             drawContent()
         }
@@ -145,13 +145,12 @@ internal fun Modifier.drawerScrim(state: DrawerState, scrim: Color, modals: Moda
 
 /**
  * The drawer panel: laid out 72dp collapsed / 240dp expanded from the start of the 72dp navigation node, overflowing
- * it over the content (one relayout per focus change, never of the content). Background, end edge and the clip of
- * the items follow the reveal in the draw phase only (designsystem-v2 M2).
+ * it over the content (one relayout per focus change, never of the content). It has no background of its own (§3.8:
+ * the items sit on the scrim, or on the window background while collapsed); the clip of the items follows the reveal
+ * in the draw phase only (designsystem-v2 M2).
  */
 @Composable
 internal fun DrawerPanel(state: DrawerState, items: @Composable () -> Unit) {
-    val colors = TelvyTheme.colors
-    val hairline = TelvyTheme.strokes.hairline
     val spacing = TelvyTheme.spacing
     Column(
         modifier = Modifier
@@ -165,9 +164,6 @@ internal fun DrawerPanel(state: DrawerState, items: @Composable () -> Unit) {
             .fillMaxHeight()
             .drawWithContent {
                 val width = lerp(DrawerCollapsedWidth.toPx(), DrawerExpandedWidth.toPx(), state.fraction())
-                drawRect(colors.surfaceLow, size = Size(width, size.height))
-                val edge = hairline.toPx()
-                drawRect(colors.outline, topLeft = Offset(width - edge, 0f), size = Size(edge, size.height))
                 // Horizontal reveal only: never clip the focus ring above/below the first and last items.
                 clipRect(left = 0f, top = -size.height, right = width, bottom = 2 * size.height) {
                     this@drawWithContent.drawContent()

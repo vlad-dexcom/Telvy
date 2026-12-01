@@ -67,9 +67,9 @@ added by this task (§3.6) to the existing `TelvyIcon` in `:core:ui` (already a 
 | Selected accent (indicator, label, icon) | `colors.primary` (gold `#FBBF24`; 8.2–11.2:1 on all surfaces as text/indicator) | designsystem-v2 §3.2.3 |
 | Unselected label and icon | `colors.onSurfaceVariant` | designsystem-v2 §3.2.3 |
 | Focused label and icon (not selected) | `colors.onSurface` | designsystem-v2 §3.2.3 |
-| Navigation surface (bar, rail, menu, drawer panel) | `colors.surfaceLow` ("recessed: navigation rail") | designsystem-v2 §3.2.3 |
+| Navigation surface (bar, rail, menu; the TV drawer has none since §3.8) | `colors.surfaceLow` ("recessed: navigation rail") | designsystem-v2 §3.2.3 |
 | Focused-item fill | `colors.surfaceActive` | designsystem-v2 §3.2.3 |
-| Bar top edge / drawer end edge | `colors.outline`, width `strokes.hairline` (1 dp) | designsystem-v2 §3.2.3, §3.5 |
+| Bar top edge (the TV drawer end edge until §3.8) | `colors.outline`, width `strokes.hairline` (1 dp) | designsystem-v2 §3.2.3, §3.5 |
 | Selected indicator thickness | `strokes.indicator` (3 dp) | designsystem-v2 §3.5 |
 | Focus ring: dark inner contour 2 dp + vermilion ring 3 dp, drawn outside the bounds, Remote only, retargeted animation, reduced-motion aware | `Modifier.focusHighlight(shape, focusedScale = 1f)` | designsystem-v2 §3.7 |
 | Hover (Mouse) and pressed (touch, mouse, D-pad Center/Enter held) overlays | `TelvyIndication` reading `states.hoveredAlpha` / `states.pressedAlpha` | designsystem-v2 §3.6, §3.7 |
@@ -190,7 +190,9 @@ New:
   `wrapContentWidth(Alignment.Start)` + `requiredWidth`, with `zIndex(1f)` on the navigation node (it is a direct
   `Row` child of `AdaptiveScaffold`) so the expanded panel is drawn **above** the content. The panel is opaque
   `surfaceLow` with a hairline `outline` end edge, no shadow (TV elevation is tonal only) and, since §3.8, a scrim
-  over the content while expanded (it replaces §7 decision 8).
+  over the content while expanded (it replaces §7 decision 8). *Amended by §3.8 (user, 2026-12-01, decision 14):*
+  the TV drawer has **no panel background and no end edge** in either state; the expanded items sit on the
+  gradient scrim, the collapsed rail on the window background.
 - *Amended by §3.8:* while expanded the drawer draws a scrim over the content, and Back or selecting an item moves
   focus back to the content (which collapses it).
 - **Expanded ⇔ the navigation group has focus** (`onFocusChanged { hasFocus }`), regardless of input mode. It
@@ -306,23 +308,29 @@ and below the drawer while expanded, is cheap to do in the draw phase in our dra
 | | Collapsed (focus outside the drawer) | Expanded (the drawer holds focus) |
 |---|---|---|
 | Navigation node layout | 72 dp wide (unchanged) | 72 dp wide (unchanged) |
-| Panel | 72 dp rail: icons, selected indicator and the account avatar (§3.3, account-switcher §3.2) | 240 dp, opaque `surfaceLow`, icons + labels, hairline end edge (§3.4) |
+| Panel | 72 dp rail: icons, selected indicator and the account avatar (§3.3, account-switcher §3.2), **no background** (on the window background) | 240 dp, icons + labels, **no background and no end edge**: the items sit on the scrim (decision 14, amended) |
 | Content | Starts at x = 72 dp, full height; never moved, resized, relaid out or recomposed by the drawer | Same |
-| Scrim | Not drawn | Horizontal gradient of `colors.scrim` over the whole content area: darkest at the panel's end edge, fading toward the window's end edge |
+| Scrim | Not drawn | Horizontal gradient of the `colors.scrim` colour over the whole scaffold (under the rail and items too): flat and darkest from the window's start edge to 240 dp, fading toward the window's end edge |
 
 - **Collapsed = rail, not hidden** (guideline requirement; §7 decision 11). The rail is also what makes Left reach the
   drawer from any element at the content's start edge (§3.4, last bullet).
-- **Scrim (gradient, §7 decision 12):** a horizontal linear gradient of `colors.scrim` (`Amber950` @ 80 %,
-  designsystem-v2 §3.2.3). Its alpha factor runs from `DrawerScrimStartAlpha = 0.7f` at x = 240 dp (the expanded
-  panel's end edge) linearly to `DrawerScrimEndAlpha = 0.1f` at the end edge of the `AdaptiveScaffold`. The effective
-  alpha is ≈ 56 % at the panel and ≈ 8 % at the far edge, so the content next to the labels is dimmed most and the
-  far end stays visible. The gradient's geometry is fixed (it is anchored at the expanded edge, not the animated
-  one). While the panel reveals, the part of the scrim between its drawn edge and 240 dp has the start alpha
-  (clamped), and the panel covers it as it grows.
+- **Scrim (gradient, §7 decision 12, amended by the user on 2026-12-01):** the drawer's only background, like the
+  guideline's Material TV example: a horizontal linear gradient of the `colors.scrim` colour (`Amber950`), with
+  its own alphas instead of the token's 80 %. Alpha `DrawerScrimStartAlpha = 0.88f` from x = 0 (the window's start
+  edge, under the rail and the items) flat to x = 240 dp (the expanded edge), then linearly down to
+  `DrawerScrimEndAlpha = 0.08f` at the end edge of the `AdaptiveScaffold`. The stops are set by the worst case of
+  white content under the items: labels (`onSurfaceVariant` 9.3:1 … `primary` 8.1:1, `onSurface` 12.7:1) stay
+  ≥ 4.5:1 and the `focusRing` ≥ 3:1 (4.25:1). The first suggestion, `colors.scrim × 0.9` (alpha 0.72), left the
+  ring at 2.4:1. The gradient's geometry is fixed (anchored at the window's start, the expanded edge and the end),
+  and the whole of it fades with the reveal.
+  - **Collapsed rail (decision 14, amended):** no background of its own either. The content starts at 72 dp
+    (decision 15), so the rail always sits on the window background (`colors.background`, Amber950), the colour
+    the icons were designed for, and a separate rail colour would only add a seam next to the scrim when it opens.
+    No hairline end edge.
   - **Drawing:** the navigation node (which already has `zIndex(1f)`, §3.4) draws the scrim **outside its own
-    bounds** in its draw phase, from the panel's drawn end edge to the scaffold's end and over its full height, so it
-    never covers the panel.
-  - **Caching:** the `Brush` (`Brush.horizontalGradient` with two `Color` stops, `TileMode.Clamp`) is created in
+    bounds** in its draw phase, from x = 0 to the scaffold's end and over its full height, before its items, so the
+    items are drawn on it.
+  - **Caching:** the `Brush` (`Brush.horizontalGradient` with three colour stops, `TileMode.Clamp`) is created in
     `drawWithCache` and rebuilt only when the node size or the scrim width changes. The scrim width is the scaffold
     width minus 72 dp, known from layout (for example `onPlaced`/parent constraints) and never read per frame.
   - **No per-frame work:** each frame calls `drawRect(brush, topLeft, size, alpha = reveal fraction)`. It allocates
@@ -440,7 +448,7 @@ close. `collapsible` stays `deviceType == DeviceType.Tv`. A wide Desktop window 
 there keep their current meaning.
 
 **Account entry.** It keeps its place at the top of the rail, above Home (account-switcher §3.2, decision 7). It is
-inside the scrim-free panel, and its name is drawn only while expanded. Directional entry still lands on the
+drawn on the scrim like every item (no panel background, decision 14 amended), and its name is drawn only while expanded. Directional entry still lands on the
 selected destination, never on the entry. Right and Back from the entry close the drawer like any item. The switch
 notice (top end of the content, not a modal) is drawn above the scrim, so it stays readable while the drawer is open
 after a cycle switch (account-switcher AC-22).
@@ -453,11 +461,12 @@ drawer's Back key handler and the select-then-focus rule, `DrawerBackHandler` wi
 fallback and Home only the `LocalNavigationFocus` check (launch focus above). No new strings, no new dependency.
 `tools/tv-perf/perf.sh` gains the `drawerback` scenario (and `summarize.py` its row).
 
-**Performance gate.** The scrim is one gradient-filled translucent rectangle (≈ 1700 × 1080 px at 1080p) drawn only while the
-drawer is expanded or animating; Home has no video under it (tv-home-hero §2). tv-performance (amended) gets a
-`drawerback` scenario (Left, 2× Down, 2× Up, Back, ×3), next to the existing `drawer` scenario (Right closes). The gate
-runs on a **TV emulator** (API 34, 1080p), `fossBenchmarkRelease` in the measured state of tv-performance §3.3, 3
-runs each, this branch vs `main` (AC-40). The user's TV is not used without permission.
+**Performance gate.** The scrim is one gradient-filled translucent rectangle (1920 × 1080 px at 1080p since the
+no-panel amendment, which also drops the opaque panel) drawn only while the drawer is expanded or animating; Home has
+no video under it (tv-home-hero §2). tv-performance (amended) gets a `drawerback` scenario (Left, 2× Down, 2× Up,
+Back, ×3), next to the existing `drawer` scenario (Right closes). The gate is a rough check on a **TV emulator**
+(API 34, 1080p), `fossBenchmarkRelease` in the measured state of tv-performance §3.3, in rounds interleaved with
+`main` (AC-40). The user's TV is used only once before the release, with permission.
 
 ## 4. Acceptance criteria
 
@@ -568,15 +577,19 @@ TV tests use the 960×540 window of AC-11 with the content destination of AC-13 
 recomposition counters) unless stated otherwise. "X" is a content element at the content's start edge that has
 focus before Left.
 
-- AC-28 (pixel, TV) Gradient scrim, over a content destination filled with one opaque colour C:
+- AC-28 (pixel, TV) Gradient scrim, over a content destination filled with one opaque colour C *(amended with the
+  user's no-panel decision)*:
   - Collapsed: a capture of the content area equals C everywhere.
   - Expanded, after `motion.mediumMillis`, sample the middle row at x = 240 dp + 1 px, at the content area's
-    quarter, half and three-quarter points, and at the end edge − 1 px. Each pixel equals C composited with
-    `colors.scrim` at alpha `scrim.alpha × a(x)` (± 3 per channel), where `a` falls linearly from
-    `DrawerScrimStartAlpha` (0.7) at 240 dp to `DrawerScrimEndAlpha` (0.1) at the end edge.
-  - The luminance of 8 equally spaced samples is strictly increasing from the panel toward the end edge. The same x
+    quarter, half and three-quarter points, and at the end edge − 1 px. Each pixel equals C composited with the
+    `colors.scrim` colour at alpha `a(x)` (± 3 per channel), where `a` falls linearly from `DrawerScrimStartAlpha`
+    (0.88) at 240 dp to `DrawerScrimEndAlpha` (0.08) at the end edge.
+  - The luminance of 8 equally spaced samples is strictly increasing from 240 dp toward the end edge. The same x
     gives the same pixel at the top, middle and bottom rows (horizontal only).
-  - The panel region (x < 240 dp, outside the item rings) has `surfaceLow` pixels with no scrim on them.
+  - No panel background: below the items (outside their rings) the pixels are C, or the window background under the
+    rail, composited with the flat start alpha.
+  - Light content (C = white, the worst case): next to the items the background gives `onSurfaceVariant`,
+    `onSurface` and `primary` ≥ 4.5:1 and `focusRing` ≥ 3:1.
   - Code review: the `Brush` is built in `drawWithCache`, and the per-frame draw allocates nothing.
 - AC-29 (TV) Scrim timing:
   - The scrim alpha at a fixed sample point (x = 600 dp), sampled at several `mainClock` steps, rises monotonically while the drawer opens and falls
@@ -623,10 +636,13 @@ focus before Left.
   - With a navigation item focused there are no scrim pixels over the content.
   - `Esc`/Back on Desktop and Back on a phone behave as before (the existing app-shells and features-public Back
     tests pass unmodified).
-- AC-40 (perf, TV emulator, never the user's TV) `tools/tv-perf/perf.sh` `drawer` and the new `drawerback` scenario
-  run 3× each on `fossBenchmarkRelease` in the measured state of tv-performance §3.3, on an API 34 1080p TV
-  emulator, this branch vs `main`. Jank rises by ≤ 1 point and p90 by ≤ 2 ms in both. The PR description has the
-  `summarize.py` table. The TA1 numbers (tv-performance AC-8, drawer ≤ 2 %) are re-checked only if the user allows it.
+- AC-40 (perf, TV emulator, never the user's TV) *(amended by the project's perf-gate rule, 2026-12-01)*:
+  `tools/tv-perf/perf.sh` `drawer` and the new `drawerback` scenario on `fossBenchmarkRelease` in the measured state
+  of tv-performance §3.3, on an API 34 1080p TV emulator, in rounds interleaved with `main` (3 runs per scenario
+  and round). On the emulator this is a **rough** check: no big regression, jank within ~3 points and p90 within
+  ~3 ms of `main`. `main` has no Back close, so `drawerback` is compared with `main`'s `drawer`. The PR description
+  has the `summarize.py` table. The precise check is on the TA1, once before the release, all scenarios, only with
+  the user's permission (tv-performance AC-8, drawer ≤ 2 %).
 - AC-41 Regression: AC-1 and AC-11…AC-27 of this spec, account-switcher AC-16…AC-24, app-shells AC-5…AC-7 and
   `RootFocusBackTest` pass, with the amended AC-16 and app-shells AC-7 (§3.8 launch focus) as the only changed
   expectations. *Impl PR:* tests whose steps relied on the old behaviour now follow §3.8 too: start focus on the
@@ -731,12 +747,17 @@ All proposals below were accepted by the user.
 12. **Scrim style and strength.** (§3.8, user) *Decision:* a horizontal **gradient**, darker at the drawer and
     fading toward the end edge. Its alpha factor of `colors.scrim` runs 0.7 → 0.1 from the expanded panel edge to
     the window's end edge. It is drawn in the draw phase with a brush cached in `drawWithCache` and no per-frame
-    allocation (AC-28, AC-30).
+    allocation (AC-28, AC-30). *Amended by the user (2026-12-01), with decision 14:* the gradient is the drawer's
+    only background. The `colors.scrim` colour at alpha 0.88 runs flat from the window's start edge to 240 dp, then
+    linearly to 0.08 at the end edge, chosen so labels stay ≥ 4.5:1 and the focus ring ≥ 3:1 over white content.
 13. **Launch focus on TV.** (§3.8, user) *Decision:* **content**. At launch Home's first card is focused (the
     Continue watching rules of #79 apply) and the drawer stays collapsed; `focusSelectedOnStart` is off on TV, and
     the `FallbackFocus` safety net of #86 covers the loading window (Left opens the drawer). Amends AC-16 and
     app-shells AC-7. Desktop is unchanged.
-14. **Panel.** (§3.8, user) *Decision:* opaque `surfaceLow`, as today.
+14. **Panel.** (§3.8, user) *Decision:* opaque `surfaceLow`, as today. *Amended by the user (2026-12-01, "А наш
+    nav drawer будет без своего бэкграунда (только градиент)? Как в Material примере?"):* no panel background, like
+    the Material TV example. The expanded items sit on the gradient (decision 12), with no hairline end edge. The
+    collapsed rail has no background either (it sits on the window background, since the content starts at 72 dp).
 15. **Width and content offset.** (§3.8, user) *Decision:* 240 dp expanded (decision 10), and the content keeps
     starting at 72 dp (it does not run under the rail as in tv-material3).
 16. **Back with nothing focusable in the content.** (§3.8, user) *Decision:* consumed, the drawer stays open

@@ -58,9 +58,15 @@ emulator, `focus`, `focusfast`, `rows` and `rowsfast` jank rises by ≤ 1 point 
 and AC-31 below are re-checked on the TA1 only if the user allows it.
 
 *Amended by [navigation-restyle](navigation-restyle.md) §3.8:* the expanded TV drawer draws a gradient
-scrim (cached brush, no per-frame allocation) over the content in the draw phase. Its gate is navigation-restyle AC-40: on a TV emulator, `drawer` and
-`drawerback` jank rises by ≤ 1 point and p90 by ≤ 2 ms versus `main`; AC-8 below (drawer ≤ 2 %) is re-checked on
-the TA1 only if the user allows it.
+scrim (cached brush, no per-frame allocation) over the content in the draw phase. Its gate is navigation-restyle AC-40:
+a rough check on a TV emulator (`drawer` and `drawerback`, in rounds interleaved with `main`, no big regression: jank
+within ~3 points, p90 within ~3 ms). AC-8 below (drawer ≤ 2 %) is checked on the TA1 once before the release, with the
+user's permission.
+
+*Perf-gate rule (user, 2026-12-01):* only PRs that change hot rendering paths (focus, rows/cards, the player overlay,
+the drawer) are measured. On a TV emulator that is a rough check: no big regression (jank within ~3 points, p90 within
+~3 ms), in rounds interleaved with `main`. The precise measurement runs on the user's TV once before a release, all
+scenarios, only with permission.
 
 ## 2. Out of scope
 

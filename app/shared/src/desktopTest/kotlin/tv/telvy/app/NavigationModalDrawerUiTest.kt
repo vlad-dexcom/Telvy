@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -75,7 +74,7 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
     private var xLayouts = 0
 
     /** C: one opaque colour over the whole content area, far from the scrim and the navigation colours. */
-    private val fill = Color(0xFFC8C8C8)
+    private var fill = Color(0xFFC8C8C8)
 
     // Fixtures
 
@@ -143,11 +142,14 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
     private fun ComposeUiTest.destination(): TopLevelDestination? =
         runOnIdle { nav.currentDestination.topLevelDestination() }
 
-    /** C composited with `colors.scrim` at `scrim.alpha × a(x)`, a: 0.7 at 240dp → 0.1 at the window's end (960). */
-    private fun expectedScrim(x: Dp, end: Dp = 960.dp): Color {
-        val t = ((x - 240.dp) / (end - 240.dp)).coerceIn(0f, 1f)
-        val a = DrawerScrimStartAlpha + (DrawerScrimEndAlpha - DrawerScrimStartAlpha) * t
-        return NavColors.scrim.copy(alpha = NavColors.scrim.alpha * a).compositeOver(fill)
+    /** C composited with the scrim colour at a(x): 0.88 up to 240dp, then linear to 0.08 at the window's end. */
+    private fun expectedScrim(x: Dp, end: Dp = 960.dp): Color = drawerScrimOver(fill, x, end)
+
+    /** WCAG contrast ratio of two opaque colours. */
+    private fun contrast(a: Color, b: Color): Float {
+        val light = maxOf(a.luminance(), b.luminance())
+        val dark = minOf(a.luminance(), b.luminance())
+        return (light + 0.05f) / (dark + 0.05f)
     }
 
     /** How far a pixel is darkened from C (0 = no scrim). */
@@ -155,7 +157,10 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
 
     // AC-28
 
-    /** AC-28: collapsed: no scrim; expanded: the gradient over C at the sample points; monotonic; horizontal only. */
+    /**
+     * AC-28: collapsed: no scrim; expanded: the gradient over C at the sample points, flat at full strength under the
+     * items (no panel background, §3.8), monotonic beyond 240dp, horizontal only.
+     */
     @Test
     fun ac28GradientScrim() = runDesktopComposeUiTest(960, 540) {
         start()
@@ -190,9 +195,39 @@ internal class NavigationModalDrawerUiTest : NavigationRestyleUiTest() {
             assertEquals(pixels[x, 5.dp], pixels[x, midY], "top row at x=$x")
             assertEquals(pixels[x, 535.dp], pixels[x, midY], "bottom row at x=$x")
         }
-        // The panel (below the items, outside their rings) has no scrim on it.
-        val panelPixels = pixels.all(androidx.compose.ui.unit.DpRect(4.dp, 400.dp, 236.dp, 536.dp))
-        assertTrue(panelPixels.all { it.near(NavColors.surfaceLow) }, "panel pixels are surfaceLow")
+        // No panel background: below the items the scrim's flat part covers C (content) and the window background.
+        val underItems = pixels.all(androidx.compose.ui.unit.DpRect(80.dp, 400.dp, 236.dp, 536.dp))
+        assertTrue(underItems.all { it.near(expectedScrim(150.dp)) }, "flat scrim over the content under the items")
+        val underRail = pixels.all(androidx.compose.ui.unit.DpRect(4.dp, 400.dp, 68.dp, 536.dp))
+        val railExpected = drawerScrimOver(NavColors.background, 30.dp)
+        assertTrue(underRail.all { it.near(railExpected) }, "flat scrim over the window background under the rail")
+    }
+
+    /**
+     * AC-28 (light content, worst case): over white content the background next to the drawer's labels gives the
+     * label colours ≥ 4.5:1 and the focus ring ≥ 3:1.
+     */
+    @Test
+    fun ac28ReadableOverLightContent() = runDesktopComposeUiTest(960, 540) {
+        fill = Color.White
+        start()
+        modalShell()
+        keys(listOf(Key.DirectionLeft))
+        waitForIdle()
+        mainClock.advanceTimeBy(medium + 32)
+        // The 8dp gap between the Search and Library items, right of the content's blocks (x ≥ 232dp): white content.
+        val search = item(TopLevelDestination.Search).bounds()
+        val gapY = (search.bottom + item(TopLevelDestination.Library).bounds().top) / 2
+        val behind = WindowPixels(this)[236.dp, gapY]
+        assertTrue(behind.near(expectedScrim(236.dp)), "white content under the flat scrim: $behind")
+        for ((name, color) in listOf(
+            "onSurfaceVariant" to NavColors.onSurfaceVariant,
+            "onSurface" to NavColors.onSurface,
+            "primary" to NavColors.primary,
+        )) {
+            assertTrue(contrast(color, behind) >= 4.5f, "$name: ${contrast(color, behind)}:1")
+        }
+        assertTrue(contrast(NavColors.focusRing, behind) >= 3f, "focusRing: ${contrast(NavColors.focusRing, behind)}:1")
     }
 
     private fun ComposeUiTest.assertNoScrimWithItemFocused(deviceType: DeviceType, samples: List<Pair<Dp, Dp>>) {

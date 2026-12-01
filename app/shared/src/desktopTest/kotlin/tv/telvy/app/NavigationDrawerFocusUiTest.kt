@@ -36,7 +36,6 @@ import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.navigateToTopLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** navigation-restyle §3.4: the TV drawer overlay (AC-11…AC-16) and focus entry/exit (AC-17…AC-21). */
@@ -73,9 +72,9 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
             item(destination).assertTextEquals(listOf("Home", "Search", "Library", "Settings")[index])
             val bounds = item(destination).bounds()
             assertNear(56.dp, bounds.width, "collapsed item width")
-            // Right of the 32dp icon (x 20…52) only the item background: no label pixels.
+            // Right of the 32dp icon (x 20…52) only the window background (§3.8: no rail background): no label.
             val right = pixels.all(DpRect(53.dp, bounds.top, bounds.right, bounds.bottom))
-            assertTrue(right.all { it.near(NavColors.surfaceLow) }, "no label drawn for $destination")
+            assertTrue(right.all { it.near(NavColors.background) }, "no label drawn for $destination")
         }
     }
 
@@ -91,8 +90,10 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         assertExpandedLayout()
         mainClock.advanceTimeBy(TelvyMotion().mediumMillis.toLong() + 32)
         val pixels = WindowPixels(this)
-        assertTrue(pixels[100.dp, panelY].near(NavColors.surfaceLow), "panel drawn at x=100")
-        assertTrue(pixels[230.dp, panelY].near(NavColors.surfaceLow), "panel drawn at x=230")
+        // §3.8: no panel background; the drawer's scrim covers the content up to 240dp at full strength.
+        val scrimmed = drawerScrimOver(NavColors.background, 230.dp)
+        assertTrue(pixels[100.dp, panelY].near(scrimmed), "drawer scrim at x=100")
+        assertTrue(pixels[230.dp, panelY].near(scrimmed), "drawer scrim at x=230")
         assertExpandedLayout()
     }
 
@@ -173,13 +174,14 @@ internal class NavigationDrawerFocusUiTest : NavigationRestyleUiTest() {
         mainClock.advanceTimeByFrame()
         item(TopLevelDestination.Home).assertIsFocused()
         var pixels = WindowPixels(this)
-        assertTrue(pixels[230.dp, panelY].near(NavColors.surfaceLow), "fully drawn in the first frame")
+        val scrimmed = drawerScrimOver(NavColors.background, 230.dp, end = 960.dp)
+        assertTrue(pixels[230.dp, panelY].near(scrimmed), "fully drawn in the first frame")
         keys(listOf(Key.DirectionRight))
         mainClock.advanceTimeByFrame()
         onNodeWithTag("content").assertIsFocused()
         pixels = WindowPixels(this)
-        assertFalse(pixels[230.dp, panelY].near(NavColors.surfaceLow), "collapsed in the first frame")
-        assertTrue(pixels[60.dp, panelY].near(NavColors.surfaceLow), "the 72dp panel stays")
+        assertTrue(pixels[230.dp, panelY].near(NavColors.background), "collapsed in the first frame")
+        assertTrue(pixels[60.dp, panelY].near(NavColors.background), "the rail has no background (§3.8)")
     }
 
     /**
