@@ -61,7 +61,7 @@ internal fun isDebug(): Boolean = System.getProperty("telvy.debug") == "true"
  */
 internal fun appVersion(
     jpackageVersion: String? = System.getProperty("jpackage.app-version"),
-    resource: () -> java.io.InputStream? = { MainResources::class.java.getResourceAsStream("/$VERSION_RESOURCE") },
+    resource: () -> java.io.InputStream? = { MainResources::class.java.getResourceAsStream("/$VersionResource") },
 ): String {
     if (jpackageVersion == null) return "dev"
     val properties = java.util.Properties()
@@ -71,7 +71,7 @@ internal fun appVersion(
 
 private object MainResources
 
-private const val VERSION_RESOURCE = "telvy-version.properties"
+private const val VersionResource = "telvy-version.properties"
 
 /**
  * Desktop app identity: [Distribution.Desktop], the self-updater ([updaterModule], updater spec §6) and
