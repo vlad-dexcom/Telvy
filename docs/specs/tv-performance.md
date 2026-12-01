@@ -91,8 +91,9 @@ TTFs).
   classes). `androidx.profileinstaller` is an explicit dependency.
 - **Producer** `:baselineprofile` (`com.android.test` via the new `telvy.android.test` convention plugin, flavor
   `foss` only). `BaselineProfileGenerator` has a `startup` test (cold start to Home, `includeInStartupProfile = true`)
-  and a `tvJourneys` test (start, browse Home rows and cards, drawer, search, restart, open a video, hide/show the
-  overlay and move focus in it). `TvJourneys` checks that Telvy is in the foreground before every key batch and
+  and a `tvJourneys` test (start, browse Home rows and cards, drawer, search, restart, open a Home video, hide/show the
+  overlay and move focus in it, restart, then open a fixed VOD through the `telvy://video/<id>` deep link and do the
+  same, so the VOD/DASH player paths are covered even when Home's cards are live streams). `TvJourneys` checks that Telvy is in the foreground before every key batch and
   fails rather than pressing keys elsewhere.
 - **Regeneration** (developer task, not in `prePr`), on a TV emulator (API 33+), never on a user's device:
   `ANDROID_SERIAL=emulator-<port> ./gradlew :app:android:generateBaselineProfile`. `ANDROID_SERIAL` is mandatory
