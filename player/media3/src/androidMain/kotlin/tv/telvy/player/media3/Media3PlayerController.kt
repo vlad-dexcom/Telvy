@@ -119,6 +119,9 @@ public class Media3PlayerController internal constructor(
     /** Kind of the initialized video decoder, classified once per decoder initialization. */
     private var videoDecoderKind: DecoderKind = DecoderKind.Unknown
     private var released = false
+
+    /** The attached video view; its keepScreenOn follows [PlayerState.keepsScreenOn] (no screensaver while playing). */
+    private var surfaceView: SurfaceView? = null
     private val recovery = DecoderRecovery()
     private val sessions = mutableListOf<AutoCloseable>()
     private val releaseListeners = mutableListOf<() -> Unit>()
@@ -301,11 +304,17 @@ public class Media3PlayerController internal constructor(
 
     internal fun setVideoSurfaceView(view: SurfaceView) {
         checkMainThread()
-        if (!released) exoPlayer.setVideoSurfaceView(view)
+        if (released) return
+        exoPlayer.setVideoSurfaceView(view)
+        surfaceView?.takeIf { it !== view }?.keepScreenOn = false
+        surfaceView = view
+        view.keepScreenOn = stateFlow.value.keepsScreenOn
     }
 
     internal fun clearVideoSurfaceView(view: SurfaceView) {
         checkMainThread()
+        view.keepScreenOn = false
+        if (surfaceView === view) surfaceView = null
         if (!released) exoPlayer.clearVideoSurfaceView(view)
     }
 
@@ -489,6 +498,7 @@ public class Media3PlayerController internal constructor(
             current = if (item == null) null else currentFormat(),
             error = error,
         )
+        surfaceView?.keepScreenOn = !released && stateFlow.value.keepsScreenOn
         if (status == PlaybackStatus.Ended && !endedEmitted && item != null) {
             endedEmitted = true
             eventsFlow.tryEmit(PlayerEvent.ItemEnded(item.videoId))

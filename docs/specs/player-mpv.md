@@ -49,6 +49,9 @@ wired only from `:app:shared`'s `desktopMain` (app-shells §7 decision 1).
 - Release packaging, code signing, notarization, installers — task `packaging`. This task delivers the verified
   natives, their manifest and a Gradle hook that `packaging` consumes (AC-33).
 - Windows arm64 and Linux arm64 natives (follow-up; the loader fails closed with a clear error, AC-25).
+- Inhibiting the OS screensaver/display sleep while playing (player-api `PlayerState.keepsScreenOn`; follow-up: macOS
+  `IOPMAssertion`, Windows `SetThreadExecutionState`, Linux `org.freedesktop.ScreenSaver.Inhibit`). mpv's own
+  `stop-screensaver` does not apply with the render API.
 - Zero-copy GPU texture sharing with Skia (a later optimisation of the chosen rendering path, §7 decision 2).
 - Picture-in-picture/always-on-top mini player, background audio, screenshots, casting.
 - DI module structure beyond one Koin module (`app-shells` binds it).
