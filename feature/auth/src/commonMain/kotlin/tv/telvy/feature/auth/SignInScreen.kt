@@ -1,6 +1,7 @@
 package tv.telvy.feature.auth
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,11 +30,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
@@ -45,7 +53,10 @@ import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.theme.ElevationLevel
 import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.core.designsystem.theme.tabularNumbers
+import tv.telvy.core.designsystem.theme.telvyElevation
 import tv.telvy.core.model.Account
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.action_cancel
@@ -68,20 +79,10 @@ import tv.telvy.core.resources.auth_title
 import tv.telvy.core.resources.auth_too_many_accounts
 import tv.telvy.core.resources.error_generic
 import tv.telvy.core.resources.error_network
-import kotlin.time.Duration
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
-import tv.telvy.core.designsystem.theme.ElevationLevel
-import tv.telvy.core.designsystem.theme.tabularNumbers
-import tv.telvy.core.designsystem.theme.telvyElevation
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -304,20 +305,7 @@ private fun CopyCodeButton(userCode: String) {
 
 @Composable
 private fun ErrorContent(reason: SignInErrorReason, onRetry: () -> Unit, onClose: () -> Unit) {
-    val message = when (reason) {
-        SignInErrorReason.StorageUnavailable -> Res.string.auth_storage_unavailable
-        SignInErrorReason.TooManyAccounts -> Res.string.auth_too_many_accounts
-        SignInErrorReason.Expired -> Res.string.auth_code_expired
-        SignInErrorReason.Denied -> Res.string.auth_denied
-        SignInErrorReason.ClientRejected -> Res.string.auth_client_rejected
-        SignInErrorReason.Network -> Res.string.error_network
-        SignInErrorReason.Unknown -> Res.string.error_generic
-    }
-    val retryLabel = when (reason) {
-        SignInErrorReason.Expired -> Res.string.auth_get_new_code
-        SignInErrorReason.Denied, SignInErrorReason.Network, SignInErrorReason.Unknown -> Res.string.action_retry
-        else -> null
-    }
+    val retryLabel = reason.retryLabel
     val isTv = LocalAdaptiveInfo.current.deviceType == DeviceType.Tv
     // The cards-and-rows state style (icon above a centred titleMedium text), with this screen's own buttons.
     TelvyIcon(
@@ -327,7 +315,7 @@ private fun ErrorContent(reason: SignInErrorReason, onRetry: () -> Unit, onClose
         tint = if (reason.isFailure) TelvyTheme.colors.error else TelvyTheme.colors.onSurfaceMuted,
     )
     TelvyText(
-        text = stringResource(message),
+        text = stringResource(reason.message),
         style = TelvyTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
     )
     Row(Modifier.dpadFocusGroup(), horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
@@ -349,6 +337,24 @@ private fun ErrorContent(reason: SignInErrorReason, onRetry: () -> Unit, onClose
         }
     }
 }
+
+private val SignInErrorReason.message: StringResource
+    get() = when (this) {
+        SignInErrorReason.StorageUnavailable -> Res.string.auth_storage_unavailable
+        SignInErrorReason.TooManyAccounts -> Res.string.auth_too_many_accounts
+        SignInErrorReason.Expired -> Res.string.auth_code_expired
+        SignInErrorReason.Denied -> Res.string.auth_denied
+        SignInErrorReason.ClientRejected -> Res.string.auth_client_rejected
+        SignInErrorReason.Network -> Res.string.error_network
+        SignInErrorReason.Unknown -> Res.string.error_generic
+    }
+
+private val SignInErrorReason.retryLabel: StringResource?
+    get() = when (this) {
+        SignInErrorReason.Expired -> Res.string.auth_get_new_code
+        SignInErrorReason.Denied, SignInErrorReason.Network, SignInErrorReason.Unknown -> Res.string.action_retry
+        else -> null
+    }
 
 /** Failures use the error state's look; conditions the user cannot fix here use the empty state's. */
 private val SignInErrorReason.isFailure: Boolean

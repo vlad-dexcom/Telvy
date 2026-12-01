@@ -100,29 +100,11 @@ private fun PromptDialog(request: PairingRequest, remote: RemoteControl, modifie
         onUserInput = { inputs++ },
         alwaysOnTop = true,
         notice = if (request.claimsApprovedId) {
-            {
-                TelvyNotice(
-                    text = stringResource(Res.string.remote_prompt_spoof_warning),
-                    tone = TelvyTone.Warning,
-                    modifier = Modifier.fillMaxWidth().testTag(RemoteTags.PROMPT_WARNING),
-                )
-            }
+            { SpoofWarning() }
         } else {
             null
         },
-        body = {
-            TelvyText(
-                stringResource(Res.string.remote_prompt_body),
-                style = TelvyTheme.typography.bodyMedium,
-                color = TelvyTheme.colors.onSurface,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-            )
-            TelvyText(
-                stringResource(Res.string.remote_prompt_deny_caption),
-                style = TelvyTheme.typography.bodyMedium,
-                color = TelvyTheme.colors.onSurfaceVariant,
-            )
-        },
+        body = { PromptBody() },
     ) {
         TelvyDialogActions(
             dismissLabel = stringResource(Res.string.remote_prompt_deny),
@@ -134,4 +116,29 @@ private fun PromptDialog(request: PairingRequest, remote: RemoteControl, modifie
             confirmTone = TelvyTone.Warning,
         )
     }
+}
+
+/** The spoofing warning (`claimsApprovedId`): a Warning notice above the buttons, never truncated or dismissable. */
+@Composable
+private fun SpoofWarning() {
+    TelvyNotice(
+        text = stringResource(Res.string.remote_prompt_spoof_warning),
+        tone = TelvyTone.Warning,
+        modifier = Modifier.fillMaxWidth().testTag(RemoteTags.PROMPT_WARNING),
+    )
+}
+
+@Composable
+private fun PromptBody() {
+    TelvyText(
+        stringResource(Res.string.remote_prompt_body),
+        style = TelvyTheme.typography.bodyMedium,
+        color = TelvyTheme.colors.onSurface,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+    )
+    TelvyText(
+        stringResource(Res.string.remote_prompt_deny_caption),
+        style = TelvyTheme.typography.bodyMedium,
+        color = TelvyTheme.colors.onSurfaceVariant,
+    )
 }

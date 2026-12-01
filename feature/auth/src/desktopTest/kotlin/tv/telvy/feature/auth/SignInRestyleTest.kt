@@ -49,6 +49,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** screens-restyle AC-45, AC-46, AC-48, AC-49 (sign-in, §3.9); AC-47 = SignInScreenTest (auth AC-36…AC-39a). */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions") // One test per AC plus small pixel helpers.
 class SignInRestyleTest {
     private val url = "https://www.google.com/device"
     private val colors = darkTelvyColors()
@@ -148,7 +149,8 @@ class SignInRestyleTest {
                     for (x in 0 until map.width) {
                         val c = map[x, y]
                         assertTrue(c == Color.Black || c == Color.White, "$type ($x, $y) = $c")
-                        if (x == 0 || y == 0 || x == map.width - 1 || y == map.height - 1) {
+                        val border = x in setOf(0, map.width - 1) || y in setOf(0, map.height - 1)
+                        if (border) {
                             assertEquals(Color.White, c, "$type border ($x, $y)")
                         }
                     }
@@ -163,7 +165,9 @@ class SignInRestyleTest {
     }
 
     private fun Color.near(other: Color): Boolean =
-        abs(red - other.red) <= TOLERANCE && abs(green - other.green) <= TOLERANCE && abs(blue - other.blue) <= TOLERANCE
+        abs(red - other.red) <= TOLERANCE &&
+            abs(green - other.green) <= TOLERANCE &&
+            abs(blue - other.blue) <= TOLERANCE
 
     /**
      * AC-48: the connection hint is a TelvyNotice(Warning) with its tag (the code stays visible); the countdown is
@@ -187,7 +191,11 @@ class SignInRestyleTest {
         onNodeWithTag(SignInTags.CODE).assertExists()
         // The notice's warning icon is drawn in the error role next to its text.
         val notice = onNodeWithTag(SignInTags.CONNECTION_PROBLEM).captureToImage().toPixelMap()
-        val errorPixels = (0 until notice.height).sumOf { y -> (0 until notice.width).count { notice[it, y].near(colors.error) } }
+        val errorPixels = (0 until notice.height).sumOf { y ->
+            (0 until notice.width).count {
+                notice[it, y].near(colors.error)
+            }
+        }
         assertTrue(errorPixels > 0)
     }
 

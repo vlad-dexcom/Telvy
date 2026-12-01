@@ -116,11 +116,14 @@ class TelvyAppPairingPromptUiTest : TelvyAppUiTest() {
      */
     @Test
     fun ac51PromptKeepsTheInputGuaranteesAboveThePlayer() = runComposeUiTest {
-        start(remoteModule, module {
-            single<RemoteControl> { fake }
-            single<YouTubeSource> { source }
-            single<PlayerEngine> { engine }
-        })
+        start(
+            remoteModule,
+            module {
+                single<RemoteControl> { fake }
+                single<YouTubeSource> { source }
+                single<PlayerEngine> { engine }
+            }
+        )
         mainClock.autoAdvance = false
         app(DeviceType.Tv, 960.dp, 540.dp)
         runOnIdle { nav.navigate(PlayerRoute(PlayerFixtures.videoId.value)) }
@@ -192,10 +195,13 @@ class TelvyAppPairingPromptUiTest : TelvyAppUiTest() {
             override fun openInstallPermissionSettings(): Boolean = false
         }
         fake.state.value = running(connected = emptyList())
-        start(remoteModule, module {
-            single<RemoteControl> { fake }
-            single<UpdateService> { updates }
-        })
+        start(
+            remoteModule,
+            module {
+                single<RemoteControl> { fake }
+                single<UpdateService> { updates }
+            }
+        )
         mainClock.autoAdvance = false
         app(DeviceType.Tv, 960.dp, 540.dp)
         frames()
@@ -209,10 +215,12 @@ class TelvyAppPairingPromptUiTest : TelvyAppUiTest() {
 
         val details = onNodeWithTag(BANNER_DETAILS).getBoundsInRoot()
         onRoot().performTouchInput {
-            click(androidx.compose.ui.geometry.Offset(
-                ((details.left + details.right) / 2).toPx(),
-                ((details.top + details.bottom) / 2).toPx(),
-            ))
+            click(
+                androidx.compose.ui.geometry.Offset(
+                    ((details.left + details.right) / 2).toPx(),
+                    ((details.top + details.bottom) / 2).toPx(),
+                )
+            )
         }
         frames()
         assertTrue(runOnIdle { nav.currentDestination?.hasRoute<UpdateRoute>() != true }, "the banner did not act")

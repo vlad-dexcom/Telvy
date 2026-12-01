@@ -259,6 +259,7 @@ class PairingPromptRestyleTest {
         waitForIdle()
         val pixels = onRoot().captureToImage().toPixelMap()
         val scale = density.density
+
         // 24 dp: the icon size outside TV (Device provides the TV layout, whose icon is 30 dp; 24 dp lies inside).
         fun icon(node: SemanticsNodeInteraction): List<Color> {
             val b = node.getBoundsInRoot()
@@ -292,7 +293,9 @@ class PairingPromptRestyleTest {
         assertEquals(title, config().getOrNull(SemanticsProperties.PaneTitle))
 
     private fun Color.near(other: Color): Boolean =
-        abs(red - other.red) <= TOLERANCE && abs(green - other.green) <= TOLERANCE && abs(blue - other.blue) <= TOLERANCE
+        abs(red - other.red) <= TOLERANCE &&
+            abs(green - other.green) <= TOLERANCE &&
+            abs(blue - other.blue) <= TOLERANCE
 
     private companion object {
         const val REFERENCE = "reference"

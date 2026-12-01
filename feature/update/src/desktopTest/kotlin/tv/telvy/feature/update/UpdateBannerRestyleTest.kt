@@ -73,7 +73,9 @@ class UpdateBannerRestyleTest {
     }
 
     private fun Color.near(other: Color): Boolean =
-        abs(red - other.red) <= TOLERANCE && abs(green - other.green) <= TOLERANCE && abs(blue - other.blue) <= TOLERANCE
+        abs(red - other.red) <= TOLERANCE &&
+            abs(green - other.green) <= TOLERANCE &&
+            abs(blue - other.blue) <= TOLERANCE
 
     /**
      * AC-57: tags kept; the banner is a TelvyNotice(Info) whose icon renders exactly like a reference

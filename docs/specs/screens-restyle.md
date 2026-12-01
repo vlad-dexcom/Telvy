@@ -155,6 +155,8 @@ public fun TelvyDialog(
     onUserInput: (() -> Unit)? = null,
     notice: (@Composable () -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit = {},
+    alwaysOnTop: Boolean = false, // S3 addition: registers as an `alwaysOnTop` layer of the modal stack (only the
+                                  // remote pairing prompt, §3.10)
     actions: @Composable RowScope.() -> Unit,
 )
 
@@ -225,9 +227,9 @@ companion object { val Default } }`, `LocalModalOpen: ProvidableCompositionLocal
 **Only the top layer** requests `defaultFocus` (on appearing, on losing focus, and again when the layers above it
 close); a lower layer never reclaims, so stacked layers cannot take focus from each other (no focus livelock), and keys
 reach only the top layer because focus stays there. The top is the last `alwaysOnTop` layer, else the last one opened.
-`RemotePairingPrompt` registers with `alwaysOnTop = true` (S3 keeps this when it moves the prompt onto `TelvyDialog`,
-e.g. via an internal `alwaysOnTop` on the shared modal layer), so it stays above every dialog or sheet whenever it
-appeared (§3.10 layering). Today's root key handlers of `:app:shared` (the `TelvyApp` root `onKeyEvent`, i.e.
+`RemotePairingPrompt` registers with `alwaysOnTop = true` (S3: through `TelvyDialog(alwaysOnTop = true)`, an extra
+default parameter, since the prompt lives in `:feature:remote` and an `internal` flag of `:core:ui` is not visible
+there), so it stays above every dialog or sheet whenever it appeared (§3.10 layering). Today's root key handlers of `:app:shared` (the `TelvyApp` root `onKeyEvent`, i.e.
 `EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
 additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
 stack is open (defence in depth, AC-3a). `TelvyNotice` uses `telvyElevation(Level2)` (shadow

@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // One small composable per screen part (library §3.6, screens-restyle §3.8).
+
 package tv.telvy.feature.library
 
 import androidx.compose.foundation.layout.Arrangement
