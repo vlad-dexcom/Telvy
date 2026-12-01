@@ -1,6 +1,6 @@
 package tv.telvy.feature.search.external
 
-import tv.telvy.core.ui.YouTubeImagePolicy
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.data.youtube.api.ContentItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds

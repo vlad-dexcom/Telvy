@@ -14,8 +14,8 @@ import kotlinx.coroutines.test.runTest
 import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.database.TelvyDatabase
 import tv.telvy.core.database.createDatabase
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.core.testing.FakeClock
-import tv.telvy.core.ui.YouTubeImagePolicy
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.PlaybackSubject
 import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube

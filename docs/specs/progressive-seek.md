@@ -147,7 +147,9 @@ public fun cancelScrub()                // drop the preview without seeking
    `PlayerKeyHandler.onBack` cancels the scrub first and does nothing else (no menu/overlay/fullscreen step, no pop).
    When API 36 delivers one Back both as `KeyDown`/`KeyUp` and through the dispatcher, the existing
    `BackPressTracker` de-duplication (`:app:shared` `PlatformBack.kt`) makes it one Back: it cancels the scrub
-   only, and the second delivery is dropped (it must not hide the overlay or leave the player). Any other key in the §3.7.4 table (Center/Enter, Up/Down, Media Play/Pause, Next, `F`) first commits
+   only, and the second delivery is dropped (it must not hide the overlay or leave the player). If the window loses
+   focus between that Back's `KeyDown` and `KeyUp` (PR-2, #87 follow-up), `PlayerKeyHandler.onWindowFocusLost`
+   forgets the press, so the next Back acts normally instead of being swallowed. Any other key in the §3.7.4 table (Center/Enter, Up/Down, Media Play/Pause, Next, `F`) first commits
    the scrub as on release, then acts as usual. A remote command (`Play`/`Pause`/`SeekTo`/`Stop`) cancels the scrub,
    then is applied (the remote's absolute target wins).
 6. **Interruptions**: the scrub is **committed** when the window loses focus (Desktop: a `KeyUp` may never arrive)
@@ -201,6 +203,15 @@ public fun cancelScrub()                // drop the preview without seeking
   `holding` the step after a dot ("· 1 min"). Shown from the press to the commit/cancel; not focusable; one merged
   `contentDescription` ("Seek forward 4:30"); no live region (it changes four times a second).
 - Placement is pure: `internal fun seekDeltaX(barWidthPx, pillWidthPx, fraction): Float` in `commonMain`.
+- **Preview cluster** (PR-2, #87 follow-up: the pill covered `CHAPTER_TITLE` near the start of the bar and `TIME`
+  near its end). The pill is the bottom of a column centred above the preview point and clamped inside the bar by
+  `seekDeltaX` (with the column's width): `SEEK_THUMBNAIL` (§3.9, while holding), then in the overlay only
+  `SEEK_PREVIEW_TIME` (`labelLarge` tabular, `onScrim` on a `colors.scrim` `shapes.small` chip: "chapter · m:ss"
+  at `target`, or just the time without chapters; decorative, no semantics), then `SEEK_DELTA`; `spacing.s` between
+  them and above the bar. While `scrub != null` the overlay's chapter/time line (`TIME_LINE`) is hidden on TV and
+  Desktop with a draw-phase `graphicsLayer` alpha of 0 (its semantics stay, so `CHAPTER_TITLE` and `TIME` still
+  report the preview); the cluster floats over it and the controls row, as on YouTube. `SEEK_FLASH` keeps its
+  layout (thumbnail and pill directly above its bar; its time stays at the bar's end).
 
 ### 3.8 Performance (tv-performance F3/F4)
 
@@ -215,8 +226,15 @@ public fun cancelScrub()                // drop the preview without seeking
 
 - `:core:model` (additive): `StreamInfo.storyboard: Storyboard?` with
   `Storyboard(levels: List<StoryboardLevel>)`, `StoryboardLevel(urls: List<String>, frameWidth, frameHeight,
-  columns, rows, frameCount, frameDuration: Duration)` and `fun StoryboardLevel.frameAt(position): StoryboardFrame?`
-  (`url`, `x`, `y`, `width`, `height` in the sprite).
+  columns, rows, frameCount, frameDuration: Duration)` and `fun StoryboardLevel.frameAt(position): StoryboardFrame`
+  (`url`, `x`, `y`, `width`, `height` in the sprite), plus the allocation-free `frameIndexAt(position): Int` and
+  `framesPerSheet` for the draw phase. Frame `i` covers `[i × frameDuration, (i + 1) × frameDuration)`; a negative
+  position maps to the first frame and a position past the end to the last (NewPipe's `getFrameBoundsAt` is not
+  used: it returns the first frame past the end and computes the column with the row count). The constructor
+  requires every URL to pass `YouTubeImagePolicy`, a positive grid and timing, and enough sheets for `frameCount`,
+  so `frameAt` can only return checked URLs. `toString` prints no URL.
+- `ImageUrlPolicy` and `YouTubeImagePolicy` move from `:core:ui` to `:core:model` (same behaviour) so the data
+  mapper can use the policy; `:core:ui` keeps the loader, its interceptor and `DeArrowThumbnailPolicy`.
 - `:data:youtube-newpipe` maps `getPreviewFrames()`. The URLs are checked **after** any template is filled in
   (sheet index `$M`, signature parameters): every final sprite URL must be HTTPS and pass `YouTubeImagePolicy`
   (`*.ytimg.com`), otherwise the level is dropped; `frameAt` returns only such checked URLs and builds no URL of
@@ -226,12 +244,21 @@ public fun cancelScrub()                // drop the preview without seeking
   ≥ the thumbnail's pixel width (else the largest). Sprites load through the app `ImageLoader` (memory + disk cache,
   allow-list); the crop is drawn, not decoded per frame. While a sprite is loading the previous frame stays; on
   failure there is no thumbnail. Not shown for taps, live items or without a storyboard.
+  - `PlayerViewModel.storyboard: StateFlow<Storyboard?>` (outside `PlayerUiState`, like `scrub`): the item's
+    storyboard, null while resolving, for live items or without one; replaced on refresh.
+  - Only the sheet index is derived in composition (it recomposes when the sheet changes or the hold starts/ends);
+    the frame and its crop are computed and drawn in the draw phase without allocations.
+  - One sheet request at a time, cancelled when the preview moves to another sheet; the request is sized to the
+    sheet downsampled so a frame is about the thumbnail's pixel width (never upscaled), and Coil decodes it off the
+    main thread. Only the current sheet's painter is held; the level's sheets are removed from the memory cache
+    when the storyboard changes or the player leaves composition (the disk cache keeps its 128 MiB cap).
 
 ### 3.10 Test tags, icons, strings
 
 ```kotlin
 const val SEEK_DELTA = "player_seek_delta"
 const val SEEK_THUMBNAIL = "player_seek_thumbnail"   // PR-2
+const val SEEK_PREVIEW_TIME = "player_seek_preview_time"   // PR-2, §3.7 preview cluster
 ```
 
 `:core:ui`: `TelvyIcon.FastForward`, `TelvyIcon.FastRewind` (Material Symbols `fast_forward`, `fast_rewind`).

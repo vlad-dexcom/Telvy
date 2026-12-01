@@ -140,6 +140,8 @@ Settings `TelvyIconButton` (`SETTINGS`) sits at the top-end of this panel (§3.3
 2. the chapter/time line (not focusable): current chapter title (`CHAPTER_TITLE`, 1 line, ellipsis) at
    the start (`labelLarge`, `onScrim`), `LiveBadge` (`LIVE`, live items only) and the time label (`TIME`,
    `labelLarge.tabularNumbers()`, `onScrim`) at the end;
+   hidden on TV/Desktop while a seek gesture is active, when the preview cluster above the bar shows the preview's
+   chapter and time instead ([progressive-seek](progressive-seek.md) §3.7);
 3. the seek bar row (`SEEK_BAR`, §3.4);
 4. TV only: the key-hint bar (`KEY_HINTS`, §3.8), not focusable.
 

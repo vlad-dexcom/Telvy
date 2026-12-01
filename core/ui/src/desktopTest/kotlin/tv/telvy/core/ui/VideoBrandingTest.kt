@@ -36,6 +36,7 @@ import tv.telvy.core.model.ChannelRef
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
 import java.awt.image.BufferedImage

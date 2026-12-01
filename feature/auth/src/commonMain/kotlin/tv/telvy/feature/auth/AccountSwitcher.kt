@@ -18,7 +18,7 @@ import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.Redactor
 import tv.telvy.core.model.Account
-import tv.telvy.core.ui.YouTubeImagePolicy
+import tv.telvy.core.model.YouTubeImagePolicy
 import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository

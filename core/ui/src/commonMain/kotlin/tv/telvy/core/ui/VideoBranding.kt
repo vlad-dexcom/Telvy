@@ -5,6 +5,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
+import tv.telvy.core.model.ImageUrlPolicy
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.model.VideoId
 

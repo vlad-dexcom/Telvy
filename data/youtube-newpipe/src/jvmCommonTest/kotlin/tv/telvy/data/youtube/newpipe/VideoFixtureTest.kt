@@ -133,6 +133,24 @@ class VideoFixtureTest : LogCheckingTest() {
         assertFalse(streams.isLive)
     }
 
+    /** progressive-seek AC-16: the recorded player response's storyboard spec maps to checked levels. */
+    @Test
+    fun progressiveSeekAc16StoryboardFromTheRecordedPlayerResponse() = runTest {
+        val (_, streams) = rickStreams()
+        val levels = streams.storyboard!!.levels
+        assertEquals(listOf(80 to 45, 160 to 90), levels.map { it.frameWidth to it.frameHeight })
+        assertEquals(listOf(10 to 10, 5 to 5), levels.map { it.columns to it.rows })
+        assertEquals(listOf(108, 108), levels.map { it.frameCount })
+        assertEquals(listOf(2.seconds, 2.seconds), levels.map { it.frameDuration })
+        assertEquals(listOf(2, 5), levels.map { it.urls.size })
+        val sheets = levels[1].urls
+        assertTrue(
+            sheets.all { it.startsWith("https://i.ytimg.com/sb/dQw4w9WgXcQ/storyboard3_L2/M") },
+            "${sheets.size}"
+        )
+        assertTrue(sheets.none { '$' in it.substringBefore("sigh=") })
+    }
+
     @Test
     fun ac4StreamInfoToStringContainsNoUrl() = runTest {
         val (_, streams) = rickStreams()

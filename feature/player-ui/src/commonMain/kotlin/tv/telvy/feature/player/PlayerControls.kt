@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import org.jetbrains.compose.resources.stringResource
@@ -203,8 +204,16 @@ private fun ChapterTimeLine(
     val spacing = TelvyTheme.spacing
     // progressive-seek §3.5/§3.7: during a seek gesture the chapter and the time follow the preview.
     val preview = rememberPreviewProgress(progress)
+    // #87 follow-up: the preview cluster above the bar covers this line during a gesture and shows its chapter and
+    // time instead, so the line is hidden then (draw phase only; its semantics stay). Phone has no seek gestures.
+    val scrub = LocalSeekScrub.current
+    val hideWhileScrubbing = if (phone) {
+        Modifier
+    } else {
+        Modifier.graphicsLayer { alpha = if (scrub.value != null) 0f else 1f }
+    }
     Row(
-        modifier = modifier.fillMaxWidth().testTag(PlayerTags.TIME_LINE),
+        modifier = modifier.fillMaxWidth().then(hideWhileScrubbing).testTag(PlayerTags.TIME_LINE),
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
