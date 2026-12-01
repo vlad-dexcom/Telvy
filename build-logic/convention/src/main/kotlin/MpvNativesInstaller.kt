@@ -241,39 +241,6 @@ private fun httpsGet(uri: URI): InputStream {
     val response = client.send(HttpRequest.newBuilder(uri).GET().build(), HttpResponse.BodyHandlers.ofInputStream())
     if (response.statusCode() == 200) return response.body()
     response.body().close()
-    // While vlad-dexcom/Telvy is private, release assets need a token (GH_TOKEN/GITHUB_TOKEN, e.g. `gh auth token`).
-    // The token only goes to api.github.com and is never logged; the result is still SHA-256-verified by the caller.
-    val token = System.getenv("GH_TOKEN") ?: System.getenv("GITHUB_TOKEN")
-    if (response.statusCode() == 404 && token != null) githubAssetUri(client, uri, token)?.let { asset ->
-        val download = client.send(
-            HttpRequest.newBuilder(asset).header("Authorization", "Bearer $token")
-                .header("Accept", "application/octet-stream").GET().build(),
-            HttpResponse.BodyHandlers.ofInputStream(),
-        )
-        if (download.statusCode() == 200) return download.body()
-        download.body().close()
-    }
-    throw NativesVerificationException(
-        "natives download failed: HTTP ${response.statusCode()} (private repository? set GH_TOKEN)",
-    )
-}
-
-/** `https://github.com/<o>/<r>/releases/download/<tag>/<name>` → the API asset URL, or null. */
-private fun githubAssetUri(client: HttpClient, uri: URI, token: String): URI? {
-    val parts = uri.path.trim('/').split('/')
-    if (uri.host != "github.com" || parts.size != 6 || parts[2] != "releases" || parts[3] != "download") return null
-    val (owner, repo, tag, name) = listOf(parts[0], parts[1], parts[4], parts[5])
-    val release = client.send(
-        HttpRequest.newBuilder(URI("https://api.github.com/repos/$owner/$repo/releases/tags/$tag"))
-            .header("Authorization", "Bearer $token").header("Accept", "application/vnd.github+json").GET().build(),
-        HttpResponse.BodyHandlers.ofString(),
-    )
-    if (release.statusCode() != 200) return null
-    // Minimal JSON scan: the asset object containing "name":"<name>" carries its API "url" just before it.
-    val body = release.body()
-    val nameAt = body.indexOf("\"name\":\"$name\"").takeIf { it >= 0 } ?: return null
-    val urlKey = body.lastIndexOf("\"url\":\"https://api.github.com/repos/$owner/$repo/releases/assets/", nameAt)
-    if (urlKey < 0) return null
-    val start = urlKey + "\"url\":\"".length
-    return URI(body.substring(start, body.indexOf('"', start)))
+    // The repository is public: release assets download without credentials (packaging §7 decision 5, AC-18).
+    throw NativesVerificationException("natives download failed: HTTP ${response.statusCode()}")
 }

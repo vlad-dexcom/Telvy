@@ -252,7 +252,7 @@ class DesktopAdaptersTest {
         assertIs<DefaultUpdateService>(service)
         assertSame(plain, service.httpClient)
         assertFalse(service.httpClient === google)
-        // Gradle runs are "dev" builds (no jpackage version): NotConfigured, and the empty key list does the same.
+        // Gradle runs are "dev" builds (no jpackage version): NotConfigured.
         assertEquals(UpdateState.NotConfigured, service.state.value)
     }
 

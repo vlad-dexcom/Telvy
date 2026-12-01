@@ -114,11 +114,13 @@ PR is merged the updater is `NotConfigured` (no network access) and `packaging` 
 ## 5. Per-release procedure
 
 1. **Build** all release artifacts (`packaging`): APK `full`, MSI, DMG, DEB/RPM, with file names exactly as they
-   will be uploaded to the release `v<x.y.z>`.
+   will be uploaded to the release `v<x.y.z>`. Asset names: `telvy-<v>.apk`, `Telvy-<v>-arm64.dmg`,
+   `telvy-<v>-mapping.txt`, `SHA256SUMS` (packaging §1). For the currently published set (APK + arm64 DMG) steps 1–3
+   and 7 are scripted by `tools/release/{build,manifest,publish}.sh`; see [`release.md`](release.md).
 2. **APK certificate.** Read the SHA-256 of the APK signing certificate(s) — the tool never computes it:
 
    ```sh
-   apksigner verify --print-certs telvy-1.2.3.apk
+   apksigner verify --print-certs dist/telvy-1.2.3.apk
    # Signer #1 certificate SHA-256 digest: <64 hex>  → --apk-cert-sha256 (repeat for every signer)
    ```
 3. **Manifest** (networked machine is fine; it holds no secret):
@@ -127,7 +129,7 @@ PR is merged the updater is `NotConfigured` (no network access) and `packaging` 
    update-signer manifest --version 1.2.3 --notes-en notes-en.txt --notes-ru notes-ru.txt \
      --artifact android:apk:universal:dist/telvy-1.2.3.apk \
      --artifact windows:msi:x64:dist/Telvy-1.2.3.msi \
-     --artifact macos:dmg:arm64:dist/Telvy-1.2.3.dmg \
+     --artifact macos:dmg:arm64:dist/Telvy-1.2.3-arm64.dmg \
      --artifact linux:deb:x64:dist/telvy_1.2.3_amd64.deb \
      --apk-package tv.telvy --apk-version-code 10203 --apk-cert-sha256 <hex> \
      --out telvy-update.json

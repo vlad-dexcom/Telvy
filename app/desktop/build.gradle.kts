@@ -52,6 +52,17 @@ val mpvAppResources by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("mpvAppResources"))
 }
 
+// packaging §3.1: the app's real version (jpackage only knows the CFBundle version on macOS), read by appVersion().
+val telvyVersion = TelvyVersion.parse(providers.gradleProperty(TelvyVersion.PROPERTY).get())
+val generatedVersionResource = layout.buildDirectory.dir("generated/telvyVersion")
+val writeVersionResource by tasks.registering(WriteProperties::class) {
+    destinationFile.set(generatedVersionResource.map { it.file(TelvyVersion.RESOURCE) })
+    property(TelvyVersion.PROPERTY, telvyVersion.versionName)
+}
+sourceSets.main {
+    resources.srcDir(files(generatedVersionResource).builtBy(writeVersionResource))
+}
+
 compose.desktop {
     application {
         mainClass = "tv.telvy.desktop.MainKt"
@@ -59,7 +70,7 @@ compose.desktop {
             appResourcesRootDir.set(layout.buildDirectory.dir("mpvAppResources"))
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Telvy"
-            packageVersion = "0.1.0"
+            packageVersion = telvyVersion.versionName
             vendor = "Telvy"
             licenseFile.set(rootProject.file("LICENSE"))
             // app-shells §3.4: everything jdeps reports for the runtime classpath (checked by verifyRuntimeModules);
@@ -75,8 +86,9 @@ compose.desktop {
             )
             macOS {
                 bundleID = "tv.telvy.desktop"
-                // macOS rejects app versions with a zero major component.
-                packageVersion = "1.0.0"
+                // macOS rejects a zero major; CFBundle version = 1.0.<versionCode> (packaging §7 decision 1, AC-5).
+                packageVersion = telvyVersion.macBundleVersion
+                dmgPackageVersion = telvyVersion.macBundleVersion
             }
             windows {
                 // Fixed forever: MSI upgrades are matched by this UUID.
@@ -131,4 +143,8 @@ aboutLibraries {
 val exportLicenses = tasks.named("exportLibraryDefinitions")
 sourceSets.main {
     resources.srcDir(files(generatedLicenses).builtBy(exportLicenses))
+}
+// packaging AC-5: the test checks the generated resource against the Gradle property.
+tasks.withType<Test>().configureEach {
+    systemProperty("telvy.expectedVersion", telvyVersion.versionName)
 }

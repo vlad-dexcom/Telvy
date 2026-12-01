@@ -1,0 +1,148 @@
+# Releasing Telvy
+
+The maintainer's checklist for every release (spec [`packaging`](specs/packaging.md) §8). Releases are built on the
+maintainer's Apple Silicon Mac with JDK 21 and the Android SDK; there is no CI. Only emulators are used for testing,
+never a user's device.
+
+What a release contains (`v<x.y.z>` on GitHub Releases, published directly as **latest**):
+
+| Asset | Contents |
+|---|---|
+| `telvy-<v>.apk` | Android `fullRelease` (`tv.telvy`, R8, self-updater), TV + phone, signed with the release keystore |
+| `Telvy-<v>-arm64.dmg` | macOS Apple Silicon app, ad-hoc signed, not notarized, with the verified libmpv natives |
+| `telvy-<v>-mapping.txt` | R8 mapping of the APK |
+| `SHA256SUMS` | `shasum -a 256 -c` checksums of the three files above |
+| `telvy-update.json` | update manifest (APK + DMG) |
+| `telvy-update.json.sig` | Ed25519 signature of the manifest |
+
+`SHA256SUMS` is written before the manifest exists; the manifest and its signature authenticate themselves.
+
+Keys: the APK release keystore and the Ed25519 update key were created by the owner following
+[`release-keys.ru.md`](release-keys.ru.md) and live only in `~/Workspace/Keystores`. Only public values are in the
+repository: the Ed25519 public key in `UpdateTrust.PUBLIC_KEYS` (`data/updater`) and the SHA-256 of the release
+certificate in `tools/release/apk-signer-sha256.txt`. Never print, copy or commit the keystore, the key file or a
+password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and private keys.
+
+## Tools
+
+| Command | Does |
+|---|---|
+| `tools/release/build.sh <v>` | `release-tool preflight` → clean `--no-daemon` build of `:app:android:assembleFullRelease` and `:app:desktop:packageDmg` → empties and fills `dist/` → `check-apk`, `check-dmg` → `SHA256SUMS` |
+| `tools/release/manifest.sh <v>` | `update-signer manifest` for the APK and the DMG, with the pinned certificate → `dist/telvy-update.json` |
+| `tools/release/publish.sh [--dry-run] <v>` | refuses unless `update-signer verify --embedded --artifacts dist` and `SHA256SUMS` pass, and if `v<v>` is already published; draft → artifacts → `SHA256SUMS` → manifest → signature (last) → published as latest → `release-tool verify-public` |
+| `release-tool` (`./gradlew :tools:release:installDist`, then `tools/release/build/install/release-tool/bin/release-tool`) | `preflight`, `check-apk`, `check-dmg`, `checksums`, `verify-public`; reads only public files |
+
+## Procedure
+
+1. **Freeze.** All feature PRs of the release are merged into `main`:
+
+   ```sh
+   git switch main && git pull --ff-only
+   ```
+
+2. **Release PR.** On a TV emulator (never a device), regenerate the Baseline Profile, set the version and write the
+   notes (plain text, no markup, at most 4000 characters each):
+
+   ```sh
+   ANDROID_SERIAL=emulator-<port> ./gradlew :app:android:generateBaselineProfile
+   # gradle.properties: telvy.version=<v>
+   # tools/release/notes/<v>.en.txt and tools/release/notes/<v>.ru.txt
+   ./gradlew prePr
+   ```
+
+   Open the release PR with the regenerated profiles, the version and the notes; merge it.
+3. **Keys present.** First release only: `release-keys.ru.md` is done and the public key + certificate pin are
+   merged (check `UpdateTrust.PUBLIC_KEYS` and `tools/release/apk-signer-sha256.txt`).
+4. **Tag** the merged `origin/main` commit:
+
+   ```sh
+   git switch main && git pull --ff-only
+   git tag -a v<v> -m "Telvy <v>" && git push origin v<v>
+   ```
+
+5. **Build** with the keystore values injected inline from the Keychain (`release-keys.ru.md` §6; never exported in
+   the shell profile):
+
+   ```sh
+   TELVY_RELEASE_STORE_FILE="$HOME/Workspace/Keystores/telvy-release.p12" \
+   TELVY_RELEASE_KEY_ALIAS=telvy \
+   TELVY_RELEASE_STORE_PASSWORD="$(security find-generic-password -a "$USER" -s telvy-release-keystore -w)" \
+   TELVY_RELEASE_KEY_PASSWORD="$(security find-generic-password -a "$USER" -s telvy-release-keystore -w)" \
+   tools/release/build.sh <v>
+   ```
+
+   `preflight` must pass (clean tree, `HEAD == origin/main == v<v>`, version, embedded key, pin, notes) and
+   `check-apk`/`check-dmg` must print OK. Compare the printed certificate SHA-256 with
+   `tools/release/apk-signer-sha256.txt` and the embedded key fingerprint with the paper record.
+6. **Manifest.**
+
+   ```sh
+   tools/release/manifest.sh <v>
+   ```
+
+   Read `dist/telvy-update.json`: version, the two file names, `versionCode`, the certificate hash.
+7. **Sign** (passphrase typed, never stored):
+
+   ```sh
+   tools/update-signer/build/install/update-signer/bin/update-signer sign \
+     --key ~/Workspace/Keystores/telvy-update.key --manifest dist/telvy-update.json
+   ```
+
+   Compare the printed public-key fingerprint with the paper record.
+8. **Verify locally** against the key the app embeds:
+
+   ```sh
+   tools/update-signer/build/install/update-signer/bin/update-signer verify --embedded \
+     --manifest dist/telvy-update.json --sig dist/telvy-update.json.sig --artifacts dist
+   ```
+
+9. **Publish.** Review the planned `gh` commands first, then publish:
+
+   ```sh
+   tools/release/publish.sh --dry-run <v>
+   tools/release/publish.sh <v>
+   ```
+
+10. **Verify public** (also run by `publish.sh`), from a shell without GitHub credentials:
+
+    ```sh
+    env -u GH_TOKEN -u GITHUB_TOKEN tools/release/build/install/release-tool/bin/release-tool \
+      verify-public --version <v> --dist dist
+    for f in telvy-<v>.apk Telvy-<v>-arm64.dmg telvy-<v>-mapping.txt SHA256SUMS telvy-update.json telvy-update.json.sig; do
+      curl -fsSL -o /dev/null "https://github.com/vlad-dexcom/Telvy/releases/download/v<v>/$f" && echo "OK $f"
+    done
+    ```
+
+11. **End to end** against the live release; record the results in the release PR (log below):
+    - Android (spec AC-15), on a TV emulator (API 34) and an API 28 emulator: build a local `0.0.9` with the same
+      keystore variables as step 5, **never upload it**:
+
+      ```sh
+      ./gradlew --no-daemon -Ptelvy.version=0.0.9 :app:android:assembleFullRelease
+      adb -s emulator-<port> install app/android/build/outputs/apk/full/release/android-full-release.apk
+      ```
+
+      Settings › Check for updates shows `<v>`, downloads, verifies and installs it through the system dialog; the
+      app restarts as the new `versionCode` with its data kept. A `fullDebug` build (debug certificate) on another
+      emulator must end in `CertificateMismatch` without reaching the installer.
+    - macOS (spec AC-16): `./gradlew --no-daemon -Ptelvy.version=0.0.9 :app:desktop:packageDmg`, install that app,
+      check for updates: it downloads and verifies the `<v>` DMG (the "not verified by the OS" note is expected) and
+      opens it; the installed app reports `<v>` in Settings › About and is up to date on a manual check.
+    - A browser download of the DMG shows the Gatekeeper block; "Open Anyway" (`release-keys.ru.md` §8) launches it
+      and a VOD video plays.
+12. **Rollback** (any failure after step 9): delete the manifest and its signature from the release **first** —
+    apps then fail closed and keep their version:
+
+    ```sh
+    gh release delete-asset v<v> telvy-update.json --repo vlad-dexcom/Telvy --yes
+    gh release delete-asset v<v> telvy-update.json.sig --repo vlad-dexcom/Telvy --yes
+    ```
+
+    Fix the problem and start again from step 5 with a **new patch version**. Never re-use a version whose manifest
+    was public: the rollback guard and installed `versionCode`s depend on it.
+13. **Archive.** Copy `dist/` (including the mapping) next to the key backups; delete the local `0.0.9` test builds.
+
+## Release log
+
+| Version | Commit | JDK / Android SDK | Notes |
+|---|---|---|---|

@@ -16,6 +16,11 @@ local.properties
 *.aab
 *.keystore
 *.jks
+# packaging AC-6: release keys never enter the repository; release output goes to dist/.
+*.p12
+*.pfx
+telvy-update.key
+dist/
 captures/
 # Firebase client configs are never committed (crash-reporting §3.5, AC-22).
 google-services.json

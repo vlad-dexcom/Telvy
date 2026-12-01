@@ -4,10 +4,7 @@ plugins {
 }
 
 android {
-    defaultConfig {
-        versionCode = 1
-        versionName = "0.1.0"
-    }
+    // versionName/versionCode come from `telvy.version` (gradle.properties) via the convention plugin (packaging §3.1).
     // settings-feature §3.7: the in-app language needs every language's resources in the install.
     bundle {
         language {
