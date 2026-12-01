@@ -35,7 +35,8 @@ All modules use the `telvy.kmp.library` convention (Android `minSdk 28`, Desktop
 - Authenticated InnerTube requests (feed, history, likes, playlists, …) — task `innertube`. This task only provides
   the `GoogleAuth` plugin/client factory and one minimal `account/accounts_list` call for the account profile.
 - Account-management UI (account list, switch, sign-out buttons) — task `settings-feature`; this task provides the
-  data API for it.
+  data API for it. The quick switcher in the main navigation is task `account-switcher` ([spec](account-switcher.md));
+  it uses the same API (`switchTo`, `switchToGuest`, `signIn`) without changes.
 - Navigation route registration and DI wiring in `app/*` (see §7 Q6).
 - Brand accounts / channel switching within one Google account, YouTube Kids/supervised accounts.
 - Lounge/DIAL pairing (P2 `remote-control`), even though it also shows a code.

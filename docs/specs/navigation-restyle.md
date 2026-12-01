@@ -38,7 +38,8 @@ state. The user cannot tell "where focus is" from "which screen is open". This t
 - New destinations or a different destination order (Shorts, Live, Subscriptions etc. from the concept);
   `TopLevelDestination` (app-shells AC-1) is unchanged.
 - A top horizontal TV rail (the concept's alternative to the drawer), a search field or avatar/"Create"/bell in the
-  chrome, a key-hints bar.
+  chrome, a key-hints bar. *Update:* an account entry (avatar + name) at the top of the drawer/rail/side menu and at
+  the end of the phone bottom bar is added by `account-switcher` ([spec](account-switcher.md) §3.2).
 - Backdrop blur, glow shadows and translucency over video (design review §2.9): not used anywhere in the chrome.
 - Collapsing the Desktop side menu (72/240 toggle from the concept) — §7 decision 3.
 - Navigation on non-top-level destinations (detail routes, player): the chrome is still hidden there
@@ -107,6 +108,11 @@ internal val NavigationIconKey: SemanticsPropertyKey<TelvyIcon> // new (impl PR)
 comparisons of glyphs.
 
 `collapsible` is only honoured for `NavigationLayout.SideMenu`; other layouts ignore it.
+
+`account-switcher` ([spec](account-switcher.md) §3.2) adds `account: AccountEntryState? = null`,
+`onAccountClick: () -> Unit = {}` and `NavigationAccountTestTag` ("nav-account"): a `Role.Button` item outside the
+destinations' `selectableGroup`, first in vertical layouts, never selected, inside the Up/Down trap. Directional
+entries still land on the selected destination. With `account = null` the layout is unchanged.
 
 ### 3.3 Item anatomy and states
 
