@@ -10,6 +10,7 @@ kotlin {
             implementation(projects.data.authApi)
             implementation(projects.core.common)
             implementation(projects.core.designsystem)
+            implementation(projects.core.ui)
             implementation(projects.core.resources)
             implementation(libs.kotlinx.coroutines.core)
             api(libs.lifecycle.viewmodel.compose)
