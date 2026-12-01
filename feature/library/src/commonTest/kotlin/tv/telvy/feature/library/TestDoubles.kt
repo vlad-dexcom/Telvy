@@ -160,6 +160,10 @@ class FakeLocalWatchHistory(private val now: () -> Instant = { Instant.fromEpoch
         rows.value = rows.value.filterKeys { it.first != owner }
     }
 
+    override suspend fun remove(owner: HistoryOwner, video: VideoId) {
+        rows.value -= owner to video
+    }
+
     override suspend fun retainAccounts(owners: Set<HistoryOwner>) {
         rows.value = rows.value.filterKeys { it.first == HistoryOwner.Guest || it.first in owners }
     }

@@ -6,6 +6,7 @@ import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
+import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
 /**
@@ -69,6 +70,22 @@ public interface AuthenticatedYouTube {
      * the account has no playback-tracking URLs for the video. The session is bound to the account snapshotted here.
      */
     public suspend fun startWatchSession(video: VideoId): AppResult<WatchSession>
+
+    /**
+     * Removes [video] from the active account's YouTube watch history, using the [removal] that `history()` returned
+     * with it (continue-watching §3.2). Success only when YouTube confirms it. Never retried automatically.
+     */
+    public suspend fun removeFromHistory(video: VideoId, removal: HistoryRemoval): AppResult<Unit>
+}
+
+/**
+ * Opaque permission to remove one item from the account's YouTube watch history. Produced only by
+ * AuthenticatedYouTube.history(); bound to the account and the video it came with; valid only for the producing
+ * instance; never persisted. toString() never prints the value.
+ */
+@JvmInline
+public value class HistoryRemoval(public val value: String) {
+    override fun toString(): String = "HistoryRemoval(***)"
 }
 
 public interface WatchSession {
@@ -90,8 +107,15 @@ public interface WatchSession {
 /** Fraction is clamped to 0f..1f; [position] is present only when YouTube reports seconds, not just a percentage. */
 public data class WatchProgress(val fraction: Float, val position: Duration? = null)
 
-/** One item of an account feed with its account-specific state. */
-public data class FeedEntry(val item: ContentItem, val progress: WatchProgress? = null)
+/**
+ * One item of an account feed with its account-specific state. [removal] is non-null only for entries of `history()`
+ * whose item carries a remove-from-history action.
+ */
+public data class FeedEntry(
+    val item: ContentItem,
+    val progress: WatchProgress? = null,
+    val removal: HistoryRemoval? = null,
+)
 
 /** A recommendation shelf. [title] is null for an untitled top shelf; [next] continues the shelf horizontally. */
 public data class FeedSection(val title: String?, val items: List<FeedEntry>, val next: PageToken?)

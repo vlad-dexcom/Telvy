@@ -13,6 +13,7 @@ import tv.telvy.core.model.VideoId
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
+import tv.telvy.data.youtube.api.HistoryRemoval
 import tv.telvy.data.youtube.api.HomeFeed
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.Page
@@ -79,6 +80,13 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
     public var homeFeedGate: CompletableDeferred<Unit>? = null
     public var unsubscribeResult: AppResult<Unit> = done
 
+    /** Result of [removeFromHistory] (continue-watching §3.2); recorded as `removeFromHistory(<video>)`. */
+    public var removeFromHistoryResult: AppResult<Unit> = done
+    private val removalsSeen = AtomicReference(emptyList<HistoryRemoval>())
+
+    /** The removals passed to [removeFromHistory], in call order (kept out of [calls]: tokens are never printed). */
+    public val removals: List<HistoryRemoval> get() = removalsSeen.load()
+
     /** `Success` → a recording [WatchSession]; a `Failure` is returned as is. */
     public var startWatchSessionResult: AppResult<Unit> = done
 
@@ -134,6 +142,11 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
             is AppResult.Success -> AppResult.Success(RecordingSession(video))
             is AppResult.Failure -> result
         }
+
+    override suspend fun removeFromHistory(video: VideoId, removal: HistoryRemoval): AppResult<Unit> {
+        removalsSeen.update { it + removal }
+        return record("removeFromHistory($video)", removeFromHistoryResult)
+    }
 
     private fun <T> record(call: String, result: AppResult<T>): AppResult<T> {
         recorded.update { it + call }

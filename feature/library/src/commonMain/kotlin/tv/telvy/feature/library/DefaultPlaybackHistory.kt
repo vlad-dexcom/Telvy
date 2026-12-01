@@ -32,7 +32,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * [PlaybackHistory] of the active identity (library §3.4): local `watch_history` rows for every identity, keyed by
  * [HistoryOwner], and the account's YouTube history through [WatchSession] when signed in. Both writes are gated by
- * [AppSettings.RecordWatchHistory]. All work runs on [scope] (the app scope).
+ * [AppSettings.RecordWatchHistory]. All work runs on [scope] (the app scope). Each recording that wrote a local row
+ * ends with [HistoryChanges.recordingFinished] (continue-watching §3.4).
  */
 @Suppress("LongParameterList") // Signature fixed by the spec (library §3.4).
 public class DefaultPlaybackHistory(
@@ -42,6 +43,7 @@ public class DefaultPlaybackHistory(
     private val settings: Settings,
     private val clock: Clock,
     private val scope: CoroutineScope,
+    private val changes: HistoryChanges = HistoryChanges(),
 ) : PlaybackHistory {
     /**
      * Serializes local writes with the purge: a write re-checks its identity under the lock, so a row of an account
@@ -142,6 +144,7 @@ public class DefaultPlaybackHistory(
         private var position = Duration.ZERO
         private var playing = false
         private var playedSinceWrite = Duration.ZERO
+        private var wrote = false
 
         fun start() {
             scope.launch { run() }
@@ -176,6 +179,8 @@ public class DefaultPlaybackHistory(
             if (first == null || first is Op.Progress) write()
             first?.let { handle(it) }
             for (op in ops) handle(op)
+            // continue-watching §3.4: after the last local write and the account's final report.
+            if (wrote) changes.emitFinished(RecordingFinished(owner(account), subject.video))
         }
 
         private suspend fun startSession(): WatchSession? =
@@ -226,7 +231,12 @@ public class DefaultPlaybackHistory(
             val stored = if (total != null && isCompleted(position, total)) total else position
             val entry = LocalWatchEntry(subject.video, subject.title, subject.channel, stored, total, clock.now())
             quietly("local write") {
-                writeLock.withLock { if (!identityChanged()) local.put(owner(account), entry) }
+                writeLock.withLock {
+                    if (!identityChanged()) {
+                        local.put(owner(account), entry)
+                        wrote = true
+                    }
+                }
             }
         }
 

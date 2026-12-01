@@ -67,6 +67,9 @@ public interface LocalWatchHistory {
 
     public suspend fun clear(owner: HistoryOwner)
 
+    /** Deletes the row of [video] for [owner], if any; other owners' rows are untouched (continue-watching §3.3). */
+    public suspend fun remove(owner: HistoryOwner, video: VideoId)
+
     /** Deletes the rows of every owner except Guest and [owners]. */
     public suspend fun retainAccounts(owners: Set<HistoryOwner>)
 
@@ -109,6 +112,10 @@ public class DatabaseLocalWatchHistory(
 
     override suspend fun clear(owner: HistoryOwner): Unit = withContext(dispatchers.io) {
         queries.deleteOwner(owner.key)
+    }
+
+    override suspend fun remove(owner: HistoryOwner, video: VideoId): Unit = withContext(dispatchers.io) {
+        queries.deleteOne(owner.key, video.value)
     }
 
     override suspend fun retainAccounts(owners: Set<HistoryOwner>): Unit = withContext(dispatchers.io) {
