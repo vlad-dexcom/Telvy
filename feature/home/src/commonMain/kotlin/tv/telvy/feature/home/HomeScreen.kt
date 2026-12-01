@@ -108,7 +108,8 @@ import tv.telvy.data.youtube.api.TrendingCategory
  * ([backdropFollowsFocus]). Initial focus (TV/Desktop, once): the hero's Play, or the first card of the first row when
  * there is no hero; returning from another route restores the last focused element instead.
  */
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Signature fixed by the spec (§3.3).
+// Signature fixed by the spec (tv-home-hero §3.3): `modifier` stays last, after the new optional parameters.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod", "ModifierParameter")
 @Composable
 public fun HomeScreen(
     viewModel: HomeViewModel,
@@ -267,8 +268,8 @@ private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listSt
                 ui = ui,
                 hero = hero,
                 memory = memory,
-                initialFocus = if (focus.playInitial) Modifier.initialFocus(playInitial) else Modifier,
-                buttonsFocus = Modifier.focusProperties {
+                initialFocus = if (focus.playInitial) playInitial else null,
+                buttonsFocus = {
                     if (focus.guest) up = FocusRequester.Cancel
                     if (focus.firstCard.attached) down = focus.firstCard.requester
                 },

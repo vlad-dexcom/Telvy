@@ -34,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusProperties
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -78,6 +80,7 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyMotion
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.Thumbnail
@@ -229,8 +232,9 @@ internal fun HomeHero(
     ui: HeroUi,
     hero: HeroItem,
     memory: FocusMemory,
-    initialFocus: Modifier,
-    buttonsFocus: Modifier,
+    /** Non-null: Play takes the initial focus through it (once, §3.3.4). */
+    initialFocus: FocusRequester?,
+    buttonsFocus: FocusProperties.() -> Unit,
     onButtonsFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -296,7 +300,7 @@ internal fun HomeHero(
                 Spacer(Modifier.height(spacing.s))
                 Row(
                     modifier = Modifier
-                        .then(buttonsFocus)
+                        .focusProperties(buttonsFocus)
                         .focusRequester(ui.buttons)
                         .focusMemory(memory)
                         .onFocusChanged {
@@ -313,7 +317,7 @@ internal fun HomeHero(
                         onClick = { ui.onPlay(video) },
                         modifier = Modifier
                             .rememberFocus(memory, PlayKey)
-                            .then(initialFocus)
+                            .then(if (initialFocus != null) Modifier.initialFocus(initialFocus) else Modifier)
                             .focusRequester(ui.play)
                             .testTag(HomeTags.HERO_PLAY)
                             .semantics { contentDescription = playDescription },
