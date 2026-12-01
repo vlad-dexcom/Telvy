@@ -130,4 +130,30 @@ class StringsTest {
         assertTrue(used.isNotEmpty())
         used.forEach { assertTrue("string/$it" in en, "missing $it") }
     }
+
+    /** player-overlay-restyle AC-20: the TV key-hint strings (§3.11) exist in en and ru with the spec's texts. */
+    @Test
+    fun overlayRestyleAc20KeyHintStringsInEnAndRu() {
+        val en = mapOf(
+            Res.string.player_key_ok to "OK",
+            Res.string.player_key_back to "BACK",
+            Res.string.player_hint_select to "Select",
+            Res.string.player_hint_move to "Move",
+            Res.string.player_hint_hide to "Hide controls",
+        )
+        val ru = mapOf(
+            Res.string.player_key_ok to "OK",
+            Res.string.player_key_back to "НАЗАД",
+            Res.string.player_hint_select to "Выбрать",
+            Res.string.player_hint_move to "Перейти",
+            Res.string.player_hint_hide to "Скрыть панель",
+        )
+        en.forEach { (key, text) -> assertEquals(text, withLocale(Locale.ENGLISH) { getString(key) }) }
+        ru.forEach { (key, text) -> assertEquals(text, withLocale(Locale.forLanguageTag("ru")) { getString(key) }) }
+        assertEquals("Seek 10 s", withLocale(Locale.ENGLISH) { getString(Res.string.player_hint_seek, 10) })
+        assertEquals(
+            "Перемотка на 10 с",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.player_hint_seek, 10) },
+        )
+    }
 }

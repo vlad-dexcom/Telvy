@@ -235,6 +235,13 @@
     <string name="player_skipped">Skipped: %1$s</string>
     <string name="player_start_over">Start over</string>
     <string name="player_resumed_at">Resumed at %1$s</string>
+    <!-- player-overlay-restyle §3.11: TV key hints -->
+    <string name="player_key_ok">OK</string>
+    <string name="player_key_back">BACK</string>
+    <string name="player_hint_select">Select</string>
+    <string name="player_hint_move">Move</string>
+    <string name="player_hint_seek">Seek %1$d s</string>
+    <string name="player_hint_hide">Hide controls</string>
     <string name="segment_sponsor">sponsor</string>
     <string name="segment_self_promo">self-promotion</string>
     <string name="segment_interaction">interaction reminder</string>

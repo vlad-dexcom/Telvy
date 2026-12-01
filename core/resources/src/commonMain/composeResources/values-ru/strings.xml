@@ -252,6 +252,13 @@
     <string name="player_skipped">Пропущено: %1$s</string>
     <string name="player_start_over">Смотреть сначала</string>
     <string name="player_resumed_at">Продолжено с %1$s</string>
+    <!-- player-overlay-restyle §3.11: подсказки клавиш на ТВ -->
+    <string name="player_key_ok">OK</string>
+    <string name="player_key_back">НАЗАД</string>
+    <string name="player_hint_select">Выбрать</string>
+    <string name="player_hint_move">Перейти</string>
+    <string name="player_hint_seek">Перемотка на %1$d с</string>
+    <string name="player_hint_hide">Скрыть панель</string>
     <string name="segment_sponsor">спонсор</string>
     <string name="segment_self_promo">самореклама</string>
     <string name="segment_interaction">призыв к действию</string>
