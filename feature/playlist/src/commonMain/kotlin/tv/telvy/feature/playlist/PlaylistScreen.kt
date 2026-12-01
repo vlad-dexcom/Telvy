@@ -186,9 +186,9 @@ private fun Header(
             shape = TelvyTheme.shapes.medium,
         )
         TelvyText(playlist.title, style = typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        playlist.owner?.let { owner ->
+        playlist.owner?.let { owner -> owner.id?.let { id -> owner to id } }?.let { (owner, id) ->
             TelvyButton(
-                onClick = { onOpenChannel(owner.id) },
+                onClick = { onOpenChannel(id) },
                 style = TelvyButtonStyle.Secondary,
                 modifier = Modifier.testTag(PlaylistTags.Owner),
             ) {

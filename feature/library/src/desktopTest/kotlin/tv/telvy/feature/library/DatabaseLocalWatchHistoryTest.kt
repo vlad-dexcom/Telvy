@@ -168,7 +168,7 @@ class DatabaseLocalWatchHistoryTest {
         val history = DatabaseLocalWatchHistory(db, clock, IoOnly(StandardTestDispatcher(testScheduler)))
         history.put(HistoryOwner.Guest, localEntry(1, 30.seconds))
         val q = db.watchHistoryQueries
-        q.upsert("guest", "bad id", "T", fixtureChannel.id.value, "C", 1, 2, 5_000)
+        q.upsert("guest", "bad id", "T", fixtureChannel.id!!.value, "C", 1, 2, 5_000)
         q.upsert("guest", "bbbbbbbbbbb", "T", "not-a-channel", "C", 1, 2, 5_000)
 
         val entries = history.observe(HistoryOwner.Guest).first()
@@ -186,6 +186,15 @@ class DatabaseLocalWatchHistoryTest {
         assertTrue(video.thumbnails.all { YouTubeImagePolicy.isAllowed(it.url) })
         assertEquals(0.05f, feed.progress?.fraction)
         assertEquals(30.seconds, feed.progress?.position)
+    }
+
+    /** A channel without an ID (2026 TV home tiles) is stored as an empty channel_id and read back as id = null. */
+    @Test
+    fun aChannelWithoutAnIdRoundTrips() = runTest {
+        val history = DatabaseLocalWatchHistory(db, clock, IoOnly(StandardTestDispatcher(testScheduler)))
+        val entry = localEntry(1, 30.seconds).copy(channel = tv.telvy.core.model.ChannelRef(null, "Name only"))
+        history.put(HistoryOwner.Guest, entry)
+        assertEquals(entry.channel, history.get(HistoryOwner.Guest, videoId(1))?.channel)
     }
 
     private companion object {

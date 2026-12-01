@@ -28,7 +28,7 @@ class FeedsTest {
         load("subscriptions")
         val youtube = youtube()
         val first = youtube.subscriptionsFeed().success()
-        assertEquals(listOf(1, 2, 3, 10).map(Synthetic::video), first.items.map { it.video.id })
+        assertEquals(listOf(1, 2, 3, 9, 10).map(Synthetic::video), first.items.map { it.video.id })
         val v1 = first.items[0].video
         assertEquals("Synthetic video one", v1.title)
         assertEquals(ChannelRef(Synthetic.channel1, "Synthetic Channel One"), v1.channel)
@@ -36,7 +36,7 @@ class FeedsTest {
         assertEquals(1234L, v1.viewCount)
         assertEquals(1.hours + 2.minutes + 3.seconds, first.items[1].video.duration)
         first.items.flatMap { it.video.thumbnails }.forEach { assertTrue(it.url.startsWith("https://")) }
-        val live = first.items[3].video
+        val live = first.items[4].video
         assertTrue(live.isLive)
         assertNull(live.duration)
         val second = youtube.subscriptionsFeed(assertNotNull(first.next)).success()
@@ -166,13 +166,15 @@ class FeedsTest {
         load("subscriptions", 1)
         val youtube = youtube()
         val items = youtube.subscriptionsFeed().success().items
-        // bad-id tile, the video without a channel and the unknown renderer are gone; the rest of the page is kept.
-        assertEquals(4, items.size)
+        // bad-id tile and the unknown renderer are gone; the rest of the page is kept.
+        assertEquals(5, items.size)
         val v3 = items[2].video
         assertEquals(ChannelRef(Synthetic.channel2, "Synthetic Channel Two"), v3.channel)
         assertEquals(listOf("https://i.ytimg.com/vi/synthVid003/mq.jpg"), v3.thumbnails.map { it.url })
         val drops = logs.entries.filter { it.level == LogLevel.Debug && "Dropped" in it.message }
-        assertEquals(2, drops.size)
+        // A video without a channel ID is kept with the name only (2026 TV home tiles, innertube §3.3).
+        assertEquals(ChannelRef(null, "Synthetic Channel One"), items[3].video.channel)
+        assertEquals(1, drops.size)
         drops.forEach { assertEquals("Dropped tileRenderer without a valid ID", it.message) }
 
         script = { if (it.isInnerTube) Reply.Json(200, """{"responseContext":{}}""") else null }

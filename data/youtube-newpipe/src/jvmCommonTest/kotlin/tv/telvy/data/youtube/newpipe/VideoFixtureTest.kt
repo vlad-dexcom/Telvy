@@ -36,7 +36,7 @@ class VideoFixtureTest : LogCheckingTest() {
         val video = details.video
         assertEquals(python, video.id)
         assertTrue(video.title.contains("Python"))
-        assertEquals("UC8butISFwT-Wl7EV0hUK0BQ", video.channel.id.value)
+        assertEquals("UC8butISFwT-Wl7EV0hUK0BQ", video.channel.id?.value)
         assertEquals("freeCodeCamp.org", video.channel.name)
         assertEquals(16_012.seconds, video.duration)
         assertTrue(assertNotNull(video.viewCount) > 1_000_000)

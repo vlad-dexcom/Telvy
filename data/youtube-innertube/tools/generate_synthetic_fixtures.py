@@ -256,6 +256,35 @@ S["home-2025"] = [
     ]})),
 ]
 
+def home_video_2026(n, title, channel_name="Synthetic Channel Five", **kw):
+    """2026 recommended tile: plain channel run, long-press opens an engagement panel; no channel ID anywhere."""
+    t = video_tile(n, title, channel=None, channel_name=channel_name, **kw)
+    t["tileRenderer"]["onLongPressCommand"] = {"clickTrackingParams": "SCRUBBED", "showEngagementPanelEndpoint": {
+        "identifier": {"tag": "SyntheticPanelTag"}, "globalConfiguration": {"params": "SCRUBBED"}}}
+    return t
+
+S["home-2026"] = [
+    ex("browse", "default", browse({"sectionListRenderer": {"contents": [
+        home_shelf("Synthetic panel row", [home_video_2026(21, "Synthetic home twentyone"),
+            home_video_2026(22, "Synthetic home twentytwo", resume=25)], "4qmFsgSyntheticPanelShelf"),
+        home_shelf(None, [home_video_2026(23, "Synthetic home twentythree")], kind=GRID),
+    ]}})),
+]
+
+def unknown_tile(n, title):
+    """A tile shape the parser does not know: no ID, no endpoint it understands."""
+    return {"tileRenderer": {"style": "TILE_STYLE_YTLR_DEFAULT", "contentType": "TILE_CONTENT_TYPE_SYNTHETIC_NEW",
+        "header": {"tileHeaderRenderer": {"thumbnail": thumbs(v(n))}},
+        "metadata": {"tileMetadataRenderer": {"title": text(title)}},
+        "onSelectCommand": {"syntheticNewEndpoint": {"token": "SCRUBBED"}}, "trackingParams": "SCRUBBED"}}
+
+S["home-unknown-tiles"] = [
+    ex("browse", "default", browse({"sectionListRenderer": {"contents": [
+        home_shelf("Synthetic unknown row", [unknown_tile(24, "Synthetic unknown twentyfour"),
+                                             shorts_tile(44, "Synthetic short four")]),
+    ]}})),
+]
+
 def chip(title, reload=None, nxt=None):
     c = {"text": text(title), "trackingParams": "SCRUBBED"}
     hl = {"items": []}

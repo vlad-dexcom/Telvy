@@ -113,7 +113,8 @@ internal object TvParser {
     /**
      * One page of the TV home or a topic feed (home-personalized §3.2): the shelves of the page's section list in
      * server order, the chips of the page's shelves and the vertical continuation. A chip reload answered with a flat
-     * list becomes one untitled section. An initial page without a section list throws [MalformedResponseException].
+     * list becomes one untitled section. An initial page without a section list, or whose non-Shorts tiles are all
+     * dropped, throws [MalformedResponseException].
      */
     fun home(body: JsonElement, isContinuation: Boolean): RawHome {
         if (isContinuation) return homeContinuation(body)
@@ -121,7 +122,12 @@ internal object TvParser {
             ?: firstTab(body)?.let { findShallow(it, setOf("sectionListRenderer")).firstOrNull()?.second }
             ?: findShallow(body, setOf("sectionListRenderer")).firstOrNull()?.second
             ?: throw MalformedResponseException()
-        return homeList(list)
+        val home = homeList(list)
+        // Tiles that are all dropped mean an unknown tile shape, not an empty feed (never shown as PersonalEmpty).
+        if (home.sections.all { it.items.isEmpty() } && tiles(list).any { !isShorts(it) }) {
+            throw MalformedResponseException()
+        }
+        return home
     }
 
     private fun homeContinuation(body: JsonElement): RawHome {
@@ -255,7 +261,7 @@ internal object TvParser {
     private fun video(tile: JsonObject): FeedEntry? {
         val watch = tile.obj("onSelectCommand").obj("watchEndpoint")
         val id = (tile.str("contentId") ?: watch.str("videoId"))?.let(VideoId::parseOrNull) ?: return dropped(TILE)
-        val channel = channelRef(tile) ?: return dropped(TILE)
+        val channel = channelRef(tile)
         val header = tile.obj("header").obj("tileHeaderRenderer")
         val overlays = header.arr("thumbnailOverlays").orEmpty()
         val time = overlays.firstNotNullOfOrNull { it.obj("thumbnailOverlayTimeStatusRenderer") }
@@ -283,7 +289,7 @@ internal object TvParser {
         val count = findAll(header, "thumbnailOverlayBottomPanelRenderer").firstNotNullOfOrNull {
             it.obj("text").text()?.let(::firstInteger)
         }
-        return Playlist(id, title(tile).orEmpty(), channelRef(tile), count, thumbnails(header.obj("thumbnail")))
+        return Playlist(id, title(tile).orEmpty(), linkedChannel(tile), count, thumbnails(header.obj("thumbnail")))
     }
 
     private fun channel(tile: JsonObject): Channel? {
@@ -305,9 +311,13 @@ internal object TvParser {
     /**
      * Channel of a video/playlist tile: a metadata run linking to a channel, else the "Go to channel" entry of the
      * `menu`, else of the long-press menu (`onLongPressCommand`, the 2025 TV home). The name is the first line text.
+     * Without any of them (the 2026 TV home: the long-press opens an engagement panel) the channel has no ID.
      */
+    private fun channelRef(tile: JsonObject): ChannelRef =
+        linkedChannel(tile) ?: ChannelRef(null, lineTexts(tile).firstOrNull().orEmpty())
+
     @Suppress("ReturnCount")
-    private fun channelRef(tile: JsonObject): ChannelRef? {
+    private fun linkedChannel(tile: JsonObject): ChannelRef? {
         val runs = lineItems(tile).flatMap { it.obj("text").arr("runs").orEmpty() }
         runs.firstNotNullOfOrNull { run ->
             run.obj("navigationEndpoint").obj("browseEndpoint").str("browseId")?.let(ChannelId::parseOrNull)

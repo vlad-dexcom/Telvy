@@ -97,7 +97,7 @@ public class DatabaseLocalWatchHistory(
                 owner = owner.key,
                 video_id = entry.video.value,
                 title = entry.title,
-                channel_id = entry.channel.id.value,
+                channel_id = entry.channel.id?.value.orEmpty(),
                 channel_name = entry.channel.name,
                 position_ms = entry.position.inWholeMilliseconds.coerceAtLeast(0),
                 duration_ms = entry.duration?.inWholeMilliseconds?.coerceAtLeast(0) ?: 0,
@@ -120,8 +120,9 @@ public class DatabaseLocalWatchHistory(
 
 private fun Watch_history.toEntry(): LocalWatchEntry? {
     val video = VideoId.parseOrNull(video_id)
+    // An empty channel_id is a channel without ID (ChannelRef.id == null); anything else must be valid.
     val channel = ChannelId.parseOrNull(channel_id)
-    if (video == null || channel == null) return null
+    if (video == null || (channel == null && channel_id.isNotEmpty())) return null
     return LocalWatchEntry(
         video = video,
         title = title,

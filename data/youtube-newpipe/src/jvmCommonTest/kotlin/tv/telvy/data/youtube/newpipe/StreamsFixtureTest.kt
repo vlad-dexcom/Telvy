@@ -65,7 +65,7 @@ class StreamsFixtureTest : LogCheckingTest() {
         val fixture = FixtureSupport.source("video-upcoming")
         val details = fixture.source.videoDetails(VideoId("YLrybIli73I")).success()
         assertTrue(details.isUpcoming)
-        assertEquals("UCLA_DiR1FfKNvjuUpBHmylQ", details.video.channel.id.value)
+        assertEquals("UCLA_DiR1FfKNvjuUpBHmylQ", details.video.channel.id?.value)
         assertEquals("NASA", details.video.channel.name)
         assertTrue(details.video.title.contains("Northrop Grumman"))
         assertEquals(Instant.fromEpochSeconds(1_795_965_900), details.video.publishedAt)

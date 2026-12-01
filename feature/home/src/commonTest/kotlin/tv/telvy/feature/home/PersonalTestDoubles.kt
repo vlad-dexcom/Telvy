@@ -66,7 +66,7 @@ internal fun HomeFeed.fixtureStrings(): List<String> = chips.flatMap { listOf(it
     } + listOfNotNull(next?.value)
 
 private fun ContentItem.fixtureStrings(): List<String> = when (this) {
-    is ContentItem.VideoItem -> listOf(video.title, video.id.value, video.channel.id.value)
+    is ContentItem.VideoItem -> listOf(video.title, video.id.value, video.channel.id?.value.orEmpty())
     is ContentItem.ChannelItem -> listOf(channel.name, channel.id.value)
     is ContentItem.PlaylistItem -> listOf(playlist.title, playlist.id.value)
 }

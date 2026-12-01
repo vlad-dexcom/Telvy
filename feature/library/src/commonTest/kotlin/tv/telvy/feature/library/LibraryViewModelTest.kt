@@ -364,7 +364,7 @@ class LibraryViewModelTest {
         advanceUntilIdle()
 
         val forbidden = listOf(
-            "Fixture title", fixtureChannel.name, fixtureChannel.id.value, videoId(1, "as").value, Continuation,
+            "Fixture title", fixtureChannel.name, fixtureChannel.id!!.value, videoId(1, "as").value, Continuation,
             accountA.displayName, accountA.id, EmailA, accountB.displayName, EmailB,
         )
         assertTrue(logs.entries.isNotEmpty())

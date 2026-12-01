@@ -167,12 +167,15 @@ private fun LazyListScope.details(state: VideoUiState.Content, header: Header, a
         )
     }
     item(key = "play") { PlayOrPremiere(details.isUpcoming) { actions.onPlay(video.id, Duration.ZERO) } }
-    item(key = "channel") {
-        TelvyButton(
-            onClick = { actions.onOpenChannel(video.channel.id) },
-            style = TelvyButtonStyle.Secondary,
-            modifier = Modifier.testTag(VideoTags.CHANNEL),
-        ) { TelvyText(video.channel.name, style = TelvyTheme.typography.labelLarge) }
+    val channelId = video.channel.id
+    if (channelId != null) {
+        item(key = "channel") {
+            TelvyButton(
+                onClick = { actions.onOpenChannel(channelId) },
+                style = TelvyButtonStyle.Secondary,
+                modifier = Modifier.testTag(VideoTags.CHANNEL),
+            ) { TelvyText(video.channel.name, style = TelvyTheme.typography.labelLarge) }
+        }
     }
     item(key = "meta") {
         val now = remember { Clock.System.now() }
