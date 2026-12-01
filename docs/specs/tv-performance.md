@@ -57,6 +57,11 @@ unblurred radial-gradient glow in the draw phase (no offscreen pass). Its gate i
 emulator, `focus`, `focusfast`, `rows` and `rowsfast` jank rises by ≤ 1 point and p90 by ≤ 2 ms versus `main`; AC-8
 and AC-31 below are re-checked on the TA1 only if the user allows it.
 
+*Amended by [navigation-restyle](navigation-restyle.md) §3.8 (proposed):* the expanded TV drawer draws a solid
+scrim over the content in the draw phase. Its gate is navigation-restyle AC-40: on a TV emulator, `drawer` and
+`drawerback` jank rises by ≤ 1 point and p90 by ≤ 2 ms versus `main`; AC-8 below (drawer ≤ 2 %) is re-checked on
+the TA1 only if the user allows it.
+
 ## 2. Out of scope
 
 - Visual changes to Home, cards, focus or the hero. PR 2 changes only the player scrim (§7 decision 3).
@@ -117,7 +122,8 @@ and AC-31 below are re-checked on the TA1 only if the user allows it.
   each scenario 3× from a fresh process (`am force-stop` + `am start`, never `pm clear`) and saves
   `dumpsys gfxinfo` per run. `tools/tv-perf/summarize.py <out>…` prints the §1.1 table. Scenarios:
   `focus` (12× → / 12× ← in the first row, 350 ms apart), `focusfast` (15/15 at 120 ms, ≈ a held key), `rows`
-  (8× ↓ / 8× ↑, 450 ms), `rowsfast` (10/10 at 150 ms), `drawer` (open/move/close ×3), `player` (overlay hide/show ×4,
+  (8× ↓ / 8× ↑, 450 ms), `rowsfast` (10/10 at 150 ms), `drawer` (open/move/close ×3), `drawerback` (as
+  `drawer`, but Back closes it; added by navigation-restyle §3.8), `player` (overlay hide/show ×4,
   focus moves, hidden seeks while playing), `search` (type, submit, move through results), `cold` (5 cold starts,
   `am start -W` TotalTime).
 - The script refuses to run without `ANDROID_SERIAL`. It checks that Telvy is in the foreground before every key batch

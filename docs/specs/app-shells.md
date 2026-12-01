@@ -109,7 +109,9 @@ TopLevelDestination?, onSelect: (TopLevelDestination) -> Unit, …)` renders one
 (`Role.Tab`, `selected`). The selected item shows a 3dp `primary` indicator with a gold label and filled icon (no
 fill); focus (Remote) is the v2 ring plus a `surfaceActive` fill. A D-pad entry from outside lands on the selected
 item, and Right from a vertical layout returns to the NavHost content. On TV the side menu is a collapsed 72dp
-drawer that expands to 240dp over the content while it holds focus (navigation-restyle §3.4).
+drawer that expands to 240dp over the content while it holds focus (navigation-restyle §3.4); since
+navigation-restyle §3.8 it is the guideline's modal drawer: a scrim dims the content while it is expanded, and Back,
+Right or selecting an item return focus to the content, which collapses it.
 On TV and Desktop the selected item takes initial focus once known, unless the destination has already focused
 its own initial element (e.g. Home's first card, features-public AC-15), so
 remote/keyboard input (incl. Desktop `Esc`, which Compose only delivers along the focused path) works without a
@@ -516,7 +518,8 @@ All proposals below were accepted (decided by the coordinator on behalf of the u
    and no account/state-changing actions from intents (§3.5). `MainActivity` ignores intent data until then.
 5. **Back on TV at the start destination.** *Decision*: system default (finish the activity). No
    "press Back again to exit" and no focus-to-menu-on-Back behaviour in this task; revisit in `features-public`
-   if the device matrix shows a need.
+   if the device matrix shows a need. *Amended by navigation-restyle §3.8 (proposed):* with the TV drawer
+   expanded, Back first closes it and focuses the content; the next Back finishes the activity.
 6. **Debug mode on Desktop** (no build types). *Decision*: release-level logging (`Warn`) always, unless
    `-Dtelvy.debug=true` is passed; the packaged app never sets it.
 7. **Koin logging.** *Decision*: no Koin logger in any build (`EmptyLogger`); Koin's own logs could print
