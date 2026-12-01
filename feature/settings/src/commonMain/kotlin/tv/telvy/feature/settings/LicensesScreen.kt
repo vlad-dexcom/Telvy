@@ -50,6 +50,7 @@ import tv.telvy.core.resources.licenses_title
 import tv.telvy.core.resources.licenses_version
 import tv.telvy.core.resources.settings_back
 import tv.telvy.core.ui.EmptyState
+import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.core.ui.component.TelvyActionRow
 
 private val LicenseBackKeys = setOf(Key.Back, Key.Escape)
@@ -63,9 +64,20 @@ public fun LicensesScreen(catalog: LicenseCatalog, onBack: () -> Unit) {
     val entries by produceState<List<LicenseEntry>?>(null, catalog) {
         value = catalog.entries().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
     }
-    var openIndex by rememberSaveable { mutableStateOf(-1) }
+    LicensesContent(entries, onBack)
+}
+
+/** [LicensesScreen] once loaded ([list] null while loading); [initialOpen] opens that entry's text (tests). */
+@Composable
+internal fun LicensesContent(list: List<LicenseEntry>?, onBack: () -> Unit, initialOpen: Int = -1) {
+    var openIndex by rememberSaveable { mutableStateOf(initialOpen) }
     var lastOpened by rememberSaveable { mutableStateOf(-1) }
-    val list = entries
+    val closeText = {
+        lastOpened = openIndex
+        openIndex = -1
+    }
+    // Back from the text, for a Back that never arrives as a key event (Android 16+): back to the list, not out.
+    ScreenBackHandler(enabled = list != null && openIndex in list.indices, onBack = closeText)
     Column(
         Modifier.fillMaxSize().padding(LocalAdaptiveInfo.current.contentPadding).testTag(LicensesTags.SCREEN),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
@@ -86,10 +98,7 @@ public fun LicensesScreen(catalog: LicenseCatalog, onBack: () -> Unit) {
         when {
             list == null -> TelvyLoading()
             list.isEmpty() -> EmptyState(stringResource(Res.string.licenses_empty))
-            openIndex in list.indices -> LicenseText(list[openIndex]) {
-                lastOpened = openIndex
-                openIndex = -1
-            }
+            openIndex in list.indices -> LicenseText(list[openIndex], closeText)
             else -> LicenseList(list, focusIndex = lastOpened) {
                 lastOpened = it
                 openIndex = it

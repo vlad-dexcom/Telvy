@@ -845,7 +845,10 @@ it is ready the route shows `TelvyLoading`. `:app:desktop` syncs the
 Back keys (PR-C): an unconsumed remote/system `Back` key event (and `Esc` on Desktop) pops the back stack in
 `TelvyApp`, on the KeyUp that follows a KeyDown it saw; the remote's auto-repeated KeyDowns of a held Back are ignored,
 so holding Back pops one screen (the player screen handles its Back the same way). Without it Compose on Android spends unconsumed `Back` presses moving focus out of nested focus groups,
-so leaving a detail screen with a remote took several presses.
+so leaving a detail screen with a remote took several presses. On Android 16+ with targetSdk ≥ 36 Back arrives
+only through `OnBackPressedDispatcher`, never as a key event; the player then applies the same §3.7.4 order through
+a `ScreenBackHandler` (close menu → hide overlay → leave fullscreen, else the NavHost pops), see screens-restyle §3.1
+"Screen Back steps".
 
 ## 4. Acceptance criteria
 

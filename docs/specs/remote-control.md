@@ -585,7 +585,8 @@ reach the screen below, focus taken by the screen below (e.g. the player overlay
 before the 1 s guard does nothing. This holds for Back as a key event **and** for Back delivered only through
 `OnBackPressedDispatcher` (Android 16+ with targetSdk ≥ 36 sends the remote's Back that way, never as
 `KEYCODE_BACK`): the prompt is a `TelvyDialog`, and while it is shown the app's modal back handler routes a dispatcher
-Back to it, never to the NavHost below (screens-restyle §3.1 "Platform Back"). The connection notice announces only devices that joined silently (P3): an approved ID that
+Back to it, never to the NavHost below, and also never to a screen's own Back step below it (e.g. the player
+hiding its overlay; modals are asked first, screens-restyle §3.1 "Screen Back steps"). The connection notice announces only devices that joined silently (P3): an approved ID that
 arrived while `Running.commandsBlocked` was true (this also covers joins that get no request because of the 60 s
 prompt limit or the pending-request cap) or that had a pairing request at any time during its current stay (allowed,
 or dismissed and possibly an impostor using an approved ID, T5) is never announced until it has left and rejoined

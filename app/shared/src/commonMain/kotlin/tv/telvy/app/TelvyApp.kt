@@ -64,7 +64,9 @@ import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.ValidArgument
 import tv.telvy.core.ui.VideoBrandingProvider
 import tv.telvy.core.ui.component.LocalModalOpen
+import tv.telvy.core.ui.component.LocalScreenBack
 import tv.telvy.core.ui.component.ModalStack
+import tv.telvy.core.ui.component.ScreenBackHandlers
 import tv.telvy.feature.auth.SignInScreen
 import tv.telvy.feature.auth.SignInViewModel
 import tv.telvy.feature.home.HomeScreen
@@ -123,7 +125,9 @@ internal fun TelvyAppContent(
     val navHost = rememberNavHost(navController, contentFocus, destinations)
     // screens-restyle §3.1: shown TelvyDialogs/TelvySheets; the root key handlers below ignore keys while one is open.
     val modals = remember { ModalStack() }
-    CompositionLocalProvider(LocalModalOpen provides modals) {
+    // screens-restyle §3.1 "Platform Back": screen Back steps that run before the NavHost pops.
+    val screenBack = remember { ScreenBackHandlers() }
+    CompositionLocalProvider(LocalModalOpen provides modals, LocalScreenBack provides screenBack) {
         TelvyRoot(deviceType = deviceType) {
             val entry by navController.currentBackStackEntryAsState()
             val destination = entry?.destination
@@ -136,8 +140,9 @@ internal fun TelvyAppContent(
                 }
             }
             RootKeys(navController, deviceType, content)
-            // After the NavHost: a platform Back while a modal is shown goes to the modal, never to the NavHost.
-            ModalBackHandler(modals)
+            // After the NavHost: a platform Back goes to a shown modal first, then to the screen's own Back step, and
+            // only then to the NavHost.
+            PlatformBackHandler(modals, screenBack)
         }
     }
 }

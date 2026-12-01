@@ -31,7 +31,9 @@ import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.navigation.HomeRoute
+import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.navigation.SettingsRoute
+import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.core.ui.component.TelvyDialog
 import tv.telvy.core.ui.component.TelvySheet
 import tv.telvy.data.remote.api.PairingRequest
@@ -52,7 +54,8 @@ import kotlin.test.assertTrue
 /**
  * screens-restyle §3.1 platform Back (AC-3, AC-51(a)) and remote-control §3.8: on Android 16+ with targetSdk 36+ the
  * TV remote's Back never arrives as a key event, only through `OnBackPressedDispatcher`. Drives Back exactly that way
- * through `TelvyAppContent` (NavHost + modals) and checks that a shown modal, never the NavHost, receives it.
+ * through `TelvyAppContent` (NavHost + modals) and checks that a shown modal, never the NavHost, receives it, and
+ * that a screen's own Back step (`ScreenBackHandler`) runs below the modals and above the NavHost.
  */
 @RunWith(RobolectricTestRunner::class)
 @Suppress("TooManyFunctions") // Three scenarios plus small Robolectric helpers.
@@ -64,6 +67,8 @@ class ModalBackDispatcherTest {
     private var sheet by mutableStateOf(false)
     private var dialogDismissals by mutableIntStateOf(0)
     private var sheetDismissals by mutableIntStateOf(0)
+    private var screenStep by mutableStateOf(false)
+    private var screenSteps by mutableIntStateOf(0)
 
     @Before
     fun start() {
@@ -81,6 +86,7 @@ class ModalBackDispatcherTest {
             ) {
                 composable<HomeRoute> { BasicText("home") }
                 composable<SettingsRoute> { SettingsLike() }
+                composable<SearchRoute> { PlayerLike() }
             }
         }
         idle()
@@ -115,6 +121,16 @@ class ModalBackDispatcherTest {
                     TelvyButton(onClick = {}, modifier = Modifier.focusRequester(first)) { TelvyText("Auto") }
                 }
             }
+        }
+    }
+
+    /** A screen with its own Back step (like the player closing its menu), registered as `:feature:*` screens do. */
+    @androidx.compose.runtime.Composable
+    private fun PlayerLike() {
+        BasicText("player")
+        ScreenBackHandler(enabled = screenStep) {
+            screenSteps++
+            screenStep = false
         }
     }
 
@@ -191,6 +207,58 @@ class ModalBackDispatcherTest {
         // Nothing shown: Back reaches the NavHost again.
         back()
         assertTrue(nav.currentDestination?.hasRoute<HomeRoute>() == true, "Back pops once no modal is shown")
+    }
+
+    private fun assertOnPlayerLike() =
+        assertTrue(nav.currentDestination?.hasRoute<SearchRoute>() == true, "still on the screen, nothing popped")
+
+    /** A screen's own Back step runs before the NavHost pops; once it is done, Back pops. */
+    @Test
+    fun dispatcherBackRunsTheScreenStepBeforeTheNavHost() {
+        nav.navigate(SearchRoute)
+        idle()
+        screenStep = true
+        idle()
+        back()
+        assertEquals(1, screenSteps)
+        assertOnPlayerLike()
+        back()
+        assertEquals(1, screenSteps, "no step left: not called again")
+        assertOnSettings()
+    }
+
+    /** remote-control §3.8: the pairing prompt stays above a screen step; its guard is not bypassed through it. */
+    @Test
+    fun pairingPromptTakesDispatcherBackBeforeAScreenStep() {
+        nav.navigate(SearchRoute)
+        idle()
+        screenStep = true
+        prompt("r3")
+        back()
+        assertEquals(emptyList(), remote.calls, "early Back does nothing")
+        assertEquals(0, screenSteps, "the screen below the prompt gets no Back")
+        pass(GUARD_PASSED)
+        back()
+        assertEquals(listOf("dismiss:r3"), remote.calls)
+        assertEquals(0, screenSteps)
+        assertOnPlayerLike()
+        remote.pairingRequests.value = emptyList() // The runtime drops a dismissed request.
+        idle()
+        back()
+        assertEquals(1, screenSteps, "with the prompt gone, the screen step runs")
+    }
+
+    /** A covered entry (not RESUMED) keeps its step registered but never takes Back: the top route pops. */
+    @Test
+    fun aCoveredScreenNeverTakesDispatcherBack() {
+        nav.navigate(SearchRoute)
+        idle()
+        screenStep = true
+        nav.navigate(HomeRoute)
+        idle()
+        back()
+        assertEquals(0, screenSteps)
+        assertOnPlayerLike()
     }
 
     private companion object {

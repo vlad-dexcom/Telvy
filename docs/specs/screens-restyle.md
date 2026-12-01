@@ -247,6 +247,24 @@ callback is registered last and wins over the NavHost's; it calls `handleBack()`
 (already a dependency of `:app:android`). Tested with Robolectric through `OnBackPressedDispatcher`
 (`ModalBackDispatcherTest`).
 
+**Screen Back steps (Android 16+ audit, after #69).** The same platform path bypassed every screen-level Back rule
+built on key events: the player's Back order (features-public §3.7.4), the voice panel (voice-search §3.2), the
+Settings TV pane and the license text (settings-feature §3.3/§3.8); the NavHost popped the route instead. `:core:ui`
+adds `public class ScreenBackHandlers { val isActive: Boolean; fun handleBack(): Boolean; companion object { val
+Default } }`, `LocalScreenBack` (provided by `TelvyApp` next to `LocalModalOpen`) and `@Composable fun
+ScreenBackHandler(enabled: Boolean = true, onBack: () -> Unit)`: a screen registers the **same** action as its
+Back/`Esc` key handler, enabled only while that step exists (menu open, overlay shown, panel shown, pane focused,
+text open). A handler is active only while it is enabled **and** its `LocalLifecycleOwner` (the NavHost entry) is
+`RESUMED`, so a covered or leaving screen never takes Back; `handleBack()` runs the last registered active one. The
+Android platform back handler of `TelvyApp` (`PlatformBackHandler`, formerly `ModalBackHandler`) is composed after
+the NavHost while the modal stack is open **or** a screen step is active, and calls `ModalStack.handleBack()` first,
+then `ScreenBackHandlers.handleBack()`; only when neither applies does the NavHost pop. So modals keep top priority
+(the pairing prompt above everything, its 1 s guard included) and a screen step never runs while a modal is shown.
+The key handlers stay unchanged for Desktop and Android before 16 (they consume Back, so a step never runs twice).
+`:core:ui` gains no declared dependency (`lifecycle-runtime-compose` already comes with Compose UI; AC-63). Tested
+through `OnBackPressedDispatcher` with Robolectric per screen (`PlayerDispatcherBackTest`,
+`SearchDispatcherBackTest`, `SettingsDispatcherBackTest`) and for the ordering in `ModalBackDispatcherTest`.
+
 `TelvyNotice` uses `telvyElevation(Level2)` (shadow
 off on TV per v2), `shapes.medium`, tone icon 24 dp (TV 30 dp).
 

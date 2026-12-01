@@ -185,7 +185,8 @@ UI (normative):
 - `Listening` shows an inline panel below the field (`search_voice_listening`, a level indicator, a Cancel button
   with focus). `Rationale`, `PermissionBlocked` and `Failed` use the same inline panel with `TelvyMessage` text and
   buttons; no modal dialogs. Back while the panel is shown cancels/dismisses it first (consumed), then behaves as
-  before.
+  before. This holds for a Back delivered only through `OnBackPressedDispatcher` (Android 16+, targetSdk ≥ 36) too:
+  the panel registers `cancelVoice()` as a screen Back step (screens-restyle §3.1 "Screen Back steps").
 - `SearchScreen` collects `SearchRequests.pending`: `StartVoice` → `startVoice()`; `ExternalQuery(q)` → sets the field
   to `q` and submits without history.
 

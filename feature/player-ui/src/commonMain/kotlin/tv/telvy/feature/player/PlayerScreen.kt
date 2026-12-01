@@ -52,6 +52,7 @@ import tv.telvy.core.navigation.PlayerRoute
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.player_resumed_at
 import tv.telvy.core.ui.TelvyFormat
+import tv.telvy.core.ui.component.ScreenBackHandler
 import tv.telvy.player.api.PlaybackStatus
 import tv.telvy.player.api.ui.ScaleMode
 import tv.telvy.player.api.ui.VideoSurfaceRenderer
@@ -96,6 +97,9 @@ public fun PlayerScreen(
     }
     actions.onBack = onBack
     val keys = remember(actions) { PlayerKeyHandler(stateHolder, actions) }
+    // §3.7.4 Back order for a Back that never arrives as a key event (Android 16+): close menu → hide overlay → leave
+    // fullscreen; with none of them pending the NavHost pops (the same as `onBack`).
+    ScreenBackHandler(enabled = keys.hasBackStep(state, isFullscreen?.value == true), onBack = keys::onBack)
     val resumedMessage = rememberResumedMessage(state.resumedFrom)
 
     // Keys reach the root while the overlay is hidden; when it opens, play/pause takes focus (TV remote first).
@@ -268,6 +272,13 @@ internal class PlayerKeyHandler(private val state: State<PlayerUiState>, private
     }
 
     private fun Key.isBackKey(): Boolean = this == Key.Back || this == Key.Escape
+
+    /** True when Back would act inside the player (menu, overlay, fullscreen) instead of leaving it. */
+    fun hasBackStep(s: PlayerUiState, isFullscreen: Boolean): Boolean =
+        s.menu != null || (s.overlayVisible && s.error == null) || isFullscreen
+
+    /** A platform Back that did not arrive as a key event: the same order as Back/`Esc` (§3.7.4). */
+    fun onBack() = onBackKey(state.value)
 
     @Suppress("CyclomaticComplexMethod", "ReturnCount")
     private fun onKeyDown(key: Key): Boolean {

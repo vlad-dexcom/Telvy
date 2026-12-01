@@ -337,7 +337,7 @@ Layouts (all read `LocalAdaptiveInfo`):
 
 | Device | Layout |
 |---|---|
-| **TV** | Two panes inside `SettingsRoute`: the section list on the left (`dpadFocusGroup`, remembers the last section), the selected section's rows on the right. Entering Settings focuses the selected section (`initialFocus`). D-pad Right from the list moves into the pane, Left from the pane's first column returns to the list. Back from the pane returns focus to the list; Back from the list leaves Settings (chrome rule). Moving focus in the list selects the section (no extra OK press). Choice lists and confirmations open inside the pane with `dpadFocusTrap`; Back closes them and restores focus to the row that opened them. TV overscan `contentPadding`. |
+| **TV** | Two panes inside `SettingsRoute`: the section list on the left (`dpadFocusGroup`, remembers the last section), the selected section's rows on the right. Entering Settings focuses the selected section (`initialFocus`). D-pad Right from the list moves into the pane, Left from the pane's first column returns to the list. Back from the pane returns focus to the list (also for a Back that arrives only through `OnBackPressedDispatcher`, Android 16+: a screen Back step while the pane holds focus, screens-restyle §3.1); Back from the list leaves Settings (chrome rule). Moving focus in the list selects the section (no extra OK press). Choice lists and confirmations open inside the pane with `dpadFocusTrap`; Back closes them and restores focus to the row that opened them. TV overscan `contentPadding`. |
 | **Phone, compact** | A single list of sections. Tapping one pushes `SettingsSectionRoute(section.name)`. System Back pops. |
 | **Phone, expanded / Desktop** | Two panes like TV, with mouse hover/click and keyboard arrows (the FocusSystem gives arrow navigation on Desktop). |
 
@@ -454,6 +454,8 @@ public data class LicenseEntry(val name: String, val version: String?, val licen
 public interface LicenseCatalog { public suspend fun entries(): List<LicenseEntry> }
 ```
 
+- Back from an open license text returns to the list (key handler on the text; on Android 16+, where Back arrives
+  only through `OnBackPressedDispatcher`, a screen Back step while a text is open, screens-restyle §3.1).
 - Generated at build time per app variant by the AboutLibraries Gradle plugin (`com.mikepenz.aboutlibraries.plugin`,
   plugin only, no runtime UI library), with `offlineMode = true` (no network during the build) and
   `duplicationMode = MERGE`. Output is a JSON asset in `:app:android` (per flavor, so `foss` lists no Firebase) and
