@@ -85,7 +85,7 @@ import tv.telvy.core.ui.paneGap
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.SearchFilter
 
-/** TV: 280dp leaves 472dp for the results, two 216dp columns (screens-restyle §3.5 Search, TV spacing audit). */
+/** TV: 280dp leaves 472dp for the results, two 216dp columns (screens-restyle §3.6, §3.1a). */
 private val EntriesWidth = 280.dp
 private val FieldHeight = 48.dp
 private val FieldHeightTv = 56.dp

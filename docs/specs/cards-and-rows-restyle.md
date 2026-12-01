@@ -10,6 +10,9 @@ and empty-state call sites in `:feature:*` (§3.8).
 
 Status: **accepted**. The user accepted all proposals; decisions are in §7. The implementation PR must reference the
 `AC-n` IDs below in test names or KDoc and in its description.
+*Amended in the TV spacing PR (user, 2026-12-02, approved TV spacing audit)*: rows and grids scroll edge to edge with
+the safe area as `contentPadding` and a TV pivot (R7); the TV card width is 224dp (R1); the header→cards gap is small
+and the gap between rows larger (R4a).
 
 Inputs: the design concept "Ember Sunset (StreamPulse)" (`design_concept/stitch_cross_platform_video_streaming/`,
 `ember_sunset_streampulse/DESIGN.md` §Components 1–2, 4 and the home screens) and the design-concept review
@@ -154,8 +157,10 @@ Rules (normative):
 
 - **R1 Gutters.** Item spacing in `ContentRow` and both axes of `ContentGrid` = `LocalAdaptiveInfo.current.gutter`
   (Phone 12, Desktop 24, Tv 40dp; designsystem-v2 §3.5), which is ≥ `FocusBleed` (12dp) on every device, so
-  designsystem-v2 AC-27 (no ring overlap) keeps holding. Card width stays `minCardWidth`; `gridColumns` is unchanged.
-  The `focusBleed` + `contentPadding` that designsystem-v2 PR-D2 adds to both containers are kept as they are.
+  designsystem-v2 AC-27 (no ring overlap) keeps holding. Card width stays `minCardWidth` (*amended, TV spacing PR*:
+  TV 224dp, so three cards and a 48dp peek of the fourth fit beside the rail; designsystem-v2 §3.5); `gridColumns` is
+  applied to the width minus the horizontal `contentPadding` (R7). The `focusBleed` + `contentPadding` that
+  designsystem-v2 PR-D2 adds to both containers are kept, per side, as R7 describes.
 - **R2 Header focus on TV.** On `DeviceType.Tv` the header contains **no focusable element**, so Up/Down between
   stacked rows still moves card-to-card exactly as in v1. "All" on TV is a trailing tile instead: a `TelvyCard` with
   the `CardKind` bounds of [skeleton] (§3.4), centred `TelvyIcon.ChevronRight` (48dp, `onSurfaceVariant`) and
@@ -174,10 +179,24 @@ Rules (normative):
   items. With `onShowAll == null` the header has no focusable element on any device (v1 parity).
 - **R4 Header height** is fixed per device type (one `titleLarge` line + `spacing.s` top and bottom, and at least the
   "All" action height when present), so adding or removing "All" never moves the row's items.
-- **R4a Header-to-cards gap on TV** (*amended by designsystem-v2 PR-D3, user 2026-12-01*: the focus glow crowded the
-  title). On TV, `ContentRow` and `SkeletonRow` add a 40dp spacer (`spacing.xl` + `spacing.s`) below the header, so
-  the bottom of the title's line box is 48dp above the cards (46dp to the measured text box): `FocusGlowBleed` (35dp)
-  plus at least 8dp. A focused card's glow therefore never reaches the title (designsystem-v2 AC-37). Phone and desktop have no glow and keep the R4 layout unchanged.
+- **R4a Header rhythm on TV** (*amended again in the TV spacing PR, user rule 2026-12-02: "the header→cards gap is
+  too large and the header loses its link to its row; make it small, a slight overlap with the glow is acceptable,
+  and make the gap between rows/groups clearly larger"* — Gestalt proximity). On TV, `ContentRow` and `SkeletonRow`
+  add an 8dp spacer below the header, so the bottom of the title's line box is **16dp** above the cards
+  (`HeaderCardGap`). Vertical lists that stack rows (Home) space them by `contentGroupGap()` = `spacing.xl` (32dp),
+  so a row's cards end **40dp** above the next title's line box (with the header's 8dp top slack): 2.5× the header
+  gap. A focused card's glow may slightly overlap its own title and never reaches the next row's (designsystem-v2
+  §3.7.1, G-8, AC-44). Phone and desktop have no glow and keep the R4 layout and `spacing.m` between rows unchanged.
+  *PR-D3 had a 48dp header gap (`FocusGlowBleed` + 8dp); it detached the title from its row.*
+- **R7 Edge to edge and TV pivot** (*amendment, TV spacing PR*; designsystem-v2 §3.5a). `ContentRow` and
+  `ContentGrid` gain `contentPadding: PaddingValues = safeContentPadding` (appended, defaulted). The row spans its
+  parent's full width: the start/end of `contentPadding` inset the header and the first/last card (TV 48dp); its
+  `LazyRow` takes `padding.withFocusBleed(containerFocusBleed)` and `focusBleed(padding, bleed)` — on TV 48dp ≥ 35dp
+  needs no horizontal bleed, the vertical bleed stays. The grid fills its area with `contentPadding` on all sides
+  (callers pass 0 on a pane's inner edge and on the top below padded chrome, where the bleed keeps the glow).
+  On TV both wrap their scroller in `TvPivot` (leading = the scroller's start/top padding) and mark items with
+  `pivotItem`, so the focused card is pinned at the start padding (rows) or its line at the top padding (grids); the
+  row itself is a `pivotItem`, so a parent list pins the whole row, header included.
 
 ### 3.4 Skeletons
 

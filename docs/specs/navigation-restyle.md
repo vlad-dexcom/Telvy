@@ -312,6 +312,12 @@ and below the drawer while expanded, is cheap to do in the draw phase in our dra
 | Content | Starts at x = 72 dp, full height; never moved, resized, relaid out or recomposed by the drawer | Same |
 | Scrim | Not drawn | Horizontal gradient of the `colors.scrim` colour over the whole scaffold (under the rail and items too): flat and darkest from the window's start edge to 240 dp, fading toward the window's end edge |
 
+- **Top/bottom inset** (*amended, TV spacing PR, 2026-12-02*): the panel's items start inside the 27dp TV safe area —
+  the panel pads `max(spacing.s, safe top)` = 27dp top and bottom (was `spacing.s`: the account avatar's top sat at
+  about 22dp); `spacing.s` at the sides is unchanged (rail icons may sit in the 48dp side margin).
+- **Content edge** (*amended, TV spacing PR*): screens scroll edge to edge from x = 72dp to the screen edge with the
+  safe area as `contentPadding` (designsystem-v2 §3.5a, app-shells §3.2a), so rows are cut at the rail edge, the
+  intended edge; the expanded panel and the scrim draw over them as before. Content does not run under the rail.
 - **Collapsed = rail, not hidden** (guideline requirement; §7 decision 11). The rail is also what makes Left reach the
   drawer from any element at the content's start edge (§3.4, last bullet).
 - **Scrim (gradient, §7 decision 12, amended by the user on 2026-12-01):** the drawer's only background, like the

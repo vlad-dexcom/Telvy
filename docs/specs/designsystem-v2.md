@@ -9,6 +9,10 @@ focused cards, TV only) is added as §3.7.1, PR-D3 and AC-31…AC-41; it reverse
 §7 Q6. Its decisions are in §7.1. *Amended again in PR-D3 (user, 2026-12-01, after TV screenshots: the elliptical
 glow was "practically invisible")*: the glow follows the card's rounded-rect outline, peaks right outside the ring
 and reaches 28dp (§3.7.1, §7.1 G-1, G-2, G-7).
+*Amended in the TV spacing PR (user, 2026-12-02, approved TV spacing audit: "карточки выглядят обрезанными при скролле
+и горизонтально и вертикально")*: lists scroll **edge to edge** and the safe area is only their `contentPadding`
+(§3.5a, AC-42…AC-44); on TV a pivot keeps the focused card on the safe-area line; the TV card width is 224dp; the row
+header sits **close** to its cards and rows are clearly further apart (§3.7.1 row headers, §7.1 G-7, G-8).
 
 Modules: `:core:designsystem`, `:core:resources` (fonts), `:tools:detekt-rules` (two rules), and minimal call-site
 changes in `:core:ui`, `:feature:player-ui`, `:feature:settings`, `:feature:auth` tests and `:app:shared` (§8).
@@ -347,6 +351,55 @@ Shadows are neutral platform shadows (`Modifier.shadow`, black ambient/spot), ne
 tone only: shadows on TV band and cost an extra pass on weak SoCs. `gutter` is a token only in this task; the
 row/grid spacing switches to it in `cards-and-rows-restyle`.
 
+*Amended (TV spacing PR)*: TV `minCardWidth` is **224dp** (was 240dp). In the 888dp content area beside the 72dp rail,
+with the 48dp safe area on both sides, three cards and a 48dp peek of the fourth fit a row — the guideline's
+"peeking" scroll affordance (with 240dp the fourth card started exactly at the screen edge). The 40dp TV gutter stays
+larger than the guideline's 20dp on purpose: it must be ≥ `FocusGlowBleed` (35dp, §3.7.1). Phone and desktop widths
+are unchanged.
+
+### 3.5a Edge-to-edge scrolling and the safe area (amendment, TV spacing PR)
+
+The TV safe area (`AdaptiveInfo.contentPadding`, 48dp × 27dp, designsystem AC-3) is applied **only as
+`contentPadding`** of scrolling containers, never as an outer padding around them. A scroller fills its whole area —
+from the navigation edge (TV: the 72dp rail, navigation-restyle §3.8) to the screen edge, top to bottom — so content
+scrolls off the screen instead of being cut at the safe-area line (lazy lists clip to their own bounds; before this
+amendment the shell padded every destination and cards were cut 15dp from the top/bottom and 36dp from the sides).
+
+```kotlin
+// .adaptive
+public val LocalSafeContentPadding: ProvidableCompositionLocal<PaddingValues?>  // provided by the NavHost (app-shells §3.2a)
+public val safeContentPadding: PaddingValues @Composable get  // LocalSafeContentPadding ?: AdaptiveInfo.contentPadding
+public fun PaddingValues.withoutTop(): PaddingValues          // below padded chrome that took the top inset
+public fun PaddingValues.horizontalOnly(): PaddingValues      // non-scrolling chrome above/beside a scroller
+
+// .focus
+public fun PaddingValues.withFocusBleed(bleed: Dp): PaddingValues        // per side max(padding, bleed)
+public fun Modifier.focusBleed(padding: PaddingValues, bleed: Dp): Modifier  // per side max(0, bleed − padding)
+@Composable public fun TvPivot(leading: Dp, enabled: Boolean, content: @Composable () -> Unit)
+public fun Modifier.pivotItem(enabled: Boolean = true): Modifier
+```
+
+- **E1 Owner**: the shell never pads a destination (app-shells §3.2a); each screen reads `safeContentPadding` once
+  and is its single owner. A scroller takes it as `contentPadding` (with `withFocusBleed` + the per-side `focusBleed`,
+  item positions sit exactly on the safe area and a focused item keeps ≥ the bleed of unclipped room on every side; a
+  side whose safe area already covers the bleed — TV 48dp ≥ 35dp — is not grown). Non-scrolling chrome (titles, tabs,
+  chips, the search field, empty/error states) is padded with it. Modal layers outside the NavHost (dialogs, sheets,
+  the player) keep reading `AdaptiveInfo.contentPadding`. Phone and desktop have no safe area (0dp), so nothing moves
+  there.
+- **E2 Rows and grids**: `ContentRow` and `ContentGrid` take `contentPadding` (default `safeContentPadding`): the row
+  insets its header and first/last card by its start/end; the grid insets its cells and computes its columns from the
+  width minus the horizontal padding. A pane whose inner edge is a clip line (Search results, Playlist items) passes
+  0 there and relies on the bleed, so the gap to the other pane must be ≥ `FocusGlowBleed` (TV 40dp, §3.5 `gutter`).
+- **P1 TV pivot**: with edge-to-edge scrolling the platform's minimal bring-into-view would stop a focused card flush
+  with the screen edge, inside the overscan. On TV, `TvPivot` provides a `BringIntoViewSpec` that scrolls the
+  requested item to the scroller's start padding on every focus move (Google TV style), clamped by the scroll range at
+  both ends; `pivotItem` on the items makes the request the item's own bounds (not the ring/glow-inflated rect). Rows
+  pin the focused card at the 48dp start; the Home list pins the focused **row** (header included: `ContentRow` relays
+  requests as its own bounds) at its 27dp top padding; grids pin the focused line at the top padding. Phone and
+  desktop keep the platform default.
+- **Not changed**: content still starts after the 72dp rail (navigation-restyle §3.8, decision 19); the expanded
+  drawer panel and its scrim draw over the content as before. Content does not run under the collapsed rail.
+
 ### 3.6 Motion and state tokens (`.theme`)
 
 ```kotlin
@@ -548,11 +601,14 @@ relayout (extends AC-20); no extra modifier, layer or composable per card.
   cover the glow; with that spacing nothing covers it, and no `zIndex` is applied to the focused item. The glow may
   extend over non-focusable neighbours (a section header, the gap to the next row); it is drawn at ≤ 37 % alpha over
   them and never over another card's bounds (AC-37).
-- **Row headers** (user, PR-D3): on TV the row title's line box ends 48dp above the cards (≥ `FocusGlowBleed` + 8dp
-  to the text, cards-and-rows-restyle R4a), so the glow never touches the title. This is the only layout change of PR-D3: rows
-  on TV move down by 40dp each; other item positions inside rows and grids are unchanged.
-- Consequence (accepted): an item scrolled partly out of a row may now show up to `FocusGlowBleed` (35dp, was 12dp)
-  beyond the row's edge on TV; on TV that area is inside the 48dp overscan padding.
+- **Row headers** (*amended, TV spacing PR, user rule*): on TV the row title's line box ends **16dp** above the cards
+  and the last card of a row ends **40dp** above the next row's title line box (cards-and-rows-restyle R4a): the
+  header reads as part of its row (proximity) and the gap between rows is 2.5× the header gap. A focused card's glow
+  may slightly overlap its own title (accepted by the user; ≤ 37 % alpha, fading outward); it never reaches the next
+  row's title (40dp > `FocusGlowBleed`). *PR-D3 had used 48dp (≥ `FocusGlowBleed` + 8dp): the title lost its visual
+  link to its row.*
+- Consequence (accepted): an item scrolled partly out of a row may show up to `FocusGlowBleed` (35dp, was 12dp)
+  beyond the row's edge on TV; with edge-to-edge rows (§3.5a) that is off-screen or under the rail edge.
 
 **Cost.** At most two cards draw a glow at once (the one gaining focus and the one losing it). Each adds eight
 gradient-filled `drawRect`s with alpha blending, no offscreen buffer. They cover only the band of width `G` around
@@ -722,9 +778,10 @@ element on every side.
     `strokes.focusGlow` − 4dp outside all four sides (not cut by the row or the column); the same for the first item
     of a `ContentGrid`. The focused card's glow extent (unscaled bounds + `FocusGlowBleed`) intersects no other card's
     bounds, i.e. TV item spacing ≥ `FocusGlowBleed`, and the vertical gap between the cards of two stacked Home rows
-    is ≥ `FocusGlowBleed` (review); on TV the glow extent of a focused row card does not reach its row's title line,
-    whose text ends ≥ `FocusGlowBleed` + 8dp above the cards (cards-and-rows-restyle R4a, user request in PR-D3); item x/y positions are unchanged versus `main` (AC-26) and no `zIndex` is set on
-    items.
+    is ≥ `FocusGlowBleed` (review); *amended (TV spacing PR)*: on TV the header→cards gap (title line box to card
+    top, ≈ 16dp) is smaller than half the gap between rows (last card to the next title, ≈ 40dp), cards-and-rows-restyle
+    R4a — the glow may slightly overlap its own title; item positions are those of §3.5a (AC-42) and no `zIndex` is
+    set on items.
 38. **AC-38** Draw phase only: AC-20 holds with the glow on (no recomposition of the card's content, unchanged
     `getBoundsInRoot()` of every item); the node allocates the glow brushes only when size/shape/density/token values
     change — a test counts brush creations across a focus animation (≥ 10 frames) and gets 0 after the first draw.
@@ -743,6 +800,15 @@ element on every side.
 41. **AC-41** No regressions: AC-16…AC-30 and the tests of AC-29 stay green unchanged, except tests listed in the PR
     description that sample pixels within `FocusGlowBleed` outside a focused card on TV (each updated with its reason,
     none deleted). `./gradlew prePr` passes.
+42. **AC-42** Edge to edge (UI, TV, amendment §3.5a): inside the app shell a destination fills the window (the shell
+    applies no padding) and receives the 48/27dp safe area as `safeContentPadding`; a card scrolled partly past the
+    start, top or bottom of a scroller that takes it as `contentPadding` is drawn up to the screen edge (pixel check;
+    before: cut at 36dp / 15dp). Home's list fills the screen with its first row at 27dp and first card at 48dp;
+    Settings, Channel, Playlist (and Sign-in, Update, Licenses by code) apply the safe area exactly once.
+43. **AC-43** Pivot (UI, TV, Remote, §3.5a P1): in a Home row with more cards than fit, Right moves the focused card to
+    x = 48dp (the start safe area); Down pins the next row with its header at y = 27dp; at the ends the pivot clamps.
+44. **AC-44** Rhythm (UI, TV, R4a): in Home the title→card gap is 12…20dp, identical in every row, and the gap from a
+    row's cards to the next title is ≥ 2× it (≥ 36dp).
 
 ## 5. §3 security checklist
 
@@ -826,11 +892,17 @@ All decided by the user on PR #84 (2026-12-01), accepting the recommendations.
 - **G-6 Pressed state** — *Decided: keep the glow while pressed* (unchanged alpha; the pressed overlay of §3.7 already
   differs).
 - **G-7 Shape** — *Decided (user, PR-D3, 2026-12-01): the card's rounded-rect shape, peak right outside the ring,
-  linear falloff, no gap, no platform shadow.* Compared on a 1920×1080 TV emulator: the first ellipse (peak under the
+  linear falloff, no gap, no platform shadow.* *Amended (user, TV spacing PR, 2026-12-02)*: the glow no longer
+  dictates the header gap — the row title sits 16dp above the cards and the glow may slightly overlap it (G-8).
+  Compared on a 1920×1080 TV emulator: the first ellipse (peak under the
   card, ≈ 20 % next to the ring) was barely visible; an ellipse at 38 %/28dp, a variant with a gap after the ring, and
   a coloured `graphicsLayer` shadow were also shown. The platform shadow was rejected: invisible at the default theme
   shadow alphas; with them raised, the spot shadow sits only below the card and the ambient one is faint. Skia on
   Desktop also looks different, and it needs a layer per card.
+- **G-8 Header proximity** — *Decided (user, TV spacing PR, 2026-12-02): "header→cards gap small, a slight overlap
+  with the glow is acceptable; the gap between rows/groups clearly larger than header→cards"* (Gestalt proximity):
+  16dp title→cards, 40dp cards→next title on TV (§3.7.1 row headers, cards-and-rows-restyle R4a, AC-44). Replaces
+  PR-D3's 48dp header clearance.
 
 ## 8. Migration plan and implementation PRs
 

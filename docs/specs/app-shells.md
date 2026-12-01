@@ -131,6 +131,17 @@ route does not steal focus from the destination. On TV/Desktop, if a destination
 app root takes focus (`FallbackFocus`), so Back/`Esc` and the first D-pad key still work: while the root itself holds
 focus a D-pad key enters the content, and the root is focusable only then, so an unconsumed `Back` (Compose's
 `moveFocus(Exit)`) never parks focus on it (navigation-restyle §3.7).
+
+#### 3.2a Safe area ownership (amendment, TV spacing PR, 2026-12-02)
+
+The NavHost container (update banner + `NavHost`) **never pads** a destination. The padding the chrome hands it
+(`AdaptiveInfo.contentPadding` on TV: 48dp × 27dp; 0 on phone/desktop and for full-window destinations) is provided
+to every destination as `LocalSafeContentPadding` (designsystem-v2 §3.5a); each screen applies it exactly once, as
+`contentPadding` of its scrolling containers, so lists scroll edge to edge (from the rail edge to the screen edge)
+instead of being cut at the safe-area line. While the update banner is shown it keeps its own start/top/end padding
+and the destination's top inset becomes the 16dp banner gap (never more than the safe area, so 0 on phone/desktop).
+This generalises the Home-only `LocalHomeContentPadding` of continue-watching §3.8. *Before: the container padded
+every destination, and Settings, Playlist, Channel, Sign-in, Update and Licenses padded again (96dp × 54dp).*
 The `NavHost` also registers `SignInRoute` (`:core:navigation`, a non-top-level `@Serializable data object`, no deep
 link per §7 decision 4) → `SignInScreen(koinViewModel<SignInViewModel>(), onSignedIn/onClose = popBackStack())`.
 Nothing navigates to it yet; `settings-feature` adds the entry point (account list → "Add account").

@@ -181,7 +181,8 @@ public fun AdaptiveInfo.sheetPlacement(): TelvySheetPlacement
 
 /**
  * Non-full-screen modal panel inside a [BoxScope], geometry aligned with the player menu of player-overlay-restyle
- * §3.7: a side panel at the end edge (width 360 dp, full height inside the overscan `contentPadding`, `shapes.large`)
+ * §3.7: a side panel at the end edge (width 360 dp, full height inside the overscan `contentPadding`, `shapes.large`;
+ * amended for TV in §3.1a: flush with the screen edge, the overscan inside the panel)
  * or a bottom sheet (full width, top corners `shapes.large`, max 60 % of the height, a non-interactive 32×4 dp handle
  * in `outlineStrong`); both `telvyElevation(Level3)`. [scrim] draws `colors.scrim` over the rest of the parent (off
  * for panels over video). Same focus, Back and pointer rules as [TelvyDialog]; [defaultFocus] is required for the same
@@ -287,6 +288,28 @@ alpha/translation in `graphicsLayer`, never by layout) and snap when `motion.red
 instantly — callers remove them from composition (`if (shown) TelvyDialog(…)`), so an exit fade would need the
 caller to keep them composed; the `accelerate` exit is left to a later change if wanted. A dialog is fully
 interactive from its first frame; the enter animation never delays focus.
+
+### 3.1a TV spacing (amendment, TV spacing PR, user 2026-12-02)
+
+From the approved TV spacing audit (measured on a 1920×1080 TV emulator against the Android TV layout guidelines).
+Phone and desktop have no safe area and keep `spacing.l` between panes, so nothing moves there unless noted.
+
+- **Safe area once** (designsystem-v2 §3.5a, app-shells §3.2a): every screen reads `safeContentPadding` once. Settings,
+  Playlist, Channel, Sign-in, Update and Licenses used to add `AdaptiveInfo.contentPadding` inside the already padded
+  shell (96dp × 54dp); they now apply it once. Scrolling panes (Settings pane, Playlist header and items, Channel and
+  Library grids, Search lists and results, Home rows) reach the screen edges with it as `contentPadding`; titles, tabs,
+  chips and the search field are padded. Sign-in, Update and Licenses (forms and text, no cards) pad their content with
+  it.
+- **Pane gap** `paneGap()`: TV = the 40dp card gutter (≥ `FocusGlowBleed` 35dp, so a focused card's glow never crosses
+  into the other pane), `spacing.l` elsewhere. Used by Search, Settings and Playlist (was 24dp on TV).
+- **Side sheet (TV):** `TelvySheet`'s SidePanel is flush with the screen's end edge at full height, rounded only at
+  its start corners (like the Google TV system panels); the safe area moves **inside** the panel: content 27dp from
+  the top/bottom and 48dp from the end edge, `spacing.l` (24dp) from the start; the panel is 360dp + 48dp wide, so the
+  content keeps its width. (It floated 48/27dp off the edges and the title sat 12dp below its top.) A parent pane that
+  already reaches the screen edges (Settings) keeps the default `contentPadding`. Desktop/phone: geometry unchanged.
+- **Search (TV):** `EntriesWidth` 320 → 280dp and the results grid edge to edge (end and bottom) give two result
+  columns in the 888dp content area (it was one 448dp column).
+- **Library:** `spacing.m` (16dp) between the Clear history action row and the grid (it touched the cards).
 
 ### 3.2 Settings rows and selection controls
 
@@ -438,8 +461,9 @@ keeps that and the §3.9 adaptive structure of features-public:
 - **Results:** P1 cards in `ContentGrid` (loading = its skeleton cells, `skeleton = CardKind.Video`); "no results" =
   `EmptyState(icon = TelvyIcon.Search)`; error = `ErrorState` (cards-and-rows).
 - **Correction:** a `TelvyNotice(Info)` with the correction as its action (same tag, same behaviour).
-- **TV:** the entries column keeps `EntriesWidth = 320.dp`. With navigation-restyle's 72 dp collapsed drawer the
-  search page gets the full content width minus 72 dp; no chrome is hidden (§7 decision 7).
+- **TV:** the entries column is `EntriesWidth = 280.dp` (*amended, §3.1a*; was 320dp, which left room for only one
+  448dp result column). With navigation-restyle's 72 dp collapsed drawer the search page gets the full content width
+  minus 72 dp; no chrome is hidden (§7 decision 7).
 
 ### 3.7 Channel and Playlist (`:feature:channel`, `:feature:playlist`, S2)
 
@@ -590,8 +614,8 @@ re-implemented.
 - AC-6 `AdaptiveInfo.sheetPlacement()`: Phone Compact → BottomSheet; Phone Medium/Expanded, Desktop, TV (all widths)
   → SidePanel.
 - AC-7 (UI) `TelvySheet` has the AC-1…AC-3b focus, trap, key-blocking, focus-retention and Back behaviour (no
-  guard); the SidePanel lies inside the TV overscan
-  `contentPadding`; a long content scrolls so that the focused row is fully visible after repeated Down.
+  guard); the SidePanel's content lies inside the TV overscan `contentPadding` (*amended, §3.1a*: the panel itself is
+  flush with the end edge at full height, 408dp wide on TV); a long content scrolls so that the focused row is fully visible after repeated Down.
 - AC-8 (UI) `TelvyNotice` never takes focus when it appears (focus stays on the previously focused element); its
   actions are focusable; with `liveRegion = true` it has polite live-region semantics; its text layout has no visual
   overflow for a 300-character text; with `icon = null` it shows the tone's default icon, with an explicit icon that
