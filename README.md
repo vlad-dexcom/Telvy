@@ -5,6 +5,23 @@ Kotlin Multiplatform and Compose Multiplatform. Licensed under [GPL-3.0](LICENSE
 
 The roadmap, architecture and mandatory security requirements are in [`telvy-plan.md`](telvy-plan.md) (in Russian).
 
+## Install
+
+Releases are on [GitHub Releases](https://github.com/vlad-dexcom/Telvy/releases/latest). Each release lists
+`SHA256SUMS`; check a download with `shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS) or
+`sha256sum -c SHA256SUMS --ignore-missing` (Linux).
+
+- **Android TV and phones** (Android 9+): `telvy-<version>.apk`, one APK for both. Allow "Install unknown apps" for
+  the app you open it with (browser, file manager, Downloader on a TV); Telvy then updates itself (it asks for the
+  same permission once). It installs next to a `foss` build (`tv.telvy.foss`); data is not shared, so sign in again
+  and move settings with Settings › Backup (export/import).
+- **macOS** (Apple Silicon only): `Telvy-<version>-arm64.dmg`, drag Telvy into Applications. The app is not
+  notarized, so the first launch is blocked: click "Done", then System Settings › Privacy & Security ›
+  "Open Anyway" and confirm. Updates downloaded by Telvy itself do not need this again.
+
+Step-by-step instructions in Russian (sideloading without adb, Gatekeeper):
+[`docs/release-keys.ru.md`](docs/release-keys.ru.md) §7–§8. Maintainers: [`docs/release.md`](docs/release.md).
+
 ## Building
 
 Requirements: JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties` with `sdk.dir`).
@@ -31,7 +48,8 @@ image for the current OS,
 plus the Android security checks: `check<Variant>ManifestSecurity` (merged manifest rules), `checkFossDependencies`
 (no Google/Firebase proprietary artifacts in any `foss` configuration), `checkNetworkSecurityConfig`,
 `checkFoss{Debug,Release}NoGoogleServices`, `checkFullDependencies` (Crashlytics only) and
-`checkNoFirebaseConfigCommitted`, and the `build-logic` tests.
+`checkNoFirebaseConfigCommitted`, and the `build-logic` tests. No release key is needed: without one the release
+APKs are unsigned.
 
 ## Testing performance on a TV (`benchmarkRelease`)
 
@@ -134,8 +152,9 @@ of `check`/`prePr`:
   SSL-error overrides and WebView JS bridges); applied to every module, and `check` runs every per-source-set
   detekt task.
 - `player/mpv` — Desktop player on libmpv. Its natives are pinned in `player/mpv/natives.lock.toml` and downloaded
-  (SHA-256-verified, Gradle-cached) by `:player:mpv:prepareMpvNatives`; while the repository is private, the first
-  download needs `GH_TOKEN=$(gh auth token) ./gradlew …`. Currently locked for macOS only (spec player-mpv §7
+  (SHA-256-verified, Gradle-cached) by `:player:mpv:prepareMpvNatives` (no credentials needed). Currently locked for macOS only (spec player-mpv §7
   decision 14). `./gradlew :player:mpv:runMpvPrototype -PmpvArgs="<video> <audio|-> <auto|gl|sw> <measure|stress|focus|interactive>"`
   opens the rendering prototype (media: `player/mpv/fixtures/generate.sh prototype`).
 - `tools/libmpv` — recipe that builds the libmpv natives from pinned sources (see its README).
+- `tools/release` — release checks (`release-tool`: preflight, check-apk, check-dmg, checksums, verify-public) and
+  the `build.sh`/`manifest.sh`/`publish.sh` release scripts ([`docs/release.md`](docs/release.md)).

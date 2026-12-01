@@ -100,7 +100,7 @@ class ManifestVerifierTest {
         assertIs<VerifyResult.Valid>(
             verify(bytes, second.signatureFile(bytes), listOf(key.publicKey, second.publicKey))
         )
-        // The shipped list: every entry is Base64 of exactly 32 bytes, at most two (empty until the owner adds one).
+        // The shipped list: every entry is Base64 of exactly 32 bytes, at most two.
         assertTrue(decodePublicKeys(UpdateTrust.PUBLIC_KEYS).all { it.size == 32 })
         assertTrue(UpdateTrust.PUBLIC_KEYS.size <= 2)
         assertFailsWith<IllegalArgumentException> { decodePublicKeys(listOf(Base64.Default.encode(ByteArray(31)))) }

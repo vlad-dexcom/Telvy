@@ -1,0 +1,5 @@
+First public release of Telvy, a YouTube client for Android TV, Android phones and macOS.
+
+- Android: one APK for TV and phone, with in-app updates.
+- macOS (Apple Silicon): DMG, not notarized. On first launch open it via System Settings > Privacy & Security > Open Anyway.
+- Verify downloads with SHA256SUMS.

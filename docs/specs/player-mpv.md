@@ -247,9 +247,8 @@ internal object MpvNatives {
   artifact URL (a release asset of `vlad-dexcom/Telvy`, tag `natives-libmpv-<mpv>-<rev>`), SHA-256, size, mpv/ffmpeg
   versions, the source-recipe commit, the licenses dir and the corresponding-sources archive + its SHA-256. Currently
   locked: `macos-arm64`, `macos-x64`; `windows-x64` and `linux-x64` are pending (§7 decision 14).
-- While the repository is private, release assets need a token: `prepareMpvNatives` retries a 404 through the GitHub
-  API with `GH_TOKEN`/`GITHUB_TOKEN` (e.g. `GH_TOKEN=$(gh auth token)`); the token goes only to `api.github.com`, is
-  never logged, and the download is SHA-256-verified like any other.
+- The repository is public: release assets download without credentials (no token code path, packaging §7
+  decision 5).
 - `:player:mpv:prepareMpvNatives` downloads the current OS/arch artifact over HTTPS at build time (Gradle cache),
   verifies SHA-256 **before** extraction, extracts into `build/natives/<platform>`, rejects archive entries with `..`,
   absolute paths or links, and writes `mpv-natives.sha256` (one line per file). Mismatch fails the build.

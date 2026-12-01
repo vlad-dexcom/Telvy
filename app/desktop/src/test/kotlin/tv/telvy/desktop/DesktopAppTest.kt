@@ -173,7 +173,7 @@ class DesktopAppTest {
         assertFalse(created)
     }
 
-    /** updater AC-30: Desktop binds the real updater (unconfigured: no key and a "dev" version). */
+    /** updater AC-30: Desktop binds the real updater (unconfigured: a "dev" version). */
     @Test
     fun updaterAc30DesktopBindsUpdater() {
         val service = startKoin { modules(appModules(desktopAppModule)) }.koin.get<UpdateService>()

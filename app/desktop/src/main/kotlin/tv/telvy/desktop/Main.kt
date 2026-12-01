@@ -54,8 +54,24 @@ import java.util.Locale
 /** Release-level logging unless `-Dtelvy.debug=true` is passed; the packaged app never sets it. */
 internal fun isDebug(): Boolean = System.getProperty("telvy.debug") == "true"
 
-/** Set by jpackage launchers of the packaged app; absent when run from Gradle. */
-internal fun appVersion(): String = System.getProperty("jpackage.app-version") ?: "dev"
+/**
+ * packaging §3.1/AC-5: the packaged app (jpackage sets `jpackage.app-version`) reports the version from the
+ * `telvy-version.properties` build resource — on macOS `jpackage.app-version` is the CFBundle version `1.0.<code>`,
+ * not the app version. Run from Gradle (no `jpackage.app-version`) it is `dev`, so the updater stays NotConfigured.
+ */
+internal fun appVersion(
+    jpackageVersion: String? = System.getProperty("jpackage.app-version"),
+    resource: () -> java.io.InputStream? = { MainResources::class.java.getResourceAsStream("/$VERSION_RESOURCE") },
+): String {
+    if (jpackageVersion == null) return "dev"
+    val properties = java.util.Properties()
+    resource()?.use { properties.load(it) }
+    return properties.getProperty("telvy.version")?.takeIf { it.isNotBlank() } ?: "dev"
+}
+
+private object MainResources
+
+private const val VERSION_RESOURCE = "telvy-version.properties"
 
 /**
  * Desktop app identity: [Distribution.Desktop], the self-updater ([updaterModule], updater spec §6) and
