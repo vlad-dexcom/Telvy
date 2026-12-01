@@ -47,6 +47,7 @@ import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.SearchFilter
 import tv.telvy.data.youtube.api.TrendingCategory
+import tv.telvy.data.youtube.api.WatchProgress
 import tv.telvy.data.youtube.api.YouTubeSource
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -75,13 +76,18 @@ public class HomeViewModel(
     private val topics = topics.distinct().filter { it != HomeTopic.ForYou }
     private val core = MutableStateFlow(Core(accountLoading = true, personal = null, notice = null))
 
+    /** Public hero of [Core.publicEpoch]; kept while the epoch is unchanged (tv-home-hero §3.2 stability). */
+    private var publicHero: Pair<Int, HeroItem>? = null
+
     public val state: StateFlow<HomeUiState> = combine(sections.map { it.pager.state }) { states -> states.toList() }
-        .combine(hidden) { states, hiddenCategories -> publicSections(states, hiddenCategories) }
-        .combine(core) { public, core -> core.toUi(public) }
+        .combine(hidden) { states, hiddenCategories -> PublicData(states, hiddenCategories) }
+        .combine(core) { public, core -> core.toUi(publicSections(public), publicHero(core)) }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            core.value.toUi(publicSections(sections.map { it.pager.state.value }, emptySet())),
+            PublicData(sections.map { it.pager.state.value }, emptySet()).let { public ->
+                core.value.toUi(publicSections(public), publicHero(core.value))
+            },
         )
 
     private val authenticated = viewModelScope.async(start = CoroutineStart.LAZY) { resolve("youtube") { youtube() } }
@@ -185,6 +191,8 @@ public class HomeViewModel(
             val loaded = sections.filter { it.started }
             hidden.update { it - loaded.map(Section::category).toSet() }
             loaded.forEach { it.pager.refresh() }
+            // After the pagers restarted: the new epoch re-runs the hero scan on the reloading sections (§3.2).
+            core.update { it.copy(publicEpoch = it.publicEpoch + 1) }
         }
     }
 
@@ -193,7 +201,7 @@ public class HomeViewModel(
     private fun onAccountTimeout() {
         if (identityKnown || !core.value.accountLoading) return
         Log.i(Tag) { "account state still loading, showing public Home" }
-        core.update { it.copy(accountLoading = false) }
+        core.update { it.copy(accountLoading = false, publicEpoch = it.publicEpoch + 1) }
         showPublic()
     }
 
@@ -206,7 +214,8 @@ public class HomeViewModel(
         selected = HomeChipUi.ForYou
         serverChips = emptyList()
         hiddenTopics.clear()
-        core.value = Core(accountLoading = false, personal = null, notice = null)
+        // hero = null in the same emission that clears personal (tv-home-hero §3.2, AC-6).
+        core.value = Core(accountLoading = false, personal = null, notice = null, publicEpoch = nextEpoch())
         if (id == null) showPublic() else startFeed(HomeChipUi.ForYou, visible = true)
     }
 
@@ -234,14 +243,16 @@ public class HomeViewModel(
     private fun fallBack(notice: HomeNotice) {
         stopFeed()
         selected = HomeChipUi.ForYou
-        core.update { it.copy(personal = null, notice = notice) }
+        core.update {
+            it.copy(personal = null, notice = notice, personalHero = null, publicEpoch = it.publicEpoch + 1)
+        }
         showPublic()
     }
 
     /** A resolver failure behaves as guest (#40 lesson: never load forever). */
     private fun asGuest() {
         stopFeed()
-        core.value = Core(accountLoading = false, personal = null, notice = null)
+        core.value = Core(accountLoading = false, personal = null, notice = null, publicEpoch = nextEpoch())
         showPublic()
     }
 
@@ -252,18 +263,69 @@ public class HomeViewModel(
     private fun publish() {
         val current = feed ?: return
         if (!current.visible) return
-        core.update { it.copy(personal = current.ui()) }
+        core.update { it.copy(personal = current.ui(), personalHero = current.hero) }
     }
+
+    private fun nextEpoch(): Int = core.value.publicEpoch + 1
 
     private fun section(category: TrendingCategory): Section? = sections.firstOrNull { it.category == category }
 
-    private fun publicSections(states: List<PagedList<Video>>, hiddenCategories: Set<TrendingCategory>) =
-        sections.zip(states)
-            .filter { (section, _) -> section.category !in hiddenCategories }
+    private fun publicSections(public: PublicData) =
+        sections.zip(public.states)
+            .filter { (section, _) -> section.category !in public.hidden }
             .map { (section, items) -> HomeSection(section.category, items) }
 
-    private data class Core(val accountLoading: Boolean, val personal: PersonalHome?, val notice: HomeNotice?) {
-        fun toUi(sections: List<HomeSection>) = HomeUiState(accountLoading, personal, sections, notice)
+    /**
+     * Public hero (tv-home-hero §3.2): null while loading the account or showing the personal feed; otherwise the
+     * locked hero of the current epoch, else a new scan (locked once found). The scan reads the pagers' current
+     * states, not the combined (possibly older) ones, so a new epoch never locks a hero of the replaced content.
+     */
+    private fun publicHero(core: Core): HeroItem? {
+        if (core.accountLoading || core.personal != null) return null
+        publicHero?.let { (epoch, hero) -> if (epoch == core.publicEpoch) return hero }
+        val current = PublicData(sections.map { it.pager.state.value }, hidden.value)
+        val hero = scanPublicHero(current) ?: return null
+        publicHero = core.publicEpoch to hero
+        return hero
+    }
+
+    /**
+     * First non-live video of the settled sections in category order; waits (null) at a section still loading its
+     * first page. Hidden, failed, empty and never requested sections are skipped. Without a non-live video: the
+     * first video of the first section that has one (live fallback).
+     */
+    private fun scanPublicHero(public: PublicData): HeroItem? {
+        var fallback: Video? = null
+        sections.zip(public.states).forEach { (section, list) ->
+            if (section.category in public.hidden) return@forEach
+            if (list.items.isEmpty()) {
+                if (list.isLoading) return null
+                return@forEach
+            }
+            list.items.firstOrNull { !it.isLive }?.let { return HeroItem(it, HeroKind.Trending) }
+            if (fallback == null) fallback = list.items.first()
+        }
+        return fallback?.let { HeroItem(it, HeroKind.Trending) }
+    }
+
+    private class PublicData(val states: List<PagedList<Video>>, val hidden: Set<TrendingCategory>)
+
+    private data class Core(
+        val accountLoading: Boolean,
+        val personal: PersonalHome?,
+        val notice: HomeNotice?,
+        /** Hero of the visible personal feed's first page (tv-home-hero §3.2). */
+        val personalHero: HeroItem? = null,
+        /** Incremented whenever the public hero must be chosen again (refresh, fallback, identity change). */
+        val publicEpoch: Int = 0,
+    ) {
+        fun toUi(sections: List<HomeSection>, publicHero: HeroItem?) = HomeUiState(
+            accountLoading = accountLoading,
+            personal = personal,
+            sections = sections,
+            notice = notice,
+            hero = if (personal != null) personalHero else publicHero,
+        )
     }
 
     /** One personal feed (a chip's pages) of one generation; cancelled as a whole. */
@@ -275,6 +337,10 @@ public class HomeViewModel(
         private var loading = false
         private var error: AppError? = null
         private var rowCount = 0
+
+        /** Chosen once, when the first page is applied (tv-home-hero §3.2); never changed by later pages. */
+        var hero: HeroItem? = null
+            private set
 
         private val isCurrent: Boolean get() = feed === this && generation == this@HomeViewModel.generation
 
@@ -359,6 +425,7 @@ public class HomeViewModel(
                     is HomeChipUi.Server -> Unit
                 }
             }
+            if (first) hero = personalHero(chip, rows.flatMap { it.entries })
             visible = true
             publish()
         }
@@ -406,6 +473,7 @@ public class HomeViewModel(
 
         inner class Row(val key: String, val title: String?, start: PageToken?, youtube: AuthenticatedYouTube) {
             private val items = mutableListOf<FeedEntry>()
+            val entries: List<FeedEntry> get() = items
             private val keys = mutableSetOf<String>()
             val pager: Pager<FeedEntry, PageToken>? = start?.let { first ->
                 Pager<FeedEntry, PageToken>(scope, key = { it.item.key() }) { cursor ->
@@ -504,6 +572,35 @@ public class HomeViewModel(
         private const val Tag = "Home"
     }
 }
+
+/**
+ * Personal hero (tv-home-hero §3.2): the first non-live video with resumable progress, else the first video (live
+ * included); null without any video.
+ */
+private fun personalHero(chip: HomeChipUi, entries: List<FeedEntry>): HeroItem? {
+    val videos = entries.mapNotNull { entry -> (entry.item as? ContentItem.VideoItem)?.let { it.video to entry } }
+    videos.firstOrNull { (video, entry) -> !video.isLive && isResumable(video, entry.progress) }?.let { (video, entry) ->
+        return HeroItem(video, HeroKind.ContinueWatching, entry.progress)
+    }
+    val (first, _) = videos.firstOrNull() ?: return null
+    return HeroItem(first, if (chip == HomeChipUi.ForYou) HeroKind.ForYou else HeroKind.Chip)
+}
+
+/**
+ * Library's account-progress resume rule (library §3.4 step 3, §7 decision 7; mirrors `DefaultPlaybackHistory`
+ * `MinResume`/`CompletedMargin`/`COMPLETED_FRACTION`, which `:feature:home` cannot depend on): `fraction < 0.95`,
+ * a known duration and `10 s ≤ position ≤ duration − 20 s`, position defaulting to `fraction × duration`.
+ */
+internal fun isResumable(video: Video, progress: WatchProgress?): Boolean {
+    val total = video.duration ?: return false
+    if (progress == null || progress.fraction >= CompletedFraction) return false
+    val position = progress.position ?: (total * progress.fraction.toDouble())
+    return position >= MinResume && position <= total - CompletedMargin
+}
+
+private val MinResume = 10.seconds
+private val CompletedMargin = 20.seconds
+private const val CompletedFraction = 0.95f
 
 /** Resolves a lazily created dependency; a failure is logged by type only and yields null. */
 private suspend fun <T> resolve(what: String, create: suspend () -> T): T? = try {

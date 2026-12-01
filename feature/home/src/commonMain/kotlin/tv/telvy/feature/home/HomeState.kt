@@ -7,6 +7,7 @@ import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.TrendingCategory
+import tv.telvy.data.youtube.api.WatchProgress
 
 /** Unchanged public trending section (features-public §3.4). */
 public data class HomeSection(val category: TrendingCategory, val items: PagedList<Video>)
@@ -61,6 +62,27 @@ public enum class HomeNotice {
     PersonalEmpty,
 }
 
+/** Why the hero shows its video; selects the label above the title (tv-home-hero §3.6). */
+public enum class HeroKind {
+    /** Public Home (guest, or a signed-in user's fallback): first non-live trending video (§3.2). */
+    Trending,
+
+    /** Personal feed: a video with resumable progress (§3.2). */
+    ContinueWatching,
+
+    /** Personal feed, For you chip: first video of the feed. */
+    ForYou,
+
+    /** Personal feed, a server chip or topic: first video of that feed. The label is the chip's label. */
+    Chip,
+}
+
+/** The featured video (tv-home-hero §3.1). [progress] is non-null only for [HeroKind.ContinueWatching]. */
+public data class HeroItem(val video: Video, val kind: HeroKind, val progress: WatchProgress? = null) {
+    /** The kind only: titles, IDs and channels are account data (tv-home-hero §3.2, AC-6). */
+    override fun toString(): String = "HeroItem(kind=$kind)"
+}
+
 public data class HomeUiState(
     /** True while waiting for auth (bounded); the screen shows TelvyLoading and nothing is requested. */
     val accountLoading: Boolean,
@@ -73,9 +95,15 @@ public data class HomeUiState(
     val sections: List<HomeSection>,
     /** Shown above the public sections when a signed-in user's feed fell back to public Home. */
     val notice: HomeNotice?,
+    /**
+     * Featured video for the hero (tv-home-hero §3.2), or null (nothing loaded yet, no video at all, or loading the
+     * account). Computed on every device type; Phone ignores it.
+     */
+    val hero: HeroItem? = null,
 ) {
-    /** Counts, the selected chip kind and the notice only (AC-26). */
+    /** Counts, the selected chip kind, the notice and the hero kind only (AC-26, tv-home-hero AC-6). */
     override fun toString(): String =
         "HomeUiState(accountLoading=$accountLoading, personal=$personal, " +
-            "sections=${sections.map { "${it.category}:${it.items.items.size}" }}, notice=$notice)"
+            "sections=${sections.map { "${it.category}:${it.items.items.size}" }}, notice=$notice, " +
+            "hero=${hero?.kind})"
 }
