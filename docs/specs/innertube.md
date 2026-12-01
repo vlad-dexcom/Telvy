@@ -299,7 +299,9 @@ maps them to §3.2 models:
   clamped). `position` is set only when the response has seconds.
 - Thumbnails: URLs starting with `//` get `https:`; other non-https URLs are dropped (same rule as youtube-newpipe).
   Counts and durations that cannot be parsed become `null`.
-- `Video.channel` is required by `core:model`. A video tile without a valid channel ID is dropped (debug log).
+- `Video.channel` is required by `core:model`, its `ChannelRef.id` is optional. A video tile without a channel ID
+  (the 2026 TV home has none anywhere in the tile) keeps the first line text as the channel name with `id = null`;
+  such a channel is shown but cannot be opened. A playlist owner without an ID is `null`.
 - A response with HTTP 200 whose root does not contain the expected renderer → `Failure(AppError.Parsing)`. The
   message contains no response text. Expected roots: `contents.tvBrowseRenderer` (initial `browse`),
   `continuationContents` or `onResponseReceivedActions` (continuations), `contents` (`next`), an
@@ -470,7 +472,8 @@ endpoints and the InnerTube fixtures. They also use `RecordingLogSink`, `TestDis
   the video.
 - AC-16 `videoState` maps `rating` for liked, disliked and unrated fixtures, `isSubscribed` true and false,
   `channel`, `isInWatchLater` when present, and `progress`.
-- AC-17 Items with a missing or invalid video/channel/playlist ID and unknown renderers are dropped without failing
+- AC-17 Items with a missing or invalid video/channel/playlist ID (a video's channel ID excepted, §3.3) and unknown
+  renderers are dropped without failing
   the call. `//` thumbnails become `https:` and `http:` thumbnails are dropped. A 200 response without the expected
   root renderer → `Failure(Parsing)`.
 - AC-18 Page tokens are bound to the account and the method. A token from account A used while B is active →

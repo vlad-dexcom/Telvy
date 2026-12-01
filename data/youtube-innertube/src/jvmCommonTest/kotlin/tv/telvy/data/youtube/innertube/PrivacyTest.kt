@@ -82,7 +82,7 @@ class PrivacyTest {
 
     @Test
     fun ac9HomeFixturesAreSyntheticAndCoveredByTheScan() {
-        val home = listOf("home-2025", "home-chips", "home-nav", "home-topics")
+        val home = listOf("home-2025", "home-chips", "home-nav", "home-topics", "home-2026", "home-unknown-tiles")
         val generator = File("tools/generate_synthetic_fixtures.py").readText()
         home.forEach { scenario ->
             assertTrue("S[\"$scenario\"]" in generator, "$scenario is not generated")

@@ -423,7 +423,7 @@ class HomeHeroViewModelTest {
     private val channelItem = ContentItem.ChannelItem(fixtureChannel, description = null, videoCount = null)
 
     private fun fixtureStrings(v: Video) =
-        listOf(v.title, v.id.value, v.channel.name, v.channel.id.value) + v.thumbnails.map { it.url }
+        listOf(v.title, v.id.value, v.channel.name, v.channel.id?.value.orEmpty()) + v.thumbnails.map { it.url }
 }
 
 private val Length: Duration = 600.seconds

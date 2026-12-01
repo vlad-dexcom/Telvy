@@ -144,7 +144,11 @@ Parser (`TvParser`, additive; applies to `recommendations`, `homeFeed*`, and whe
    key starting with `ad` + uppercase is searched for tiles (the tile search skips those subtrees).
 5. **Channel ID.** `channelRef` also searches `onLongPressCommand` (`menuNavigationItemRenderer` →
    `browseEndpoint.browseId` starting with `UC`), after the line runs and `menu`. The channel name is the first line
-   text.
+   text. Since 2026 the long-press opens an engagement panel (`showEngagementPanelEndpoint`) and the tile carries no
+   channel ID at all: the tile is kept with `ChannelRef(id = null, name)` (fixture `home-2026`).
+   An initial page that has non-Shorts tiles but none of them is parsed → `MalformedResponseException` (→ `Parsing`,
+   Home shows `PersonalUnavailable` with Retry), never an empty feed shown as `PersonalEmpty` (fixture
+   `home-unknown-tiles`).
 6. **Chips.** `headerRenderer.chipCloudRenderer.chips[].chipCloudChipRenderer` of any shelf on the first page:
    `text` → `title`, the first `reloadContinuationData.continuation` (or `nextContinuationData`) under its `content`
    → `page` (kind `HomeChip`). Chips without a title or token are skipped. A shelf that only carries chips is not a

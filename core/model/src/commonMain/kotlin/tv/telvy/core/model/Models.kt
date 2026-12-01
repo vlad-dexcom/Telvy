@@ -16,7 +16,11 @@ public data class Video(
     val isLive: Boolean,
 )
 
-public data class ChannelRef(val id: ChannelId, val name: String)
+/**
+ * Channel of a video or playlist. [id] is null when the source does not expose it (the 2026 TV home tiles carry only
+ * the channel name); such a channel is shown but cannot be opened.
+ */
+public data class ChannelRef(val id: ChannelId?, val name: String)
 
 public data class Channel(val id: ChannelId, val name: String, val avatar: List<Thumbnail>, val subscriberCount: Long?)
 

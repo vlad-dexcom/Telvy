@@ -144,6 +144,30 @@ class HomeFeedTest {
             }
     }
 
+    /** Regression (TV Home stayed public after sign-in): 2026 tiles carry no channel ID and must not be dropped. */
+    @Test
+    fun the2026HomeTilesWithoutAChannelIdAreKept() = envTest {
+        signIn("a")
+        load("home-2026")
+        val feed = youtube().homeFeed().success()
+        assertEquals(listOf("Synthetic panel row", null), feed.sections.map { it.title })
+        assertEquals(listOf("021", "022"), feed.sections[0].ids())
+        assertEquals(listOf("023"), feed.sections[1].ids())
+        feed.sections.flatMap { it.items }.forEach {
+            val video = assertIs<ContentItem.VideoItem>(it.item).video
+            assertEquals(ChannelRef(null, "Synthetic Channel Five"), video.channel)
+        }
+        assertEquals(WatchProgress(0.25f), feed.sections[0].items[1].progress)
+    }
+
+    /** A first page whose tiles are all dropped is a parsing failure, never an empty feed (no PersonalEmpty). */
+    @Test
+    fun aFirstPageWhoseTilesAreAllDroppedIsAParsingFailure() = envTest {
+        signIn("a")
+        load("home-unknown-tiles")
+        assertIs<AppError.Parsing>(youtube().homeFeed().failure())
+    }
+
     @Test
     fun ac4ChipsAreListedAndAChipPageIsLoaded() = envTest {
         signIn("a")

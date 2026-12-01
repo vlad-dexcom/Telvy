@@ -95,9 +95,9 @@ internal fun BoxScope.Overlay(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
             state.title?.let { OverlayTitle(state.videoId, it) }
-            state.channel?.let { channel ->
+            state.channel?.let { channel -> channel.id?.let { id -> channel to id } }?.let { (channel, id) ->
                 TelvyButton(
-                    onClick = actions.withActivity { hooks.onOpenChannel(channel.id) },
+                    onClick = actions.withActivity { hooks.onOpenChannel(id) },
                     style = TelvyButtonStyle.Secondary,
                     modifier = Modifier.testTag(PlayerTags.CHANNEL),
                 ) { TelvyText(channel.name, style = TelvyTheme.typography.labelLarge) }
