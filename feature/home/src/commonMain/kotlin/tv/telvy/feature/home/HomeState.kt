@@ -2,8 +2,10 @@ package tv.telvy.feature.home
 
 import androidx.compose.runtime.Immutable
 import tv.telvy.core.common.AppError
+import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.Video
 import tv.telvy.core.ui.PagedList
+import tv.telvy.core.ui.component.ChannelTarget
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
@@ -114,10 +116,15 @@ public data class HomeUiState(
      * waits for it at most `RowSettleWait` (continue-watching §3.5 "Focus").
      */
     val continueWatchingSettled: Boolean = false,
+    /** "Go to channel" of the open card menu (video-card-menu §3.3); its toString() is the state name only. */
+    val channelTarget: ChannelTarget? = null,
+    /** One-shot: open this channel now; consumed with [HomeViewModel.channelOpened]. */
+    val channelToOpen: ChannelId? = null,
 ) {
     /** Counts, the selected chip kind, the notice and the removal state only (AC-26, continue-watching AC-27). */
     override fun toString(): String =
         "HomeUiState(accountLoading=$accountLoading, personal=$personal, " +
             "sections=${sections.map { "${it.category}:${it.items.items.size}" }}, notice=$notice, " +
-            "continueWatching=${continueWatching?.items?.size ?: 0}, removalPrompt=${removalPrompt?.state()})"
+            "continueWatching=${continueWatching?.items?.size ?: 0}, removalPrompt=${removalPrompt?.state()}, " +
+            "channelTarget=$channelTarget, channelToOpen=${channelToOpen != null})"
 }

@@ -65,6 +65,7 @@ import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.action_refresh
@@ -94,6 +95,7 @@ import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.component.LocalNavigationFocus
 import tv.telvy.core.ui.contentGroupGap
+import tv.telvy.core.ui.component.videoCardMenu
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.HomeTopic
@@ -130,7 +132,7 @@ public fun HomeScreen(
     val phone = info.deviceType == DeviceType.Phone
     // Initial focus runs once per Home entry stack (saved): never again once anything on Home was focused.
     var initialFocusDone by rememberSaveable { mutableStateOf(phone) }
-    val ui = rememberSaveable(saver = ContinueWatchingUi.Saver) { ContinueWatchingUi() }
+    val ui = rememberSaveable(saver = CardMenuUi.Saver) { CardMenuUi() }
     val focus = remember { HomeFocus() }
     focus.phone = phone
     val row = state.continueWatching
@@ -172,7 +174,7 @@ public fun HomeScreen(
                 else -> PublicContent(state, viewModel, onOpenVideo, onSignIn, ctx)
             }
         }
-        ContinueWatchingOverlays(state, viewModel, ui)
+        HomeOverlays(ctx, state, onOpenChannel)
     }
 }
 
@@ -253,11 +255,13 @@ private fun PublicContent(
                 onRetry = { viewModel.retry(category) },
                 modifier = Modifier.testTag(HomeTags.row(category)),
             ) { video ->
+                val index = section.items.items.indexOfFirst { it === video }
                 VideoCard(
                     video = video,
                     onClick = { onOpenVideo(video.id) },
                     modifier = Modifier.testTag(HomeTags.card(video.id))
-                        .homeCard(ctx, first = firstRow && video === section.items.items.first()),
+                        .homeCard(ctx, first = firstRow && index == 0)
+                        .videoCardMenu(ctx.ui.menu, viewModel, category.name, video, index),
                 )
             }
         }
@@ -390,8 +394,10 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
                 onRetry = { viewModel.retryRow(row.key) },
                 modifier = Modifier.testTag(HomeTags.personalRow(row.key)),
             ) { entry ->
-                val first = row.key == firstKey && entry === row.items.items.first()
-                Entry(entry, callbacks, Modifier.homeCard(ctx, first))
+                val index = row.items.items.indexOfFirst { it === entry }
+                Entry(entry, callbacks, Modifier.homeCard(ctx, row.key == firstKey && index == 0)) { video ->
+                    Modifier.videoCardMenu(ctx.ui.menu, viewModel, row.key, video, index)
+                }
             }
         }
         if (personal.rows.isEmpty()) {
@@ -421,14 +427,20 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
     }
 }
 
+/** One personal entry; only video cards get the item menu ([menu], video-card-menu §1). */
 @Composable
-private fun Entry(entry: FeedEntry, callbacks: Callbacks, modifier: Modifier) {
+private fun Entry(
+    entry: FeedEntry,
+    callbacks: Callbacks,
+    modifier: Modifier,
+    menu: @Composable (Video) -> Modifier,
+) {
     when (val item = entry.item) {
         is ContentItem.VideoItem -> VideoCard(
             video = item.video,
             onClick = { callbacks.onOpenVideo(item.video.id) },
             progress = entry.progress?.fraction,
-            modifier = modifier.testTag(HomeTags.card(item.video.id)),
+            modifier = modifier.testTag(HomeTags.card(item.video.id)).then(menu(item.video)),
         )
         is ContentItem.ChannelItem -> ChannelCard(
             item.channel,

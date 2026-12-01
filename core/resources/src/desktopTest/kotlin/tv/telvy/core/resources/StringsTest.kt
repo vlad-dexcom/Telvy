@@ -102,6 +102,26 @@ class StringsTest {
         }
     }
 
+    /** video-card-menu AC-18: the §3.6 keys exist in en and ru with the spec's texts (plain apostrophe). */
+    @Test
+    fun videoCardMenuAc18StringsInEnAndRu() {
+        val en = mapOf(
+            Res.string.item_menu_go_to_channel to "Go to channel",
+            Res.string.item_menu_opening_channel to "Opening channel…",
+            Res.string.item_menu_channel_failed to "Couldn't open the channel. Check your connection and try again.",
+            Res.string.item_menu_working to "Loading",
+        )
+        val ru = mapOf(
+            Res.string.item_menu_go_to_channel to "Перейти на канал",
+            Res.string.item_menu_opening_channel to "Открываем канал…",
+            Res.string.item_menu_channel_failed to
+                "Не удалось открыть канал. Проверьте подключение и попробуйте ещё раз.",
+            Res.string.item_menu_working to "Загрузка",
+        )
+        en.forEach { (key, text) -> assertEquals(text, withLocale(Locale.ENGLISH) { getString(key) }) }
+        ru.forEach { (key, text) -> assertEquals(text, withLocale(Locale.forLanguageTag("ru")) { getString(key) }) }
+    }
+
     /** account-switcher AC-30: every §3.5 string exists in en and ru with the spec's texts and format arguments. */
     @Test
     fun accountSwitcherAc30StringsInEnAndRu() {

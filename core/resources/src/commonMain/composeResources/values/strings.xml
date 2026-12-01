@@ -167,6 +167,11 @@
     <string name="continue_watching_removing">Removing…</string>
     <string name="continue_watching_remove_failed">Couldn't remove the video. Check your connection and try again.</string>
     <string name="item_menu_more_options">More options</string>
+    <!-- video-card-menu §3.6 -->
+    <string name="item_menu_go_to_channel">Go to channel</string>
+    <string name="item_menu_opening_channel">Opening channel…</string>
+    <string name="item_menu_channel_failed">Couldn't open the channel. Check your connection and try again.</string>
+    <string name="item_menu_working">Loading</string>
     <string name="home_notice_sign_in_again">Sign in again to see your recommendations. Showing popular videos.</string>
     <string name="home_notice_unavailable">Your recommendations couldn't be loaded. Showing popular videos.</string>
     <string name="home_notice_empty">YouTube has no recommendations for this account yet. Showing popular videos.</string>

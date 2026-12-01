@@ -48,6 +48,7 @@ import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthAccount
 import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -62,6 +63,7 @@ import kotlin.time.Duration.Companion.seconds
 class LibraryScreenTest {
     private val previous = Locale.getDefault()
     private val local = FakeLocalWatchHistory()
+    private val source = FakeYouTubeSource()
     private val openedVideos = mutableListOf<VideoId>()
     private val openedChannels = mutableListOf<ChannelId>()
     private val openedPlaylists = mutableListOf<PlaylistId>()
@@ -83,7 +85,7 @@ class LibraryScreenTest {
         width: Int = 1920,
         height: Int = 1080,
     ): LibraryViewModel {
-        val viewModel = LibraryViewModel(youtube, auth, local)
+        val viewModel = LibraryViewModel(youtube, auth, local, source)
         setContent {
             // A detail route replaces the screen and keeps its saved state, as a NavHost back stack entry does.
             val holder = rememberSaveableStateHolder()

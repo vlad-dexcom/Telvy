@@ -184,6 +184,11 @@
     <string name="continue_watching_removing">Удаление…</string>
     <string name="continue_watching_remove_failed">Не удалось удалить видео. Проверьте подключение и попробуйте ещё раз.</string>
     <string name="item_menu_more_options">Другие действия</string>
+    <!-- video-card-menu §3.6 -->
+    <string name="item_menu_go_to_channel">Перейти на канал</string>
+    <string name="item_menu_opening_channel">Открываем канал…</string>
+    <string name="item_menu_channel_failed">Не удалось открыть канал. Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="item_menu_working">Загрузка</string>
     <string name="home_notice_sign_in_again">Войдите снова, чтобы видеть свои рекомендации. Показаны популярные видео.</string>
     <string name="home_notice_unavailable">Не удалось загрузить ваши рекомендации. Показаны популярные видео.</string>
     <string name="home_notice_empty">У YouTube пока нет рекомендаций для этого аккаунта. Показаны популярные видео.</string>

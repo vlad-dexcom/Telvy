@@ -19,6 +19,7 @@ import tv.telvy.data.youtube.api.SearchResult
 import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.update
@@ -45,14 +46,20 @@ public class FakeYouTubeSource : YouTubeSource {
     public var playlistItemsResult: AppResult<Page<Video>> = notConfigured
     public var trendingResult: AppResult<Page<Video>> = notConfigured
 
+    /** While set, `videoDetails` waits for it after recording the call (video-card-menu tests: busy lookups). */
+    public var videoDetailsGate: CompletableDeferred<Unit>? = null
+
     override suspend fun search(query: String, filter: SearchFilter, page: PageToken?): AppResult<SearchResult> =
         record("search($query, $filter, ${page != null})", searchResult)
 
     override suspend fun searchSuggestions(query: String): AppResult<List<String>> =
         record("searchSuggestions($query)", searchSuggestionsResult)
 
-    override suspend fun videoDetails(id: VideoId): AppResult<VideoDetails> =
-        record("videoDetails($id)", videoDetailsResult)
+    override suspend fun videoDetails(id: VideoId): AppResult<VideoDetails> {
+        val result = record("videoDetails($id)", videoDetailsResult)
+        videoDetailsGate?.await()
+        return result
+    }
 
     override suspend fun streams(id: VideoId, refresh: Boolean): AppResult<StreamInfo> =
         record("streams($id, $refresh)", streamsResult)

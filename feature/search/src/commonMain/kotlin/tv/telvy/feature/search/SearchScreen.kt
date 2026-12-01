@@ -19,10 +19,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,9 +81,13 @@ import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.component.CardMenu
+import tv.telvy.core.ui.component.ChannelMenuHost
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.core.ui.paneGap
+import tv.telvy.core.ui.component.VideoCardMenuOverlay
+import tv.telvy.core.ui.component.videoCardMenu
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.SearchFilter
 
@@ -113,14 +119,54 @@ public fun SearchScreen(
     val info = LocalAdaptiveInfo.current
     val compact = info.windowSizeClass.width == WindowWidthSizeClass.Compact
     val focus = remember { SearchFocus() }
-    val hasEntries = state.suggestions.isNotEmpty() || state.history.isNotEmpty()
     val callbacks = ResultCallbacks(onOpenVideo, onOpenChannel, onOpenPlaylist)
+    VoiceEffects(viewModel, state.voice, info.deviceType, focus.mic)
+    val menu = rememberSaveable(saver = CardMenu.Saver) { CardMenu() }
+    val container = resultsContainer(state)
+    Box(modifier.fillMaxSize()) {
+        SearchContent(state, viewModel, focus, ResultMenu(menu, viewModel, container), callbacks, compact)
+        val open = menu.open
+        val video = if (open?.container == container) {
+            state.results?.items?.firstNotNullOfOrNull { item ->
+                (item as? ContentItem.VideoItem)?.video?.takeIf { it.id.value == open.video }
+            }
+        } else {
+            null
+        }
+        VideoCardMenuOverlay(
+            menu = menu,
+            video = video,
+            target = state.channelTarget,
+            toOpen = state.channelToOpen,
+            host = viewModel,
+            onOpenChannel = onOpenChannel,
+        )
+    }
+}
+
+/** Container key of the shown results: a new query or filter is a new container (the menu closes). */
+private fun resultsContainer(state: SearchUiState): String = "${state.filter.name}:g${state.generation}"
+
+/** What a result card needs for its item menu (video-card-menu §3.3). */
+@Immutable
+private data class ResultMenu(val menu: CardMenu, val host: ChannelMenuHost, val container: String)
+
+@Suppress("LongParameterList") // Private: the screen's state, callbacks and focus targets.
+@Composable
+private fun SearchContent(
+    state: SearchUiState,
+    viewModel: SearchViewModel,
+    focus: SearchFocus,
+    menu: ResultMenu,
+    callbacks: ResultCallbacks,
+    compact: Boolean,
+) {
+    val hasEntries = state.suggestions.isNotEmpty() || state.history.isNotEmpty()
     val showResults = state.results != null && state.query == state.submittedQuery
     // What is composed below the field decides the Down targets (a FocusRequester must be attached to be used).
     val showEntries = hasEntries && (!compact || !showResults)
     val showChips = !compact || showResults || !hasEntries
     val chipsTarget = if (showChips) focus.chips else FocusRequester.Default
-    VoiceEffects(viewModel, state.voice, info.deviceType, focus.mic)
     // Edge to edge (designsystem-v2 §3.5a): nothing scrolls at the start, so the start and top safe area pad the
     // screen; the lists and the results grid run to the end and bottom screen edges with the rest as contentPadding.
     val safe = safeContentPadding
@@ -128,7 +174,7 @@ public fun SearchScreen(
     val end = safe.calculateEndPadding(direction)
     val bottom = safe.calculateBottomPadding()
     Column(
-        modifier.fillMaxSize().voicePanelBack(viewModel)
+        Modifier.fillMaxSize().voicePanelBack(viewModel)
             .padding(start = safe.calculateStartPadding(direction), top = safe.calculateTopPadding()),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
@@ -145,9 +191,9 @@ public fun SearchScreen(
                     Modifier.width(EntriesWidth).fillMaxHeight(),
                     bottomPadding = bottom,
                 )
-                Results(state, viewModel, focus, callbacks, Modifier.weight(1f), resultsPadding)
+                Results(state, viewModel, focus, callbacks, menu, Modifier.weight(1f), resultsPadding)
             }
-            showChips -> Results(state, viewModel, focus, callbacks, Modifier.fillMaxSize(), resultsPadding)
+            showChips -> Results(state, viewModel, focus, callbacks, menu, Modifier.fillMaxSize(), resultsPadding)
             else -> Entries(
                 state,
                 viewModel,
@@ -287,13 +333,14 @@ private fun FieldDecoration(query: String, hint: String, focused: Boolean, field
     }
 }
 
-@Suppress("LongParameterList") // Private: state, callbacks, focus targets, modifier and the safe area.
+@Suppress("LongParameterList") // Private: state, callbacks, menu, focus targets, modifier and the safe area.
 @Composable
 private fun Results(
     state: SearchUiState,
     viewModel: SearchViewModel,
     focus: SearchFocus,
     callbacks: ResultCallbacks,
+    menu: ResultMenu,
     modifier: Modifier,
     padding: PaddingValues,
 ) {
@@ -334,7 +381,7 @@ private fun Results(
             skeleton = CardKind.Video,
             contentPadding = padding,
         ) { item ->
-            ResultCard(item, callbacks)
+            ResultCard(item, callbacks, menu, index = { results.items.indexOfFirst { it === item } })
         }
     }
 }
@@ -359,11 +406,14 @@ private fun Correction(correction: SearchCorrection, onSelect: () -> Unit) {
 }
 
 @Composable
-private fun ResultCard(item: ContentItem, callbacks: ResultCallbacks) {
+private fun ResultCard(item: ContentItem, callbacks: ResultCallbacks, menu: ResultMenu, index: () -> Int) {
     val tag = Modifier.testTag(SearchTags.result(itemKey(item)))
     when (item) {
-        is ContentItem.VideoItem ->
-            VideoCard(item.video, onClick = { callbacks.onOpenVideo(item.video.id) }, modifier = tag)
+        is ContentItem.VideoItem -> VideoCard(
+            item.video,
+            onClick = { callbacks.onOpenVideo(item.video.id) },
+            modifier = tag.videoCardMenu(menu.menu, menu.host, menu.container, item.video, index()),
+        )
         is ContentItem.ChannelItem ->
             ChannelCard(
                 channel = item.channel,

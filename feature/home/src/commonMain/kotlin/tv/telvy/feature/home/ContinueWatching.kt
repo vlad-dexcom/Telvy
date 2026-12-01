@@ -35,6 +35,7 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
+import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
@@ -52,14 +53,18 @@ import tv.telvy.core.ui.ContentRow
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.VideoCard
-import tv.telvy.core.ui.component.ItemMenu
+import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.component.CardMenu
+import tv.telvy.core.ui.component.CardRef
 import tv.telvy.core.ui.component.ItemMenuAction
+import tv.telvy.core.ui.component.VideoCardMenuOverlay
 import tv.telvy.core.ui.component.TelvyDialog
 import tv.telvy.core.ui.component.TelvyDialogActions
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
-import tv.telvy.core.ui.component.itemMenu
+import tv.telvy.core.ui.component.videoCardMenu
 import tv.telvy.core.ui.rememberContentRowState
+import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.ContinueWatchingItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -74,50 +79,37 @@ internal val ConfirmGuard: Duration = 500.milliseconds
 private const val ContinueWatchingContentType = "tv.telvy.feature.home:continue_watching"
 
 /**
- * Saved UI state of the Continue watching row: the open menu and the focus targets to return to. Only video IDs and
- * indices, never an item, a removal or a token (continue-watching §3.5).
+ * Saved UI state of Home's card menus (video-card-menu §3.3; continue-watching §3.5): the open menu of any Home video
+ * card ([menu]) and the Continue watching focus targets to return to. Only video IDs and indices, never an item, a
+ * removal or a token.
  */
 @Stable
-internal class ContinueWatchingUi {
-    /** The video whose item menu is open, and the row key it was opened in (the menu closes with the row). */
-    var menuVideo by mutableStateOf<String?>(null)
-    var menuRow by mutableStateOf<String?>(null)
-
-    /** The card that opened the menu or the dialog: focus returns to it (or its index) once both are closed. */
+internal class CardMenuUi(val menu: CardMenu = CardMenu()) {
+    /** The Continue watching card that opened the menu or the dialog: focus returns to it once both are closed. */
     var returnId by mutableStateOf<String?>(null)
     var returnIndex by mutableIntStateOf(0)
 
-    /** The card that opened the player: Back from the player returns to it (or its index). */
-    var playId by mutableStateOf<String?>(null)
-    var playIndex by mutableIntStateOf(0)
-
-    fun openMenu(row: ContinueWatchingRow, video: VideoId, index: Int) {
-        menuVideo = video.value
-        menuRow = row.key
-        returnTo(video, index)
-    }
+    /** The Continue watching card that opened another route (player, channel): Back returns to it (or its index). */
+    var routeId by mutableStateOf<String?>(null)
+    var routeIndex by mutableIntStateOf(0)
 
     fun returnTo(video: VideoId, index: Int) {
         returnId = video.value
         returnIndex = index
     }
 
-    fun closeMenu() {
-        menuVideo = null
-        menuRow = null
-    }
-
     companion object {
-        val Saver = listSaver<ContinueWatchingUi, Any?>(
-            save = { listOf(it.menuVideo, it.menuRow, it.returnId, it.returnIndex, it.playId, it.playIndex) },
+        val Saver = listSaver<CardMenuUi, Any?>(
+            save = { ui ->
+                listOf(with(CardMenu.Saver) { save(ui.menu) }, ui.returnId, ui.returnIndex, ui.routeId, ui.routeIndex)
+            },
             restore = { saved ->
-                ContinueWatchingUi().apply {
-                    menuVideo = saved[0] as String?
-                    menuRow = saved[1] as String?
-                    returnId = saved[2] as String?
-                    returnIndex = saved[3] as Int
-                    playId = saved[4] as String?
-                    playIndex = saved[5] as Int
+                val menu = saved[0]?.let { CardMenu.Saver.restore(it) } ?: CardMenu()
+                CardMenuUi(menu).apply {
+                    returnId = saved[1] as String?
+                    returnIndex = saved[2] as Int
+                    routeId = saved[3] as String?
+                    routeIndex = saved[4] as Int
                 }
             },
         )
@@ -213,7 +205,7 @@ internal class HomeFocus {
 internal data class RowContext(
     val row: ContinueWatchingRow?,
     val viewModel: HomeViewModel,
-    val ui: ContinueWatchingUi,
+    val ui: CardMenuUi,
     val focus: HomeFocus,
     /** No chips and no notice above the row: Up from it goes nowhere. */
     val guest: Boolean,
@@ -244,7 +236,7 @@ internal fun ContinueWatchingFocusEffects(ctx: RowContext, state: HomeUiState) {
     val focus = ctx.focus
     focus.scope = rememberCoroutineScope()
     val items by rememberUpdatedState(ctx.row?.items.orEmpty())
-    val modalOpen = ui.menuVideo != null || state.removalPrompt != null
+    val modalOpen = ui.menu.open != null || state.removalPrompt != null
     // Launched on the composition's scope: clearing returnId must not cancel the restore it starts.
     LaunchedEffect(ui.returnId, modalOpen) {
         val video = ui.returnId ?: return@LaunchedEffect
@@ -253,11 +245,11 @@ internal fun ContinueWatchingFocusEffects(ctx: RowContext, state: HomeUiState) {
         val index = ui.returnIndex
         focus.scope.launch { focus.restore(video, index, items) }
     }
-    // Back from the player: the played card, wherever the source moved it, or the "after removal" fallback.
+    // Back from the player or the channel: the invoking card, wherever the source moved it, or the "after removal" fallback.
     LaunchedEffect(Unit) {
-        val video = ui.playId ?: return@LaunchedEffect
-        ui.playId = null
-        focus.restore(video, ui.playIndex, items)
+        val video = ui.routeId ?: return@LaunchedEffect
+        ui.routeId = null
+        focus.restore(video, ui.routeIndex, items)
     }
     // The focused card left the row (e.g. a finished video dropped by the source while Home is shown).
     LaunchedEffect(ctx.row?.items) {
@@ -301,7 +293,6 @@ internal fun LazyListScope.continueWatchingItem(ctx: RowContext) {
 /** `ContentRow` of `VideoCard`s with their progress bar, no "All", no paging; each card has the item menu. */
 @Composable
 internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContext) {
-    val removeLabel = stringResource(Res.string.continue_watching_remove)
     val paged = remember(row.items) { PagedList(row.items, isLoading = false, error = null, endReached = true) }
     val rowList = rememberContentRowState()
     val focus = ctx.focus
@@ -326,28 +317,26 @@ internal fun ContinueWatchingRowContent(row: ContinueWatchingRow, ctx: RowContex
         val id = item.video.id
         val index = row.items.indexOf(item)
         val ui = ctx.ui
-        // Remembered: a new list per composition would make the itemMenu modifier unequal and re-apply it.
-        val actions = remember(removeLabel, id, index, ctx) {
-            listOf(
-                ItemMenuAction(removeLabel) {
-                    ui.returnTo(id, index)
-                    ctx.viewModel.requestRemoval(id)
-                },
-            )
-        }
         VideoCard(
             video = item.video,
             onClick = {
-                ui.playId = id.value
-                ui.playIndex = index
+                ui.routeId = id.value
+                ui.routeIndex = index
                 ctx.onOpenVideo(id)
             },
             progress = item.progress.fraction,
             modifier = Modifier.testTag(HomeTags.continueWatchingCard(id))
                 .continueWatchingCard(ctx, id, index)
-                .itemMenu(
-                    actions = actions,
-                    onOpen = { ui.openMenu(row, id, index) },
+                .videoCardMenu(
+                    menu = ui.menu,
+                    host = ctx.viewModel,
+                    container = row.key,
+                    video = item.video,
+                    index = index,
+                    extraActions = rememberRemoveAction(ctx, id, index),
+                    // Focus returns through returnId (also after the removal dialog).
+                    restoreFocus = false,
+                    onOpen = { ui.returnTo(id, index) },
                 ),
         )
     }
@@ -377,23 +366,67 @@ private fun Modifier.continueWatchingCard(ctx: RowContext, id: VideoId, index: I
         }
 }
 
-/** The item menu of the open card and the removal dialog. */
+/** "Remove from watch history" (continue-watching §3.5): last in a Continue watching card's menu. */
 @Composable
-internal fun BoxScope.ContinueWatchingOverlays(state: HomeUiState, viewModel: HomeViewModel, ui: ContinueWatchingUi) {
-    val row = state.continueWatching
-    val open = ui.menuVideo
-    val item = row?.takeIf { it.key == ui.menuRow }?.items?.firstOrNull { it.video.id.value == open }
-    // The menu closes with its row (identity change) or its item.
-    LaunchedEffect(open != null && item == null) { if (open != null && item == null) ui.closeMenu() }
-    if (item != null) {
-        val removeLabel = stringResource(Res.string.continue_watching_remove)
-        ItemMenu(
-            title = brandedTitle(item.video),
-            actions = listOf(ItemMenuAction(removeLabel) { viewModel.requestRemoval(item.video.id) }),
-            onDismissRequest = ui::closeMenu,
+internal fun rememberRemoveAction(ctx: RowContext, id: VideoId, index: Int): List<ItemMenuAction> {
+    val label = stringResource(Res.string.continue_watching_remove)
+    val viewModel = ctx.viewModel
+    val ui = ctx.ui
+    return remember(label, viewModel, ui, id, index) {
+        listOf(
+            ItemMenuAction(label, TelvyIcon.Delete) {
+                ui.returnTo(id, index)
+                viewModel.requestRemoval(id)
+            },
         )
     }
-    state.removalPrompt?.let { RemovalDialog(it, viewModel) }
+}
+
+/** The open card menu (any Home row; video-card-menu §3.3) and the removal dialog. */
+@Composable
+internal fun BoxScope.HomeOverlays(ctx: RowContext, state: HomeUiState, onOpenChannel: (ChannelId) -> Unit) {
+    val ui = ctx.ui
+    val row = state.continueWatching
+    val open = ui.menu.open
+    val cwItem = row?.takeIf { open != null && it.key == open.container }?.items
+        ?.indexOfFirst { it.video.id.value == open?.video }?.takeIf { it >= 0 }
+    val video = if (cwItem != null) row.items[cwItem].video else state.openFeedVideo(open)
+    val extra = if (cwItem != null) {
+        rememberRemoveAction(ctx, row.items[cwItem].video.id, cwItem)
+    } else {
+        emptyList()
+    }
+    VideoCardMenuOverlay(
+        menu = ui.menu,
+        video = video,
+        target = state.channelTarget,
+        toOpen = state.channelToOpen,
+        host = ctx.viewModel,
+        onOpenChannel = onOpenChannel,
+        extraActions = extra,
+        onNavigate = { card ->
+            // Back from the channel: a Continue watching card returns through the player's mechanism (§3.4).
+            if (card != null && card.container == row?.key) {
+                ui.routeId = card.video
+                ui.routeIndex = card.index
+            }
+        },
+        fallbackFocus = { ctx.focus.enter(state.continueWatching) },
+    )
+    state.removalPrompt?.let { RemovalDialog(it, ctx.viewModel) }
+}
+
+/** The open menu's video in a feed row of [container] (public sections when guest/fallback, else personal rows). */
+private fun HomeUiState.openFeedVideo(card: CardRef?): Video? {
+    card ?: return null
+    val personal = personal
+    return if (personal == null) {
+        sections.firstOrNull { it.category.name == card.container }?.items?.items
+            ?.firstOrNull { it.id.value == card.video }
+    } else {
+        personal.rows.firstOrNull { it.key == card.container }?.items?.items
+            ?.firstNotNullOfOrNull { entry -> (entry.item as? ContentItem.VideoItem)?.video?.takeIf { it.id.value == card.video } }
+    }
 }
 
 /**

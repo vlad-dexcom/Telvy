@@ -88,6 +88,11 @@ import tv.telvy.core.ui.component.TelvyTabs
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
+import tv.telvy.core.ui.component.videoCardMenu
+import tv.telvy.core.ui.component.VideoCardMenuOverlay
+import tv.telvy.core.ui.component.ChannelMenuHost
+import tv.telvy.core.ui.component.CardMenu
+import androidx.compose.foundation.layout.BoxScope
 
 /**
  * Library (library §3.5, §3.6, screens-restyle §3.8): header, the section tabs ended by Refresh, and the selected
@@ -115,6 +120,7 @@ public fun LibraryScreen(
         start = safe.calculateStartPadding(direction),
         end = safe.calculateEndPadding(direction),
     )
+    val menu = rememberSaveable(saver = CardMenu.Saver) { CardMenu() }
     Box(modifier.fillMaxSize().testTag(LibraryTags.SCREEN)) {
         Column(
             Modifier.fillMaxSize().padding(top = safe.calculateTopPadding()),
@@ -133,11 +139,17 @@ public fun LibraryScreen(
                     Prompt(prompt, state.selected, onSignIn, Modifier.padding(safe))
                 } else {
                     holder.SaveableStateProvider(state.selected.name) {
-                        SectionContent(state, viewModel, Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist), focus)
+                        SectionContent(
+                            state,
+                            viewModel,
+                            Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist, menu),
+                            focus,
+                        )
                     }
                 }
             }
         }
+        LibraryCardMenu(state, viewModel, menu, onOpenChannel)
         if (state.confirmingClear) ClearHistoryDialog(viewModel, onConfirm = { focus.cleared = true })
         ClearHistoryFocusReturn(state.confirmingClear, focus)
     }
@@ -176,7 +188,33 @@ private class Callbacks(
     val onOpenVideo: (VideoId) -> Unit,
     val onOpenChannel: (ChannelId) -> Unit,
     val onOpenPlaylist: (PlaylistId) -> Unit,
+    /** The video cards' item menus (video-card-menu §3.3); the container is the section. */
+    val menu: CardMenu,
 )
+
+/** The open video card menu of the selected section; a section change or reload without the item closes it. */
+@Composable
+private fun BoxScope.LibraryCardMenu(
+    state: LibraryUiState,
+    viewModel: LibraryViewModel,
+    menu: CardMenu,
+    onOpenChannel: (ChannelId) -> Unit,
+) {
+    val open = menu.open
+    val video = open?.takeIf { it.container == state.selected.name && state.prompt == null }?.let { card ->
+        state.feeds[state.selected]?.items?.firstNotNullOfOrNull { entry ->
+            (entry.item as? ContentItem.VideoItem)?.video?.takeIf { it.id.value == card.video }
+        }
+    }
+    VideoCardMenuOverlay(
+        menu = menu,
+        video = video,
+        target = state.channelTarget,
+        toOpen = state.channelToOpen,
+        host = viewModel,
+        onOpenChannel = onOpenChannel,
+    )
+}
 
 @Composable
 private fun Header(state: LibraryUiState, onSignIn: () -> Unit, modifier: Modifier) {
@@ -348,7 +386,9 @@ private fun Grid(state: LibraryUiState, feed: PagedList<FeedEntry>, viewModel: L
                 onRetry = viewModel::retry,
                 modifier = Modifier.fillMaxSize().testTag(LibraryTags.grid(section)),
                 contentPadding = padding,
-            ) { entry -> Entry(entry, callbacks) }
+            ) { entry ->
+                Entry(entry, callbacks, viewModel, section, index = { feed.items.indexOfFirst { it === entry } })
+            }
         }
     }
 }
@@ -374,13 +414,20 @@ private fun ChannelsRow(state: LibraryUiState, viewModel: LibraryViewModel, call
 }
 
 @Composable
-private fun Entry(entry: FeedEntry, callbacks: Callbacks) {
+private fun Entry(
+    entry: FeedEntry,
+    callbacks: Callbacks,
+    host: ChannelMenuHost,
+    section: LibrarySection,
+    index: () -> Int,
+) {
     when (val item = entry.item) {
         is ContentItem.VideoItem -> VideoCard(
             video = item.video,
             onClick = { callbacks.onOpenVideo(item.video.id) },
             progress = entry.progress?.fraction,
-            modifier = Modifier.testTag(LibraryTags.videoCard(item.video.id)),
+            modifier = Modifier.testTag(LibraryTags.videoCard(item.video.id))
+                .videoCardMenu(callbacks.menu, host, section.name, item.video, index()),
         )
         is ContentItem.ChannelItem -> ChannelCard(
             item.channel,

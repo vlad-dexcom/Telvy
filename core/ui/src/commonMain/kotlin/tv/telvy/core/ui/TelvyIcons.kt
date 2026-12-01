@@ -23,7 +23,8 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
  * (cards-and-rows-restyle §3.6), navigation: navigation-restyle §3.6 (outlined `FILL 0` and `*Filled` `FILL 1`
  * variants), menu icons Check and ArrowBack (player-overlay-restyle §3.1), dialogs/notices/sign-in/update/library
  * (screens-restyle §3.4), Start over SkipPrevious (library §3.7),
- * AccountCircle and PersonAdd (account-switcher §3.4), seek delta FastForward/FastRewind (progressive-seek §3.10).
+ * AccountCircle and PersonAdd (account-switcher §3.4), seek delta FastForward/FastRewind (progressive-seek §3.10),
+ * item menu AccountBox and Delete (video-card-menu §3.6).
  * Path data from Google Material Symbols
  * (Outlined, 24 px), Apache-2.0; see NOTICE.
  */
@@ -69,6 +70,8 @@ public enum class TelvyIcon {
     PersonAdd,
     FastForward,
     FastRewind,
+    AccountBox,
+    Delete,
 }
 
 /** Icon tinted with [tint] (default `onSurface`). Decorative when [contentDescription] is null. */
@@ -193,5 +196,9 @@ internal object TelvyIcons {
         TelvyIcon.FastForward -> "M100-240v-480l360 240-360 240Zm400 0v-480l360 240-360 240ZM180-480Zm400 0Zm-400 90 136-90-136-90v180Zm400 0 136-90-136-90v180Z"
         // fast_rewind
         TelvyIcon.FastRewind -> "M860-240 500-480l360-240v480Zm-400 0L100-480l360-240v480Zm-80-240Zm400 0Zm-400 90v-180l-136 90 136 90Zm400 0v-180l-136 90 136 90Z"
+        // account_box
+        TelvyIcon.AccountBox -> "M200-246q54-53 125.5-83.5T480-360q83 0 154.5 30.5T760-246v-514H200v514Zm280-194q58 0 99-41t41-99q0-58-41-99t-99-41q-58 0-99 41t-41 99q0 58 41 99t99 41ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm80-80h400v-10q-42-35-93-52.5T480-280q-56 0-107 17.5T280-210v10Zm200-320q-25 0-42.5-17.5T420-580q0-25 17.5-42.5T480-640q25 0 42.5 17.5T540-580q0 25-17.5 42.5T480-520Zm0 17Z"
+        // delete
+        TelvyIcon.Delete -> "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"
     }
 }

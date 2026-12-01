@@ -32,6 +32,7 @@ import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.PlaybackSubject
 import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
+import tv.telvy.data.youtube.testing.FakeYouTubeSource
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -86,6 +87,7 @@ class LibraryViewModelTest {
     private var previousSink: LogSink = Log.sink
     private var previousLevel = Log.minLevel
     private val local = FakeLocalWatchHistory()
+    private val source = FakeYouTubeSource()
 
     @BeforeTest
     fun installSink() {
@@ -104,7 +106,7 @@ class LibraryViewModelTest {
 
     private fun TestScope.viewModel(auth: AuthRepository, youtube: AuthenticatedYouTube): LibraryViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return LibraryViewModel(youtube, auth, local)
+        return LibraryViewModel(youtube, auth, local, source)
     }
 
     private fun signedIn() = TestAuthRepository(accounts = listOf(accountA, accountB), active = accountA)

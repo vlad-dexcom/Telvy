@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +68,10 @@ import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyImage
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.paneGap
+import tv.telvy.core.ui.component.CardMenu
+import tv.telvy.core.ui.component.ChannelMenuHost
+import tv.telvy.core.ui.component.VideoCardMenuOverlay
+import tv.telvy.core.ui.component.videoCardMenu
 
 private const val ThumbnailAspect = 16f / 9f
 private const val DescriptionLines = 4
@@ -87,6 +92,34 @@ public fun PlaylistScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
+    val menu = rememberSaveable(saver = CardMenu.Saver) { CardMenu() }
+    Box(modifier.fillMaxSize()) {
+        PlaylistContent(state, viewModel, menu, onPlay, onOpenChannel, Modifier)
+        val open = menu.open
+        val container = viewModel.playlistId.value
+        VideoCardMenuOverlay(
+            menu = menu,
+            video = open?.takeIf { it.container == container }
+                ?.let { card -> state.items.items.firstOrNull { it.id.value == card.video } },
+            target = state.channelTarget,
+            toOpen = state.channelToOpen,
+            host = viewModel,
+            // The video's channel, which may differ from the playlist owner (video-card-menu §3.3).
+            onOpenChannel = onOpenChannel,
+        )
+    }
+}
+
+@Suppress("LongParameterList") // Private: the screen's state and callbacks.
+@Composable
+private fun PlaylistContent(
+    state: PlaylistUiState,
+    viewModel: PlaylistViewModel,
+    menu: CardMenu,
+    onPlay: (VideoId, PlaylistId) -> Unit,
+    onOpenChannel: (ChannelId) -> Unit,
+    modifier: Modifier,
+) {
     when (val header = state.header) {
         LoadState.Loading -> PlaylistLayout(
             header = { HeaderPlaceholder() },
@@ -103,7 +136,7 @@ public fun PlaylistScreen(
                 header = {
                     Header(header.value, firstVideo = items.items.firstOrNull()?.id, onPlayItem, onOpenChannel)
                 },
-                slots = items.toSlots(onPlayItem),
+                slots = items.toSlots(onPlayItem, SlotMenu(menu, viewModel, viewModel.playlistId.value)),
                 onLoadMore = viewModel::loadMore,
                 onRetry = viewModel::retry,
                 modifier = modifier,
@@ -116,7 +149,7 @@ public fun PlaylistScreen(
 private sealed interface Slot {
     val key: String
 
-    class Item(val video: Video, val position: Int, val onPlay: (VideoId) -> Unit) : Slot {
+    class Item(val video: Video, val position: Int, val onPlay: (VideoId) -> Unit, val menu: SlotMenu) : Slot {
         override val key: String get() = video.id.value
     }
 
@@ -125,15 +158,18 @@ private sealed interface Slot {
     }
 }
 
+/** The item menu of the playlist's entries (video-card-menu §3.3); the container is the playlist ID. */
+private class SlotMenu(val menu: CardMenu, val host: ChannelMenuHost, val container: String)
+
 private fun placeholderSlots(): PagedList<Slot> =
     PagedList(List(PlaceholderCount) { Slot.Placeholder(it) }, isLoading = false, error = null, endReached = true)
 
 /** Items as slots; an initial load without items shows placeholders in the item slots. */
-private fun PagedList<Video>.toSlots(onPlay: (VideoId) -> Unit): PagedList<Slot> =
+private fun PagedList<Video>.toSlots(onPlay: (VideoId) -> Unit, menu: SlotMenu): PagedList<Slot> =
     if (items.isEmpty() && isLoading && error == null) {
         placeholderSlots()
     } else {
-        PagedList(items.mapIndexed { i, v -> Slot.Item(v, i + 1, onPlay) }, isLoading, error, endReached)
+        PagedList(items.mapIndexed { i, v -> Slot.Item(v, i + 1, onPlay, menu) }, isLoading, error, endReached)
     }
 
 @Composable
@@ -306,7 +342,13 @@ private fun Items(
                     is Slot.Item -> VideoCard(
                         slot.video,
                         onClick = { slot.onPlay(slot.video.id) },
-                        modifier = Modifier.testTag(PlaylistTags.item(slot.video.id)),
+                        modifier = Modifier.testTag(PlaylistTags.item(slot.video.id)).videoCardMenu(
+                            slot.menu.menu,
+                            slot.menu.host,
+                            slot.menu.container,
+                            slot.video,
+                            slot.position - 1,
+                        ),
                     )
                     // One progress node for all placeholders (the first); the others are semantics-free.
                     is Slot.Placeholder -> SkeletonCard(
