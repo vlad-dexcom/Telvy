@@ -52,16 +52,16 @@ import tv.telvy.core.resources.home_continue_watching
 import tv.telvy.core.ui.ContentRow
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PagedList
-import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.component.CardMenu
 import tv.telvy.core.ui.component.CardRef
 import tv.telvy.core.ui.component.ItemMenuAction
-import tv.telvy.core.ui.component.VideoCardMenuOverlay
 import tv.telvy.core.ui.component.TelvyDialog
 import tv.telvy.core.ui.component.TelvyDialogActions
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
+import tv.telvy.core.ui.component.VideoCardMenuOverlay
 import tv.telvy.core.ui.component.videoCardMenu
 import tv.telvy.core.ui.rememberContentRowState
 import tv.telvy.data.youtube.api.ContentItem
@@ -245,7 +245,8 @@ internal fun ContinueWatchingFocusEffects(ctx: RowContext, state: HomeUiState) {
         val index = ui.returnIndex
         focus.scope.launch { focus.restore(video, index, items) }
     }
-    // Back from the player or the channel: the invoking card, wherever the source moved it, or the "after removal" fallback.
+    // Back from the player or the channel: the invoking card, wherever the source moved it, or the "after removal"
+    // fallback.
     LaunchedEffect(Unit) {
         val video = ui.routeId ?: return@LaunchedEffect
         ui.routeId = null
@@ -425,7 +426,9 @@ private fun HomeUiState.openFeedVideo(card: CardRef?): Video? {
             ?.firstOrNull { it.id.value == card.video }
     } else {
         personal.rows.firstOrNull { it.key == card.container }?.items?.items
-            ?.firstNotNullOfOrNull { entry -> (entry.item as? ContentItem.VideoItem)?.video?.takeIf { it.id.value == card.video } }
+            ?.firstNotNullOfOrNull { entry ->
+                (entry.item as? ContentItem.VideoItem)?.video?.takeIf { it.id.value == card.video }
+            }
     }
 }
 

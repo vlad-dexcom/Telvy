@@ -226,5 +226,11 @@ public class ChannelLookup(
 public fun goToChannelAction(video: Video, target: ChannelTarget?, onOpen: () -> Unit): ItemMenuAction {
     val busy = target is ChannelTarget.Resolving && target.video == video.id && target.opening
     val label = stringResource(if (busy) Res.string.item_menu_opening_channel else Res.string.item_menu_go_to_channel)
-    return ItemMenuAction(label = label, icon = TelvyIcon.AccountBox, busy = busy, keepsMenuOpen = true, onClick = onOpen)
+    return ItemMenuAction(
+        label = label,
+        icon = TelvyIcon.AccountBox,
+        busy = busy,
+        keepsMenuOpen = true,
+        onClick = onOpen,
+    )
 }

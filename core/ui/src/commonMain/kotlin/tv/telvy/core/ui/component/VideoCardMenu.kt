@@ -6,11 +6,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.Video
-import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.item_menu_channel_failed
 import tv.telvy.core.resources.item_menu_go_to_channel
@@ -116,7 +115,7 @@ public class CardMenu {
     public companion object {
         private const val RestoreFrames = 5
 
-        public val Saver: androidx.compose.runtime.saveable.Saver<CardMenu, Any> = listSaver(
+        public val Saver: Saver<CardMenu, Any> = listSaver(
             save = { menu ->
                 val card = menu.open
                 listOf(card?.container, card?.video, card?.index, menu.restoreOpen)
@@ -240,16 +239,3 @@ public fun BoxScope.VideoCardMenuOverlay(
         )
     }
 }
-
-/** The open menu's video in [videos] of [container], if that menu is open there. */
-public fun CardMenu.videoIn(container: String, videos: List<Video>): Video? {
-    val card = open ?: return null
-    if (card.container != container) return null
-    return videos.firstOrNull { it.id.value == card.video }
-}
-
-/** True when the open menu belongs to [container]. */
-public fun CardMenu.isOpenIn(container: String): Boolean = open?.container == container
-
-/** The open menu's video ID, null while closed. */
-public val CardMenu.openVideo: VideoId? get() = open?.video?.let(::VideoId)

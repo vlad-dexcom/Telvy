@@ -72,6 +72,8 @@ class ModalBackDispatcherTest {
     private var sheetDismissals by mutableIntStateOf(0)
     private var menu by mutableStateOf(false)
     private var menuDismissals by mutableIntStateOf(0)
+    private var busyMenu by mutableStateOf(false)
+    private var busyMenuDismissals by mutableIntStateOf(0)
     private var screenStep by mutableStateOf(false)
     private var screenSteps by mutableIntStateOf(0)
 
@@ -123,6 +125,17 @@ class ModalBackDispatcherTest {
                     menuDismissals++
                     menu = false
                 })
+            }
+            if (busyMenu) {
+                ItemMenu(
+                    "Video",
+                    listOf(ItemMenuAction("Opening channel…", busy = true, keepsMenuOpen = true) {}),
+                    onDismissRequest = {
+                        busyMenuDismissals++
+                        busyMenu = false
+                    },
+                    notice = "Couldn't open the channel.",
+                )
             }
             if (sheet) {
                 val first = remember { FocusRequester() }
@@ -265,6 +278,20 @@ class ModalBackDispatcherTest {
         android16Back()
         assertEquals(1, menuDismissals)
         assertFalse(menu)
+        assertOnSettings()
+    }
+
+    /**
+     * video-card-menu AC-16: a menu whose "Go to channel" entry is busy does not block Back: one Android 16 Back
+     * (keys and the dispatcher) closes it once (which cancels the lookup) and pops nothing.
+     */
+    @Test
+    fun busyItemMenuClosesOnceOnAndroid16Back() {
+        busyMenu = true
+        idle()
+        android16Back()
+        assertEquals(1, busyMenuDismissals)
+        assertFalse(busyMenu)
         assertOnSettings()
     }
 

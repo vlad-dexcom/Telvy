@@ -1,5 +1,6 @@
 package tv.telvy.data.youtube.testing
 
+import kotlinx.coroutines.CompletableDeferred
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.UnavailableReason
@@ -19,7 +20,6 @@ import tv.telvy.data.youtube.api.SearchResult
 import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
-import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.update
@@ -88,3 +88,15 @@ public class FakeYouTubeSource : YouTubeSource {
         val notConfigured = AppResult.Failure(AppError.Unavailable(UnavailableReason.NotFound, "Not configured"))
     }
 }
+
+/** Minimal [VideoDetails] of [video] (everything but the video empty), for `videoDetailsResult`. */
+public fun videoDetailsOf(video: Video): VideoDetails = VideoDetails(
+    video = video,
+    description = "",
+    likeCount = null,
+    channel = null,
+    tags = emptyList(),
+    category = null,
+    chapters = emptyList(),
+    isUpcoming = false,
+)

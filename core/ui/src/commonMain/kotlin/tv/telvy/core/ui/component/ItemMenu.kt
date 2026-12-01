@@ -1,24 +1,11 @@
 package tv.telvy.core.ui.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.dp
-import tv.telvy.core.resources.item_menu_working
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +17,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -50,13 +39,18 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -69,6 +63,7 @@ import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.item_menu_more_options
+import tv.telvy.core.resources.item_menu_working
 import tv.telvy.core.ui.TelvyIcon
 import kotlin.math.abs
 
@@ -326,15 +321,13 @@ public object ItemMenuTags {
     public const val BUSY: String = "item_menu_busy"
 }
 
-/** A small indeterminate spinner in the icon slot of a busy entry (24 dp, the Secondary button colour). */
+/**
+ * A small static progress glyph in the icon slot of a busy entry (24 dp, the Secondary button colour): an open ring,
+ * reported as an indeterminate progress bar. Static, as every Telvy animation must be finite (designsystem-v2 §3.6).
+ */
 @Composable
 private fun BusyIndicator(modifier: Modifier = Modifier) {
     val color = TelvyTheme.colors.onSurface
-    val angle by rememberInfiniteTransition().animateFloat(
-        initialValue = 0f,
-        targetValue = FullTurn,
-        animationSpec = infiniteRepeatable(tween(SpinMillis, easing = LinearEasing)),
-    )
     Canvas(
         modifier
             .size(24.dp)
@@ -343,14 +336,13 @@ private fun BusyIndicator(modifier: Modifier = Modifier) {
     ) {
         drawArc(
             color = color,
-            startAngle = angle,
-            sweepAngle = SpinSweep,
+            startAngle = RingStart,
+            sweepAngle = RingSweep,
             useCenter = false,
             style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
         )
     }
 }
 
-private const val FullTurn = 360f
-private const val SpinSweep = 270f
-private const val SpinMillis = 900
+private const val RingStart = -90f
+private const val RingSweep = 270f
