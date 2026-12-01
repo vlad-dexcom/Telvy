@@ -32,6 +32,7 @@ import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.PlayerRoute
+import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.VideoRoute
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
@@ -281,8 +282,8 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
     // AC-20a: entry from the navigation
 
     /**
-     * AC-9 / AC-20a (TV, guest/fallback/personal): Left from Play reaches the side menu; Right enters Home again on
-     * Play, or on the remembered card. (The "selected item" part of AC-20a belongs to navigation-restyle, §6.)
+     * AC-9 / AC-20a (TV, guest/fallback/personal): Left from Play lands on the selected Home item (navigation-restyle)
+     * without moving the hero; Right enters Home again on Play, or on the remembered card.
      */
     @Test
     fun ac20aEntryFromTheNavigation() {
@@ -318,8 +319,10 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
             runComposeUiTest {
                 heroApp(DeviceType.Tv, 1920.dp, 1080.dp, mode)
                 onNodeWithTag(PLAY).assertIsFocused()
+                val hero = onNodeWithTag("home_hero").getBoundsInRoot()
                 press(Key.DirectionLeft)
-                onNode(inNavigation).assertExists()
+                item(TopLevelDestination.Home).assertIsFocused()
+                assertEquals(hero, onNodeWithTag("home_hero").getBoundsInRoot())
                 press(Key.DirectionRight)
                 onNodeWithTag(PLAY).assertIsFocused()
                 // A remembered card is restored instead (Left from card 2 passes card 1, the last one focused).
@@ -329,19 +332,12 @@ class TelvyAppHeroUiTest : TelvyAppUiTest() {
                 val first = onAllNodes(hasTestTag("home_card_${videos[0].id.value}"))[0]
                 first.assertIsFocused()
                 press(Key.DirectionLeft)
-                onNode(inNavigation).assertExists()
+                item(TopLevelDestination.Home).assertIsFocused()
                 press(Key.DirectionRight)
                 first.assertIsFocused()
             }
             org.koin.core.context.stopKoin()
         }
-    }
-
-    private val inNavigation = androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.SemanticsMatcher(
-        "is a navigation item",
-    ) { node ->
-        node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }
-            ?.startsWith("nav-item-") == true
     }
 
     private companion object {

@@ -585,9 +585,9 @@ Decisions taken while implementing, within the spec; none adds public API beyond
    scrolls the hero back to offset 0 after the button's own bring-into-view.
 7. **Initial focus flag.** One saveable `initialFocusDone` for the whole Home (set when anything on Home gains
    focus), so a chip change no longer moves focus to the new feed's first card.
-8. **AC-20a.** Without navigation-restyle merged, Left from Play reaches the side menu and Right enters Home again
-   on Play or on the remembered card (tested in `TelvyAppHeroUiTest`); "Left lands on the selected item" stays with
-   navigation-restyle (§6).
+8. **AC-20a** runs against the merged navigation-restyle (#64): Left from Play lands on the selected Home item with
+   the hero's bounds unchanged, and Right enters Home on Play or on the remembered card (`TelvyAppHeroUiTest`).
+   navigation-restyle's `NavHostContainer` wraps the NavHost; for Home it gets zero padding (§3.5).
 9. **AC-15 helper.** The WCAG formula of designsystem-v2 AC-2 is test-internal to `:core:designsystem`; the hero test
    uses the same formula locally.
 10. **Low-RAM.** `rememberBackdropFollowsFocus()` (internal expect/actual in `:app:shared`): Android
