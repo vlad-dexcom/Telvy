@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // The row, its menu and dialog, and their focus helpers.
+
 package tv.telvy.feature.home
 
 import androidx.compose.foundation.layout.BoxScope
@@ -400,7 +402,7 @@ private fun RemovalDialog(prompt: RemovalPrompt, viewModel: HomeViewModel) {
     }
     // Cancel was disabled while the removal ran: focus goes back to it.
     LaunchedEffect(prompt.inProgress) { if (!prompt.inProgress) runCatching { cancel.requestFocus() } }
-    val title = brandedTitle(prompt.item.video)
+    val title = brandedTitle(prompt.item.video).ellipsized(BodyTitleChars)
     val body = if (prompt.signedIn) {
         Res.string.continue_watching_remove_account
     } else {
@@ -450,6 +452,11 @@ private fun RemovalDialog(prompt: RemovalPrompt, viewModel: HomeViewModel) {
         )
     }
 }
+
+/** At most [max] characters, the last one an ellipsis: a long title must not push the dialog's buttons away. */
+internal fun String.ellipsized(max: Int): String = if (length <= max) this else take(max - 1).trimEnd() + "…"
+
+private const val BodyTitleChars = 80
 
 /** The DeArrow title when it is there, else YouTube's (third-party §3.6.3). */
 @Composable

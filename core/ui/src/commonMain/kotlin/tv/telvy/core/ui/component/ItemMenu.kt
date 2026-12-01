@@ -3,6 +3,7 @@ package tv.telvy.core.ui.component
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -36,8 +37,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,6 +51,7 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.item_menu_more_options
 import tv.telvy.core.ui.TelvyIcon
@@ -198,12 +203,16 @@ internal object ItemMenuKeys {
     }
 }
 
+/** Lines of the menu title (a video title can be very long). */
+private const val TitleLines = 2
+
 private val EnterKeys = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)
 private val OpenKeys = setOf(Key.Menu)
 
 /**
  * The item menu (continue-watching §3.6): a [TelvySheet] with the default placement (bottom sheet on Phone, side
- * panel on TV/Desktop) titled [title], one [TelvyButton] row per action, focus on the first action. Back closes it
+ * panel on TV/Desktop) titled [title] (at most [TitleLines] lines, ellipsized; the pane title is the whole [title]),
+ * one [TelvyButton] row per action, focus on the first action. Back closes it
  * (Android 16+: through `ModalStack.handleBack`, as for every modal layer). The KeyUp of the press that opened it is
  * ignored. Selecting an action closes the menu, then runs the action.
  */
@@ -213,11 +222,19 @@ public fun BoxScope.ItemMenu(title: String, actions: List<ItemMenuAction>, onDis
     val dismiss by rememberUpdatedState(onDismissRequest)
     DisposableEffect(Unit) { onDispose { ItemMenuKeys.held = null } }
     TelvySheet(
-        title = title,
+        title = null,
         defaultFocus = first,
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.onPreviewKeyEvent { ItemMenuKeys.consume(it) },
+        modifier = Modifier.onPreviewKeyEvent { ItemMenuKeys.consume(it) }.semantics { paneTitle = title },
     ) {
+        TelvyText(
+            title,
+            style = TelvyTheme.typography.titleLarge,
+            color = TelvyTheme.colors.onSurface,
+            maxLines = TitleLines,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = TelvyTheme.spacing.s).semantics { heading() },
+        )
         actions.forEachIndexed { index, action ->
             TelvyButton(
                 onClick = {

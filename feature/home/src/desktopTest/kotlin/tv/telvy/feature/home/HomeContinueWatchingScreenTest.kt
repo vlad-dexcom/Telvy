@@ -36,6 +36,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import tv.telvy.core.common.AppError
@@ -421,6 +422,26 @@ class HomeContinueWatchingScreenTest {
         waitForIdle()
         assertEquals(listOf(accountA.id to item(2)), rows.removals)
         assertFalse(exists(cwTag(2)))
+    }
+
+    /** §4.3 "long titles ellipsize": the menu title keeps two lines, the dialog body a shortened title. */
+    @Test
+    fun ac20LongTitlesEllipsize() = runDesktopComposeUiTest(1920, 1080) {
+        val long = "Very long title of a video ".repeat(12).trim()
+        val titled = item(1).let { it.copy(video = it.video.copy(title = long)) }
+        rows.state.value = ContinueWatchingState.Ready(null, listOf(titled))
+        home()
+        cw(1).performSemanticsAction(SemanticsActions.OnLongClick)
+        waitForIdle()
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNode(hasText(long) and !hasAnyAncestor(hasTestTag(cwTag(1))), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().lineCount <= 2 && layouts.single().hasVisualOverflow)
+        onNode(menuEntry).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil { dialogOpen() }
+        val body = "\"${long.ellipsized(80)}\" will be removed from the watch history on this device."
+        onNode(hasText(body)).assertExists()
+        assertTrue(long.ellipsized(80).length == 80 && long.ellipsized(80).endsWith("…"))
     }
 
     // AC-21
