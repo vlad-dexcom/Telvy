@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,7 +46,7 @@ import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.component.TelvyCard
 import tv.telvy.core.designsystem.component.TelvyText
-import tv.telvy.core.designsystem.focus.FocusBleed
+import tv.telvy.core.designsystem.focus.containerFocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
@@ -63,9 +65,10 @@ private const val RestoreFrames = 10
 private val ShowAllIconSize = 48.dp
 
 /**
- * Titled horizontal LazyRow wrapped in dpadFocusGroup(restoreFocus = true), with `focusBleed` on its main axis
- * (designsystem-v2 §3.7). Card width = LocalAdaptiveInfo.minCardWidth; items spaced by LocalAdaptiveInfo.gutter
- * (cards-and-rows-restyle §3.3 R1). The header is a [SectionHeader] with [onShowAll] (phone/desktop); on TV a non-null
+ * Titled horizontal LazyRow wrapped in dpadFocusGroup(restoreFocus = true), with `focusBleed` of
+ * `containerFocusBleed` on both axes (designsystem-v2 §3.7, §3.7.1: the TV card glow is not cut by the row).
+ * Card width = LocalAdaptiveInfo.minCardWidth; items spaced by LocalAdaptiveInfo.gutter (cards-and-rows-restyle
+ * §3.3 R1). The header is a [SectionHeader] with [onShowAll] (phone/desktop); on TV a non-null
  * [onShowAll] adds a trailing "All" tile instead (R2).
  * Calls [onLoadMore] when the last 3 items become visible and [state] can load more. While loading it shows
  * [skeleton] cards (§3.4 S3), on error a card-sized inline error item with Retry (S5). Its LazyListState and last
@@ -97,13 +100,16 @@ public fun <T> ContentRow(
     LoadMoreEffect(state, onLoadMore) { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     Column(modifier) {
         SectionHeader(title = title, onShowAll = onShowAll)
-        // focusBleed + matching contentPadding: edge cards show their whole focus ring, positions unchanged.
+        Spacer(Modifier.height(sectionHeaderGlowGap()))
+        // focusBleed + matching contentPadding on both axes: edge cards show their whole focus ring and glow (also
+        // above/below, past the cross-axis clip of the scroller), positions unchanged.
+        val bleed = containerFocusBleed
         LazyRow(
             state = listState,
-            contentPadding = PaddingValues(horizontal = FocusBleed),
+            contentPadding = PaddingValues(bleed),
             horizontalArrangement = Arrangement.spacedBy(info.gutter),
             modifier = Modifier.fillMaxWidth()
-                .focusBleed(horizontal = true)
+                .focusBleed(horizontal = true, vertical = true, bleed = bleed)
                 .focusMemory(memory)
                 .dpadFocusGroup(restoreFocus = true),
         ) {
@@ -143,7 +149,8 @@ public fun <T> ContentRow(
 
 /**
  * Vertical LazyVerticalGrid with columns = LocalAdaptiveInfo.gridColumns(width), both axes spaced by
- * LocalAdaptiveInfo.gutter (R1); same paging/error/focus rules; loading shows [skeleton] cells (§3.4 S4).
+ * LocalAdaptiveInfo.gutter (R1) and `focusBleed` of `containerFocusBleed` on both axes (designsystem-v2 §3.7.1);
+ * same paging/error/focus rules; loading shows [skeleton] cells (§3.4 S4).
  */
 @Suppress("LongParameterList", "LongMethod") // Signature fixed by the spec (cards-and-rows-restyle §3.3).
 @Composable
@@ -165,13 +172,16 @@ public fun <T> ContentGrid(
     BoxWithConstraints(modifier) {
         val columns = info.gridColumns(maxWidth)
         val cellWidth = (maxWidth - info.gutter * (columns - 1)) / columns
+        val bleed = containerFocusBleed
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
-            contentPadding = PaddingValues(vertical = FocusBleed),
+            contentPadding = PaddingValues(bleed),
             horizontalArrangement = Arrangement.spacedBy(info.gutter),
             verticalArrangement = Arrangement.spacedBy(info.gutter),
-            modifier = Modifier.focusBleed(vertical = true).focusMemory(memory).dpadFocusGroup(restoreFocus = true),
+            modifier = Modifier.focusBleed(horizontal = true, vertical = true, bleed = bleed)
+                .focusMemory(memory)
+                .dpadFocusGroup(restoreFocus = true),
         ) {
             if (header != null) {
                 item(key = HeaderKey, span = { GridItemSpan(maxLineSpan) }, contentType = HeaderKey) { header() }

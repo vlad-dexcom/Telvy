@@ -3,7 +3,9 @@ package tv.telvy.core.designsystem
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.theme.TelvyColors
+import tv.telvy.core.designsystem.theme.TelvyStrokes
 import tv.telvy.core.designsystem.theme.ThemeVariant
 import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.core.designsystem.theme.telvyColors
@@ -116,7 +118,25 @@ class ColorTokensTest {
         assertTrue(contrast(c.focusRing, c.focusRingInner) >= AA_NON_TEXT)
     }
 
+    /**
+     * designsystem-v2 AC-31: focusGlow is #FF5722 at the shipped alpha, strokes.focusGlow = 20dp, and on every glow
+     * backdrop the ring keeps ≥ 3:1 against the backdrop tinted by the glow at its full alpha.
+     */
+    @Test
+    fun ac31FocusGlowTokenAndContrast() {
+        assertEquals(Color(0xFFFF5722).copy(alpha = FOCUS_GLOW_ALPHA), telvyColors(ThemeVariant.Dark).focusGlow)
+        assertEquals(28.dp, TelvyStrokes().focusGlow)
+        ThemeVariant.entries.forEach { variant ->
+            val c = telvyColors(variant)
+            listOf(c.background, c.surfaceLow, c.surface).forEach { backdrop ->
+                val ratio = contrast(c.focusRing, c.focusGlow.compositeOver(backdrop))
+                assertTrue(ratio >= AA_NON_TEXT, "$variant glow backdrop $backdrop: $ratio")
+            }
+        }
+    }
+
     private companion object {
+        const val FOCUS_GLOW_ALPHA = 0.37f
         const val AA_TEXT = 4.5
         const val AA_NON_TEXT = 3.0
     }

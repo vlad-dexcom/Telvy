@@ -35,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -126,10 +127,12 @@ class RowsRestyleTest {
      * cards-and-rows-restyle AC-12: on TV Up/Down between rows move card-to-card (never to a header); Right from the
      * last item focuses the "All" tile (SkeletonCard bounds, description "All, <title>"); Enter calls onShowAll once.
      */
+    // Window sized to fit both rows and the size reference without scrolling: TV rows are 40dp taller since
+    // designsystem-v2 PR-D3 (cards-and-rows-restyle R4a), and at 900dp focusing row 2 scrolled the reference off.
     @Test
-    fun ac12TvShowAllTile() = runComposeUiTest {
+    fun ac12TvShowAllTile() = runDesktopComposeUiTest(1400, 1100) {
         var showAll = 0
-        screen(DeviceType.Tv, 1400.dp, 900.dp) {
+        screen(DeviceType.Tv, 1400.dp, 1100.dp) {
             LazyColumn {
                 items(2) { row ->
                     ContentRow(

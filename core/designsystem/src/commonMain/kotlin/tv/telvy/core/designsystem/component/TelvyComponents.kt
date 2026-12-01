@@ -126,7 +126,8 @@ public fun TelvyButton(
 
 /**
  * Focusable, clickable card; exposes `Role.Button` to accessibility. `medium` shape on tonal elevation `Level1`
- * (`surface` + `outline` hairline); hover/press overlays and the focus ring as for [TelvyButton].
+ * (`surface` + `outline` hairline); hover/press overlays and the focus ring as for [TelvyButton], plus the focus
+ * glow on TV in Remote mode (designsystem-v2 §3.7.1; hosting containers use `containerFocusBleed`).
  */
 @Composable
 public fun TelvyCard(
@@ -139,7 +140,7 @@ public fun TelvyCard(
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Column(
             modifier = modifier
-                .focusHighlight(shape)
+                .focusHighlight(shape, glow = true)
                 .clip(shape)
                 .telvyElevation(ElevationLevel.Level1, shape)
                 .clickable(

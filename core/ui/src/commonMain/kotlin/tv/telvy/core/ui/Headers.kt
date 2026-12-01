@@ -76,6 +76,18 @@ internal fun sectionHeaderHeight(): Dp {
     }
 }
 
+/**
+ * TV only (designsystem-v2 §3.7.1): the space between the bottom of the header's title line and the cards below is
+ * [HeaderGlowClearance], so a focused card's glow (up to `FocusGlowBleed` above the card) stays clear of the title.
+ * The header keeps its fixed R4 height; this is the extra space below it (0 on phone/desktop, no glow there).
+ */
+@Composable
+internal fun sectionHeaderGlowGap(): Dp =
+    if (LocalAdaptiveInfo.current.deviceType == DeviceType.Tv) HeaderGlowClearance - TelvyTheme.spacing.s else 0.dp
+
+/** Title line-box bottom to card top on TV: `FocusGlowBleed` (35dp) + ≥ 8dp to the text (R4a). */
+internal val HeaderGlowClearance = 48.dp
+
 @Composable
 private fun ShowAllAction(onClick: () -> Unit) {
     val colors = TelvyTheme.colors

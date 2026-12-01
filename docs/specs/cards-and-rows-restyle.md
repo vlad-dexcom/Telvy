@@ -174,6 +174,10 @@ Rules (normative):
   items. With `onShowAll == null` the header has no focusable element on any device (v1 parity).
 - **R4 Header height** is fixed per device type (one `titleLarge` line + `spacing.s` top and bottom, and at least the
   "All" action height when present), so adding or removing "All" never moves the row's items.
+- **R4a Header-to-cards gap on TV** (*amended by designsystem-v2 PR-D3, user 2026-12-01*: the focus glow crowded the
+  title). On TV, `ContentRow` and `SkeletonRow` add a 40dp spacer (`spacing.xl` + `spacing.s`) below the header, so
+  the bottom of the title's line box is 48dp above the cards (46dp to the measured text box): `FocusGlowBleed` (35dp)
+  plus at least 8dp. A focused card's glow therefore never reaches the title (designsystem-v2 AC-37). Phone and desktop have no glow and keep the R4 layout unchanged.
 
 ### 3.4 Skeletons
 
