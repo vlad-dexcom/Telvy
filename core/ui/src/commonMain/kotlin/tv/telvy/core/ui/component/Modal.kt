@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -159,8 +160,10 @@ internal fun ModalLayer(
     // Back keys whose KeyDown came after the guard: the matching KeyUp dismisses once (a held Back acts once).
     val backDown = remember { mutableSetOf<Key>() }
     // Focus on appearing and whenever this layer becomes the top again (a layer above it closed).
-    val top = stack.isTop(layer)
-    LaunchedEffect(defaultFocus, top) { if (top) runCatching { defaultFocus.requestFocus() } }
+    // Read in the effect (after this layer registered), so the first request is not delayed by a frame.
+    LaunchedEffect(defaultFocus) {
+        snapshotFlow { stack.isTop(layer) }.collect { top -> if (top) runCatching { defaultFocus.requestFocus() } }
+    }
     val motion = TelvyTheme.motion
     val alpha = remember { Animatable(if (motion.reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
