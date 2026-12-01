@@ -132,7 +132,10 @@ class ErrorMappingTest {
     }
 }
 
-/** AC-20 decoder row: the VP9 decoder fails in ShadowMediaCodec when it is configured (decoder init). */
+/**
+ * AC-20 decoder row: every video decoder fails in ShadowMediaCodec when it is configured (decoder init), so decoder
+ * recovery (spec §3.1) has nothing left to fall back to.
+ */
 @RunWith(AndroidJUnit4::class)
 class DecoderErrorMappingTest {
     @get:Rule
@@ -147,10 +150,9 @@ class DecoderErrorMappingTest {
                 error("configure failed")
             }
         }
-        ShadowMediaCodec.addDecoder(
-            ShadowMediaCodecConfig.CODEC_INFO_VP9.codecName,
-            ShadowMediaCodec.CodecConfig(BUFFER_SIZE, BUFFER_SIZE, failing),
-        )
+        listOf(ShadowMediaCodecConfig.CODEC_INFO_VP9, ShadowMediaCodecConfig.CODEC_INFO_AVC).forEach {
+            ShadowMediaCodec.addDecoder(it.codecName, ShadowMediaCodec.CodecConfig(BUFFER_SIZE, BUFFER_SIZE, failing))
+        }
         val controller = h.newController()
         val prefs = PlaybackPreferences(allowSoftwareDecoding = true, codec = CodecPreference.Prefer(VideoCodec.VP9))
         controller.load(Media3Fixtures.item(), prefs, playWhenReady = false)

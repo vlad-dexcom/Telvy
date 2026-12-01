@@ -118,6 +118,7 @@ public class Media3PlayerController internal constructor(
     /** Kind of the initialized video decoder, classified once per decoder initialization. */
     private var videoDecoderKind: DecoderKind = DecoderKind.Unknown
     private var released = false
+    private val recovery = DecoderRecovery()
     private val sessions = mutableListOf<AutoCloseable>()
     private val releaseListeners = mutableListOf<() -> Unit>()
 
@@ -175,6 +176,7 @@ public class Media3PlayerController internal constructor(
         readyOnce = false
         endedEmitted = false
         videoDecoderKind = DecoderKind.Unknown
+        recovery.reset()
         // StreamInfo.duration (youtube-newpipe) is the MPD duration; only without it is the audio index probed.
         mpdDuration = item.streams.duration?.takeIf { it.isPositive() && it.isFinite() }
         durationProbed = mpdDuration != null
@@ -345,7 +347,7 @@ public class Media3PlayerController internal constructor(
         val item = checkNotNull(item)
         val prefs = checkNotNull(preferences)
         cancelProbe()
-        when (val result = StreamSelector.select(item, prefs, decoders)) {
+        when (val result = StreamSelector.select(item, prefs, recovery.decoders(decoders))) {
             is SelectionResult.Success -> {
                 val selection = result.selection
                 this.selection = selection
@@ -408,6 +410,27 @@ public class Media3PlayerController internal constructor(
         publish()
     }
 
+    /**
+     * Spec §3.1 "Decoder recovery": a failed video decoder is retried once per codec at the current position, then
+     * the codec is excluded and the selection runs again. False (→ [PlayerError.Decoder]) when nothing is left.
+     */
+    private fun recoverFromDecoderFailure(error: PlaybackException): Boolean {
+        val item = item.takeIf { error.isVideoDecoderFailure() }
+        val prefs = preferences
+        val codec = selection?.codec
+        if (item == null || prefs == null || codec == null) return false
+        val action = recovery.onFailure(codec)
+        val playable = action == DecoderRecovery.Action.Retry ||
+            action == DecoderRecovery.Action.Exclude &&
+            StreamSelector.select(item, prefs, recovery.decoders(decoders)) is SelectionResult.Success
+        if (playable) {
+            Log.w(TAG, "Video decoder failed (${error.errorCodeName}, $codec): $action")
+            prepare(positionNow())
+            publish()
+        }
+        return playable
+    }
+
     private fun mediaItem(item: PlaybackItem): MediaItem = MediaItem.Builder()
         .setMediaId(item.videoId.value)
         .setMediaMetadata(
@@ -426,6 +449,7 @@ public class Media3PlayerController internal constructor(
         preferences = null
         selection = null
         error = null
+        recovery.reset()
         streamHosts = emptySet()
         readyOnce = false
         videoDecoderKind = DecoderKind.Unknown
@@ -531,6 +555,7 @@ public class Media3PlayerController internal constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             if (released || item == null) return
+            if (recoverFromDecoderFailure(error)) return
             this@Media3PlayerController.error = error.toPlayerError(streamHosts)
         }
 
@@ -576,6 +601,7 @@ public class Media3PlayerController internal constructor(
     }
 
     private companion object {
+        const val TAG = "Media3Player"
         const val EVENT_BUFFER = 64
         const val PROGRESS_INTERVAL_MS = 250L
         const val MIN_SPEED = 0.25f

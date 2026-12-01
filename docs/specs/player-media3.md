@@ -133,6 +133,13 @@ Behaviour (normative):
 
   `detail` is built only from `PlaybackException.errorCodeName`, the HTTP status code and the request host — never
   from exception messages, `DataSpec`s or URIs.
+- **Decoder recovery** (`DecoderRecovery`): a video-renderer error with `ERROR_CODE_DECODER_INIT_FAILED` or
+  `ERROR_CODE_DECODING_FAILED` on a non-live item is not surfaced at once. The first failure of the selected codec
+  re-prepares the same selection at the current position (some TV SoCs restart a crashed codec process, e.g. the
+  MediaTek Codec2 HAL dying while another app holds the hardware encoder). A second failure of that codec excludes
+  it: `StreamSelector` runs again with that codec reported `Unsupported`, and playback resumes at the position with
+  another codec. When no codec is left the error maps to `Decoder` as in the table. The budget is per `load()`;
+  re-selections keep it. Audio decoder errors are not recovered.
 
 ### 3.2 Video surface
 
@@ -398,6 +405,10 @@ results stated in the implementation PR.
   extensions, `media3-ui` or `media3-cast` (and the source scan of AC-8/AC-19 runs in the same task).
 - AC-27 `videoLayoutSize` (Unit): 16:9 video in a 4:3 container → `Fit` letterboxed to full width, `Fill` = container,
   `Zoom` covers the container (full height, cropped width); a 0×0 video size returns the container.
+- AC-30 Decoder recovery (§3.1, `DecoderRecoveryTest`, Robolectric `ShadowMediaCodec`): a VP9 decoder whose
+  `configure` fails once plays VP9 at the start position with no error; one that always fails ends `Ready` on H.264
+  at the start position with VP9 gone from `tracks.codecs`; the next `load()` tries VP9 again. With every video
+  decoder failing, AC-20's decoder row still reports `Decoder`.
 - AC-28 `./gradlew prePr` passes with dependency verification metadata updated for every new artifact, including the
   Robolectric `android-all-instrumented` jar resolved through Gradle (§6.1).
 
