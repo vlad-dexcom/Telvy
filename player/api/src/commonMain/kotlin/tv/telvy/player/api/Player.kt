@@ -86,6 +86,14 @@ public data class PlayerState(
 ) {
     val isPlaying: Boolean get() = status == PlaybackStatus.Ready && playWhenReady
 
+    /**
+     * Whether the engine keeps the display awake (no screensaver/sleep): playback is intended and not stalled by an
+     * end or error, i.e. playing, loading or buffering. Paused, ended, failed and idle players let the device sleep.
+     */
+    val keepsScreenOn: Boolean
+        get() = playWhenReady &&
+            status in setOf(PlaybackStatus.Loading, PlaybackStatus.Buffering, PlaybackStatus.Ready)
+
     public companion object {
         /** Idle, nothing loaded, speed 1, volume 1. */
         public val Initial: PlayerState = PlayerState(

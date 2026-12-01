@@ -254,6 +254,8 @@ public data class PlayerState(
     val error: PlayerError?,
 ) {
     val isPlaying: Boolean get() = status == PlaybackStatus.Ready && playWhenReady
+    /** playWhenReady && status in {Loading, Buffering, Ready}: the engine keeps the display awake (no screensaver). */
+    val keepsScreenOn: Boolean
     public companion object { public val Initial: PlayerState }   // Idle, nothing loaded, speed 1, volume 1
 }                                                                 // contains no URLs by construction
 

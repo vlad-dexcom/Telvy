@@ -155,6 +155,12 @@ internal fun videoLayoutSize(video: IntSize, container: IntSize, scaleMode: Scal
 `clearVideoSurfaceView` on detach. `Fit` letterboxes, `Fill` stretches to the container, `Zoom` scales to cover and
 crops (clipped).
 
+Screen wake: the controller sets the attached `SurfaceView`'s `keepScreenOn` to `PlayerState.keepsScreenOn` on every
+state publish, so the window holds `FLAG_KEEP_SCREEN_ON` while playing, loading or buffering with play intent (also in
+PiP and on phones) and lets the device sleep/start the screensaver when paused, ended, failed or idle. A replaced,
+detached or released view is reset to `false`. No `setWakeMode` (CPU/Wi-Fi locks are for background playback, which
+is out of scope; they do not stop the screensaver).
+
 ### 3.3 Decoder capabilities and the TV renderer guard
 
 ```kotlin
@@ -410,6 +416,9 @@ results stated in the implementation PR.
   at the start position with VP9 gone from `tracks.codecs`; the next `load()` tries VP9 again. A live item whose video
   decoder fails reports `Decoder` with no retry and no re-selection, even when its selection names a codec. With every
   video decoder failing, AC-20's decoder row still reports `Decoder`.
+- AC-31 Keep screen on (§3.2, `KeepScreenOnTest`, Robolectric): the attached `SurfaceView` has `keepScreenOn` while
+  loading and playing with play intent, not after `pause()`, again after `play()`, not after `stop()`/`release()`; a
+  replaced or detached view is reset and no longer updated.
 - AC-28 `./gradlew prePr` passes with dependency verification metadata updated for every new artifact, including the
   Robolectric `android-all-instrumented` jar resolved through Gradle (§6.1).
 
