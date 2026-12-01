@@ -165,7 +165,7 @@ internal fun TelvyAppContent(
                     FallbackFocus(destination, deviceType) {
                         AppChrome(modifier, deviceType, navController, contentFocus, navHost, accounts)
                         accounts?.let {
-                            AccountSwitcherLayers(it, deviceType, chromeShown = destination == null || topLevel != null)
+                            AccountSwitcherLayers(it, chromeShown = destination == null || topLevel != null)
                         }
                         // Inside FallbackFocus: a focused remote prompt counts as app focus (no fallback steal).
                         overlay()

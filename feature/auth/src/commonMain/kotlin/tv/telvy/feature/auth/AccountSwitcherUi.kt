@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,7 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -39,7 +37,6 @@ import tv.telvy.core.resources.account_switcher_loading
 import tv.telvy.core.resources.account_switcher_manage
 import tv.telvy.core.resources.account_switcher_switch_failed
 import tv.telvy.core.resources.account_switcher_title
-import tv.telvy.core.resources.settings_accounts_active
 import tv.telvy.core.resources.settings_accounts_add
 import tv.telvy.core.resources.settings_accounts_google_account
 import tv.telvy.core.resources.settings_accounts_guest
@@ -156,14 +153,13 @@ private fun PickerRows(
                     ?: stringResource(Res.string.settings_accounts_google_account),
                 selected = row.active,
                 onClick = { act { viewModel.select(row.id) } },
-                description = row.email,
+                // "Sign in again" on its own line: a trailing tag would squeeze the e-mail.
+                description = listOfNotNull(
+                    row.email,
+                    stringResource(Res.string.settings_accounts_sign_in_again).takeIf { row.reauthRequired },
+                ).joinToString("\n").ifEmpty { null },
                 leading = { AccountAvatar(row.avatarUrl, avatarSize) },
-                trailing = {
-                    when {
-                        row.active -> ActiveTag()
-                        row.reauthRequired -> Tag(stringResource(Res.string.settings_accounts_sign_in_again))
-                    }
-                },
+                trailing = { if (row.active) ActiveMark() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(AccountSwitcherTags.row(index))
@@ -176,7 +172,7 @@ private fun PickerRows(
             onClick = { act { viewModel.selectGuest() } },
             description = stringResource(Res.string.settings_accounts_guest_desc),
             leading = { AccountAvatar(null, avatarSize) },
-            trailing = { if (state.guestActive) ActiveTag() },
+            trailing = { if (state.guestActive) ActiveMark() },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(AccountSwitcherTags.GUEST)
@@ -208,22 +204,10 @@ private fun PickerActions(state: AccountPickerState, viewModel: AccountSwitcherV
     )
 }
 
+/** The active row's check (the radio and `selected` semantics already state it; no text, so e-mails keep the width). */
 @Composable
-private fun ActiveTag() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Tag(stringResource(Res.string.settings_accounts_active))
-        TelvyIcon(TelvyIcon.Check, contentDescription = null, tint = TelvyTheme.colors.primary)
-    }
-}
-
-@Composable
-private fun Tag(text: String) {
-    TelvyText(
-        text,
-        style = TelvyTheme.typography.labelLarge,
-        color = TelvyTheme.colors.onSurfaceVariant,
-        modifier = Modifier.padding(end = TelvyTheme.spacing.xs),
-    )
+private fun ActiveMark() {
+    TelvyIcon(TelvyIcon.Check, contentDescription = null, tint = TelvyTheme.colors.primary)
 }
 
 /**

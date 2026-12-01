@@ -85,11 +85,13 @@ The **account picker** (`TelvySheet`, side panel):
 
 ```
 Accounts
- (●) [avatar] Anna                   Active
+ (●) [avatar] Anna                   ✓
               anna@example.com
  ( ) [avatar] Boris
               boris@example.com
- ( ) [avatar] Google account         Sign in again   ← ReauthRequired
+ ( ) [avatar] Google account                         ← ReauthRequired
+              carol@example.com
+              Sign in again
  ( ) [icon]   Guest
  ───────────────
  [+] Add account
@@ -224,9 +226,11 @@ Row anatomy: account and Guest rows are `TelvyRadioRow`s (screens-restyle §3.2:
 §3.4:
 
 - radio (selected = active), then `AccountAvatar` (40 dp, TV 48 dp);
-- headline: the name, or "Google account" when it is blank; supporting line: the e-mail (§7 decision 3);
-- trailing (the additive `TelvyRadioRow` `trailing` slot, §3.4): "Active" + `TelvyIcon.Check` on the active row,
-  "Sign in again" on a `ReauthRequired` row;
+- headline: the name, or "Google account" when it is blank; supporting line: the e-mail (§7 decision 3), plus a
+  second line "Sign in again" on a `ReauthRequired` row;
+- trailing (the additive `TelvyRadioRow` `trailing` slot, §3.4): `TelvyIcon.Check` in `primary` on the active row
+  (no "Active" text: the side panel is narrow and a text tag squeezed the e-mail; the radio and `selected` semantics
+  already state it);
 - the Guest row comes **after** the accounts (§7 decision 8): `AccountCircle` icon, headline "Guest",
   supporting line `settings_accounts_guest_desc`;
 - below a divider, two `TelvyActionRow`s: **Add account** (`PersonAdd` icon; disabled with the storage or limit
@@ -271,8 +275,8 @@ internal const val NavigationAccountTestTag: String = "nav-account"
   activity or window, not per NavHost entry). Only on TV and Desktop does it pass `entry` to `TopLevelNavigation` and
   host the following in the root `Box` above the chrome:
   - `AccountSwitcherSheet`, while `pickerOpen` (a `rememberSaveable` boolean) is true;
-  - `AccountSwitchNotice`, at the top start of the content area: on TV after the 72 dp drawer column, inside the
-    overscan `contentPadding`; on Desktop at the content's top end.
+  - `AccountSwitchNotice`, at the content's top end, inside the TV overscan `contentPadding`. After a cycle switch
+    focus stays on the entry, so the TV drawer is expanded (240 dp); a notice at the top start would cover it.
 
   The notice does not register in the `ModalStack`, never takes focus and does not block keys or pointer input
   outside its bounds. It is not shown over the player (no chrome there).
@@ -467,7 +471,7 @@ as Compose resources require.
   - It is gone after 3 s.
   - It is not focusable and does not register in the `ModalStack`: focus stays on `nav-account`, and the next OK
     press still reaches the entry.
-  - On TV it does not overlap the 72 dp drawer column.
+  - On TV it does not overlap the drawer, even while the drawer is expanded (focus on the entry).
 
 **Picker (`:app:shared` / `:feature:auth` desktopTest)**
 

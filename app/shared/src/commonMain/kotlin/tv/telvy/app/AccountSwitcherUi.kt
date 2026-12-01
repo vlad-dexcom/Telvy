@@ -1,7 +1,7 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -23,7 +23,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.SignInRoute
@@ -119,27 +118,25 @@ internal fun AccountSwitcherUi.onEntryMenu(modals: ModalStack) {
 
 /**
  * The picker (while open) and the switch notice above the chrome (account-switcher §3.2). The notice is drawn only
- * with the chrome: on TV at the content's top start after the drawer column, on Desktop at the content's top end; it
- * never takes focus and is not a modal layer.
+ * with the chrome, at the content's top end; it never takes focus and is not a modal layer.
  */
 @Composable
-internal fun BoxScope.AccountSwitcherLayers(ui: AccountSwitcherUi, deviceType: DeviceType, chromeShown: Boolean) {
+internal fun BoxScope.AccountSwitcherLayers(ui: AccountSwitcherUi, chromeShown: Boolean) {
     val notice by ui.viewModel.notice.collectAsState()
     if (chromeShown) {
+        // Top end of the content (inside the TV overscan): clear of the drawer, collapsed or expanded.
         val padding = LocalAdaptiveInfo.current.contentPadding
         val spacing = TelvyTheme.spacing
-        val modifier = if (deviceType == DeviceType.Tv) {
+        AccountSwitchNotice(
+            notice,
             Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopEnd)
                 .padding(
-                    start = padding.calculateStartPadding(LocalLayoutDirection.current) + DrawerCollapsedWidth +
-                        spacing.m,
                     top = padding.calculateTopPadding() + spacing.m,
+                    end = padding.calculateEndPadding(LocalLayoutDirection.current) + spacing.m,
                 )
-        } else {
-            Modifier.align(Alignment.TopEnd).padding(top = spacing.m, end = spacing.m)
-        }
-        AccountSwitchNotice(notice, modifier.widthIn(max = NoticeMaxWidth))
+                .widthIn(max = NoticeMaxWidth),
+        )
     }
     if (ui.pickerOpen) AccountSwitcherSheet(ui.viewModel, onDismissRequest = { ui.close(restore = true) })
 }

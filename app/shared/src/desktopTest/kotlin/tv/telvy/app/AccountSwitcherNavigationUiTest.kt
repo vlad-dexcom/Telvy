@@ -387,7 +387,8 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
         assertNoText("boris@example.com")
         val liveRegion = notice.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
         assertEquals(LiveRegionMode.Polite, liveRegion)
-        assertTrue(notice.bounds().left >= 72.dp, "clear of the drawer column")
+        // Focus stays on the entry, so the drawer is expanded (240 dp): the notice stays clear of it.
+        assertTrue(notice.bounds().left >= panel().bounds().right, "clear of the expanded drawer")
         entry().assertIsFocused()
 
         // The next OK still reaches the entry.
@@ -512,6 +513,7 @@ internal class AccountSwitcherNavigationUiTest : NavigationRestyleUiTest() {
 
     private fun ComposeUiTest.signInShown() = runOnIdle { nav.currentDestination?.hasRoute<SignInRoute>() == true }
 
+    @Suppress("InjectDispatcher") // The test double that keeps the switcher on the caller's thread.
     private object SameThreadDispatchers : DispatcherProvider {
         override val main: CoroutineDispatcher get() = Dispatchers.Unconfined
         override val io: CoroutineDispatcher get() = Dispatchers.Unconfined

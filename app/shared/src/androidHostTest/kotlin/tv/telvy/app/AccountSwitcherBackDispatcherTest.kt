@@ -69,6 +69,7 @@ class AccountSwitcherBackDispatcherTest {
         override suspend fun signOut(accountId: String): AppResult<Unit> = AppResult.Success(Unit)
     }
 
+    @Suppress("InjectDispatcher") // The test double that keeps the switcher on the main looper.
     private val sameThread = object : DispatcherProvider {
         override val main: CoroutineDispatcher get() = Dispatchers.Unconfined
         override val io: CoroutineDispatcher get() = Dispatchers.Unconfined
