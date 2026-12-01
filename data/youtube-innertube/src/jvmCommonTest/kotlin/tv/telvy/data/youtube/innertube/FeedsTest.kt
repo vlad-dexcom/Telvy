@@ -19,6 +19,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions") // one test per feed AC or case
 class FeedsTest {
     private val FeedEntry.video get() = assertIs<ContentItem.VideoItem>(item).video
 
