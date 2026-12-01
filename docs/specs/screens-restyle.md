@@ -329,7 +329,7 @@ New (exactly four): `Warning`, `ContentCopy`, `SystemUpdate`, `Refresh` — Mate
 
 Reused, not redefined: `Play` (Material `play_arrow`), `History`, `Close`, `Search`, `Mic` (on main);
 `ChevronRight`, `Info`, `Error`, `Login`, `WifiOff` (cards-and-rows-restyle #57); `Check` (player-overlay-restyle
-#58; its implementation PR adds the entry — S1 does not need it, S3's Copy code does).
+#58; added by its implementation PR #65, together with `ArrowBack`).
 
 ### 3.5 Settings (`:feature:settings`, S1)
 

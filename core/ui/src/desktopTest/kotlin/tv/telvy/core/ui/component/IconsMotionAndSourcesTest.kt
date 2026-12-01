@@ -38,19 +38,19 @@ import kotlin.test.assertTrue
 /** screens-restyle AC-16 (icons), AC-60 (no Color.Black/White), AC-62 (motion) for the S1 components. */
 @OptIn(ExperimentalTestApi::class)
 class IconsMotionAndSourcesTest {
-    /** AC-16: exactly the four new icons relative to main + #57 entries; each renders a non-empty vector. */
+    /** AC-16: exactly the four new icons relative to main + the #57/#58 entries; each renders a non-empty vector. */
     @Test
     fun ac16Icons() = runComposeUiTest {
         val before = listOf(
             "Play", "Pause", "Replay10", "Forward10", "SkipNext", "Settings", "Subtitles", "AudioTrack", "Speed",
             "Quality", "Fullscreen", "FullscreenExit", "PictureInPicture", "Search", "History", "Close", "Clear", "Mic",
             "ChevronRight", "PlaylistPlay", "Info", "Error", "WifiOff", "Login", "Home", "Library", "HomeFilled",
-            "SearchFilled", "LibraryFilled", "SettingsFilled",
+            "SearchFilled", "LibraryFilled", "SettingsFilled", "Check", "ArrowBack",
         )
         val added = listOf("Warning", "ContentCopy", "SystemUpdate", "Refresh")
         assertEquals(before + added, TelvyIcon.entries.map { it.name })
-        // Reused by the restyled screens, not redefined (Check arrives with player-overlay-restyle's impl, #58).
-        listOf("Play", "History", "Close", "ChevronRight", "Info", "Error", "Login").forEach {
+        // Reused by the restyled screens, not redefined (Check: player-overlay-restyle).
+        listOf("Play", "History", "Close", "Check", "ChevronRight", "Info", "Error", "Login").forEach {
             assertTrue(it in before, it)
         }
         screen(DeviceType.Phone) {
