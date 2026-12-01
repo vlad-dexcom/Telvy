@@ -41,6 +41,10 @@ abstract class ManifestSecurityCheckTask : DefaultTask() {
     @get:Input
     abstract val releaseBuild: Property<Boolean>
 
+    /** tv-performance §5: the Baseline Profile generation build may keep a DUMP-guarded ProfileInstallReceiver. */
+    @get:Input
+    abstract val profileGenerationBuild: Property<Boolean>
+
     @get:OutputFile
     abstract val report: RegularFileProperty
 
@@ -55,7 +59,14 @@ abstract class ManifestSecurityCheckTask : DefaultTask() {
                     ),
                 )
             }
-            addAll(ManifestSecurityRules.check(mergedManifest.get().asFile.readText(), applicationId.get(), releaseBuild.get()))
+            addAll(
+                ManifestSecurityRules.check(
+                    mergedManifest.get().asFile.readText(),
+                    applicationId.get(),
+                    releaseBuild.get(),
+                    profileGenerationBuild.get(),
+                ),
+            )
         }
         val text = violations.joinToString("\n") { "[${it.rule}] ${it.message}" }
         report.get().asFile.writeText(text.ifEmpty { "OK" })

@@ -85,3 +85,5 @@ include(":tools:update-signer")
 include(":app:shared")
 include(":app:android")
 include(":app:desktop")
+// tv-performance §3.2: Baseline Profile producer for :app:android (instrumented, never part of an APK).
+include(":baselineprofile")

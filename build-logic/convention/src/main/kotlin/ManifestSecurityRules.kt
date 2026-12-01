@@ -69,6 +69,14 @@ object ManifestSecurityRules {
             "exported by media3-session for a MediaSessionService; Telvy's session is activity-scoped (features-public)",
     )
 
+    /**
+     * tv-performance §3.2/§5: the only [RemovedComponents] entry allowed back, and only in the Baseline Profile
+     * generation build (`nonMinifiedRelease`, installed by `:baselineprofile` on an emulator, never distributed):
+     * Macrobenchmark flushes ART profiles through it. It must require [PROFILE_RECEIVER_PERMISSION].
+     */
+    const val PROFILE_INSTALL_RECEIVER = "androidx.profileinstaller.ProfileInstallReceiver"
+    const val PROFILE_RECEIVER_PERMISSION = "android.permission.DUMP"
+
     const val NETWORK_SECURITY_CONFIG = "@xml/network_security_config"
 
     /**
@@ -95,7 +103,12 @@ object ManifestSecurityRules {
     private const val CATEGORY_DEFAULT = "android.intent.category.DEFAULT"
     private val COMPONENTS = listOf("activity", "activity-alias", "service", "receiver", "provider")
 
-    fun check(mergedManifestXml: String, applicationId: String, isRelease: Boolean): List<Violation> {
+    fun check(
+        mergedManifestXml: String,
+        applicationId: String,
+        isRelease: Boolean,
+        isProfileGeneration: Boolean = false,
+    ): List<Violation> {
         val manifest = parse(mergedManifestXml).documentElement
         val application = manifest.children("application").singleOrNull()
             ?: return listOf(Violation("application", "expected exactly one <application>"))
@@ -104,9 +117,9 @@ object ManifestSecurityRules {
             checkBackup(application)
             checkCleartext(application)
             checkLauncher(application)
-            checkExported(application)
+            checkExported(application, isProfileGeneration)
             checkProviders(application, applicationId)
-            checkRemoved(application)
+            checkRemoved(application, isProfileGeneration)
             checkPermissions(manifest, applicationId)
             checkFeatures(manifest)
             if (applicationId == FULL_APPLICATION_ID) checkCrashlyticsOptIn(application)
@@ -172,9 +185,10 @@ object ManifestSecurityRules {
      * The launcher activity (checked by `launcher`) and a correctly shaped [EXTERNAL_SEARCH_ACTIVITY] are the only
      * allowed exceptions; providers: `provider` rule.
      */
-    private fun MutableList<Violation>.checkExported(application: Element) {
+    private fun MutableList<Violation>.checkExported(application: Element, isProfileGeneration: Boolean) {
         application.children(*COMPONENTS.toTypedArray())
             .filter { it.tagName != "provider" && !it.isLauncherActivity() && it.isExported() }
+            .filterNot { isProfileGeneration && it.isGuardedProfileReceiver() }
             .forEach { component ->
                 when (component.isExternalSearchActivity()) {
                     true -> externalSearchActivityProblem(component)?.let {
@@ -229,8 +243,9 @@ object ManifestSecurityRules {
         else -> null
     }
 
-    private fun MutableList<Violation>.checkRemoved(application: Element) {
+    private fun MutableList<Violation>.checkRemoved(application: Element, isProfileGeneration: Boolean) {
         application.children(*COMPONENTS.toTypedArray())
+            .filterNot { isProfileGeneration && it.isGuardedProfileReceiver() }
             .mapNotNull { it.android("name") }
             .filter { it in RemovedComponents }
             .forEach { add(Violation("removed", "$it must be removed: ${RemovedComponents.getValue(it)}")) }
@@ -274,6 +289,9 @@ object ManifestSecurityRules {
         if (application.isNotFalse("debuggable")) add(Violation("release", "release is debuggable"))
         if (application.isNotFalse("testOnly")) add(Violation("release", "release is testOnly"))
     }
+
+    private fun Element.isGuardedProfileReceiver(): Boolean = tagName == "receiver" &&
+        android("name") == PROFILE_INSTALL_RECEIVER && android("permission") == PROFILE_RECEIVER_PERMISSION
 
     private fun Element.isLauncherActivity(): Boolean = tagName == "activity" && android("name") == LAUNCHER_ACTIVITY
 

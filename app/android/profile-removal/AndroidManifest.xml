@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Security §3.5 (app-shells §7 decision 3): AndroidX profileinstaller's receiver is exported by default (guarded by
+    android.permission.DUMP). Baseline profiles are still installed at startup by the profileinstaller initializer;
+    only the adb/benchmark broadcast triggers are lost. Added to every variant except the Baseline Profile generation
+    build (`nonMinifiedRelease`, tv-performance §5) by the telvy.android.application plugin. MissingClass: the class
+    comes from a transitive dependency that lint does not resolve for a removed node.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
+    </application>
+</manifest>

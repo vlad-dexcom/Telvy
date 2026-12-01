@@ -15,6 +15,8 @@ dependencies {
     implementation(libs.compose.gradle.plugin)
     implementation(libs.detekt.gradle.plugin)
     implementation(libs.kover.gradle.plugin)
+    // tv-performance §3.2: applied by telvy.android.application (consumer) and telvy.android.test (producer).
+    implementation(libs.androidx.baselineprofile.gradle.plugin)
     // crash-reporting §3.5: applied only when google-services.json exists, always resolved and verified.
     implementation(libs.google.services.gradle.plugin)
     implementation(libs.firebase.crashlytics.gradle.plugin)
@@ -39,6 +41,10 @@ gradlePlugin {
         register("androidApplication") {
             id = libs.plugins.telvy.android.application.get().pluginId
             implementationClass = "AndroidApplicationConventionPlugin"
+        }
+        register("androidTest") {
+            id = libs.plugins.telvy.android.test.get().pluginId
+            implementationClass = "AndroidTestConventionPlugin"
         }
         register("desktopApplication") {
             id = libs.plugins.telvy.desktop.application.get().pluginId

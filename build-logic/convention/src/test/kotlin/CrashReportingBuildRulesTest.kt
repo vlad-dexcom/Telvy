@@ -38,13 +38,17 @@ class CrashReportingBuildRulesTest {
         }
     }
 
-    /** AC-18: every listed foss configuration is checked; a forbidden group only in fossDebugCompileClasspath fails. */
+    /**
+     * AC-18: every listed foss configuration is checked; a forbidden group only in fossDebugCompileClasspath fails.
+     * tv-performance AC-4: the locally signed `fossBenchmarkRelease` is checked too.
+     */
     @Test
     fun ac18FossDependenciesCoverEveryConfiguration() {
         assertEquals(
             setOf(
                 "fossDebugRuntimeClasspath", "fossDebugCompileClasspath",
                 "fossReleaseRuntimeClasspath", "fossReleaseCompileClasspath",
+                "fossBenchmarkReleaseRuntimeClasspath", "fossBenchmarkReleaseCompileClasspath",
                 "fossDebugUnitTestRuntimeClasspath", "fossDebugAndroidTestRuntimeClasspath",
             ),
             FossDependencyRules.Configurations.toSet(),

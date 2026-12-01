@@ -103,10 +103,10 @@
             android:grantUriPermissions="false"
             android:multiprocess="false" />
         <!--
-            Security §3.5 (app-shells §7 decision 3): AndroidX profileinstaller's receiver is exported by default.
-            Baseline profiles are still installed at startup by the profileinstaller initializer; only the
-            adb/benchmark broadcast triggers are lost. MissingClass: the class comes from a transitive dependency
-            that lint does not resolve for a removed node.
+            Security §3.5 (app-shells §7 decision 3): AndroidX profileinstaller's exported receiver is removed from
+            every build except the Baseline Profile generation build by profile-removal/AndroidManifest.xml, added
+            per variant by the telvy.android.application plugin (tv-performance §5); a tools:node="remove" here
+            would also strip it from the generation build. checkManifestSecurity asserts its absence per variant.
         -->
         <!--
             features-public PR-C: media3-session exports this activity for Bluetooth media-button validation of a
@@ -116,10 +116,6 @@
         -->
         <activity
             android:name="androidx.media3.session.BluetoothValidationActivity"
-            tools:ignore="MissingClass"
-            tools:node="remove" />
-        <receiver
-            android:name="androidx.profileinstaller.ProfileInstallReceiver"
             tools:ignore="MissingClass"
             tools:node="remove" />
     </application>

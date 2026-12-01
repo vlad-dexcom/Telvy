@@ -27,6 +27,8 @@ object FossDependencyRules {
         "fossDebugCompileClasspath",
         "fossReleaseRuntimeClasspath",
         "fossReleaseCompileClasspath",
+        "fossBenchmarkReleaseRuntimeClasspath",
+        "fossBenchmarkReleaseCompileClasspath",
         "fossDebugUnitTestRuntimeClasspath",
         "fossDebugAndroidTestRuntimeClasspath",
     )
