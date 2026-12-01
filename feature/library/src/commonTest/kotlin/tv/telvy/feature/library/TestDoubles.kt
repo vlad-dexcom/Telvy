@@ -135,6 +135,7 @@ class FakeLocalWatchHistory(private val now: () -> Instant = { Instant.fromEpoch
     val rows = MutableStateFlow<Map<Pair<HistoryOwner, VideoId>, LocalWatchEntry>>(emptyMap())
     var reads = 0
     val writes = mutableListOf<Pair<HistoryOwner, LocalWatchEntry>>()
+    var clears = 0
 
     fun of(owner: HistoryOwner): List<LocalWatchEntry> =
         rows.value.filterKeys { it.first == owner }.values.sortedByDescending { it.updatedAt }
@@ -155,6 +156,7 @@ class FakeLocalWatchHistory(private val now: () -> Instant = { Instant.fromEpoch
     }
 
     override suspend fun clear(owner: HistoryOwner) {
+        clears++
         rows.value = rows.value.filterKeys { it.first != owner }
     }
 

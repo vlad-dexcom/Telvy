@@ -1,15 +1,15 @@
 package tv.telvy.feature.library
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,9 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import org.jetbrains.compose.resources.StringResource
@@ -29,14 +31,8 @@ import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.WindowWidthSizeClass
 import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
-import tv.telvy.core.designsystem.component.TelvyChip
-import tv.telvy.core.designsystem.component.TelvyLoading
-import tv.telvy.core.designsystem.component.TelvyMessage
 import tv.telvy.core.designsystem.component.TelvyText
-import tv.telvy.core.designsystem.focus.FocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
-import tv.telvy.core.designsystem.focus.focusBleed
-import tv.telvy.core.designsystem.focus.initialFocus
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -47,6 +43,7 @@ import tv.telvy.core.resources.action_refresh
 import tv.telvy.core.resources.library_channels
 import tv.telvy.core.resources.library_clear_confirm
 import tv.telvy.core.resources.library_clear_history
+import tv.telvy.core.resources.library_clear_history_title
 import tv.telvy.core.resources.library_clear_question
 import tv.telvy.core.resources.library_empty_history
 import tv.telvy.core.resources.library_empty_liked
@@ -72,14 +69,22 @@ import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.PlaylistCard
+import tv.telvy.core.ui.SkeletonRow
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.TelvyIconButton
+import tv.telvy.core.ui.TelvyImage
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.component.TelvyDialog
+import tv.telvy.core.ui.component.TelvyDialogActions
+import tv.telvy.core.ui.component.TelvyTabs
+import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
 
 /**
- * Library (library §3.5, §3.6): header, a row of section chips ended by Refresh, and the selected section's grid.
- * A chip selects its section on Enter/click only. Each section keeps its own grid state (scroll and focus).
+ * Library (library §3.5, §3.6, screens-restyle §3.8): header, the section tabs ended by Refresh, and the selected
+ * section's grid. A tab selects its section on Enter/click only. Each section keeps its own grid state (scroll and
+ * focus). Clearing the local history asks through a dialog.
  */
 @Suppress("LongParameterList") // Signature fixed by the spec (library §3.5).
 @Composable
@@ -93,23 +98,57 @@ public fun LibraryScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val spacing = TelvyTheme.spacing
-    Column(modifier.fillMaxSize().testTag(LibraryTags.SCREEN), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
-        Header(state, onSignIn)
-        if (state.accountLoading) {
-            TelvyLoading(Modifier.testTag(LibraryTags.LOADING))
-            return@Column
-        }
-        Chips(state.selected, onSelect = viewModel::select, onRefresh = viewModel::refresh)
-        val holder = rememberSaveableStateHolder()
-        Box(Modifier.fillMaxSize().testTag(LibraryTags.CONTENT)) {
-            val prompt = state.prompt
-            if (prompt != null) {
-                Prompt(prompt, state.selected, onSignIn)
-            } else {
-                holder.SaveableStateProvider(state.selected.name) {
-                    SectionContent(state, viewModel, Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist))
+    val focus = remember { LibraryFocus() }
+    Box(modifier.fillMaxSize().testTag(LibraryTags.SCREEN)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+            Header(state, onSignIn)
+            if (state.accountLoading) {
+                SkeletonRow(CardKind.Video, Modifier.testTag(LibraryTags.LOADING))
+                return@Column
+            }
+            Tabs(state.selected, focus, onSelect = viewModel::select, onRefresh = viewModel::refresh)
+            val holder = rememberSaveableStateHolder()
+            Box(Modifier.fillMaxSize().testTag(LibraryTags.CONTENT)) {
+                val prompt = state.prompt
+                if (prompt != null) {
+                    Prompt(prompt, state.selected, onSignIn)
+                } else {
+                    holder.SaveableStateProvider(state.selected.name) {
+                        SectionContent(state, viewModel, Callbacks(onOpenVideo, onOpenChannel, onOpenPlaylist), focus)
+                    }
                 }
             }
+        }
+        if (state.confirmingClear) ClearHistoryDialog(viewModel, onConfirm = { focus.cleared = true })
+        ClearHistoryFocusReturn(state.confirmingClear, focus)
+    }
+}
+
+/** Focus targets the clear-history dialog returns to when it closes (screens-restyle §3.8, AC-43). */
+private class LibraryFocus {
+    val clear = FocusRequester()
+    val selectedTab = FocusRequester()
+
+    /** Set when Clear was confirmed: the button is about to disappear with the history. */
+    var cleared = false
+}
+
+/**
+ * When the dialog closes, focus goes back to **Clear history**; after a confirmed clear that button goes away with
+ * the history, so focus goes to the selected History tab instead.
+ */
+@Composable
+private fun ClearHistoryFocusReturn(confirming: Boolean, focus: LibraryFocus) {
+    var wasConfirming by remember { mutableStateOf(false) }
+    LaunchedEffect(confirming) {
+        if (confirming) {
+            wasConfirming = true
+        } else if (wasConfirming) {
+            wasConfirming = false
+            withFrameNanos { }
+            val target = if (focus.cleared) focus.selectedTab else focus.clear
+            focus.cleared = false
+            runCatching { target.requestFocus() }
         }
     }
 }
@@ -137,7 +176,20 @@ private fun Header(state: LibraryUiState, onSignIn: () -> Unit) {
         val account = state.account
         when {
             state.accountLoading -> Unit
-            account != null -> TelvyText(account.displayName, style = typography.labelLarge, maxLines = 1)
+            account != null -> Row(
+                horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (account.avatar.isNotEmpty()) {
+                    TelvyImage(
+                        account.avatar,
+                        contentDescription = null,
+                        modifier = Modifier.size(TelvyTheme.spacing.xl),
+                        shape = CircleShape,
+                    )
+                }
+                TelvyText(account.displayName, style = typography.labelLarge, maxLines = 1)
+            }
             else -> TelvyButton(onClick = onSignIn, modifier = Modifier.testTag(LibraryTags.HEADER_SIGN_IN)) {
                 TelvyText(stringResource(Res.string.library_sign_in))
             }
@@ -145,47 +197,41 @@ private fun Header(state: LibraryUiState, onSignIn: () -> Unit) {
     }
 }
 
+/**
+ * Sections as [TelvyTabs] (screens-restyle §3.8) ended by the Refresh icon button. Selection on Enter/click only; the
+ * selected tab gets the initial focus once on TV/Desktop (not again after returning from a detail route, whose
+ * content restores its own focus).
+ */
 @Composable
-private fun Chips(selected: LibrarySection, onSelect: (LibrarySection) -> Unit, onRefresh: () -> Unit) {
+private fun Tabs(
+    selected: LibrarySection,
+    focus: LibraryFocus,
+    onSelect: (LibrarySection) -> Unit,
+    onRefresh: () -> Unit,
+) {
     val info = LocalAdaptiveInfo.current
-    val scrollable = info.windowSizeClass.width == WindowWidthSizeClass.Compact
     var initialFocusDone by rememberSaveable { mutableStateOf(info.deviceType == DeviceType.Phone) }
-    val requester = remember { FocusRequester() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(LibraryTags.CHIPS)
-            .then(
-                if (scrollable) {
-                    Modifier.focusBleed(horizontal = true).horizontalScroll(rememberScrollState())
-                        .padding(horizontal = FocusBleed)
-                } else {
-                    Modifier
-                },
+    TelvyTabs(
+        tabs = LibrarySection.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { stringResource(it.title) },
+        modifier = Modifier.fillMaxWidth().testTag(LibraryTags.CHIPS),
+        tabModifier = { section ->
+            Modifier.testTag(LibraryTags.chip(section))
+                .then(if (section == selected) Modifier.focusRequester(focus.selectedTab) else Modifier)
+                .onFocusChanged { if (it.isFocused) initialFocusDone = true }
+        },
+        focusSelectedOnStart = !initialFocusDone,
+        trailing = {
+            TelvyIconButton(
+                icon = TelvyIcon.Refresh,
+                contentDescription = stringResource(Res.string.action_refresh),
+                onClick = onRefresh,
+                modifier = Modifier.testTag(LibraryTags.REFRESH),
             )
-            .dpadFocusGroup(restoreFocus = true),
-        horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LibrarySection.entries.forEach { section ->
-            val isSelected = section == selected
-            TelvyChip(
-                label = stringResource(section.title),
-                selected = isSelected,
-                onClick = { onSelect(section) },
-                modifier = Modifier.testTag(LibraryTags.chip(section))
-                    .then(if (isSelected && !initialFocusDone) Modifier.initialFocus(requester) else Modifier)
-                    .onFocusChanged { if (it.isFocused) initialFocusDone = true },
-            )
-        }
-        TelvyButton(
-            onClick = onRefresh,
-            style = TelvyButtonStyle.Secondary,
-            modifier = Modifier.testTag(LibraryTags.REFRESH),
-        ) {
-            TelvyText(stringResource(Res.string.action_refresh))
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -196,22 +242,37 @@ private fun Prompt(prompt: SignInPrompt, section: LibrarySection, onSignIn: () -
         SignInPrompt.StorageUnavailable -> stringResource(Res.string.library_storage_unavailable)
     }
     val canSignIn = prompt != SignInPrompt.StorageUnavailable
-    TelvyMessage(
+    EmptyState(
         text = text,
         modifier = Modifier.testTag(LibraryTags.PROMPT),
+        icon = TelvyIcon.Login,
         actionLabel = if (canSignIn) stringResource(Res.string.library_sign_in) else null,
         onAction = if (canSignIn) onSignIn else null,
     )
 }
 
 @Composable
-private fun SectionContent(state: LibraryUiState, viewModel: LibraryViewModel, callbacks: Callbacks) {
+private fun SectionContent(
+    state: LibraryUiState,
+    viewModel: LibraryViewModel,
+    callbacks: Callbacks,
+    focus: LibraryFocus,
+) {
     val section = state.selected
     val feed = state.feeds[section] ?: PagedList.initial()
     val error = feed.error
     Column(Modifier.fillMaxSize().testTag(LibraryTags.section(section))) {
         val clearable = section == LibrarySection.History && state.historySource == HistorySource.Local
-        if (clearable && feed.items.isNotEmpty()) ClearHistory(state.confirmingClear, viewModel)
+        if (clearable && feed.items.isNotEmpty()) {
+            // A full-width group, so Down from any tab enters it (as the former in-place row did).
+            Row(Modifier.fillMaxWidth().dpadFocusGroup(restoreFocus = false)) {
+                TelvyButton(
+                    onClick = viewModel::requestClearHistory,
+                    style = TelvyButtonStyle.Secondary,
+                    modifier = Modifier.testTag(LibraryTags.CLEAR).focusRequester(focus.clear),
+                ) { TelvyText(stringResource(Res.string.library_clear_history)) }
+            }
+        }
         when {
             feed.items.isEmpty() && error != null && section != LibrarySection.Subscriptions ->
                 ErrorState(error, onRetry = viewModel::retry, modifier = Modifier.testTag(LibraryTags.ERROR))
@@ -289,32 +350,37 @@ private fun Entry(entry: FeedEntry, callbacks: Callbacks) {
     }
 }
 
+/**
+ * screens-restyle §3.8: "Clear history?" as a [TelvyDialog] over the library; **Cancel** has the default focus, the
+ * destructive **Clear** uses the error tone; Cancel and Back cancel.
+ */
 @Composable
-private fun ClearHistory(confirming: Boolean, viewModel: LibraryViewModel) {
-    val spacing = TelvyTheme.spacing
-    Row(
-        Modifier.fillMaxWidth().dpadFocusGroup(restoreFocus = false),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
+private fun ClearHistoryDialog(viewModel: LibraryViewModel, onConfirm: () -> Unit) {
+    val cancel = remember { FocusRequester() }
+    TelvyDialog(
+        title = stringResource(Res.string.library_clear_history_title),
+        defaultFocus = cancel,
+        onDismissRequest = viewModel::cancelClearHistory,
+        body = {
+            TelvyText(
+                stringResource(Res.string.library_clear_question),
+                style = TelvyTheme.typography.bodyMedium,
+                color = TelvyTheme.colors.onSurfaceVariant,
+            )
+        },
     ) {
-        if (!confirming) {
-            TelvyButton(
-                onClick = viewModel::requestClearHistory,
-                style = TelvyButtonStyle.Secondary,
-                modifier = Modifier.testTag(LibraryTags.CLEAR),
-            ) { TelvyText(stringResource(Res.string.library_clear_history)) }
-        } else {
-            TelvyText(stringResource(Res.string.library_clear_question))
-            TelvyButton(
-                onClick = viewModel::confirmClearHistory,
-                modifier = Modifier.testTag(LibraryTags.CLEAR_CONFIRM),
-            ) { TelvyText(stringResource(Res.string.library_clear_confirm)) }
-            TelvyButton(
-                onClick = viewModel::cancelClearHistory,
-                style = TelvyButtonStyle.Secondary,
-                modifier = Modifier.testTag(LibraryTags.CLEAR_CANCEL),
-            ) { TelvyText(stringResource(Res.string.action_cancel)) }
-        }
+        TelvyDialogActions(
+            dismissLabel = stringResource(Res.string.action_cancel),
+            onDismiss = viewModel::cancelClearHistory,
+            dismissModifier = Modifier.testTag(LibraryTags.CLEAR_CANCEL).focusRequester(cancel),
+            confirmLabel = stringResource(Res.string.library_clear_confirm),
+            onConfirm = {
+                onConfirm()
+                viewModel.confirmClearHistory()
+            },
+            confirmModifier = Modifier.testTag(LibraryTags.CLEAR_CONFIRM),
+            confirmTone = TelvyTone.Error,
+        )
     }
 }
 

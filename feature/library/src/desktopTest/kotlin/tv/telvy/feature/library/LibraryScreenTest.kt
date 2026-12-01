@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -50,6 +52,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -241,11 +244,15 @@ class LibraryScreenTest {
         assertEquals(1, signIns)
     }
 
-    /** AC-23 / AC-19 (UI): guest local History offers the two-step Clear history, reachable from the chips. */
+    /**
+     * AC-23 / AC-19 (UI), screens-restyle AC-43: guest local History offers Clear history, reachable from the tabs;
+     * it opens a TelvyDialog with focus on Cancel; Back and Cancel cancel and return focus to Clear history; Clear
+     * clears once.
+     */
     @Test
-    fun ac19ClearHistoryInPlace() = runComposeUiTest {
+    fun ac19ScreensRestyleAc43ClearHistoryDialog() = runComposeUiTest {
         runBlocking { local.put(HistoryOwner.Guest, localEntry(1, 300.seconds)) }
-        library(TestAuthRepository(), ScriptedYouTube(TestAuthRepository()))
+        val vm = library(TestAuthRepository(), ScriptedYouTube(TestAuthRepository()))
         waitUntil { exists(LibraryTags.videoCard(videoId(1))) }
         onNodeWithTag(LibraryTags.videoCard(videoId(1))).assert(
             SemanticsMatcher("watched") {
@@ -257,14 +264,86 @@ class LibraryScreenTest {
         press(Key.DirectionDown)
         onNodeWithTag(LibraryTags.CLEAR).assertIsFocused()
         press(Key.Enter)
-        onNodeWithTag(LibraryTags.CLEAR_CANCEL).performSemanticsAction(SemanticsActions.OnClick)
-        waitForIdle()
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Clear watch history?")).assertExists()
+        onNode(hasText("Clear the watch history on this device?")).assertExists()
+        onNodeWithTag(LibraryTags.CLEAR_CANCEL).assertIsFocused()
+        // Back cancels; focus returns to Clear history.
+        press(Key.Back)
+        assertFalse(vm.state.value.confirmingClear)
+        onNodeWithTag(LibraryTags.CLEAR_CONFIRM).assertDoesNotExist()
+        onNodeWithTag(LibraryTags.CLEAR).assertIsFocused()
+        // Cancel cancels too.
+        press(Key.Enter)
+        onNodeWithTag(LibraryTags.CLEAR_CANCEL).assertIsFocused()
+        press(Key.Enter)
+        assertFalse(vm.state.value.confirmingClear)
+        onNodeWithTag(LibraryTags.CLEAR).assertIsFocused()
         assertTrue(local.of(HistoryOwner.Guest).isNotEmpty())
-        onNodeWithTag(LibraryTags.CLEAR).performSemanticsAction(SemanticsActions.OnClick)
-        onNodeWithTag(LibraryTags.CLEAR_CONFIRM).performSemanticsAction(SemanticsActions.OnClick)
+        // Clear (after a deliberate Right) clears once.
+        press(Key.Enter)
+        press(Key.DirectionRight)
+        onNodeWithTag(LibraryTags.CLEAR_CONFIRM).assertIsFocused()
+        press(Key.Enter)
         waitUntil { exists(LibraryTags.EMPTY) }
         onNode(hasText("Nothing watched yet.")).assertExists()
         assertTrue(local.of(HistoryOwner.Guest).isEmpty())
+        assertEquals(1, local.clears)
+        onNodeWithTag(LibraryTags.CLEAR).assertDoesNotExist()
+        // The button is gone: focus goes to the selected History tab.
+        chip(LibrarySection.History).assertIsFocused()
+    }
+
+    /** screens-restyle AC-43: signed-in (account) history still has no clear action (library AC-19). */
+    @Test
+    fun screensRestyleAc43AccountHistoryHasNoClear() = runComposeUiTest {
+        val auth = signedIn()
+        val youtube = ScriptedYouTube(auth).apply { feeds["history:null"] = feedPage(1..3, "ah") }
+        library(auth, youtube)
+        chip(LibrarySection.History).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil { exists(LibraryTags.videoCard(videoId(1, "ah"))) }
+        onNodeWithTag(LibraryTags.CLEAR).assertDoesNotExist()
+    }
+
+    /**
+     * screens-restyle AC-41: sections are TelvyTabs (Role.Tab + selected); Refresh is a trailing icon button with the
+     * `action_refresh` description, reachable with Right from the last tab.
+     */
+    @Test
+    fun screensRestyleAc41SectionTabsAndRefresh() = runComposeUiTest {
+        val auth = signedIn()
+        val youtube = ScriptedYouTube(auth)
+        val vm = library(auth, youtube)
+        LibrarySection.entries.forEach { section ->
+            chip(section).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, section == vm.state.value.selected))
+        }
+        onNodeWithTag(LibraryTags.REFRESH).assert(hasContentDescription("Refresh"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        chip(LibrarySection.Subscriptions).assertIsFocused()
+        repeat(LibrarySection.entries.size - 1) { press(Key.DirectionRight) }
+        chip(LibrarySection.Liked).assertIsFocused()
+        press(Key.DirectionRight)
+        onNodeWithTag(LibraryTags.REFRESH).assertIsFocused()
+        assertEquals(LibrarySection.Subscriptions, vm.state.value.selected, "focus never selects")
+    }
+
+    /**
+     * screens-restyle AC-44: the prompt is the P1 EmptyState (sign-in icon, Sign in button) with its tag; the account
+     * loading state is a skeleton (progress semantics, no "Loading…" text) with LibraryTags.LOADING.
+     */
+    @Test
+    fun screensRestyleAc44PromptAndLoadingStates() = runComposeUiTest {
+        val auth = TestAuthRepository(loadState = AuthLoadState.Loading)
+        library(auth, ScriptedYouTube(auth))
+        onNodeWithTag(LibraryTags.LOADING).assert(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        onNode(hasText("Loading…")).assertDoesNotExist()
+        auth.finishLoading(accounts = emptyList(), active = null)
+        waitUntil { exists(LibraryTags.CHIPS) }
+        chip(LibrarySection.Subscriptions).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntil { exists(LibraryTags.PROMPT) }
+        onNode(hasText("Sign in") and hasAnyAncestor(hasTestTag(LibraryTags.PROMPT))).assertExists()
     }
 
     private fun ComposeUiTest.assertLayout(deviceType: DeviceType, width: Int, height: Int, scrollableChips: Boolean) {
@@ -273,9 +352,10 @@ class LibraryScreenTest {
         library(auth, youtube, deviceType, width, height)
         chip(LibrarySection.History).performSemanticsAction(SemanticsActions.OnClick)
         waitUntil { exists(LibraryTags.videoCard(videoId(1, "ah"))) }
-        val hasScroll = onNodeWithTag(LibraryTags.CHIPS).fetchSemanticsNode().config
-            .contains(SemanticsProperties.HorizontalScrollAxisRange)
-        assertEquals(scrollableChips, hasScroll, "$deviceType chip row scroll")
+        // screens-restyle §3.3: TelvyTabs scroll only when they overflow.
+        val range = onNodeWithTag(LibraryTags.CHIPS).fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.HorizontalScrollAxisRange)
+        assertEquals(scrollableChips, range != null && range.maxValue() > 0f, "$deviceType tab row scroll")
         val top = videoCard(videoId(1, "ah")).getBoundsInRoot().top
         val gridWidth = onNodeWithTag(
             LibraryTags.grid(LibrarySection.History)
