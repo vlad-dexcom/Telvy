@@ -138,9 +138,25 @@ password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and p
     gh release delete-asset v<v> telvy-update.json.sig --repo vlad-dexcom/Telvy --yes
     ```
 
-    Fix the problem and start again from step 5 with a **new patch version**. Never re-use a version whose manifest
-    was public: the rollback guard and installed `versionCode`s depend on it.
+    Fix the problem and release a **new patch version** from step 2 (its own `telvy.version`, notes and tag;
+    `preflight` refuses anything else). Never re-use a version whose manifest was public: the rollback guard and
+    installed `versionCode`s depend on it.
 13. **Archive.** Copy `dist/` (including the mapping) next to the key backups; delete the local `0.0.9` test builds.
+
+## Rehearsal with throw-away keys
+
+Before a release, the whole pipeline can be run without the real keys and without touching GitHub (done for 0.1.0
+on `main`, all green). In a temp directory, never in `~/Workspace/Keystores`:
+
+1. `git clone --bare` the checkout as a fake `origin` (set `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository
+   GIT_CONFIG_VALUE_0=all` if git refuses the bare repository) and clone it again as the working copy.
+2. Create a throw-away PKCS12 keystore with `keytool -genkeypair -storetype PKCS12 -alias telvy …`, and a throw-away
+   update key with `update-signer keygen` (the passphrase prompt needs a terminal; `expect` works).
+3. In the working copy, commit the throw-away public key to `UpdateTrust.PUBLIC_KEYS` and the certificate's
+   SHA-256 to `apk-signer-sha256.txt`, then push `main` and an annotated `v<v>` tag to the fake `origin` only.
+4. Run steps 5–9 with the throw-away values. `publish.sh --dry-run` only reads GitHub (`gh release view`).
+   `verify-public` must fail with 404 because nothing is published.
+5. Delete the temp directory (keys, clone and `dist/`).
 
 ## Release log
 

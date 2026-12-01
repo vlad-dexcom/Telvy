@@ -1,7 +1,7 @@
 # Telvy
 
-A YouTube client for Android TV, Android mobile and desktop (Windows, macOS, Linux), built with
-Kotlin Multiplatform and Compose Multiplatform. Licensed under [GPL-3.0](LICENSE).
+A YouTube client for Android TV, Android mobile and desktop, built with Kotlin Multiplatform and Compose
+Multiplatform. Releases ship for Android and macOS (Apple Silicon); Windows and Linux builds are not published yet. Licensed under [GPL-3.0](LICENSE).
 
 The roadmap, architecture and mandatory security requirements are in [`telvy-plan.md`](telvy-plan.md) (in Russian).
 
@@ -14,7 +14,8 @@ Releases are on [GitHub Releases](https://github.com/vlad-dexcom/Telvy/releases/
 - **Android TV and phones** (Android 9+): `telvy-<version>.apk`, one APK for both. Allow "Install unknown apps" for
   the app you open it with (browser, file manager, Downloader on a TV); Telvy then updates itself (it asks for the
   same permission once). It installs next to a `foss` build (`tv.telvy.foss`); data is not shared, so sign in again
-  and move settings with Settings › Backup (export/import).
+  and move settings with Settings › Backup (export/import). A `full` debug build (`tv.telvy`, other signature) blocks
+  the install ("App not installed"): uninstall it first, which deletes its data (one time only).
 - **macOS** (Apple Silicon only): `Telvy-<version>-arm64.dmg`, drag Telvy into Applications. The app is not
   notarized, so the first launch is blocked: click "Done", then System Settings › Privacy & Security ›
   "Open Anyway" and confirm. Updates downloaded by Telvy itself do not need this again.

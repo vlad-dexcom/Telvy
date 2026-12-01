@@ -310,6 +310,7 @@ Machine: the maintainer's Mac (arm64), JDK 21, Android SDK build-tools; emulator
 11. **End to end**: AC-15 (Android emulators) and AC-16 (macOS) against the live release; record results in the
     release PR / `docs/release.md` log.
 12. **Rollback** (any failure after step 9): delete `telvy-update.json` and `.sig` from the release first (apps fail
-    closed and keep their version), then fix and re-run from step 5 with a **new patch version** (never re-use a
-    version whose manifest was public: the rollback guard and installed `versionCode`s depend on it).
+    closed and keep their version), then fix and release a **new patch version** from step 2 (own `telvy.version`,
+    notes and tag; never re-use a version whose manifest was public: the rollback guard and installed `versionCode`s
+    depend on it).
 13. **Archive**: copy `dist/` (incl. mapping) next to the key backups; delete local test builds (`0.0.9`).

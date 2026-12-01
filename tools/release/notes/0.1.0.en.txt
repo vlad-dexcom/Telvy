@@ -1,5 +1,40 @@
-First public release of Telvy, a YouTube client for Android TV, Android phones and macOS.
+Telvy 0.1.0 - the first public release.
 
-- Android: one APK for TV and phone, with in-app updates.
-- macOS (Apple Silicon): DMG, not notarized. On first launch open it via System Settings > Privacy & Security > Open Anyway.
-- Verify downloads with SHA256SUMS.
+Telvy is a free, open-source (GPL-3.0) YouTube client for Android TV, Android phones and tablets, and macOS. It is designed for the TV remote first.
+
+What is inside
+- One app for TV, phone and Mac, with a new dark design and clear focus on TV.
+- Sign in with your YouTube account: scan the QR code or enter the code on another device. Add several accounts and switch between them from the navigation menu; you can also watch without signing in.
+- Home with your recommendations and a Continue watching row; remove videos from it in the card menu.
+- Search with suggestions and voice input (the microphone button, or the voice key on a TV remote). On Android TV, Telvy also answers the system search.
+- Library: subscriptions, history, Watch later and Liked videos. Playback resumes where you stopped, including progress saved on YouTube.
+- Channels and playlists.
+- Player: quality and speed menus, subtitles, and progressive seek: hold Left or Right to scrub faster, with preview thumbnails on long videos.
+- Control from your phone (TV and Mac): turn on Settings > Remote control, then use Cast or "Watch on TV" in the YouTube app on the same network, or link with a TV code. Every new phone has to be allowed on the screen.
+- SponsorBlock (skip or mark sponsor segments), Return YouTube Dislike and DeArrow; each one is optional, set in Settings > Privacy.
+- Encrypted settings backup (Settings > Backup) and built-in signed updates.
+
+Known limitations
+- Only the Android APK (TV and phone, Android 9 or newer) and a macOS DMG for Apple Silicon. No Windows, Linux or Intel Mac builds yet, and no Google Play.
+- The macOS app is not notarized by Apple. The first launch is blocked: click Done, open System Settings > Privacy & Security, click Open Anyway and confirm. Updates installed by Telvy itself do not need this again.
+- Telvy uses unofficial YouTube interfaces; when YouTube changes them, some screens may break until an update.
+
+Install on Android TV (no computer needed)
+- Downloader app: enter the direct link to telvy-0.1.0.apk from the release page (github.com/vlad-dexcom/Telvy/releases), then choose Install.
+- Send Files to TV: download the APK on your phone, send it to the TV and open it there.
+- USB stick: copy the APK and open it with a file manager on the TV.
+
+Android asks once to allow "Install unknown apps" for the app that opens the APK (Downloader, Send Files to TV, the file manager). On Google TV it is under Settings > Privacy > Security & Restrictions > Unknown sources.
+
+Install on a phone: open the APK link in the browser, download it and tap the file.
+
+Install on a Mac: open the DMG, drag Telvy into Applications, then follow the first-launch step above.
+
+Updates: Telvy checks for new versions itself (Settings > About > Check for updates). Every update is signed and verified before it is installed. On Android, Telvy asks once for "Install unknown apps" permission for itself: allow it in Settings > Apps > Special app access > Install unknown apps > Telvy.
+
+If you tested an earlier build
+- A foss test build (package tv.telvy.foss) is a separate app: the release installs next to it, so you will see two Telvy icons; uninstall the old one when you no longer need it.
+- Data is not carried over: sign in again. Move your preferences with Settings > Backup: export in the old app, import in the new one (accounts and history are not included).
+- If a "full" debug build (package tv.telvy) is installed, the release does not install over it ("App not installed"): uninstall it first. Its data is lost.
+
+Check a download with the SHA256SUMS file from the release page: shasum -a 256 -c SHA256SUMS --ignore-missing

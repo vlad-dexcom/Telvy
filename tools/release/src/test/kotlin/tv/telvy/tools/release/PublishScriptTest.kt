@@ -85,7 +85,11 @@ class PublishScriptTest {
         val (code, output) = publish("--dry-run", "0.1.0")
         assertEquals(0, code, output)
         val planned = output.lines().filter { it.startsWith("+ ") }.map { it.removePrefix("+ ") }
-        assertEquals(expectedChanges, planned.dropLast(1))
+        // Printed shell-quoted, so the title with a space can be pasted as one argument.
+        assertEquals(
+            expectedChanges.map { it.replace("--title Telvy 0.1.0", "--title Telvy\\ 0.1.0") },
+            planned.dropLast(1),
+        )
         assertContains(planned.last(), "env -u GH_TOKEN -u GITHUB_TOKEN ")
         assertContains(planned.last(), "verify-public --version 0.1.0 --dist dist")
         assertEquals(
