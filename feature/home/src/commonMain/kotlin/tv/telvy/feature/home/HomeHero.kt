@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -29,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -60,13 +59,14 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
-import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.size.Scale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.adaptive.AdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.DeviceType
@@ -209,7 +209,10 @@ internal class HeroUi(
     val chipLabel: String?,
     val onPlay: (Video) -> Unit,
     val onDetails: (Video) -> Unit,
-)
+) {
+    /** The buttons are composed (the hero lazy item may be scrolled out of composition). */
+    var buttonsAttached: Boolean = false
+}
 
 /**
  * Hero block (key `"tv.telvy.feature.home:hero"`): label, display title, metadata, optional progress and the Play /
@@ -250,6 +253,10 @@ internal fun HomeHero(
         HeroKind.Chip -> ui.chipLabel ?: stringResource(Res.string.home_hero_label_for_you)
     }
     val resume = hero.kind == HeroKind.ContinueWatching
+    DisposableEffect(ui) {
+        ui.buttonsAttached = true
+        onDispose { ui.buttonsAttached = false }
+    }
     val playDescription = stringResource(Res.string.home_hero_play_description, title)
     val detailsDescription = stringResource(Res.string.home_hero_details_description, title)
     Box(modifier.fillMaxWidth().height(ui.height).testTag(HomeTags.HERO)) {
@@ -414,7 +421,8 @@ internal fun HeroBackdrop(
         }
     }
     BoxWithConstraints(
-        modifier.fillMaxSize().clipToBounds().clearAndSetSemantics { }.onGloballyPositioned(state::onBackdropPositioned),
+        // Decorative only: no semantics modifier anywhere in the backdrop (AC-19).
+        modifier.fillMaxSize().onGloballyPositioned(state::onBackdropPositioned),
     ) {
         val targetPx = min(constraints.maxWidth, HeroDefaults.MAX_BACKDROP_PX)
         if (featured != null) {
@@ -511,7 +519,8 @@ private fun BackdropImages(
     val layers = remember { Layers() }
     LaunchedEffect(layers, followsFocus, targetPx) {
         val source = BackdropSource(context, loader, branding, targetPx)
-        var prefetches = emptyList<Disposable>()
+        val effect = this
+        var prefetches = emptyList<Job>()
         var first = !restoring
         try {
             androidx.compose.runtime.snapshotFlow { if (followsFocus) state.target else null }
@@ -522,24 +531,28 @@ private fun BackdropImages(
                     if (layers.current?.videoId == video.id.value) return@collectLatest
                     if (!first) delay(HeroDefaults.BackdropDebounce)
                     first = false
-                    prefetches.forEach(Disposable::dispose)
+                    prefetches.forEach(Job::cancel)
                     prefetches = emptyList()
                     val painter = source.load(video)
                     if (target != null) {
-                        prefetches = target.neighbours.take(HeroDefaults.MAX_PREFETCH).mapNotNull(source::prefetch)
+                        prefetches = target.neighbours.take(HeroDefaults.MAX_PREFETCH).map { neighbour ->
+                            effect.launch { source.prefetch(neighbour) }
+                        }
                     }
                     layers.show(Layer(video.id.value, painter), motion)
                 }
         } finally {
-            prefetches.forEach(Disposable::dispose)
+            prefetches.forEach(Job::cancel)
         }
     }
     val probe = LocalBackdropProbe.current
     val current = layers.current
     val previous = layers.previous
     probe?.invoke(listOfNotNull(current?.painter, previous?.painter).size)
+    // The old image stays opaque under the new one fading in: the visible mix is (1 − p) old + p new, without the
+    // dip towards the canvas that two complementary alphas would give.
     previous?.painter?.let { painter ->
-        ImageLayer(painter, state) { 1f - layers.progress.value }
+        ImageLayer(painter, state) { 1f }
     }
     current?.painter?.let { painter ->
         ImageLayer(painter, state) { layers.progress.value }
@@ -565,7 +578,10 @@ private class BackdropSource(
         return null
     }
 
-    fun prefetch(video: Video): Disposable? = video.thumbnails.bestFor(targetPx)?.let { loader.value.enqueue(request(it)) }
+    /** Loads into the memory and disk caches; cancelling the caller cancels the request. */
+    suspend fun prefetch(video: Video) {
+        video.thumbnails.bestFor(targetPx)?.let { loader.value.execute(request(it)) }
+    }
 
     private fun request(thumbnail: Thumbnail): ImageRequest = ImageRequest.Builder(context)
         .data(thumbnail.url)
@@ -581,19 +597,21 @@ private const val BackdropAspectHeight = 9
 @Composable
 private fun ImageLayer(painter: Painter, state: HeroState, alpha: () -> Float) {
     Spacer(
-        Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }.drawBehind {
+        // Alpha in the draw phase only (M2); no graphicsLayer, which would add a semantics node (AC-19).
+        Modifier.fillMaxSize().drawBehind {
+            val layerAlpha = alpha()
             val width = max(size.width, state.regionBottomPx * BackdropAspectWidth / BackdropAspectHeight)
             val height = width * BackdropAspectHeight / BackdropAspectWidth
             val left = size.width - width
             val intrinsic = painter.intrinsicSize
-            clipRect(left = left, top = 0f, right = size.width, bottom = height) {
+            clipRect(left = max(0f, left), top = 0f, right = size.width, bottom = min(height, size.height)) {
                 if (intrinsic.isUnspecifiedOrEmpty()) {
-                    translate(left, 0f) { with(painter) { draw(Size(width, height)) } }
+                    translate(left, 0f) { with(painter) { draw(Size(width, height), alpha = layerAlpha) } }
                 } else {
                     val scale = max(width / intrinsic.width, height / intrinsic.height)
                     val drawn = Size(intrinsic.width * scale, intrinsic.height * scale)
                     translate(left + (width - drawn.width) / 2f, (height - drawn.height) / 2f) {
-                        with(painter) { draw(drawn) }
+                        with(painter) { draw(drawn, alpha = layerAlpha) }
                     }
                 }
             }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -224,7 +226,7 @@ private class FirstCard {
 }
 
 /** The hero lazy item: [HomeHero] for the featured video, its placeholder while the deciding row loads. */
-private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listState: LazyListState) {
+private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listState: LazyListState, index: Int) {
     val ui = focus.hero ?: return
     val hero = ui.hero
     if (hero == null && !focus.placeholder) return
@@ -251,8 +253,12 @@ private fun LazyListScope.heroItem(focus: HomeFocus, memory: FocusMemory, listSt
                     // Up from the first row: the whole hero comes back into view (offset 0).
                     val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == HeroKey }
                     if (info == null || info.offset < 0) {
-                        val index = info?.index ?: listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0
-                        scope.launch { listState.animateScrollToItem(index) }
+                        scope.launch {
+                            // After the focused button's own bring-into-view scroll, which would cancel this one.
+                            withFrameNanos { }
+                            snapshotFlow { listState.isScrollInProgress }.first { !it }
+                            listState.animateScrollToItem(index)
+                        }
                     }
                 },
                 modifier = positioned,
@@ -288,13 +294,14 @@ private fun Modifier.homeCard(
             onDispose { focus.firstCard.attached = false }
         }
     }
-    val buttons = focus.hero?.buttons
+    val hero = focus.hero
     return this
         .then(if (first && focus.cardInitial) Modifier.initialFocus(initial) else Modifier)
         .then(if (first) Modifier.focusRequester(focus.firstCard.requester) else Modifier)
         .then(
-            if (firstRow && focus.heroAboveRows && buttons != null) {
-                Modifier.focusProperties { up = buttons }
+            if (firstRow && focus.heroAboveRows && hero != null) {
+                // Not composed (scrolled away): the list's beyond-bounds search composes it and enters the group.
+                Modifier.focusProperties { if (hero.buttonsAttached) up = hero.buttons }
             } else {
                 Modifier
             },
@@ -341,7 +348,7 @@ private fun PublicContent(
                 Notice(notice, onSignIn = onSignIn, onRetry = viewModel::retryPersonal)
             }
         }
-        heroItem(focus, memory, listState)
+        heroItem(focus, memory, listState, index = if (notice != null) 1 else 0)
         items(state.sections, key = { it.category.name }) { section ->
             val category = section.category
             val firstRow = category == firstCategory
@@ -478,7 +485,7 @@ private fun Rows(personal: PersonalHome, viewModel: HomeViewModel, callbacks: Ca
         contentPadding = PaddingValues(vertical = FocusBleed),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        heroItem(focus, memory, listState)
+        heroItem(focus, memory, listState, index = 0)
         items(personal.rows, key = { it.key }) { row ->
             ContentRow(
                 title = row.title ?: stringResource(Res.string.home_personal_recommended),
