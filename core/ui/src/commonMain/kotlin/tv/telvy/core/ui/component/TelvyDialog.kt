@@ -123,6 +123,7 @@ public fun TelvyDialog(
  * `TelvyButton(Secondary)`. Confirm is `TelvyButton(Primary)` for Neutral/Info; for Error it is
  * `TelvyButton(Secondary)` with the label in the `error` role; for Warning a plain `TelvyButton(Secondary)` identical
  * in style to dismiss. A destructive or security-sensitive confirm is never the filled gold button.
+ * [dismissEnabled] (continue-watching addition) disables the dismiss button, e.g. while the confirmed action runs.
  */
 @Suppress("LongParameterList", "UnusedReceiverParameter", "ModifierParameter") // Signature fixed by §3.1.
 @Composable
@@ -135,9 +136,15 @@ public fun RowScope.TelvyDialogActions(
     confirmModifier: Modifier,
     confirmTone: TelvyTone = TelvyTone.Neutral,
     confirmEnabled: Boolean = true,
+    dismissEnabled: Boolean = true,
 ) {
     val label = TelvyTheme.typography.labelLarge
-    TelvyButton(onClick = onDismiss, modifier = dismissModifier, style = TelvyButtonStyle.Secondary) {
+    TelvyButton(
+        onClick = onDismiss,
+        modifier = dismissModifier,
+        enabled = dismissEnabled,
+        style = TelvyButtonStyle.Secondary,
+    ) {
         TelvyText(dismissLabel, style = label)
     }
     val primary = confirmTone == TelvyTone.Neutral || confirmTone == TelvyTone.Info

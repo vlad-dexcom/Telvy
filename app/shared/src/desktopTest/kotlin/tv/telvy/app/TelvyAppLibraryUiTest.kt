@@ -133,7 +133,8 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
         onNode(hasText("Jane Doe")).assertExists()
         // History stays selected and now shows the account's history (library §3.5 "Account changes"). Home, still on
         // the back stack, follows the new account too (home-personalized §3.4).
-        assertEquals(listOf("history(false)"), youtube.calls.filterNot { it.startsWith("homeFeed") })
+        // Home's Continue watching row loads the same first page (continue-watching §3.4).
+        assertEquals(setOf("history(false)"), youtube.calls.filterNot { it.startsWith("homeFeed") }.toSet())
 
         // Card callbacks use openVideoCard: on Desktop a video card opens the video details.
         onNode(hasText("Watched video")).performSemanticsAction(SemanticsActions.OnClick)
@@ -142,8 +143,9 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
     }
 
     /**
-     * AC-27: Koin start and Home create no AuthenticatedYouTube, PlaybackHistory or database; Settings creates only
-     * the database (SponsorBlock categories); Library resolves PlaybackHistory once, off the main thread.
+     * AC-27: Koin start and Home create no AuthenticatedYouTube or PlaybackHistory; Home creates the database off the
+     * main thread for a guest's Continue watching row (continue-watching §3.9); Library resolves PlaybackHistory once,
+     * off the main thread.
      */
     @Test
     fun ac27LibraryResourcesAreCreatedLazily() = runComposeUiTest {
@@ -160,17 +162,18 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
                 }
                 single { PlaybackHistoryLoader(get<DispatcherProvider>().io) { getKoin().get<PlaybackHistory>() } }
                 single<TelvyDatabase> {
-                    created += "TelvyDatabase"
+                    created += "TelvyDatabase(main=${SwingUtilities.isEventDispatchThread()})"
                     get<DatabaseHandle>().database
                 }
             },
         )
         app(DeviceType.Desktop, 1024.dp, 768.dp)
+        awaitReal { created.isNotEmpty() }
         waitForIdle()
-        assertEquals(emptyList(), created.toList())
+        assertEquals(listOf("TelvyDatabase(main=false)"), created.toList())
         item(TopLevelDestination.Settings).performClick()
         waitForIdle()
-        assertEquals(listOf("TelvyDatabase"), created.toList())
+        assertEquals(listOf("TelvyDatabase(main=false)"), created.toList())
 
         item(TopLevelDestination.Library).performClick()
         awaitReal { created.any { it.startsWith("PlaybackHistory") } }

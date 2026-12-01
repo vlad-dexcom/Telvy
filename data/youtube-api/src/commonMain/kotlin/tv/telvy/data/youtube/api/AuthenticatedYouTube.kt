@@ -80,8 +80,9 @@ public interface AuthenticatedYouTube {
 
 /**
  * Opaque permission to remove one item from the account's YouTube watch history. Produced only by
- * AuthenticatedYouTube.history(); bound to the account and the video it came with; valid only for the producing
- * instance; never persisted. toString() never prints the value.
+ * AuthenticatedYouTube.history(); bound to the account and the video it came with (another account → AuthRequired,
+ * another video → Parsing, both before any request); kept in memory only and never persisted, so it does not outlive
+ * the process. toString() never prints the value.
  */
 @JvmInline
 public value class HistoryRemoval(public val value: String) {

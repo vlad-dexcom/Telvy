@@ -157,15 +157,16 @@
     <string name="home_topic_news">News</string>
     <string name="home_topic_sports">Sports</string>
     <string name="home_personal_recommended">Recommended</string>
-    <!-- tv-home-hero §3.6 -->
-    <string name="home_hero_label_trending">Trending now</string>
-    <string name="home_hero_label_continue">Continue watching</string>
-    <string name="home_hero_label_for_you">Recommended for you</string>
-    <string name="home_hero_play">Play</string>
-    <string name="home_hero_resume">Resume</string>
-    <string name="home_hero_details">Details</string>
-    <string name="home_hero_play_description">Play %1$s</string>
-    <string name="home_hero_details_description">Details: %1$s</string>
+    <!-- continue-watching §3.7 -->
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="continue_watching_remove">Remove from watch history</string>
+    <string name="continue_watching_remove_title">Remove from watch history?</string>
+    <string name="continue_watching_remove_account">"%1$s" will be removed from your YouTube watch history on all your devices.</string>
+    <string name="continue_watching_remove_guest">"%1$s" will be removed from the watch history on this device.</string>
+    <string name="continue_watching_remove_confirm">Remove</string>
+    <string name="continue_watching_removing">Removing…</string>
+    <string name="continue_watching_remove_failed">Couldn't remove the video. Check your connection and try again.</string>
+    <string name="item_menu_more_options">More options</string>
     <string name="home_notice_sign_in_again">Sign in again to see your recommendations. Showing popular videos.</string>
     <string name="home_notice_unavailable">Your recommendations couldn't be loaded. Showing popular videos.</string>
     <string name="home_notice_empty">YouTube has no recommendations for this account yet. Showing popular videos.</string>

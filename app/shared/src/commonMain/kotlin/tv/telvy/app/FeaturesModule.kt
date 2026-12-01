@@ -17,6 +17,7 @@ import tv.telvy.core.network.createHttpClient
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.remote.api.RemotePlaybackHub
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.feature.channel.ChannelViewModel
 import tv.telvy.feature.home.HomeViewModel
@@ -52,6 +53,7 @@ public val featuresModule: Module = module {
             source = get(),
             auth = { withContext(io) { koin.get<AuthRepository>() } },
             youtube = { withContext(io) { koin.get<AuthenticatedYouTube>() } },
+            continueWatching = { withContext(io) { koin.get<ContinueWatchingSource>() } },
         )
     }
     // voice-search §3.8: the app-scoped request hand-off; VoiceInput comes from platformModule.

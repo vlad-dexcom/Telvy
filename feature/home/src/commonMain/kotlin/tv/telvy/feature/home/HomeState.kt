@@ -3,11 +3,11 @@ package tv.telvy.feature.home
 import tv.telvy.core.common.AppError
 import tv.telvy.core.model.Video
 import tv.telvy.core.ui.PagedList
+import tv.telvy.data.youtube.api.ContinueWatchingItem
 import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.HomeTopic
 import tv.telvy.data.youtube.api.TrendingCategory
-import tv.telvy.data.youtube.api.WatchProgress
 
 /** Unchanged public trending section (features-public §3.4). */
 public data class HomeSection(val category: TrendingCategory, val items: PagedList<Video>)
@@ -62,25 +62,32 @@ public enum class HomeNotice {
     PersonalEmpty,
 }
 
-/** Why the hero shows its video; selects the label above the title (tv-home-hero §3.6). */
-public enum class HeroKind {
-    /** Public Home (guest, or a signed-in user's fallback): first non-live trending video (§3.2). */
-    Trending,
-
-    /** Personal feed: a video with resumable progress (§3.2). */
-    ContinueWatching,
-
-    /** Personal feed, For you chip: first video of the feed. */
-    ForYou,
-
-    /** Personal feed, a server chip or topic: first video of that feed. The label is the chip's label. */
-    Chip,
+/** The Continue watching row (continue-watching §3.5). Never empty: without items the row is null (hidden). */
+public data class ContinueWatchingRow(
+    /** Stable for one identity: `"cw:i<identityGeneration>"` (focus restore never crosses identities). */
+    val key: String,
+    val items: List<ContinueWatchingItem>,
+) {
+    /** The key and the count only (AC-27). */
+    override fun toString(): String = "ContinueWatchingRow(key=$key, items=${items.size})"
 }
 
-/** The featured video (tv-home-hero §3.1). [progress] is non-null only for [HeroKind.ContinueWatching]. */
-public data class HeroItem(val video: Video, val kind: HeroKind, val progress: WatchProgress? = null) {
-    /** The kind only: titles, IDs and channels are account data (tv-home-hero §3.2, AC-6). */
-    override fun toString(): String = "HeroItem(kind=$kind)"
+/** The confirm dialog of a removal (continue-watching §3.5). */
+public data class RemovalPrompt(
+    val item: ContinueWatchingItem,
+    val signedIn: Boolean,
+    val inProgress: Boolean = false,
+    /** Set after a failed attempt; the dialog shows it and offers Try again. */
+    val error: AppError? = null,
+) {
+    /** `inProgress`, the error type or `open`; never the item (AC-27). */
+    override fun toString(): String = "RemovalPrompt(${state()})"
+
+    internal fun state(): String = when {
+        inProgress -> "inProgress"
+        error != null -> error::class.simpleName ?: "error"
+        else -> "open"
+    }
 }
 
 public data class HomeUiState(
@@ -95,15 +102,18 @@ public data class HomeUiState(
     val sections: List<HomeSection>,
     /** Shown above the public sections when a signed-in user's feed fell back to public Home. */
     val notice: HomeNotice?,
+    /** Null while loading, on failure, or when there is nothing to continue: the row is not shown. */
+    val continueWatching: ContinueWatchingRow? = null,
+    val removalPrompt: RemovalPrompt? = null,
     /**
-     * Featured video for the hero (tv-home-hero §3.2), or null (nothing loaded yet, no video at all, or loading the
-     * account). Computed on every device type; Phone ignores it.
+     * True once the Continue watching source has settled (`Ready` or `Failed`) for the current identity; initial focus
+     * waits for it at most `RowSettleWait` (continue-watching §3.5 "Focus").
      */
-    val hero: HeroItem? = null,
+    val continueWatchingSettled: Boolean = false,
 ) {
-    /** Counts, the selected chip kind, the notice and the hero kind only (AC-26, tv-home-hero AC-6). */
+    /** Counts, the selected chip kind, the notice and the removal state only (AC-26, continue-watching AC-27). */
     override fun toString(): String =
         "HomeUiState(accountLoading=$accountLoading, personal=$personal, " +
             "sections=${sections.map { "${it.category}:${it.items.items.size}" }}, notice=$notice, " +
-            "hero=${hero?.kind})"
+            "continueWatching=${continueWatching?.items?.size ?: 0}, removalPrompt=${removalPrompt?.state()})"
 }

@@ -88,7 +88,7 @@ class TelvyAppFeaturesUiTest : TelvyAppUiTest() {
         waitForIdle()
     }
 
-    private val card = hasContentDescription("Trending clip", substring = true) and notInHero
+    private val card = hasContentDescription("Trending clip", substring = true) and notInContinueWatching
 
     private fun ComposeUiTest.awaitCard() {
         waitUntil { onAllNodes(card).fetchSemanticsNodes().isNotEmpty() }
@@ -133,8 +133,6 @@ class TelvyAppFeaturesUiTest : TelvyAppUiTest() {
         startWithSource()
         appWithDetailRoutes(DeviceType.Tv, 1920.dp, 1080.dp)
         awaitCard()
-        // tv-home-hero AC-8: Play has the initial focus; Down reaches the first card.
-        press(Key.DirectionDown)
         onAllNodes(card).onFirst().assertIsFocused()
         press(Key.Enter)
         assertEquals(listOf("Home", "Player"), stack())

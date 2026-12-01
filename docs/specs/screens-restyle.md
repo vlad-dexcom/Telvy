@@ -171,6 +171,7 @@ public fun RowScope.TelvyDialogActions(
     confirmLabel: String, onConfirm: () -> Unit, confirmModifier: Modifier,
     confirmTone: TelvyTone = TelvyTone.Neutral,
     confirmEnabled: Boolean = true,
+    dismissEnabled: Boolean = true,   // continue-watching PR-C2: both buttons disabled while a removal runs
 )
 
 public enum class TelvySheetPlacement { SidePanel, BottomSheet }

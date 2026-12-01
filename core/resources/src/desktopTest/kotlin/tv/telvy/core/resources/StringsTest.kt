@@ -52,6 +52,55 @@ class StringsTest {
         }
     }
 
+    /**
+     * continue-watching AC-26: every §3.7 key exists in values and values-ru with the spec's texts (the quotes of the
+     * removal bodies included); no `home_hero_*` key remains (AC-25).
+     */
+    @Test
+    fun continueWatchingAc26StringsInBothLocales() {
+        val en = mapOf(
+            Res.string.home_continue_watching to "Continue watching",
+            Res.string.continue_watching_remove to "Remove from watch history",
+            Res.string.continue_watching_remove_title to "Remove from watch history?",
+            Res.string.continue_watching_remove_confirm to "Remove",
+            Res.string.continue_watching_removing to "Removing…",
+            Res.string.continue_watching_remove_failed to
+                "Couldn't remove the video. Check your connection and try again.",
+            Res.string.item_menu_more_options to "More options",
+        )
+        val ru = mapOf(
+            Res.string.home_continue_watching to "Продолжить просмотр",
+            Res.string.continue_watching_remove to "Удалить из истории просмотра",
+            Res.string.continue_watching_remove_title to "Удалить из истории просмотра?",
+            Res.string.continue_watching_remove_confirm to "Удалить",
+            Res.string.continue_watching_removing to "Удаление…",
+            Res.string.continue_watching_remove_failed to
+                "Не удалось удалить видео. Проверьте подключение и попробуйте ещё раз.",
+            Res.string.item_menu_more_options to "Другие действия",
+        )
+        en.forEach { (key, text) -> assertEquals(text, withLocale(Locale.ENGLISH) { getString(key) }) }
+        ru.forEach { (key, text) -> assertEquals(text, withLocale(Locale.forLanguageTag("ru")) { getString(key) }) }
+        assertEquals(
+            "\"T\" will be removed from your YouTube watch history on all your devices.",
+            withLocale(Locale.ENGLISH) { getString(Res.string.continue_watching_remove_account, "T") },
+        )
+        assertEquals(
+            "\"T\" will be removed from the watch history on this device.",
+            withLocale(Locale.ENGLISH) { getString(Res.string.continue_watching_remove_guest, "T") },
+        )
+        assertEquals(
+            "«T» будет удалено из истории просмотра YouTube на всех ваших устройствах.",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.continue_watching_remove_account, "T") },
+        )
+        assertEquals(
+            "«T» будет удалено из истории просмотра на этом устройстве.",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.continue_watching_remove_guest, "T") },
+        )
+        listOf("values/strings.xml", "values-ru/strings.xml").forEach { path ->
+            assertTrue(keys(File(resourcesDir, path)).none { it.startsWith("string/home_hero_") }, path)
+        }
+    }
+
     /** AC-18: ru → Russian, en → English, unsupported (de) → English fallback. */
     @Test
     fun ac18LocaleSelection() {

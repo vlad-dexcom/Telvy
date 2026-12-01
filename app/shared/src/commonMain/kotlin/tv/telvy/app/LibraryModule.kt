@@ -1,6 +1,7 @@
 package tv.telvy.app
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -8,11 +9,14 @@ import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.data.auth.DefaultAuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
+import tv.telvy.data.youtube.api.ContinueWatchingSource
 import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.data.youtube.innertube.InnerTubeConfig
 import tv.telvy.data.youtube.innertube.InnerTubeFactory
 import tv.telvy.feature.library.DatabaseLocalWatchHistory
+import tv.telvy.feature.library.DefaultContinueWatching
 import tv.telvy.feature.library.DefaultPlaybackHistory
+import tv.telvy.feature.library.HistoryChanges
 import tv.telvy.feature.library.LibraryViewModel
 import tv.telvy.feature.library.LocalWatchHistory
 
@@ -43,6 +47,22 @@ public val libraryModule: Module = module {
             auth = get(),
             local = get(),
             settings = get(),
+            clock = get(),
+            scope = get<CoroutineScope>(AppScope),
+            changes = get(),
+        )
+    }
+    // continue-watching §3.9: one HistoryChanges shared by the recorder and the row; created lazily, off the main
+    // thread, when Home resolves the source after the account state has loaded.
+    single { HistoryChanges() }
+    single<ContinueWatchingSource> {
+        val io = get<DispatcherProvider>().io
+        val koin = getKoin()
+        DefaultContinueWatching(
+            youtube = { withContext(io) { koin.get<AuthenticatedYouTube>() } },
+            auth = get(),
+            local = get(),
+            changes = get(),
             clock = get(),
             scope = get<CoroutineScope>(AppScope),
         )

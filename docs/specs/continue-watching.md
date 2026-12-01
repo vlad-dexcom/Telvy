@@ -70,8 +70,9 @@ allowed if this spec is updated in the same PR. All code uses `explicitApi()`.
 ```kotlin
 /**
  * Opaque permission to remove one item from the account's YouTube watch history. Produced only by
- * AuthenticatedYouTube.history(); bound to the account and the video it came with; valid only for the producing
- * instance; never persisted. toString() never prints the value.
+ * AuthenticatedYouTube.history(); bound to the account and the video it came with (another account → AuthRequired,
+ * another video → Parsing, both before any request); kept in memory only and never persisted, so it does not outlive
+ * the process. toString() never prints the value.
  */
 @JvmInline public value class HistoryRemoval(public val value: String) {
     override fun toString(): String = "HistoryRemoval(***)"
@@ -284,7 +285,9 @@ that requested it, and `Ready.accountId` names that identity.
    and stops being pending when a successful fetch that **started after** that recording finished lists it (then
    server order applies), when its local row is completed, or when it is removed. A pending video keeps the server
    item's `removal` if the page has it, else `removal = null` (YouTube may list it only later; stale pages never
-   drop it). The pending set is in memory only and cleared on identity change. Rule U then filters, `take(limit)`.
+   drop it). The pending set is in memory only and cleared on identity change. It belongs to the active identity, not to a
+   collector (PR-C2, #78 review): finished recordings are tracked on the app scope even while nobody observes, and
+   a collector that subscribes again (e.g. Home recreated) gets the same page and pending videos. Rule U then filters, `take(limit)`.
 4. A failed fetch keeps the last `Ready` of the same identity if there is one (stale is better than a jumping
    row), else emits `Failed`. Each video appears at most once in the row (pending or server, never both). `AuthRequired(NotSignedIn)` caused by an identity change emits nothing (the change
    handler reloads).
@@ -300,7 +303,8 @@ that requested it, and `Ready.accountId` names that identity.
 - After a successful removal the video is **suppressed** for that identity in this process until a new recording
   of it starts (a local row of the video written after the removal: a recording writes its first row at its start),
   so an eventually consistent history response cannot bring it back. The next emission no longer
-  contains it.
+  contains it. At most `MAX_SUPPRESSED` (100) removed videos are remembered per owner; beyond that the oldest
+  removal is forgotten first (PR-C2, #78 review).
 - Concurrent removals of the same video are serialised; a second one after success returns `Success` without a
   request.
 
@@ -333,6 +337,11 @@ public data class HomeUiState(
     /** Null while loading, on failure, or when there is nothing to continue: the row is not shown. */
     val continueWatching: ContinueWatchingRow? = null,
     val removalPrompt: RemovalPrompt? = null,
+    /**
+     * PR-C2 addition: true once the source settled (`Ready`/`Failed`) for the current identity, or when there is no
+     * source (resolution failed, `ContinueWatchingSource.None`); initial focus waits for it at most `RowSettleWait`.
+     */
+    val continueWatchingSettled: Boolean = false,
 )
 
 public class HomeViewModel(
@@ -408,7 +417,8 @@ public class HomeViewModel(
   first card of the next row. Entering Home from the navigation restores the remembered element, else the first card
   of the first row (the hero's `onEnter` rule, retargeted).
 - **After removal**: focus goes to the card that now has the removed card's index, else to the new last card; if
-  the row became empty (hidden), to the first card of the next row, else to Refresh. The list does not jump: the
+  the row became empty (hidden), to the first card of the next row, else to Refresh (Home's empty-state Refresh
+  when no row is left at all). The list does not jump: the
   focused card is brought into view with `FocusBleed`.
 - **After the menu or dialog closes without removal** (Back, Cancel): focus returns to the invoking card by item
   key; if it has disappeared meanwhile, the "after removal" fallback applies.
@@ -428,7 +438,13 @@ public data class ItemMenuAction(val label: String, val icon: TelvyIcon? = null,
  * click: the KeyUp/pointer-up that ends it is consumed. Adds a semantics custom action per entry (TalkBack /
  * accessibility) and haptic feedback on touch long press.
  */
-public fun Modifier.itemMenu(enabled: Boolean = true, onOpen: () -> Unit): Modifier
+@Composable // reads the "More options" label and the platform long-press timeout
+public fun Modifier.itemMenu(
+    enabled: Boolean = true,
+    /** The entries exposed as accessibility custom actions (PR-C2: the menu's entries, invoked directly). */
+    actions: List<ItemMenuAction> = emptyList(),
+    onOpen: () -> Unit,
+): Modifier
 
 /**
  * The menu: a TelvySheet with the default placement (bottom sheet on Phone, side panel on TV/Desktop) titled with
@@ -440,8 +456,11 @@ public fun Modifier.itemMenu(enabled: Boolean = true, onOpen: () -> Unit): Modif
 
 `itemMenu` composes with the existing card `clickable`/`focusHighlight` (no change to `VideoCard`'s signature: the
 caller passes it through `modifier`). The menu is a modal layer (`LocalModalOpen`), so app-level key handlers ignore
-keys while it is open (Modal rule). On Android 16 Back is handled by `ScreenBackHandler` once per press as for other
-modals.
+keys while it is open (Modal rule). On Android 16 Back reaches it through `ModalStack.handleBack()` (not
+`ScreenBackHandler`), once per press, as for every modal layer; the same holds for the removal dialog. The custom
+actions are "More options" (`item_menu_more_options`, opens the menu) and one per entry of `actions`.
+`ContentRow` gains an optional `listState` (cards-and-rows-restyle §3.3, PR-C2) so Home can scroll a card of the row
+into view before focusing it (focus after removal or playback).
 
 ### 3.7 Strings (`:core:resources`, en / ru)
 

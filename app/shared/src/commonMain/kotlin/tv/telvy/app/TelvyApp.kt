@@ -196,11 +196,7 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenChannel = { navController.openChannel(it) },
             onOpenPlaylist = { navController.openPlaylist(it) },
             onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
-            // tv-home-hero §3.5: Play opens the player, Details the video details, on every device type.
-            onPlay = { navController.openVideoCard(it, directToPlayer = true) },
-            onOpenDetails = { navController.openVideoCard(it, directToPlayer = false) },
             contentPadding = LocalHomeContentPadding.current,
-            backdropFollowsFocus = rememberBackdropFollowsFocus(),
         )
     }
     composable<SearchRoute> {

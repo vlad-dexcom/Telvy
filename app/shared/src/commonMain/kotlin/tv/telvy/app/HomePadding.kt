@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 
 /**
- * Safe-area padding that `TelvyApp` hands to Home instead of padding the Home destination (tv-home-hero §3.5,
- * §7 decision 5). Zero for every other destination, which keeps today's padding.
+ * Safe-area padding that `TelvyApp` hands to Home instead of padding the Home destination (continue-watching §3.8):
+ * Home applies it to its whole foreground. Zero for every other destination.
  */
 internal val LocalHomeContentPadding: ProvidableCompositionLocal<PaddingValues> =
     staticCompositionLocalOf { PaddingValues(0.dp) }
@@ -57,7 +57,3 @@ internal fun Modifier.homeBannerPadding(padding: PaddingValues, state: HomePaddi
             layout(placeable.width + start + end, placeable.height + top) { placeable.place(start, top) }
         }
     }
-
-/** Android: false on low-RAM devices (`ActivityManager.isLowRamDevice`); Desktop: true (§3.5, §7 decision 7). */
-@Composable
-internal expect fun rememberBackdropFollowsFocus(): Boolean
