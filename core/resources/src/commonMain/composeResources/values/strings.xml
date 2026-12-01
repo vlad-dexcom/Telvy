@@ -491,4 +491,12 @@
     <string name="remote_settings_reset">Reset pairing</string>
     <string name="remote_settings_reset_desc">Disconnects every phone and forgets all allowed and denied devices.</string>
     <string name="remote_confirm_reset">Reset pairing? Every phone will have to link again.</string>
+    <string name="account_entry_label">Account</string>
+    <string name="account_entry_description">Account: %1$s. Press to switch to the next account, hold to choose</string>
+    <string name="account_switcher_title">Accounts</string>
+    <string name="account_switcher_manage">Manage accounts</string>
+    <string name="account_switcher_loading">Loading accounts…</string>
+    <string name="account_switched_to">Switched to %1$s</string>
+    <string name="account_switched_to_guest">Switched to Guest</string>
+    <string name="account_switcher_switch_failed">Couldn't switch the account. Try again.</string>
 </resources>

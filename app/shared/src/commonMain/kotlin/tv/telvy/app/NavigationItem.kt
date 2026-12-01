@@ -1,6 +1,7 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +46,15 @@ import tv.telvy.core.designsystem.input.InputMode
 import tv.telvy.core.designsystem.input.LocalInputMode
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.navigation.TopLevelDestination
+import tv.telvy.core.resources.Res
+import tv.telvy.core.resources.account_entry_description
+import tv.telvy.core.resources.account_entry_label
+import tv.telvy.core.resources.settings_accounts_google_account
+import tv.telvy.core.resources.settings_accounts_guest
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.component.itemMenu
+import tv.telvy.feature.auth.AccountAvatar
+import tv.telvy.feature.auth.AccountEntryState
 
 /** Touch target of a bottom-bar item and minimum item height elsewhere (AC-3); the bar's other 8dp is its inset. */
 internal val BottomBarItemHeight = 48.dp
@@ -97,9 +107,10 @@ internal fun NavigationItem(
             )
             .then(if (style == ItemStyle.BottomBar) Modifier else Modifier.heightIn(min = BottomBarItemHeight)),
     ) {
+        val icon = if (selected) destination.selectedIcon else destination.icon
         ItemContent(
             style = style,
-            icon = if (selected) destination.selectedIcon else destination.icon,
+            icon = { size -> NavigationIcon(icon, size, contentColor) },
             label = stringResource(destination.label),
             contentColor = contentColor,
             labelAlpha = labelAlpha,
@@ -108,11 +119,74 @@ internal fun NavigationItem(
     }
 }
 
+/**
+ * The account entry (account-switcher §3.2): first item of the rail, side menu or TV drawer, outside the destinations'
+ * selectable group. `Role.Button`, never selected (no indicator, no gold); the same focus, hover and pressed treatment
+ * and sizes as a destination, with [AccountAvatar] in place of the icon. A short press is [onClick];
+ * [itemMenu] opens the picker ([onMenu]) on a held OK, the Menu key, a right-click, a mouse long press or Shift+F10,
+ * and its held key never reaches the item as clicks.
+ */
+@Suppress("LongParameterList") // The entry's state, its two actions and the drawer's label reveal.
+@Composable
+internal fun AccountNavigationItem(
+    state: AccountEntryState,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    style: ItemStyle,
+    labelAlpha: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val colors = TelvyTheme.colors
+    val shape = TelvyTheme.shapes.medium
+    val remote = LocalInputMode.current == InputMode.Remote
+    var focused by remember { mutableStateOf(false) }
+    val contentColor: () -> Color = { if (focused && remote) colors.onSurface else colors.onSurfaceVariant }
+    val googleAccount = stringResource(Res.string.settings_accounts_google_account)
+    val name = when (state) {
+        AccountEntryState.Loading -> null
+        AccountEntryState.Guest -> stringResource(Res.string.settings_accounts_guest)
+        is AccountEntryState.SignedIn -> state.displayName?.takeIf { it.isNotBlank() } ?: googleAccount
+    }
+    val label = name ?: stringResource(Res.string.account_entry_label)
+    val description = name?.let { stringResource(Res.string.account_entry_description, it) } ?: label
+    val avatarUrl = (state as? AccountEntryState.SignedIn)?.avatarUrl
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .testTag(NavigationAccountTestTag)
+            .onFocusChanged { focused = it.isFocused }
+            .focusHighlight(shape, focusedScale = 1f)
+            .clip(shape)
+            .drawBehind { if (focused && remote) drawRect(colors.surfaceActive) }
+            .itemMenu(onOpen = onMenu)
+            .clickable(
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = TelvyIndication(colors.onSurface, TelvyTheme.states),
+                onClick = onClick,
+            )
+            // The label is drawn or hidden by the drawer; the description always names the identity.
+            .semantics { contentDescription = description }
+            .heightIn(min = BottomBarItemHeight),
+    ) {
+        ItemContent(
+            style = style,
+            icon = { size ->
+                val tint = if (focused && remote) colors.onSurface else colors.onSurfaceVariant
+                AccountAvatar(avatarUrl, size, tint = tint)
+            },
+            label = label,
+            contentColor = contentColor,
+            labelAlpha = labelAlpha,
+        )
+    }
+}
+
 /** Icon over label (bar, rail) or icon + label in a row (side menu, drawer), per §3.3. */
 @Composable
 private fun BoxScope.ItemContent(
     style: ItemStyle,
-    icon: TelvyIcon,
+    icon: @Composable (size: Dp) -> Unit,
     label: String,
     contentColor: () -> Color,
     labelAlpha: () -> Float,
@@ -128,7 +202,7 @@ private fun BoxScope.ItemContent(
                 .padding(horizontal = spacing.xs, vertical = if (style == ItemStyle.Rail) spacing.s else 0.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            NavigationIcon(icon, iconSize, contentColor)
+            icon(iconSize)
             NavigationLabel(label, labelStyle, contentColor)
         }
     } else {
@@ -141,7 +215,7 @@ private fun BoxScope.ItemContent(
                 .padding(horizontal = if (drawer) spacing.s + spacing.xs else spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavigationIcon(icon, iconSize, contentColor)
+            icon(iconSize)
             Spacer(Modifier.width(spacing.m))
             NavigationLabel(
                 label,

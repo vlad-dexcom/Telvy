@@ -61,16 +61,28 @@ private val SectionListWidth = 280.dp
  * the right; compact phones: only the section list, a tap pushes [SettingsSectionRoute]. Navigation requests of
  * [viewModel] (SignInRoute, UpdateRoute, LicensesRoute) and section routes go to [onNavigate].
  * [remoteControlSection] is the content of [SettingsSection.RemoteControl] (remote-control §3.11); null hides the
- * section.
+ * section. A non-null [requestedSection] is selected once, then [onRequestedSectionShown] is called
+ * (account-switcher §3.3).
  */
+@Suppress("LongParameterList") // settings-feature §3.5 plus the additive account-switcher §3.3 request.
 @Composable
 public fun SettingsScreen(
     viewModel: SettingsViewModel,
     onNavigate: (Any) -> Unit,
     modifier: Modifier = Modifier,
+    requestedSection: SettingsSection? = null,
+    onRequestedSectionShown: () -> Unit = {},
     remoteControlSection: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
+    // account-switcher §3.3: "Manage accounts" opens Settings at Accounts once; without a request nothing changes.
+    val shown by rememberUpdatedState(onRequestedSectionShown)
+    LaunchedEffect(requestedSection) {
+        if (requestedSection != null) {
+            viewModel.selectSection(requestedSection)
+            shown()
+        }
+    }
     val info = LocalAdaptiveInfo.current
     val compact = info.deviceType == DeviceType.Phone && info.windowSizeClass.width == WindowWidthSizeClass.Compact
     val sections = visibleSections(remoteControlSection != null)

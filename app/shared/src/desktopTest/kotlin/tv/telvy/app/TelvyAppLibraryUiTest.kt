@@ -3,6 +3,7 @@ package tv.telvy.app
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -130,7 +131,8 @@ class TelvyAppLibraryUiTest : TelvyAppUiTest() {
         awaitReal { signInVisited }
         awaitReal { onAllNodes(hasText("Watched video")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(TopLevelDestination.Library, currentDestination())
-        onNode(hasText("Jane Doe")).assertExists()
+        // The navigation's account entry names the account too (account-switcher §3.2): look in Library only.
+        onNode(hasText("Jane Doe") and !hasTestTag(NavigationAccountTestTag)).assertExists()
         // History stays selected and now shows the account's history (library §3.5 "Account changes"). Home, still on
         // the back stack, follows the new account too (home-personalized §3.4).
         // Home's Continue watching row loads the same first page (continue-watching §3.4).

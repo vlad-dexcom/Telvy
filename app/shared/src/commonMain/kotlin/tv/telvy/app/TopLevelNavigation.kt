@@ -45,6 +45,7 @@ import tv.telvy.core.resources.nav_library
 import tv.telvy.core.resources.nav_search
 import tv.telvy.core.resources.nav_settings
 import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.feature.auth.AccountEntryState
 
 private val SideMenuWidth = 240.dp
 private val RailWidth = 96.dp
@@ -62,6 +63,9 @@ internal fun navigationIndicatorTestTag(destination: TopLevelDestination): Strin
     "nav-indicator-${destination.name}"
 
 internal const val NavigationDrawerPanelTestTag: String = "top-level-navigation-drawer-panel"
+
+/** The account entry (account-switcher §3.2). */
+internal const val NavigationAccountTestTag: String = "nav-account"
 
 /** The [TelvyIcon] a navigation item draws, exposed in semantics for tests (merged into the item; AC-2, AC-23). */
 internal val NavigationIconKey: SemanticsPropertyKey<TelvyIcon> = SemanticsPropertyKey("NavigationIcon")
@@ -99,8 +103,12 @@ internal val TopLevelDestination.selectedIcon: TelvyIcon
  * the v2 ring + `surfaceActive` fill. Items form a focus group that keeps focus at its ends; a D-pad/arrow entry
  * from outside lands on the selected item, and Right from a vertical layout moves to [contentFocusRequester]. With
  * [focusSelectedOnStart] (TV, Desktop) the selected item is focused once it is known if it returns true then.
+ * A non-null [account] adds the account entry as the first item of the rail, side menu or drawer, outside the
+ * destinations' selectable group (account-switcher §3.2); the bottom bar never shows it. [accountFocusRequester]
+ * focuses it (focus returns there when the picker closes).
  */
-@Suppress("LongParameterList") // Parameters fixed by the spec (navigation-restyle §3.2).
+// Parameters fixed by the specs (navigation-restyle §3.2, account-switcher §3.2); one body for the four layouts.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun TopLevelNavigation(
     layout: NavigationLayout,
@@ -110,6 +118,10 @@ internal fun TopLevelNavigation(
     focusSelectedOnStart: (() -> Boolean)? = null,
     collapsible: Boolean = false,
     contentFocusRequester: FocusRequester? = null,
+    account: AccountEntryState? = null,
+    onAccountClick: () -> Unit = {},
+    onAccountMenu: () -> Unit = {},
+    accountFocusRequester: FocusRequester? = null,
 ) {
     val requesters = remember { TopLevelDestination.entries.associateWith { FocusRequester() } }
     if (focusSelectedOnStart != null && selected != null) {
@@ -133,20 +145,37 @@ internal fun TopLevelNavigation(
                 .focusProperties { if (rightTarget != null) right = rightTarget },
         )
     }
+    val ownAccountRequester = remember { FocusRequester() }
+    // The account entry, then the destinations in their own selectable group (spaced like the items before).
+    val items: @Composable () -> Unit = {
+        if (account != null) {
+            AccountEntry(
+                account,
+                onAccountClick,
+                onAccountMenu,
+                style,
+                drawerState,
+                Modifier.focusRequester(accountFocusRequester ?: ownAccountRequester),
+                rightTarget,
+            )
+        }
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
+            TopLevelDestination.entries.forEach { item(it, Modifier.fillMaxWidth()) }
+        }
+    }
     val container = modifier
         .testTag(navigationTestTag(layout))
         .then(if (drawer) Modifier.zIndex(1f).onFocusChanged { drawerState.expanded = it.hasFocus } else Modifier)
-        .selectableGroup()
         .enterOnSelected { currentSelected?.let(requesters::getValue) }
     when (style) {
-        ItemStyle.BottomBar -> BottomBar(item, container)
+        ItemStyle.BottomBar -> BottomBar(item, container.selectableGroup())
         ItemStyle.Drawer -> Box(
             modifier = container
                 .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down)
                 .fillMaxHeight()
                 .width(DrawerCollapsedWidth),
         ) {
-            DrawerPanel(drawerState) { TopLevelDestination.entries.forEach { item(it, Modifier.fillMaxWidth()) } }
+            DrawerPanel(drawerState, items)
         }
         ItemStyle.Rail, ItemStyle.SideMenu -> Column(
             modifier = container
@@ -157,9 +186,32 @@ internal fun TopLevelNavigation(
                 .padding(TelvyTheme.spacing.s),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
-            TopLevelDestination.entries.forEach { item(it, Modifier.fillMaxWidth()) }
+            items()
         }
     }
+}
+
+@Suppress("LongParameterList") // The entry's state and actions plus the navigation's layout state.
+@Composable
+private fun AccountEntry(
+    account: AccountEntryState,
+    onClick: () -> Unit,
+    onMenu: () -> Unit,
+    style: ItemStyle,
+    drawerState: DrawerState,
+    modifier: Modifier,
+    rightTarget: FocusRequester?,
+) {
+    AccountNavigationItem(
+        state = account,
+        onClick = onClick,
+        onMenu = onMenu,
+        style = style,
+        labelAlpha = if (style == ItemStyle.Drawer) drawerState::labelAlpha else FullAlpha,
+        modifier = modifier
+            .fillMaxWidth()
+            .focusProperties { if (rightTarget != null) right = rightTarget },
+    )
 }
 
 /**

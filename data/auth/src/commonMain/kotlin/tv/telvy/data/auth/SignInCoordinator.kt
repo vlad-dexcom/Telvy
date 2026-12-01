@@ -68,7 +68,7 @@ internal class SignInCoordinator(
         val state = session.state()
         return when {
             state.unavailable || !isAvailable() -> AuthError.SecureStorageUnavailable
-            state.entries.size >= AuthSession.MAX_ACCOUNTS && state.entries.none { it.credential == null } ->
+            state.entries.size >= AuthRepository.MAX_ACCOUNTS && state.entries.none { it.credential == null } ->
                 AuthError.TooManyAccounts
             else -> null
         }
@@ -111,7 +111,7 @@ internal class SignInCoordinator(
         profile: StoredProfile,
     ): Pair<AuthState, Pair<DeviceFlowState, StoredCredential?>> {
         val existing = state.entry(id)
-        if (existing == null && state.entries.size >= AuthSession.MAX_ACCOUNTS) {
+        if (existing == null && state.entries.size >= AuthRepository.MAX_ACCOUNTS) {
             return state to (DeviceFlowState.Failed(AuthError.TooManyAccounts) to null)
         }
         val entry = AccountEntry(id, profile, credential)

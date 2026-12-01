@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@Suppress("TooManyFunctions") // One test per spec string set.
 class StringsTest {
     private val russianPlurals = mapOf(
         1 to "1 подписчик",
@@ -99,6 +100,42 @@ class StringsTest {
         listOf("values/strings.xml", "values-ru/strings.xml").forEach { path ->
             assertTrue(keys(File(resourcesDir, path)).none { it.startsWith("string/home_hero_") }, path)
         }
+    }
+
+    /** account-switcher AC-30: every §3.5 string exists in en and ru with the spec's texts and format arguments. */
+    @Test
+    fun accountSwitcherAc30StringsInEnAndRu() {
+        val en = mapOf(
+            Res.string.account_entry_label to "Account",
+            Res.string.account_switcher_title to "Accounts",
+            Res.string.account_switcher_manage to "Manage accounts",
+            Res.string.account_switcher_loading to "Loading accounts…",
+            Res.string.account_switched_to_guest to "Switched to Guest",
+            Res.string.account_switcher_switch_failed to "Couldn't switch the account. Try again.",
+        )
+        val ru = mapOf(
+            Res.string.account_entry_label to "Аккаунт",
+            Res.string.account_switcher_title to "Аккаунты",
+            Res.string.account_switcher_manage to "Управление аккаунтами",
+            Res.string.account_switcher_loading to "Загрузка аккаунтов…",
+            Res.string.account_switched_to_guest to "Выбран режим гостя",
+            Res.string.account_switcher_switch_failed to "Не удалось сменить аккаунт. Попробуйте ещё раз.",
+        )
+        en.forEach { (key, text) -> assertEquals(text, withLocale(Locale.ENGLISH) { getString(key) }) }
+        ru.forEach { (key, text) -> assertEquals(text, withLocale(Locale.forLanguageTag("ru")) { getString(key) }) }
+        assertEquals("Switched to B", withLocale(Locale.ENGLISH) { getString(Res.string.account_switched_to, "B") })
+        assertEquals(
+            "Выбран аккаунт B",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.account_switched_to, "B") },
+        )
+        assertEquals(
+            "Account: B. Press to switch to the next account, hold to choose",
+            withLocale(Locale.ENGLISH) { getString(Res.string.account_entry_description, "B") },
+        )
+        assertEquals(
+            "Аккаунт: B. Нажмите, чтобы переключиться на следующий, удерживайте, чтобы выбрать",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.account_entry_description, "B") },
+        )
     }
 
     /** AC-18: ru → Russian, en → English, unsupported (de) → English fallback. */

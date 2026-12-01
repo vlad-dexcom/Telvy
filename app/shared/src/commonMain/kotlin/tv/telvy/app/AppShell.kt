@@ -30,6 +30,7 @@ import tv.telvy.core.navigation.TopLevelDestination
 import tv.telvy.core.navigation.currentTopLevelDestinationAsState
 import tv.telvy.core.navigation.isFullWindow
 import tv.telvy.core.navigation.navigateToTopLevel
+import tv.telvy.core.ui.component.LocalModalOpen
 
 // The parts of TelvyAppContent (TelvyApp.kt): NavHost, chrome and root key handlers.
 
@@ -69,7 +70,11 @@ internal fun rememberNavHost(
     }
 }
 
-/** features-public §3.1: the top-level navigation around [navHost] on top-level destinations, else the bare host. */
+/**
+ * features-public §3.1: the top-level navigation around [navHost] on top-level destinations, else the bare host.
+ * [accounts] adds the account entry (account-switcher §3.2).
+ */
+@Suppress("LongParameterList") // The shell's state holders; [accounts] is optional (phone, tests).
 @Composable
 internal fun AppChrome(
     modifier: Modifier,
@@ -77,8 +82,11 @@ internal fun AppChrome(
     navController: NavHostController,
     contentFocus: ContentFocus,
     navHost: @Composable (PaddingValues) -> Unit,
+    accounts: AccountSwitcherUi? = null,
 ) {
     val selected by navController.currentTopLevelDestinationAsState()
+    val modals = LocalModalOpen.current
+    val account = accounts.entryState()
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
     // Chrome only on top-level destinations (and before the first entry exists).
@@ -102,6 +110,10 @@ internal fun AppChrome(
                     },
                     collapsible = deviceType == DeviceType.Tv,
                     contentFocusRequester = contentFocus.requester,
+                    account = account,
+                    onAccountClick = { accounts?.onEntryClick(modals) },
+                    onAccountMenu = { accounts?.onEntryMenu(modals) },
+                    accountFocusRequester = accounts?.entryFocus,
                 )
             },
             // Edge-to-edge on Android: keep the navigation and content clear of system bars/cutouts.

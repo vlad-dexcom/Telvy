@@ -58,6 +58,9 @@ public enum class TelvyTone { Neutral, Info, Warning, Error }
 public class ModalStack {
     private val layers = mutableStateListOf<ModalLayerToken>()
 
+    /** The window's held item-menu key ([itemMenu], [itemMenuKeyGuard]). */
+    internal val heldMenuKey: HeldMenuKey = HeldMenuKey()
+
     /** Shown modal layers. */
     public val count: Int get() = layers.size
 
@@ -119,6 +122,12 @@ public fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken {
 
 /** The app's [ModalStack]; [ModalStack.Default] when nothing provides one. */
 public val LocalModalOpen: ProvidableCompositionLocal<ModalStack> = staticCompositionLocalOf { ModalStack.Default }
+
+/**
+ * The [ModalLayerToken] of the [TelvyDialog]/[TelvySheet] around the caller, null outside one. Content that must act
+ * only while its layer is the top one (account-switcher AC-24) checks `LocalModalOpen.current.isTop(it)`.
+ */
+public val LocalModalLayer: ProvidableCompositionLocal<ModalLayerToken?> = staticCompositionLocalOf { null }
 
 /** True inside a dialog or sheet (level 3, `surfaceActive`): [TelvyRowNote] switches to `onSurfaceVariant`. */
 internal val LocalOnLevel3: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
@@ -190,7 +199,7 @@ internal fun ModalLayer(
     LaunchedEffect(Unit) {
         if (!motion.reduced) alpha.animateTo(1f, tween(motion.mediumMillis, easing = motion.decelerate))
     }
-    CompositionLocalProvider(LocalOnLevel3 provides true) {
+    CompositionLocalProvider(LocalOnLevel3 provides true, LocalModalLayer provides layer) {
         Box(
             modifier
                 .graphicsLayer { this.alpha = alpha.value }
