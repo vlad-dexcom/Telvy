@@ -171,7 +171,7 @@ private fun ShowCode(state: SignInUiState.ShowCode, onCancel: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             qr()
-            Column(verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
                 Instructions(state, onCancel)
             }
         }
@@ -242,8 +242,8 @@ private fun CodeBlock(userCode: String) {
     Column(
         Modifier
             .telvyElevation(ElevationLevel.Level2, TelvyTheme.shapes.large)
-            .padding(spacing.l),
-        verticalArrangement = Arrangement.spacedBy(spacing.m),
+            .padding(horizontal = spacing.l, vertical = spacing.m),
+        verticalArrangement = Arrangement.spacedBy(spacing.s),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         BoxWithConstraints {
