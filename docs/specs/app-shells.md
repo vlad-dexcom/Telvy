@@ -102,17 +102,21 @@ public fun TelvyApp(
 ```
 
 Internal (not public API, listed for review): `TopLevelNavigation(layout: NavigationLayout, selected:
-TopLevelDestination?, onSelect: (TopLevelDestination) -> Unit)` renders one focusable item per destination
-(text labels `nav_home`, `nav_search`, `nav_library`, `nav_settings` from `:core:resources`, no icons) as a
-horizontal bottom bar or a vertical rail/side menu per `NavigationLayout`; items are a `dpadFocusGroup`, use
-`focusHighlight`, and expose the selected state for accessibility (`Role.Tab`, `selected`).
+TopLevelDestination?, onSelect: (TopLevelDestination) -> Unit, …)` renders one focusable item per destination
+(icon + label `nav_home`, `nav_search`, `nav_library`, `nav_settings` from `:core:resources`; since
+[navigation-restyle](navigation-restyle.md) §3) as a horizontal bottom bar or a vertical rail/side menu per
+`NavigationLayout`; items form a focus group, use `focusHighlight`, and expose the selected state for accessibility
+(`Role.Tab`, `selected`). The selected item shows a 3dp `primary` indicator with a gold label and filled icon (no
+fill); focus (Remote) is the v2 ring plus a `surfaceActive` fill. A D-pad entry from outside lands on the selected
+item, and Right from a vertical layout returns to the NavHost content. On TV the side menu is a collapsed 72dp
+drawer that expands to 240dp over the content while it holds focus (navigation-restyle §3.4).
 On TV and Desktop the selected item takes initial focus once known, unless the destination has already focused
 its own initial element (e.g. Home's first card, features-public AC-15), so
 remote/keyboard input (incl. Desktop `Esc`, which Compose only delivers along the focused path) works without a
 pointer. The `NavHost` is hoisted into `movableContentOf`, so a layout switch (e.g. phone rotation across 600dp
 moves between `AdaptiveScaffold`'s `Column` and `Row`; `MainActivity` handles `orientation|screenSize` itself)
 moves it instead of recreating it and keeps `rememberSaveable` state (AC-3). An internal `TelvyAppContent(…,
-destinations)` lets tests use stateful destinations. The vertical layouts have a fixed width (side menu 240dp, rail 96dp). The scaffold applies `safeDrawingPadding()` because
+destinations)` lets tests use stateful destinations. The vertical layouts have a fixed layout width (side menu 240dp, rail 96dp, TV drawer 72dp). The scaffold applies `safeDrawingPadding()` because
 `MainActivity` is edge-to-edge (a no-op on TV/Desktop).
 `PlaceholderScreen(destination)` shows `TelvyMessage` with the destination's label; it is deleted by
 `features-public` (since features-public PR-B Home and Search are the real screens; Library and Settings still use it).

@@ -99,7 +99,12 @@ internal fun navigationIndicatorTestTag(destination: TopLevelDestination): Strin
 internal const val NavigationDrawerPanelTestTag: String                  // new: "top-level-navigation-drawer-panel"
 internal val TopLevelDestination.icon: TelvyIcon         // new: Home, Search, Library, Settings (outlined)
 internal val TopLevelDestination.selectedIcon: TelvyIcon // new: HomeFilled, SearchFilled, LibraryFilled, SettingsFilled
+internal val NavigationIconKey: SemanticsPropertyKey<TelvyIcon> // new (impl PR): the icon an item draws, for tests
 ```
+
+`NavigationIconKey` was added by the implementation PR: the icon node carries the drawn `TelvyIcon` in semantics
+(merged into the item, no `contentDescription`), so AC-2/AC-23 can check which icon each item draws without pixel
+comparisons of glyphs.
 
 `collapsible` is only honoured for `NavigationLayout.SideMenu`; other layouts ignore it.
 
@@ -135,6 +140,9 @@ States (all layouts):
   the drawer edge. The v2 ring then extends 5 dp (`focusGap` + `focusRing`) outside the item, so items are spaced by
   at least `spacing.s` (8 dp) and inset by at least `spacing.s` from the container edges; the navigation containers
   do not clip their children.
+  Exception (impl PR): the bottom bar insets its items by `spacing.s` horizontally but only 4 dp vertically, because
+  56 dp − 2 × 8 dp would leave items below the 48 dp touch target of AC-3; the ring of a keyboard-focused bar item
+  may extend 1 dp beyond the bar (not clipped).
 - Visual changes are draw-phase only (indicator, colors, fill, ring); the item's layout size does not depend on its
   focus or selection state.
 
@@ -157,6 +165,9 @@ New:
   `focusProperties { right = contentFocusRequester }`. `TelvyApp` attaches that requester to the NavHost container,
   which becomes a `dpadFocusGroup()` (restore on), so focus returns to the element that had it before Left, or the
   destination's default entry if none. If the content has nothing focusable, focus stays on the item.
+  The restore applies to horizontal entries only (impl PR): a destination's own `requestFocus()` (initial focus,
+  `FocusMemory` after Back) enters the group with `Enter` and is never redirected to the element focused before
+  Left (AC-22), and the bottom bar's Up stays geometric (AC-21).
 - The bottom bar keeps geometric Up into the content (no overlay there).
 
 **TV drawer (`collapsible = true`, SideMenu):**
