@@ -173,8 +173,9 @@ Design: player-overlay-restyle §3.3 (scrim) and §3.9.1 (progress, overlay kept
   `PlayerScreenTest`/`PlayerOverlayRestyleTest` focus, Back and semantics tests).
 - **AC-22** The scrim is drawn only as a bottom band and a top band (user decision, §7 decision 3), each the
   background of its panel; player-overlay-restyle §3.3 and its AC-5 are amended (AC-5 pixel test unchanged).
-- **AC-23** TA1, measured state of §3.3: player jank ≤ 10%, p99 ≤ 50 ms. Other scenarios do not regress by more than
-  1 point. The PR description has the before/after `summarize.py` table.
+- **AC-23** TA1, measured state of §3.3, before = `main` and after = the PR, measured the same way: player p99
+  ≤ 50 ms, at most half as many janky frames per run as before, and jank ≤ 12% (amended, §7 decision 7). Other
+  scenarios do not regress by more than 1 point. The PR description has the before/after `summarize.py` table.
 
 ### 4.3 PR 3: Home rows (targets; details in cards-and-rows-restyle)
 
@@ -224,3 +225,9 @@ above. PR 2 follows PR 1, and PR 3 follows PR 2, each rebased onto `main` after 
    Firebase/updater startup paths.
 6. **Targets** (§4) are set from the audit's measured states. AC-8 sits between the library-profile and
    app-trained-profile columns, with margin for run-to-run noise (±1–2 points).
+7. **Player jank target** (user, PR 2). AC-23's original "player jank ≤ 10%" was amended to "p99 ≤ 50 ms, janky
+   frames per run at least halved, jank ≤ 12%". Measured on the TA1 (5 runs, `main` f9e471f → PR): jank 14.9% →
+   11.5%, p90 34 → 20 ms, p99 65 → 44 ms, janky frames per run ≈ 20 → 10. Jank % is janky / rendered frames, and F3
+   removes the clean 4 Hz progress-tick frames (≈ 35% of the scenario's frames) from the denominator. The remaining
+   janky frames are the visible focus-move animation and the show/hide frames drawn over 4K video (GPU
+   back-pressure); removing them would change the look.
