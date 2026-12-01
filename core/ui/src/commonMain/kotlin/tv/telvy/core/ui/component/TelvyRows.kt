@@ -153,8 +153,11 @@ public fun TelvyToggleRow(
     }
 }
 
-/** One focus target, `Role.RadioButton`, `selected` semantics, leading [TelvyRadio]. */
-@Suppress("LongParameterList") // Signature fixed by screens-restyle §3.2.
+/**
+ * One focus target, `Role.RadioButton`, `selected` semantics, leading [TelvyRadio]. [leading] is drawn between the
+ * radio and the texts (decorative, e.g. an avatar; account-switcher §3.4).
+ */
+@Suppress("LongParameterList") // Signature fixed by screens-restyle §3.2 plus `leading` (account-switcher §3.4).
 @Composable
 public fun TelvyRadioRow(
     label: String,
@@ -163,6 +166,7 @@ public fun TelvyRadioRow(
     modifier: Modifier = Modifier,
     description: String? = null,
     enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     RowSurface(
         enabled = enabled,
@@ -179,6 +183,7 @@ public fun TelvyRadioRow(
         },
     ) {
         TelvyRadio(selected)
+        leading?.invoke()
         Texts(label, description)
     }
 }

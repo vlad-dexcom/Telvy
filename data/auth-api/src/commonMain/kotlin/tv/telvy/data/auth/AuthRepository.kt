@@ -34,6 +34,7 @@ public interface AuthRepository {
     /** Fails with AppError.Storage for an unknown or ReauthRequired account. */
     public suspend fun switchTo(accountId: String): AppResult<Unit>
 
+    /** Cannot fail: the guest identity is always available. */
     public suspend fun switchToGuest()
 
     /**
@@ -41,4 +42,9 @@ public interface AuthRepository {
      * If it was the active account, the app becomes guest (no automatic switch to another identity).
      */
     public suspend fun signOut(accountId: String): AppResult<Unit>
+
+    public companion object {
+        /** The most accounts kept at once; signing in another one fails with [AuthError.TooManyAccounts]. */
+        public const val MAX_ACCOUNTS: Int = 10
+    }
 }

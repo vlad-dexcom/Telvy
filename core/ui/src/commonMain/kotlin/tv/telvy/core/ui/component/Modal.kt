@@ -58,6 +58,9 @@ public enum class TelvyTone { Neutral, Info, Warning, Error }
 public class ModalStack {
     private val layers = mutableStateListOf<ModalLayerToken>()
 
+    /** The window's held item-menu key ([itemMenu], [itemMenuKeyGuard]). */
+    internal val heldMenuKey: HeldMenuKey = HeldMenuKey()
+
     /** Shown modal layers. */
     public val count: Int get() = layers.size
 

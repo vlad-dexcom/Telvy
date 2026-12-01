@@ -430,7 +430,7 @@ public class SettingsViewModel(
             accounts = AccountsUiState(
                 accounts = rows,
                 guestActive = activeId == null,
-                canAddAccount = local.secureStorageAvailable && accounts.size < MAX_ACCOUNTS,
+                canAddAccount = local.secureStorageAvailable && accounts.size < AuthRepository.MAX_ACCOUNTS,
                 secureStorageUnavailable = !local.secureStorageAvailable,
             ),
             playback = PlaybackUiState(
@@ -492,7 +492,6 @@ public class SettingsViewModel(
     private companion object {
         const val Tag = "Settings"
         const val MIN_PASSWORD_CHARS = 8
-        const val MAX_ACCOUNTS = 10
         const val ZeroChar = '\u0000'
 
         /** Sub-options that are read-only while their parent toggle is off (AC-52). */

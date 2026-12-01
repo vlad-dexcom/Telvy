@@ -72,7 +72,11 @@ class IconsMotionAndSourcesTest {
         )
         val added = listOf("Warning", "ContentCopy", "SystemUpdate", "Refresh")
         // SkipPrevious: the player's Start over (library §3.7, after screens-restyle).
-        assertEquals(before + added + "SkipPrevious", TelvyIcon.entries.map { it.name })
+        // AccountCircle, PersonAdd: account-switcher §3.4 (AC-31).
+        assertEquals(
+            before + added + "SkipPrevious" + "AccountCircle" + "PersonAdd",
+            TelvyIcon.entries.map { it.name },
+        )
         // Reused by the restyled screens, not redefined (Check: player-overlay-restyle).
         listOf("Play", "History", "Close", "Check", "ChevronRight", "Info", "Error", "Login").forEach {
             assertTrue(it in before, it)

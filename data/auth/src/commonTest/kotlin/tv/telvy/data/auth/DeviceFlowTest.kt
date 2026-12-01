@@ -283,7 +283,7 @@ class DeviceFlowTest {
     fun ac8TenSignedInAccountsRefuseWithoutRequests() = runTest {
         val env = AuthEnv(this)
         val repository = env.repository()
-        repeat(AuthSession.MAX_ACCOUNTS) { env.signInAccount(repository, "gaia-$it", refresh = "1//r-$it") }
+        repeat(AuthRepository.MAX_ACCOUNTS) { env.signInAccount(repository, "gaia-$it", refresh = "1//r-$it") }
         val before = env.engine.requestHistory.size
         assertEquals(DeviceFlowState.Failed(AuthError.TooManyAccounts), repository.signIn().last())
         assertEquals(before, env.engine.requestHistory.size)
@@ -293,7 +293,7 @@ class DeviceFlowTest {
     fun ac8WithOneReauthAccountOnlyThatAccountMaySignInAgain() = runTest {
         val env = AuthEnv(this)
         val repository = env.repository()
-        repeat(AuthSession.MAX_ACCOUNTS) { env.signInAccount(repository, "gaia-$it", refresh = "1//r-$it") }
+        repeat(AuthRepository.MAX_ACCOUNTS) { env.signInAccount(repository, "gaia-$it", refresh = "1//r-$it") }
         val stale = idFor("gaia-3")
         env.google.refreshReplies += oauthError("invalid_grant")
         val rejected = repository.refreshAfterRejection(stale, tv.telvy.core.security.Secret(Access1))
@@ -304,7 +304,7 @@ class DeviceFlowTest {
         env.google.pollReplies += tokens(Access2, "1//r-new")
         assertEquals(DeviceFlowState.Failed(AuthError.TooManyAccounts), repository.signIn().last())
         assertEquals(listOf("1//r-new"), env.google.revokes.map { it.form["token"] })
-        assertEquals(AuthSession.MAX_ACCOUNTS, repository.accounts.value.size)
+        assertEquals(AuthRepository.MAX_ACCOUNTS, repository.accounts.value.size)
 
         // The stale account itself: replaced in place.
         val account = env.signInAccount(repository, "gaia-3", refresh = "1//r-3b")

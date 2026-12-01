@@ -508,4 +508,12 @@
     <string name="remote_settings_reset">Сбросить сопряжение</string>
     <string name="remote_settings_reset_desc">Отключает все телефоны и забывает все разрешённые и запрещённые устройства.</string>
     <string name="remote_confirm_reset">Сбросить сопряжение? Всем телефонам придётся подключиться заново.</string>
+    <string name="account_entry_label">Аккаунт</string>
+    <string name="account_entry_description">Аккаунт: %1$s. Нажмите, чтобы переключиться на следующий, удерживайте, чтобы выбрать</string>
+    <string name="account_switcher_title">Аккаунты</string>
+    <string name="account_switcher_manage">Управление аккаунтами</string>
+    <string name="account_switcher_loading">Загрузка аккаунтов…</string>
+    <string name="account_switched_to">Выбран аккаунт %1$s</string>
+    <string name="account_switched_to_guest">Выбран режим гостя</string>
+    <string name="account_switcher_switch_failed">Не удалось сменить аккаунт. Попробуйте ещё раз.</string>
 </resources>

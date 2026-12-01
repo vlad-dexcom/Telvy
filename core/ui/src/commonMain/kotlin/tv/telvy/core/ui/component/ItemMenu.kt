@@ -80,7 +80,8 @@ public fun Modifier.itemMenu(
     val timeout = LocalViewConfiguration.current.longPressTimeoutMillis
     val haptics = LocalHapticFeedback.current
     val moreOptions = stringResource(Res.string.item_menu_more_options)
-    val press = remember { HeldPress() }
+    val keys = LocalModalOpen.current.heldMenuKey
+    val press = remember(keys) { HeldPress(keys) }
     if (!enabled) return this
     return this
         .semantics {
@@ -148,8 +149,8 @@ private suspend fun AwaitPointerEventScope.consumeUntilUp() {
     }
 }
 
-/** The OK/Enter press of one item, timed for the long press. */
-private class HeldPress {
+/** The OK/Enter press of one item, timed for the long press; [keys] records the key that opened a menu. */
+private class HeldPress(private val keys: HeldMenuKey) {
     private var key: Key? = null
     private var job: Job? = null
 
@@ -160,7 +161,7 @@ private class HeldPress {
     }
 
     fun onKey(event: KeyEvent, scope: CoroutineScope, timeout: Long, open: () -> Unit): Boolean {
-        if (ItemMenuKeys.consume(event)) return true
+        if (keys.consume(event)) return true
         val pressed = event.key
         return when {
             pressed in OpenKeys || pressed == Key.F10 && event.isShiftPressed -> {
@@ -175,7 +176,7 @@ private class HeldPress {
                             delay(timeout)
                             key = null
                             job = null
-                            ItemMenuKeys.held = pressed
+                            keys.held = pressed
                             open()
                         }
                     }
@@ -191,9 +192,10 @@ private class HeldPress {
 
 /**
  * UI-thread only: the OK/Enter key whose long press opened a menu and is not released yet. Its repeats and its KeyUp
- * are consumed wherever they arrive (the card, or the menu that took focus), so they never activate anything.
+ * are consumed wherever they arrive (the card, or the menu that took focus), so they never activate anything. One per
+ * [ModalStack], i.e. per window (`TelvyApp` creates one stack per window), so windows never share a held key.
  */
-internal object ItemMenuKeys {
+internal class HeldMenuKey {
     var held: Key? = null
 
     fun consume(event: KeyEvent): Boolean {
@@ -201,6 +203,19 @@ internal object ItemMenuKeys {
         if (event.type == KeyEventType.KeyUp) held = null
         return true
     }
+}
+
+/**
+ * For a menu or picker opened by [itemMenu] (account-switcher §3.4): consumes the repeats and the KeyUp of the
+ * OK/Enter key whose long press opened it, so the held key never activates the row that took focus. Put it on the
+ * opened layer (e.g. the [TelvySheet]'s `modifier`); leaving the composition forgets the held key. The state lives in
+ * the window's [LocalModalOpen] stack.
+ */
+@Composable
+public fun Modifier.itemMenuKeyGuard(): Modifier {
+    val keys = LocalModalOpen.current.heldMenuKey
+    DisposableEffect(keys) { onDispose { keys.held = null } }
+    return onPreviewKeyEvent { keys.consume(it) }
 }
 
 /** Lines of the menu title (a video title can be very long). */
@@ -220,12 +235,11 @@ private val OpenKeys = setOf(Key.Menu)
 public fun BoxScope.ItemMenu(title: String, actions: List<ItemMenuAction>, onDismissRequest: () -> Unit) {
     val first = remember { FocusRequester() }
     val dismiss by rememberUpdatedState(onDismissRequest)
-    DisposableEffect(Unit) { onDispose { ItemMenuKeys.held = null } }
     TelvySheet(
         title = null,
         defaultFocus = first,
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.onPreviewKeyEvent { ItemMenuKeys.consume(it) }.semantics { paneTitle = title },
+        modifier = Modifier.itemMenuKeyGuard().semantics { paneTitle = title },
     ) {
         TelvyText(
             title,

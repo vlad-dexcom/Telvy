@@ -146,7 +146,6 @@ internal class AuthSession(
 
     companion object {
         const val TAG = "Auth"
-        const val MAX_ACCOUNTS = 10
         private val REVOKE_TIMEOUT = 10.seconds
     }
 }
