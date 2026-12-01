@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -194,7 +195,8 @@ private fun ColumnScope.Instructions(state: SignInUiState.ShowCode, onCancel: ()
     if (state.connectionProblem) {
         TelvyNotice(
             text = stringResource(Res.string.auth_connection_problem),
-            modifier = Modifier.testTag(SignInTags.CONNECTION_PROBLEM),
+            // At most the dialog width: a full-width notice would stretch the instructions column.
+            modifier = Modifier.widthIn(max = NoticeMaxWidth).testTag(SignInTags.CONNECTION_PROBLEM),
             tone = TelvyTone.Warning,
         )
     }
@@ -380,6 +382,7 @@ private val TvQrSide: Dp = 240.dp
 private val QrSide: Dp = 180.dp
 private val LoadingSize: Dp = 160.dp
 private val StateIconSize: Dp = 48.dp
+private val NoticeMaxWidth: Dp = 560.dp
 private val TvStateIconSize: Dp = 64.dp
 
 /** Under this, the countdown turns to the error colour (screens-restyle §3.9). */
