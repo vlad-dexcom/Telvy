@@ -102,6 +102,25 @@ class DatabaseLocalWatchHistoryTest {
         assertTrue(dispatchers.ioDispatches > 0)
     }
 
+    /** continue-watching AC-7: remove(owner, v) deletes only that row, on io. */
+    @Test
+    fun cwAc7RemoveDeletesOnlyThatOwnersRow() = runTest {
+        val dispatchers = IoOnly(StandardTestDispatcher(testScheduler))
+        val history = DatabaseLocalWatchHistory(db, clock, dispatchers)
+        listOf(HistoryOwner.Guest, ownerA, ownerB).forEach { owner ->
+            history.put(owner, localEntry(1, 30.seconds))
+            history.put(owner, localEntry(2, 30.seconds))
+        }
+        val before = dispatchers.ioDispatches
+        history.remove(ownerA, videoId(1))
+        history.remove(ownerA, videoId(9)) // no such row: nothing happens
+        assertTrue(dispatchers.ioDispatches > before)
+        assertEquals(listOf(videoId(2)), history.observe(ownerA).first().map { it.video })
+        listOf(HistoryOwner.Guest, ownerB).forEach { owner ->
+            assertEquals(setOf(videoId(1), videoId(2)), history.observe(owner).first().map { it.video }.toSet())
+        }
+    }
+
     /** AC-5: an owner keeps its newest 500 rows; other owners are not trimmed. */
     @Test
     fun ac5TrimsToMaxEntriesPerOwner() = runTest {

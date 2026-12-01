@@ -25,6 +25,10 @@ SELECT * FROM watch_history WHERE owner = :owner AND video_id = :video_id;
 selectRecent:
 SELECT * FROM watch_history WHERE owner = :owner ORDER BY updated_at_ms DESC, rowid DESC LIMIT :limit;
 
+-- continue-watching §3.3: one video of one owner.
+deleteOne:
+DELETE FROM watch_history WHERE owner = :owner AND video_id = :video_id;
+
 deleteOwner:
 DELETE FROM watch_history WHERE owner = :owner;
 
