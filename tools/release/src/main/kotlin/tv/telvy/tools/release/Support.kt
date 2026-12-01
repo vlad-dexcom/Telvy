@@ -87,11 +87,19 @@ internal fun readPin(file: Path): String {
 
 internal class ProcessResult(val exitCode: Int, val output: String)
 
-/** Runs [command] (stdout and stderr merged); never through a shell. */
-internal fun exec(command: List<String>, workingDir: Path? = null, timeoutMinutes: Long = 10): ProcessResult {
+/** Runs [command] (stdout and stderr merged; [input] written to stdin, then closed); never through a shell. */
+internal fun exec(
+    command: List<String>,
+    workingDir: Path? = null,
+    input: String = "",
+    environment: Map<String, String> = emptyMap(),
+    timeoutMinutes: Long = 10,
+): ProcessResult {
     val process = ProcessBuilder(command).redirectErrorStream(true)
         .apply { workingDir?.let { directory(it.toFile()) } }
+        .apply { environment().putAll(environment) }
         .start()
+    process.outputStream.use { it.write(input.toByteArray()) }
     val output = process.inputStream.readBytes().toString(Charsets.UTF_8)
     if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
         process.destroyForcibly()

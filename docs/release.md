@@ -119,7 +119,7 @@ password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and p
 
       ```sh
       ./gradlew --no-daemon -Ptelvy.version=0.0.9 :app:android:assembleFullRelease
-      adb -s emulator-<port> install app/android/build/outputs/apk/full/release/app-full-release.apk
+      adb -s emulator-<port> install app/android/build/outputs/apk/full/release/android-full-release.apk
       ```
 
       Settings › Check for updates shows `<v>`, downloads, verifies and installs it through the system dialog; the

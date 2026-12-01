@@ -19,12 +19,12 @@ mkdir -p "$DIST"
 gradle :app:android:assembleFullRelease :app:desktop:packageDmg
 
 apk_dir="$ROOT/app/android/build/outputs/apk/full/release"
-[[ -f "$apk_dir/app-full-release.apk" ]] ||
+[[ -f "$apk_dir/android-full-release.apk" ]] ||
   die "no signed APK in $apk_dir (release signing not configured? see docs/release-keys.ru.md)"
 dmgs=("$ROOT"/app/desktop/build/compose/binaries/main/dmg/*.dmg)
 [[ ${#dmgs[@]} -eq 1 && -f "${dmgs[0]}" ]] || die "expected exactly one DMG, found ${#dmgs[@]}"
 
-cp "$apk_dir/app-full-release.apk" "$DIST/$APK"
+cp "$apk_dir/android-full-release.apk" "$DIST/$APK"
 cp "${dmgs[0]}" "$DIST/$DMG"
 cp "$ROOT/app/android/build/outputs/mapping/fullRelease/mapping.txt" "$DIST/$MAPPING"
 

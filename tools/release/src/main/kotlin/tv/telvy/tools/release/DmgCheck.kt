@@ -41,11 +41,13 @@ internal class DmgCheck(private val env: ReleaseEnvironment) {
             mountPoint.toString(),
             dmg.toString()
         )
-        var result = exec(command)
+        // jpackage DMGs carry the license as an agreement: hdiutil pages it and waits for "Y" on stdin.
+        val attach = { exec(command, input = "Y\n".repeat(LicenseAnswers), environment = mapOf("PAGER" to "cat")) }
+        var result = attach()
         var retries = 0
         while (result.exitCode != 0 && "temporarily unavailable" in result.output && retries < AttachRetries) {
             Thread.sleep(AttachRetryDelayMillis)
-            result = exec(command)
+            result = attach()
             retries++
         }
         if (result.exitCode != 0) fail("hdiutil attach failed: ${result.output.trim()}")
@@ -142,6 +144,7 @@ internal class DmgCheck(private val env: ReleaseEnvironment) {
         private const val MagicBytes = 4
         private const val ByteMask = 0xFFL
         private const val AttachRetries = 10
+        private const val LicenseAnswers = 8
         private const val AttachRetryDelayMillis = 3000L
 
         /** Thin 32/64-bit Mach-O in either byte order, and fat binaries (also 0xCAFEBABE, never a loose class file). */
