@@ -17,16 +17,22 @@ class FakeUpdateService(initial: UpdateState = UpdateState.Idle) : UpdateService
     var permissionSettingsOpened = 0
     var permissionSettingsAvailable = true
 
+    /** When set, check(), download() and install() throw it after recording the call. */
+    var failure: Exception? = null
+
     override suspend fun check(userInitiated: Boolean) {
         checks += userInitiated
+        failure?.let { throw it }
     }
 
     override suspend fun download() {
         downloads++
+        failure?.let { throw it }
     }
 
     override suspend fun install() {
         installs++
+        failure?.let { throw it }
     }
 
     override fun cancel() {

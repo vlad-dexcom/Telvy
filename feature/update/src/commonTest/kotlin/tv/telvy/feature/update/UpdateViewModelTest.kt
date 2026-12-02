@@ -4,10 +4,14 @@ package tv.telvy.feature.update
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import tv.telvy.core.common.Log
+import tv.telvy.core.common.LogSink
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.update_error_unverified
 import tv.telvy.data.updater.OsSignatureStatus
@@ -21,15 +25,19 @@ import kotlin.test.assertNotEquals
 
 class UpdateViewModelTest {
     private val service = FakeUpdateService()
+    private val defaultLogSink = Log.sink
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        // android.util.Log is not available in host tests.
+        Log.sink = LogSink { _, _, _, _ -> }
     }
 
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
+        Log.sink = defaultLogSink
     }
 
     /** AC-31: the ViewModel mirrors every service state of a full happy path and forwards each action. */
@@ -58,6 +66,40 @@ class UpdateViewModelTest {
         assertEquals(listOf(true), service.checks)
         assertEquals(1, service.downloads)
         assertEquals(1, service.installs)
+    }
+
+    /** An unexpected exception from the service ends in Failed, never in a crash of viewModelScope. */
+    @Test
+    fun serviceExceptionsBecomeFailedInsteadOfCrashing() = runTest {
+        val viewModel = UpdateViewModel(service)
+        service.failure = SecurityException("storage")
+        service.state.value = UpdateState.Available(sampleRelease)
+        viewModel.download()
+        assertEquals(UpdateState.Failed(UpdateError.Network), viewModel.state.value)
+
+        service.state.value = UpdateState.ReadyToInstall(sampleRelease, OsSignatureStatus.NotApplicable)
+        assertEquals(service.state.value, viewModel.state.value)
+        viewModel.install()
+        assertEquals(UpdateState.Failed(UpdateError.InstallFailed), viewModel.state.value)
+
+        // Retry: the service state changes, so the ViewModel mirrors it again.
+        service.failure = null
+        viewModel.check()
+        service.state.value = UpdateState.Checking
+        assertEquals(UpdateState.Checking, viewModel.state.value)
+        assertEquals(listOf(true), service.checks)
+    }
+
+    /** Collectors (the UI) see the Failed overlay too. */
+    @Test
+    fun collectorsSeeTheFailedOverlay() = runTest {
+        val viewModel = UpdateViewModel(service)
+        val seen = mutableListOf<UpdateState>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.toList(seen) }
+        service.failure = IllegalStateException("boom")
+        viewModel.check()
+        assertEquals(listOf(UpdateState.Idle, UpdateState.Failed(UpdateError.Network)), seen)
+        job.cancel()
     }
 
     /** AC-31: cancel() is forwarded to the service. */

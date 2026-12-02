@@ -12,6 +12,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.IOException
+import okio.Path
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.UnavailableReason
 import java.nio.file.Files
@@ -188,6 +191,62 @@ class UpdateServiceDownloadTest {
         h.checkAndDownload()
         h.assertDiscarded(UpdateError.InsufficientStorage)
         assertTrue(h.artifactRequests().isEmpty())
+    }
+
+    /** AC-16: storage that throws while being prepared → InsufficientStorage before any request, never a crash. */
+    @Test
+    fun ac16StorageExceptionsFailClosed() = runTest {
+        val freeSpaceThrows = UpdaterHarness().apply { freeSpaceFailure = SecurityException("statfs") }
+        freeSpaceThrows.checkAndDownload()
+        freeSpaceThrows.assertDiscarded(UpdateError.InsufficientStorage)
+        assertTrue(freeSpaceThrows.artifactRequests().isEmpty())
+
+        val createDirThrows = UpdaterHarness().apply { createDirFailure = IOException("read-only") }
+        createDirThrows.checkAndDownload()
+        createDirThrows.assertDiscarded(UpdateError.InsufficientStorage)
+        assertTrue(createDirThrows.artifactRequests().isEmpty())
+
+        // Listing throws in the startup cleanup (best effort), before the download and in the failure cleanup.
+        val listThrows = UpdaterHarness(
+            fileSystem = object : ForwardingFileSystem(FileSystem.SYSTEM) {
+                override fun list(dir: Path): List<Path> = throw IOException("list")
+            },
+        )
+        listThrows.service.check(userInitiated = true)
+        assertTrue(listThrows.service.state.value is UpdateState.Available)
+        listThrows.service.download()
+        listThrows.assertDiscarded(UpdateError.InsufficientStorage)
+        assertTrue(listThrows.artifactRequests().isEmpty())
+    }
+
+    /** V6: an inspector or OS verifier that throws fails closed like an invalid file; nothing is installed. */
+    @Test
+    fun verificationExceptionsFailClosed() = runTest {
+        val inspectThrows = UpdaterHarness().apply { inspector.failure = IllegalStateException("parser") }
+        inspectThrows.checkAndDownload()
+        inspectThrows.assertDiscarded(UpdateError.CertificateMismatch)
+        assertFalse("osVerify" in inspectThrows.log.calls)
+
+        val osThrows = UpdaterHarness().apply { osVerifier.failure = IOException("codesign") }
+        osThrows.checkAndDownload()
+        osThrows.assertDiscarded(UpdateError.OsSignatureInvalid)
+    }
+
+    /** V7: an installer that throws → InstallFailed, the verified file is deleted and Install is no longer offered. */
+    @Test
+    fun installerExceptionsFailClosed() = runTest {
+        val installThrows = UpdaterHarness().apply { installer.failure = SecurityException("session") }
+        installThrows.checkAndDownload()
+        installThrows.service.install()
+        assertEquals(UpdateState.Failed(UpdateError.InstallFailed), installThrows.service.state.value)
+        assertTrue(installThrows.files().isEmpty())
+        installThrows.service.install()
+        assertEquals(1, installThrows.log.calls.count { it == "install" })
+
+        val canInstallThrows = UpdaterHarness().apply { installer.canInstallFailure = SecurityException("appops") }
+        canInstallThrows.checkAndDownload()
+        canInstallThrows.service.install()
+        canInstallThrows.assertDiscarded(UpdateError.InstallFailed)
     }
 
     /**

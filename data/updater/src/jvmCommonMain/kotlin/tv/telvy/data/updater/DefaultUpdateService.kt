@@ -126,9 +126,11 @@ public class DefaultUpdateService internal constructor(
             pending = null
             ready = null
             mutableState.value = UpdateState.Checking
-            settings.set(UpdateSettings.LastCheckEpochSeconds, clock.now().epochSeconds.toString())
             runCancellable(onCancelled = { mutableState.value = UpdateState.Idle }) {
-                mutableState.value = runCheck(userInitiated)
+                mutableState.value = attempt("check") {
+                    settings.set(UpdateSettings.LastCheckEpochSeconds, clock.now().epochSeconds.toString())
+                    runCheck(userInitiated)
+                } ?: fail(UpdateError.Network)
             }
         } finally {
             busy.unlock()
@@ -211,7 +213,7 @@ public class DefaultUpdateService internal constructor(
         if (!busy.tryLock()) return
         try {
             val restore: suspend () -> Unit = {
-                withContext(dispatchers.io) { deleteDownloads() }
+                withContext(dispatchers.io) { deleteDownloadsQuietly() }
                 ready = null
                 pending = target
                 mutableState.value = UpdateState.Available(target.release)
@@ -222,37 +224,45 @@ public class DefaultUpdateService internal constructor(
         }
     }
 
-    @Suppress("ReturnCount")
+    /** V5–V6. Any failure, including an unexpected exception, ends in Failed and deletes the downloads. */
     private suspend fun downloadAndVerify(target: Pending) {
+        guard("download", UpdateError.Network) { verifiedDownload(target) }?.let { failAndDelete(it) }
+    }
+
+    /** Returns the error that stops the chain, or null once the file is ReadyToInstall. */
+    @Suppress("ReturnCount")
+    private suspend fun verifiedDownload(target: Pending): UpdateError? {
         val (release, artifact) = target
-        val error = withContext(dispatchers.io) {
-            deleteDownloads()
-            createDownloadDir(downloadDir)
-            if (freeSpace(downloadDir) < artifact.size + StorageReserveBytes) UpdateError.InsufficientStorage else null
-        }
-        if (error != null) return failAndDelete(error)
+        // A storage that cannot be prepared (e.g. StatFs or the directory throwing) fails before any request.
+        guard("storage", UpdateError.InsufficientStorage) {
+            withContext(dispatchers.io) {
+                deleteDownloads()
+                createDownloadDir(downloadDir)
+                val enough = freeSpace(downloadDir) >= artifact.size + StorageReserveBytes
+                if (enough) null else UpdateError.InsufficientStorage
+            }
+        }?.let { return it }
         mutableState.value = UpdateState.Downloading(release, 0)
         val part = downloadDir / "${fileName(release.version, artifact)}$PartSuffix"
         val file = downloadDir / fileName(release.version, artifact)
         // V5
-        val downloadError = try {
+        guard("download", UpdateError.Network) {
             withContext(dispatchers.io) { downloadTo(part, release, artifact) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            Log.w(Tag) { "Update download failed: ${e::class.simpleName}" }
-            UpdateError.Network
-        }
-        if (downloadError != null) return failAndDelete(downloadError)
-        withContext(dispatchers.io) { fileSystem.atomicMove(part, file) }
+        }?.let { return it }
+        guard("storage", UpdateError.InsufficientStorage) {
+            withContext(dispatchers.io) { fileSystem.atomicMove(part, file) }
+            null
+        }?.let { return it }
         mutableState.value = UpdateState.Verifying(release)
-        // V6
+        // V6: an inspector or OS verifier that throws fails closed like an unreadable or invalid file.
         if (artifact.kind == ApkKind) {
-            val archive = withContext(dispatchers.io) { archiveInspector.inspect(file) }
-            archiveError(archive, artifact)?.let { return failAndDelete(it) }
+            guard("inspection", UpdateError.CertificateMismatch) {
+                archiveError(withContext(dispatchers.io) { archiveInspector.inspect(file) }, artifact)
+            }?.let { return it }
         }
-        val osSignature = when (osSignatureVerifier.verify(file, artifact)) {
-            OsSignatureResult.Invalid -> return failAndDelete(UpdateError.OsSignatureInvalid)
+        val osResult = attempt("OS signature check") { osSignatureVerifier.verify(file, artifact) }
+        val osSignature = when (osResult ?: OsSignatureResult.Invalid) {
+            OsSignatureResult.Invalid -> return UpdateError.OsSignatureInvalid
             OsSignatureResult.Verified -> OsSignatureStatus.Verified
             OsSignatureResult.NotAvailable -> OsSignatureStatus.NotAvailable
             OsSignatureResult.NotApplicable -> OsSignatureStatus.NotApplicable
@@ -260,6 +270,7 @@ public class DefaultUpdateService internal constructor(
         pending = null
         ready = Ready(release, artifact, file, osSignature)
         mutableState.value = UpdateState.ReadyToInstall(release, osSignature)
+        return null
     }
 
     /** Streams the artifact into [part] through SHA-256, reading at most size + 1 bytes. */
@@ -323,7 +334,13 @@ public class DefaultUpdateService internal constructor(
         if (current !is UpdateState.ReadyToInstall && current != UpdateState.NeedsInstallPermission) return
         if (!busy.tryLock()) return
         try {
-            if (!installer.canInstall()) {
+            val canInstall = attempt("install") { installer.canInstall() }
+            if (canInstall == null) {
+                ready = null
+                failAndDelete(UpdateError.InstallFailed)
+                return
+            }
+            if (!canInstall) {
                 mutableState.value = UpdateState.NeedsInstallPermission
                 return
             }
@@ -335,12 +352,17 @@ public class DefaultUpdateService internal constructor(
                 mutableState.value = UpdateState.ReadyToInstall(target.release, target.osSignature)
             }
             runCancellable(onCancelled = restore) {
-                when (val result = installer.install(target.file, target.artifact.sha256, target.artifact)) {
-                    is AppResult.Success -> mutableState.value = UpdateState.Installing
-                    is AppResult.Failure -> {
-                        ready = null
-                        failAndDelete(result.error.toUpdateError())
+                val error = guard("install", UpdateError.InstallFailed) {
+                    when (val result = installer.install(target.file, target.artifact.sha256, target.artifact)) {
+                        is AppResult.Success -> null
+                        is AppResult.Failure -> result.error.toUpdateError()
                     }
+                }
+                if (error == null) {
+                    mutableState.value = UpdateState.Installing
+                } else {
+                    ready = null
+                    failAndDelete(error)
                 }
             }
         } finally {
@@ -393,9 +415,33 @@ public class DefaultUpdateService internal constructor(
     }
 
     private suspend fun failAndDelete(error: UpdateError) {
-        withContext(NonCancellable + dispatchers.io) { deleteDownloads() }
+        withContext(NonCancellable + dispatchers.io) { deleteDownloadsQuietly() }
         pending = null
         mutableState.value = fail(error)
+    }
+
+    /**
+     * Runs [block]; an unexpected exception (never a cancellation) becomes [error]. Logged by type only: messages may
+     * contain paths or URLs (AC-36).
+     */
+    private suspend fun guard(step: String, error: UpdateError, block: suspend () -> UpdateError?): UpdateError? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.w(Tag) { "Update $step failed: ${e::class.simpleName}" }
+            error
+        }
+
+    /** Like [guard] for a step that returns a value: null after an unexpected exception. */
+    private suspend fun <T : Any> attempt(step: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        Log.w(Tag) { "Update $step failed: ${e::class.simpleName}" }
+        null
     }
 
     private fun deleteDownloads() {
@@ -403,14 +449,30 @@ public class DefaultUpdateService internal constructor(
         fileSystem.list(downloadDir).forEach { fileSystem.delete(it) }
     }
 
-    /** Startup cleanup (AC-16): partial files and files for versions ≤ installed. */
+    /**
+     * For failure and cancel paths, which must not throw. A file left behind is never installed (`ready` is null) and
+     * the next start or download deletes it.
+     */
+    private fun deleteDownloadsQuietly() {
+        try {
+            deleteDownloads()
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.w(Tag) { "Update cleanup failed: ${e::class.simpleName}" }
+        }
+    }
+
+    /** Startup cleanup (AC-16): partial files and files for versions ≤ installed. Best effort: never blocks a check. */
     private fun cleanupDownloads() {
-        if (!fileSystem.exists(downloadDir)) return
-        val installed = installedApp.version
-        fileSystem.list(downloadDir).forEach { path ->
-            val version = DownloadName.matchEntire(path.name)?.groupValues?.get(1)?.let(AppVersion::parse)
-            val obsolete = version == null || installed == null || version <= installed
-            if (path.name.endsWith(PartSuffix) || obsolete) fileSystem.delete(path)
+        try {
+            if (!fileSystem.exists(downloadDir)) return
+            val installed = installedApp.version
+            fileSystem.list(downloadDir).forEach { path ->
+                val version = DownloadName.matchEntire(path.name)?.groupValues?.get(1)?.let(AppVersion::parse)
+                val obsolete = version == null || installed == null || version <= installed
+                if (path.name.endsWith(PartSuffix) || obsolete) fileSystem.delete(path)
+            }
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.w(Tag) { "Update cleanup failed: ${e::class.simpleName}" }
         }
     }
 
