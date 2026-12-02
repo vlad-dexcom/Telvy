@@ -1,5 +1,9 @@
 package tv.telvy.feature.playlist
 
+import tv.telvy.core.ui.component.NoVideoMenuActions
+import tv.telvy.core.ui.component.LocalVideoMenuActions
+import tv.telvy.core.ui.component.ItemMenuAction
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,7 +94,9 @@ public fun PlaylistScreen(
     onPlay: (VideoId, PlaylistId) -> Unit,
     onOpenChannel: (ChannelId) -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** remote-sender §3.8: extra video card menu entries (Play on TV, Add to TV queue); phones only. */
+    videoMenuActions: (Video) -> List<ItemMenuAction> = NoVideoMenuActions,
+): Unit = CompositionLocalProvider(LocalVideoMenuActions provides videoMenuActions) {
     val state by viewModel.state.collectAsState()
     val menu = rememberSaveable(saver = CardMenu.Saver) { CardMenu() }
     Box(modifier.fillMaxSize()) {

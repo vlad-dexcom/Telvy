@@ -269,4 +269,6 @@ internal class OverlayHooks(
     val pictureInPicture: PictureInPictureControl?,
     val fullscreen: FullscreenControl?,
     val isFullscreen: Boolean,
+    /** remote-sender §3.8: the phone's cast button, placed before Settings in the Phone top bar; null hides it. */
+    val castButton: (@Composable () -> Unit)? = null,
 )

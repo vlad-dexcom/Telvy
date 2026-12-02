@@ -173,6 +173,9 @@ public class PlayerViewModel(
 
     private val engineAvailable = engine !== UnavailablePlayerEngine
 
+    /** The playlist context's cursor once "next" was looked up (remote-sender §3.8 reads its loaded entries). */
+    private var playlistCursor: PlaylistCursor? = null
+
     private val ui = MutableStateFlow(
         PlayerUiState(
             videoId = args.videoId,
@@ -366,6 +369,22 @@ public class PlayerViewModel(
         ui.update { s -> s.copy(upNext = s.upNext?.copy(countdown = null)) }
         val s = controller.state.value
         if (s.playWhenReady && s.status != PlaybackStatus.Ended) controller.pause()
+    }
+
+    /**
+     * What the phone's cast button sends to a TV (remote-sender §3.8): this video, its playlist context with the
+     * entries the playlist cursor loaded (a window of at most [CastContext.MAX_VIDEOS] around this video) and the
+     * current position.
+     */
+    public fun castContext(): CastContext {
+        val playlist = args.playlistId
+        val entries = playlistCursor?.loaded.orEmpty()
+        val index = entries.indexOf(args.videoId)
+        val position = controller.progress.value.position.coerceAtLeast(Duration.ZERO)
+        if (playlist == null || index < 0) return CastContext(args.videoId, playlist, listOf(args.videoId), 0, position)
+        val from = (index - CastContext.MAX_VIDEOS / 2).coerceIn(0, (entries.size - CastContext.MAX_VIDEOS).coerceAtLeast(0))
+        val window = entries.subList(from, minOf(entries.size, from + CastContext.MAX_VIDEOS))
+        return CastContext(args.videoId, playlist, window, index - from, position)
     }
 
     /** Details (TV, §3.1): pause and drop "Up next", so nothing plays or navigates under the details screen. */
@@ -739,7 +758,8 @@ public class PlayerViewModel(
         }
         val playlist = args.playlistId
         if (playlist != null) {
-            nextVideo = PlaylistCursor(source, playlist).nextAfter(args.videoId)
+            val cursor = PlaylistCursor(source, playlist).also { playlistCursor = it }
+            nextVideo = cursor.nextAfter(args.videoId)
             ui.update { it.copy(hasNext = nextVideo != null) }
             return
         }

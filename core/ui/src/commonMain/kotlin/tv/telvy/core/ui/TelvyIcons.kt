@@ -24,7 +24,8 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
  * variants), menu icons Check and ArrowBack (player-overlay-restyle §3.1), dialogs/notices/sign-in/update/library
  * (screens-restyle §3.4), Start over SkipPrevious (library §3.7),
  * AccountCircle and PersonAdd (account-switcher §3.4), seek delta FastForward/FastRewind (progressive-seek §3.10),
- * item menu AccountBox and Delete (video-card-menu §3.6).
+ * item menu AccountBox and Delete (video-card-menu §3.6), remote sender Cast, CastConnected, Stop, VolumeUp,
+ * VolumeOff, MoreVert and Tv (remote-sender §3.7).
  * Path data from Google Material Symbols
  * (Outlined, 24 px), Apache-2.0; see NOTICE.
  */
@@ -72,6 +73,13 @@ public enum class TelvyIcon {
     FastRewind,
     AccountBox,
     Delete,
+    Cast,
+    CastConnected,
+    Stop,
+    VolumeUp,
+    VolumeOff,
+    MoreVert,
+    Tv,
 }
 
 /** Icon tinted with [tint] (default `onSurface`). Decorative when [contentDescription] is null. */
@@ -200,5 +208,19 @@ internal object TelvyIcons {
         TelvyIcon.AccountBox -> "M200-246q54-53 125.5-83.5T480-360q83 0 154.5 30.5T760-246v-514H200v514Zm280-194q58 0 99-41t41-99q0-58-41-99t-99-41q-58 0-99 41t-41 99q0 58 41 99t99 41ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm80-80h400v-10q-42-35-93-52.5T480-280q-56 0-107 17.5T280-210v10Zm200-320q-25 0-42.5-17.5T420-580q0-25 17.5-42.5T480-640q25 0 42.5 17.5T540-580q0 25-17.5 42.5T480-520Zm0 17Z"
         // delete
         TelvyIcon.Delete -> "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"
+        // cast
+        TelvyIcon.Cast -> "M480-480Zm320 320H600q0-20-1.5-40t-4.5-40h206v-480H160v46q-20-3-40-4.5T80-680v-40q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160Zm-720 0v-120q50 0 85 35t35 85H80Zm200 0q0-83-58.5-141.5T80-360v-80q117 0 198.5 81.5T360-160h-80Zm160 0q0-75-28.5-140.5t-77-114q-48.5-48.5-114-77T80-520v-80q91 0 171 34.5T391-471q60 60 94.5 140T520-160h-80Z"
+        // cast_connected, FILL 1
+        TelvyIcon.CastConnected -> "M720-320H575q-35-109-111.5-192T281-640h439v320ZM80-160v-120q50 0 85 35t35 85H80Zm200 0q0-83-58.5-141.5T80-360v-80q117 0 198.5 81.5T360-160h-80Zm160 0q0-75-28.5-140.5t-77-114q-48.5-48.5-114-77T80-520v-80q91 0 171 34.5T391-471q60 60 94.5 140T520-160h-80Zm360 0H600q0-20-1.5-40t-4.5-40h206v-480H160v46q-20-3-40-4.5T80-680v-40q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160Z"
+        // stop
+        TelvyIcon.Stop -> "M320-640v320-320Zm-80 400v-480h480v480H240Zm80-80h320v-320H320v320Z"
+        // volume_up
+        TelvyIcon.VolumeUp -> "M560-131v-82q90-26 145-100t55-168q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 127-78 224.5T560-131ZM120-360v-240h160l200-200v640L280-360H120Zm440 40v-322q47 22 73.5 66t26.5 96q0 51-26.5 94.5T560-320ZM400-606l-86 86H200v80h114l86 86v-252ZM300-480Z"
+        // volume_off
+        TelvyIcon.VolumeOff -> "M792-56 671-177q-25 16-53 27.5T560-131v-82q14-5 27.5-10t25.5-12L480-368v208L280-360H120v-240h128L56-792l56-56 736 736-56 56Zm-8-232-58-58q17-31 25.5-65t8.5-70q0-94-55-168T560-749v-82q124 28 202 125.5T840-481q0 53-14.5 102T784-288ZM650-422l-90-90v-130q47 22 73.5 66t26.5 96q0 15-2.5 29.5T650-422ZM480-592 376-696l104-104v208Zm-80 238v-94l-72-72H200v80h114l86 86Zm-36-130Z"
+        // more_vert
+        TelvyIcon.MoreVert -> "M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z"
+        // tv
+        TelvyIcon.Tv -> "M320-120v-80H160q-33 0-56.5-23.5T80-280v-480q0-33 23.5-56.5T160-840h640q33 0 56.5 23.5T880-760v480q0 33-23.5 56.5T800-200H640v80H320ZM160-280h640v-480H160v480Zm0 0v-480 480Z"
     }
 }

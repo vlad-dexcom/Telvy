@@ -85,6 +85,7 @@ internal fun SectionContent(
     viewModel: SettingsViewModel,
     controller: PaneController,
     remoteControlSection: (@Composable () -> Unit)? = null,
+    linkedTvsSection: (@Composable () -> Unit)? = null,
 ) {
     when (section) {
         SettingsSection.Accounts -> AccountsSection(state.accounts, viewModel, controller)
@@ -97,6 +98,12 @@ internal fun SectionContent(
                 Modifier.focusRequester(controller.first).dpadFocusGroup(),
                 verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
             ) { remoteControlSection() }
+        }
+        SettingsSection.LinkedTvs -> if (linkedTvsSection != null) {
+            Column(
+                Modifier.focusRequester(controller.first).dpadFocusGroup(),
+                verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+            ) { linkedTvsSection() }
         }
         SettingsSection.Language -> LanguageSection(state.language, viewModel, controller)
         SettingsSection.Backup -> BackupSection(state.backup, viewModel, controller)

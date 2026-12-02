@@ -1,5 +1,10 @@
 package tv.telvy.feature.search
 
+import tv.telvy.core.ui.component.NoVideoMenuActions
+import tv.telvy.core.ui.component.LocalVideoMenuActions
+import tv.telvy.core.ui.component.ItemMenuAction
+import tv.telvy.core.model.Video
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -115,7 +120,9 @@ public fun SearchScreen(
     onOpenChannel: (ChannelId) -> Unit,
     onOpenPlaylist: (PlaylistId) -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** remote-sender §3.8: extra video card menu entries (Play on TV, Add to TV queue); phones only. */
+    videoMenuActions: (Video) -> List<ItemMenuAction> = NoVideoMenuActions,
+): Unit = CompositionLocalProvider(LocalVideoMenuActions provides videoMenuActions) {
     val state by viewModel.state.collectAsState()
     val info = LocalAdaptiveInfo.current
     val compact = info.windowSizeClass.width == WindowWidthSizeClass.Compact

@@ -16,6 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.remote_confirm_reset
+import tv.telvy.core.resources.remote_sender_confirm_forget_all
 import tv.telvy.core.resources.settings_confirm_cancel
 import tv.telvy.core.resources.settings_confirm_clear_crash
 import tv.telvy.core.resources.settings_confirm_clear_search
@@ -81,6 +82,7 @@ internal fun ConfirmationDialog(confirmation: Confirmation, viewModel: SettingsV
         is Confirmation.ApplyImport -> stringResource(Res.string.settings_confirm_import, confirmation.changedCount)
         Confirmation.ResetSponsorBlockCategories -> stringResource(Res.string.settings_confirm_reset_categories)
         Confirmation.ResetRemotePairing -> stringResource(Res.string.remote_confirm_reset)
+        Confirmation.ForgetAllTvs -> stringResource(Res.string.remote_sender_confirm_forget_all)
     }
     val cancel = remember { FocusRequester() }
     TelvyDialog(

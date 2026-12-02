@@ -2,6 +2,10 @@
 
 package tv.telvy.feature.home
 
+import tv.telvy.core.ui.component.NoVideoMenuActions
+import tv.telvy.core.ui.component.LocalVideoMenuActions
+import tv.telvy.core.ui.component.ItemMenuAction
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -126,7 +130,9 @@ public fun HomeScreen(
     onOpenPlaylist: (PlaylistId) -> Unit,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** remote-sender §3.8: extra video card menu entries (Play on TV, Add to TV queue); phones only. */
+    videoMenuActions: (Video) -> List<ItemMenuAction> = NoVideoMenuActions,
+): Unit = CompositionLocalProvider(LocalVideoMenuActions provides videoMenuActions) {
     val state by viewModel.state.collectAsState()
     val personal = state.personal
     val info = LocalAdaptiveInfo.current

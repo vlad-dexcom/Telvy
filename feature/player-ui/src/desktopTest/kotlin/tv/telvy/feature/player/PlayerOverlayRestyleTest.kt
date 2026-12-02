@@ -2,6 +2,8 @@
 
 package tv.telvy.feature.player
 
+import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.TelvyIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -32,9 +34,11 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -89,6 +93,7 @@ class PlayerOverlayRestyleTest {
     private val previousLocale = Locale.getDefault()
     private val colors = darkTelvyColors()
     private val events = mutableListOf<String>()
+    private val casts = mutableListOf<CastContext>()
 
     @BeforeTest
     fun english() = Locale.setDefault(Locale.ENGLISH)
@@ -187,6 +192,13 @@ class PlayerOverlayRestyleTest {
                                 onOpenDetails = if (allOptional && device == DeviceType.Tv) { _ -> } else null,
                                 pictureInPicture = engine.pictureInPicture,
                                 fullscreen = engine.fullscreen,
+                                castButton = if (allOptional) {
+                                    { context ->
+                                        TelvyIconButton(TelvyIcon.Cast, "Cast", onClick = { casts += context() })
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
                         if (reducedMotion) {
@@ -455,10 +467,40 @@ class PlayerOverlayRestyleTest {
         assertTrue(bounds(PlayerTags.REPLAY).right <= play.left)
         assertTrue(bounds(PlayerTags.FORWARD).left >= play.right)
         assertTrue(bounds(PlayerTags.SETTINGS).isInside(bounds(PlayerTags.OVERLAY_TOP)), "settings in OVERLAY_TOP")
+        // remote-sender AC-S37: the cast button sits in OVERLAY_TOP before Settings.
+        assertTrue(bounds(PlayerTags.CAST).isInside(bounds(PlayerTags.OVERLAY_TOP)), "cast in OVERLAY_TOP")
+        assertTrue(bounds(PlayerTags.CAST).right <= bounds(PlayerTags.SETTINGS).left, "cast before settings")
         listOf(
             PlayerTags.PLAY_PAUSE, PlayerTags.REPLAY, PlayerTags.FORWARD, PlayerTags.NEXT, PlayerTags.SETTINGS,
             PlayerTags.SUBTITLES, PlayerTags.PIP, PlayerTags.FULLSCREEN, PlayerTags.START_OVER, PlayerTags.SEEK_BAR,
+            PlayerTags.CAST,
         ).forEach { assertTrue(bounds(it).isInside(window), "$it inside the window: ${bounds(it)}") }
+    }
+
+    /**
+     * remote-sender AC-S37: the cast slot is shown on Phone only and hands over the current video, a queue of one
+     * without a playlist, and the position read when it is pressed.
+     */
+    @Test
+    fun senderAcS37CastButtonPhoneOnlyWithCurrentContext() {
+        runComposeUiTest {
+            screen(DeviceType.Phone, allOptional = true)
+            onNodeWithTag(PlayerTags.CAST, useUnmergedTree = true).assertExists()
+            onNodeWithContentDescription("Cast").performClick()
+            waitForIdle()
+            val context = casts.single()
+            assertEquals(PlayerTestData.videoId, context.videoId)
+            assertEquals(null, context.playlistId)
+            assertEquals(listOf(PlayerTestData.videoId), context.playlistVideoIds)
+            assertEquals(0, context.currentIndex)
+            assertEquals(125.seconds, context.position)
+        }
+        listOf(DeviceType.Tv, DeviceType.Desktop).forEach { device ->
+            runComposeUiTest {
+                screen(device, allOptional = true)
+                onNodeWithTag(PlayerTags.CAST, useUnmergedTree = true).assertDoesNotExist()
+            }
+        }
     }
 
     /** AC-7: gold fill + onPrimary icon (Touch); in Remote mode the double ring hugs the fill on every side. */

@@ -73,7 +73,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Full-window player (features-public §3.7). [onOpenDetails] is non-null on TV only (§3.1): the overlay's Details
  * button pauses first. [pictureInPicture] and [fullscreen] come from the bound [PlayerEngine]; their buttons are
- * shown only when non-null (and, for PiP, supported).
+ * shown only when non-null (and, for PiP, supported). [castButton] (remote-sender §3.8, phones only) is placed in the
+ * Phone top bar before Settings; it gets the current [CastContext] on demand (position read when called).
  */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -87,6 +88,7 @@ public fun PlayerScreen(
     onOpenDetails: ((VideoId) -> Unit)? = null,
     pictureInPicture: PictureInPictureControl? = null,
     fullscreen: FullscreenControl? = null,
+    castButton: (@Composable (castContext: () -> CastContext) -> Unit)? = null,
 ) {
     val stateHolder = viewModel.state.collectAsState()
     val state by stateHolder
@@ -190,6 +192,7 @@ public fun PlayerScreen(
                     fullscreen = fullscreen,
                     isFullscreen = isFullscreen?.value == true,
                     resumedMessage = resumedMessage,
+                    castButton = castButton?.let { slot -> { slot(viewModel::castContext) } },
                 )
             }
         }
@@ -237,6 +240,7 @@ private fun BoxScope.PlayingLayers(
     fullscreen: FullscreenControl?,
     isFullscreen: Boolean,
     resumedMessage: Duration?,
+    castButton: (@Composable () -> Unit)?,
 ) {
     val status = state.player.status
     val loading = state.isResolving || status == PlaybackStatus.Loading || status == PlaybackStatus.Buffering
@@ -254,8 +258,11 @@ private fun BoxScope.PlayingLayers(
             SeekFlash(overlayState, flashProgress, seekFlash, flashShown, scrubbing, obstacles, onSeekFlashDone)
         }
     }
-    val hooks = remember(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen) {
-        OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen)
+    val castSlot by rememberUpdatedState(castButton)
+    val hasCast = castButton != null
+    val hooks = remember(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen, hasCast) {
+        val cast: (@Composable () -> Unit)? = if (hasCast) ({ castSlot?.invoke() }) else null
+        OverlayHooks(onOpenChannel, onOpenDetails, pictureInPicture, fullscreen, isFullscreen, cast)
     }
     Box(Modifier.matchParentSize().then(if (visible) Modifier else HiddenOverlay)) {
         CompositionLocalProvider(LocalSeekScrub provides overlayScrub) {
@@ -577,6 +584,7 @@ internal object PlayerTags {
     const val NEXT = "player_next"
     const val DETAILS = "player_details"
     const val SETTINGS = "player_settings"
+    const val CAST = "player_cast"
     const val SUBTITLES = "player_subtitles"
     const val TITLE = "player_title"
     const val VIEWS = "player_views"

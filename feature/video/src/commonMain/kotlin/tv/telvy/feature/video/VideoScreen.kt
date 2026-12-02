@@ -48,6 +48,7 @@ import tv.telvy.core.resources.video_chapters
 import tv.telvy.core.resources.video_dislikes
 import tv.telvy.core.resources.video_dislikes_estimate
 import tv.telvy.core.resources.video_likes
+import tv.telvy.core.resources.remote_sender_play_on_tv
 import tv.telvy.core.resources.video_play
 import tv.telvy.core.resources.video_premieres_soon
 import tv.telvy.core.resources.video_related
@@ -58,6 +59,7 @@ import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.LocalVideoBranding
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyFormat
+import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyImage
 import tv.telvy.core.ui.VideoBranding
 import tv.telvy.core.ui.VideoCard
@@ -78,10 +80,14 @@ public fun VideoScreen(
     onOpenChannel: (ChannelId) -> Unit,
     onOpenPlaylist: (PlaylistId) -> Unit,
     modifier: Modifier = Modifier,
+    /** remote-sender §3.8: "Play on TV" next to Play, Phone only; null (TV, Desktop) hides it. */
+    onPlayOnTv: ((VideoId) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
+    val phone = LocalAdaptiveInfo.current.deviceType == DeviceType.Phone
     val actions = VideoActions(
         onPlay = onPlay,
+        onPlayOnTv = onPlayOnTv?.takeIf { phone },
         onOpenVideo = onOpenVideo,
         onOpenChannel = onOpenChannel,
         onOpenPlaylist = onOpenPlaylist,
@@ -97,6 +103,7 @@ public fun VideoScreen(
 
 internal class VideoActions(
     val onPlay: (VideoId, Duration) -> Unit,
+    val onPlayOnTv: ((VideoId) -> Unit)? = null,
     val onOpenVideo: (VideoId) -> Unit,
     val onOpenChannel: (ChannelId) -> Unit,
     val onOpenPlaylist: (PlaylistId) -> Unit,
@@ -180,7 +187,24 @@ private fun LazyListScope.details(state: VideoUiState.Content, header: Header, a
             modifier = Modifier.testTag(VideoTags.TITLE),
         )
     }
-    item(key = "play") { PlayOrPremiere(details.isUpcoming) { actions.onPlay(video.id, Duration.ZERO) } }
+    item(key = "play") {
+        val playOnTv = actions.onPlayOnTv?.takeIf { !details.isUpcoming }
+        if (playOnTv == null) {
+            PlayOrPremiere(details.isUpcoming) { actions.onPlay(video.id, Duration.ZERO) }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
+                PlayOrPremiere(details.isUpcoming) { actions.onPlay(video.id, Duration.ZERO) }
+                TelvyButton(
+                    onClick = { playOnTv(video.id) },
+                    style = TelvyButtonStyle.Secondary,
+                    modifier = Modifier.testTag(VideoTags.PLAY_ON_TV),
+                ) {
+                    TelvyIcon(TelvyIcon.Cast, contentDescription = null)
+                    TelvyText(stringResource(Res.string.remote_sender_play_on_tv), style = TelvyTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
     val channelId = video.channel.id
     if (channelId != null) {
         item(key = "channel") {
@@ -327,6 +351,7 @@ private const val DetailsWeight = 1.4f
 
 internal object VideoTags {
     const val PLAY = "video_play"
+    const val PLAY_ON_TV = "video_play_on_tv"
     const val TITLE = "video_title"
     const val LIKES = "video_likes"
     const val DISLIKES = "video_dislikes"

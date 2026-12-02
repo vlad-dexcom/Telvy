@@ -111,13 +111,22 @@ public fun TelvyApp(
     setSingletonImageLoaderFactory { KoinPlatform.getKoin().get<ImageLoader>() }
     // third-party §3.6.3: DeArrow branding for cards, the video header and the player overlay. Resolving it creates
     // no HttpClient (the DeArrow client is built on its first request).
-    CompositionLocalProvider(LocalVideoBranding provides koinInject<VideoBrandingProvider>()) {
+    // remote-sender §3.7–§3.9: the phone's sender UI (null on TV and Desktop).
+    val senderUi = rememberSenderUi(deviceType)
+    CompositionLocalProvider(
+        LocalVideoBranding provides koinInject<VideoBrandingProvider>(),
+        LocalSenderUi provides senderUi,
+    ) {
         TelvyAppContent(
             modifier,
             deviceType,
             navController,
-            // remote-control §3.9: the pairing prompt and connection notice above the NavHost (receivers only).
-            overlay = { RemoteOverlays(navController) },
+            // remote-control §3.9: the pairing prompt and connection notice above the NavHost (receivers only);
+            // remote-sender §3.7: the sender's sheets and notices (phones only).
+            overlay = {
+                RemoteOverlays(navController)
+                SenderOverlays(navController)
+            },
             accountSwitcher = accountSwitcher,
         ) { appDestinations(navController) }
     }
@@ -282,6 +291,7 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenChannel = { navController.openChannel(it) },
             onOpenPlaylist = { navController.openPlaylist(it) },
             onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
+            videoMenuActions = senderMenuActions(navController),
         )
     }
     composable<SearchRoute> {
@@ -291,6 +301,7 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenVideo = { navController.openVideoCard(it, directToPlayer) },
             onOpenChannel = { navController.openChannel(it) },
             onOpenPlaylist = { navController.openPlaylist(it) },
+            videoMenuActions = senderMenuActions(navController),
         )
     }
     composable<LibraryRoute> {
@@ -305,9 +316,11 @@ internal fun NavGraphBuilder.appDestinations(navController: NavController) {
             onOpenChannel = { navController.openChannel(it) },
             onOpenPlaylist = { navController.openPlaylist(it) },
             onSignIn = { navController.navigate(SignInRoute) { launchSingleTop = true } },
+            videoMenuActions = senderMenuActions(navController),
         )
     }
     settingsDestinations(navController)
+    remoteSenderDestinations(navController)
     channelAndPlaylistDestinations(navController)
     // No deep link (§7 decision 4): only reachable by in-app navigation.
     composable<SignInRoute> {
@@ -336,6 +349,7 @@ private fun NavGraphBuilder.videoDestinations(navController: NavController) {
                 onOpenVideo = { navController.openVideoCard(it, directToPlayer = isTv) },
                 onOpenChannel = { navController.openChannel(it) },
                 onOpenPlaylist = { navController.openPlaylist(it) },
+                onPlayOnTv = senderPlayVideo(LocalSenderUi.current, navController),
             )
         }
     }

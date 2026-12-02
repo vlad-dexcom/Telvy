@@ -42,6 +42,7 @@ internal fun NavGraphBuilder.settingsDestinations(navController: NavController) 
             viewModel = viewModel,
             onNavigate = onNavigate,
             remoteControlSection = remoteControlSection(viewModel, navController),
+            linkedTvsSection = linkedTvsSection(viewModel, navController),
             requestedSection = requests.section,
             onRequestedSectionShown = { requests.section = null },
         )
@@ -53,7 +54,13 @@ internal fun NavGraphBuilder.settingsDestinations(navController: NavController) 
         if (section == null) {
             SettingsScreen(viewModel = viewModel, onNavigate = onNavigate)
         } else {
-            SettingsSectionScreen(section, viewModel, onNavigate, onBack = { navController.popBackStack() })
+            SettingsSectionScreen(
+                section,
+                viewModel,
+                onNavigate,
+                onBack = { navController.popBackStack() },
+                linkedTvsSection = linkedTvsSection(viewModel, navController),
+            )
         }
     }
     // remote-control §3.8: "Link with TV code"; only reachable from the receivers' Settings section.

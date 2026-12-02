@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -134,6 +136,17 @@ public class CardMenu {
 }
 
 /**
+ * Extra entries of every video card menu below this point (remote-sender §3.8: "Play on TV", "Add to TV queue"),
+ * after "Go to channel" and the card's own [videoCardMenu] `extraActions`. Screens provide it from their
+ * `videoMenuActions` slot; the default adds nothing (TV, Desktop).
+ */
+public val LocalVideoMenuActions: ProvidableCompositionLocal<(Video) -> List<ItemMenuAction>> =
+    staticCompositionLocalOf { NoVideoMenuActions }
+
+/** The default of [LocalVideoMenuActions]. */
+public val NoVideoMenuActions: (Video) -> List<ItemMenuAction> = { emptyList() }
+
+/**
  * The item menu of a video card (video-card-menu §3.3): `Modifier.itemMenu` with the entries Go to channel and
  * [extraActions] (remember them per card), the accessibility custom actions, and the card's registration as a focus
  * target of [menu] while it is composed. Invoking "Go to channel" from accessibility navigates directly when the ID
@@ -159,7 +172,9 @@ public fun Modifier.videoCardMenu(
     }
     val opened by rememberUpdatedState(onOpen)
     val label = stringResource(Res.string.item_menu_go_to_channel)
-    val actions = remember(menu, host, card, video, label, extraActions, restoreFocus) {
+    val provided = LocalVideoMenuActions.current
+    val shared = remember(provided, video) { provided(video) }
+    val actions = remember(menu, host, card, video, label, extraActions, shared, restoreFocus) {
         listOf(
             ItemMenuAction(label, TelvyIcon.AccountBox) {
                 menu.invoked(card)
@@ -169,7 +184,7 @@ public fun Modifier.videoCardMenu(
                 }
                 host.openChannel(video)
             },
-        ) + extraActions
+        ) + extraActions + shared
     }
     return this
         .focusRequester(own)
@@ -231,9 +246,10 @@ public fun BoxScope.VideoCardMenuOverlay(
     if (current != null) {
         val title = rememberVideoBranding(current.id).value?.title ?: current.title
         val failed = target is ChannelTarget.Failed && target.video == current.id
+        val shared = LocalVideoMenuActions.current(current)
         ItemMenu(
             title = title,
-            actions = listOf(goToChannelAction(current, target) { host.openChannel(current) }) + extraActions,
+            actions = listOf(goToChannelAction(current, target) { host.openChannel(current) }) + extraActions + shared,
             onDismissRequest = menu::close,
             notice = if (failed) stringResource(Res.string.item_menu_channel_failed) else null,
         )

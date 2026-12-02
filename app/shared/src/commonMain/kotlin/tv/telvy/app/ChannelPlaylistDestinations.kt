@@ -44,6 +44,7 @@ internal fun NavGraphBuilder.channelAndPlaylistDestinations(navController: NavCo
                 viewModel = koinViewModel<PlaylistViewModel> { parametersOf(id) },
                 onPlay = navController::playInPlaylist,
                 onOpenChannel = navController::openChannel,
+                videoMenuActions = senderMenuActions(navController),
             )
         }
     }
