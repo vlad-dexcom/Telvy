@@ -2,7 +2,6 @@
 
 package tv.telvy.feature.player
 
-import Locale
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,6 +48,7 @@ import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.data.youtube.testing.FakePlaybackHistory
 import tv.telvy.player.api.SubtitleCue
 import tv.telvy.player.testing.FakePlayerController
+import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
