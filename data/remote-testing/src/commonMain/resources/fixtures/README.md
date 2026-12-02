@@ -52,3 +52,29 @@ without the user. These files follow the publicly known message shapes and are m
 **PENDING** (spec §4.8; PR-R2 merged without it by user decision), the open item for the manual checks: record the phone side, document which device fields lounge members see
 in `loungeStatus`, and confirm the DIAL `Origin` allow-list (§7 decision 5). The pairing policy (§3.4) assumes the
 worst case (IDs and names visible to every member) and does not depend on the answer.
+
+## Sender side (remote-sender PR-S1, recorded 2026-12-02, macOS, `www.youtube.com/api/lounge`)
+
+Recorded with `./gradlew :data:remote:recordSenderFixtures` (developer-only, never part of `check`): a throw-away
+Telvy Desktop screen identity (a real `DefaultRemoteControl`, discarded afterwards) and the PR-S1 `DefaultRemoteSender`,
+both on the real Lounge. Steps: link code on the screen, `connectWithCode` on the sender, Allow on the screen,
+`PlayQueue`/`Pause`/`SeekTo`/`SetVolume`/`Stop`, disconnect. Every screen ID, token, device ID, `SID`, `gsessionid`,
+`queueId`, `localChannelEncryptionKey` and `cachedSessionState` is replaced by `<name>SYNTH<n>`; chunk lengths are
+recomputed. Reviewed for secrets before commit.
+
+| File | Request | What it confirms |
+|---|---|---|
+| `lounge/sender-get-screen.json` | `POST pairing/get_screen` (`pairing_code`) | `screen.{screenId, loungeToken, name, expiration, deviceId, …}`; `expiration` (and `loungeTokenRefreshIntervalMs`) are JSON **strings** |
+| `lounge/sender-bind-open.txt` | `POST bc/bind?RID=…&VER=8&CVER=1&auth_failure_option=send_error&device=REMOTE_CONTROL&…` (`count=0`) | `c`, `S`, `loungeStatus` (the screen with `type` `LOUNGE_SCREEN`, and the sender itself), `playlistModified`, `onAutoplayModeChanged`, `onPlaylistModeChanged` |
+| `lounge/sender-poll.txt` | `GET bc/bind?…&RID=rpc&CI=0&TYPE=xmlhttp` | The screen's `nowPlaying` reaches the remote after Allow; the Lounge adds `listId` = the lounge `queueId` (not a playlist) |
+| `lounge/sender-seen-by-screen.txt` | Screen-side poll of the same session | `remoteConnected` for the sender (`app=youtube-desktop`, `name=Telvy (Android)`), the Lounge's own `getSubtitlesTrack`/`getPartyGamesMode` queries, and the sender's commands as the screen receives them: the Lounge rewrites `setPlaylist` (adds `listId`, `eventDetails`, `sourceDeviceType`, and sends `currentTime` as an integer) |
+
+Request constants confirmed by the recording (`LoungeRemoteApi`): `device=REMOTE_CONTROL`, `app=youtube-desktop`,
+`mdx-version=3`, `capabilities=que,mus`, `theme=cl`, `VER=8`, `v=2`, all bind parameters in the **query** (the form
+carries only `count`/`ofs`/`req<N>_*`, or `TYPE=terminate`). The screen's prompt showed "Telvy (Android)" (kind Desktop,
+from `app`). No `deviceContext`, `magnaKey`, `ctt`, `os_name`, cookie or `Authorization` was sent.
+
+Observed timing (relevant to the §3.3 approval inference): a Telvy screen posts one `nowPlaying` when its own bind
+session becomes unblocked. A phone that joins within that moment (about 1 s after the screen connected) receives it
+and is inferred `Active` while the TV prompt is still open; the TV still drops every command until Allow. With 3 s
+between the link code appearing and pairing, two recordings stayed `WaitingForTv` until Allow.

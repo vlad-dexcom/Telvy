@@ -49,3 +49,21 @@ tasks.withType<Test>().matching { it.name.contains("AndroidHostTest") }.configur
         listOf("-Drobolectric.offline=true", "-Drobolectric.dependency.dir=${sdkJars.singleFile.parentFile}")
     }
 }
+
+// remote-sender §3.3/§3.10: developer-only recording against the real Lounge; never a dependency of check/prePr.
+val desktopTestCompilation = kotlin.targets.getByName("desktop").compilations.getByName("test")
+
+tasks.register<Test>("recordSenderFixtures") {
+    group = "fixtures"
+    description = "Records the sender side of the real Lounge with a throw-away screen (identifiers replaced)."
+    testClassesDirs = desktopTestCompilation.output.classesDirs
+    classpath = files(desktopTestCompilation.output.allOutputs, desktopTestCompilation.runtimeDependencyFiles)
+    systemProperty("telvy.recordSenderFixtures", "true")
+    systemProperty(
+        "telvy.fixtureDir",
+        rootProject.layout.projectDirectory.dir("data/remote-testing/src/commonMain/resources/fixtures").asFile.absolutePath,
+    )
+    filter { includeTestsMatching("*.SenderFixtureRecordingTest") }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
