@@ -84,7 +84,7 @@ class CardsAndRowsTest {
         waitForIdle()
     }
 
-    /** AC-11: badge, title, channel, views/date line, Role.Button, content description, TV focus highlight. */
+    /** AC-11: badge, title, channel, date line, Role.Button, content description, TV focus highlight. */
     @Test
     fun ac11VideoCard() = runComposeUiTest {
         setContent {
@@ -98,9 +98,9 @@ class CardsAndRowsTest {
         card.assert(hasText("4:05"))
             .assert(hasText("Big Buck Bunny"))
             .assert(hasText("Blender"))
-            .assert(hasText("1.2K views · 3 days ago"))
+            .assert(hasText("3 days ago"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-            .assert(hasContentDescription("Big Buck Bunny by Blender, 4:05, 1.2K views · 3 days ago"))
+            .assert(hasContentDescription("Big Buck Bunny by Blender, 4:05, 3 days ago"))
         val unfocused = onNodeWithTag("frame").captureToImage()
         card.requestFocus()
         card.assertIsFocused()
@@ -130,7 +130,7 @@ class CardsAndRowsTest {
             }
         }
         onNodeWithTag(VideoCardTags.PROGRESS, useUnmergedTree = true).assertExists()
-        val plainDescription = "Big Buck Bunny by Blender, 4:05, 1.2K views · 3 days ago"
+        val plainDescription = "Big Buck Bunny by Blender, 4:05, 3 days ago"
         onNodeWithTag("card").assert(hasContentDescription("$plainDescription, Watched 40%"))
         listOf(null, 0f).forEach {
             progress = it

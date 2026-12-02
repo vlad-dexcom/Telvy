@@ -161,6 +161,28 @@ class HomeFeedTest {
         assertEquals(WatchProgress(0.25f), feed.sections[0].items[1].progress)
     }
 
+    /**
+     * TV bug (no views or date on the cards) + user decision 2026-12-02 (cards show only the date): the 2026 tiles'
+     * metadata line (badge, localized views, "•", relative date) gives the date part as the server's text, in
+     * Russian and in English; a line without "•" (views only) gives no date.
+     */
+    @Test
+    fun the2026TileDateIsKeptAsLocalizedText() {
+        mapOf(
+            "ru" to listOf("3 дня назад", "1 год назад", null),
+            "en" to listOf("3 days ago", "1 year ago", null),
+        ).forEach { (lang, dates) -> envTest { publishedTexts(lang, dates) } }
+    }
+
+    private suspend fun InnerTubeEnv.publishedTexts(lang: String, dates: List<String?>) {
+        signIn("a")
+        load("home-2026-$lang")
+        val videos = youtube().homeFeed().success().sections.single().items
+            .map { assertIs<ContentItem.VideoItem>(it.item).video }
+        assertEquals(dates, videos.map { it.publishedText }, lang)
+        videos.forEach { assertEquals(ChannelRef(null, "Synthetic Channel Five"), it.channel) }
+    }
+
     /** A first page whose tiles are all dropped is a parsing failure, never an empty feed (no PersonalEmpty). */
     @Test
     fun aFirstPageWhoseTilesAreAllDroppedIsAParsingFailure() = envTest {

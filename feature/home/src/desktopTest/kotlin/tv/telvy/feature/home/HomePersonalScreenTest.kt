@@ -3,12 +3,14 @@ package tv.telvy.feature.home
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -27,6 +29,7 @@ import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AuthRequiredReason
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
+import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
@@ -169,6 +172,58 @@ class HomePersonalScreenTest {
         card(1, "mu").assertIsFocused()
     }
 
+    /**
+     * TV bug (chips overdrawn): rows scrolled up pass under the chip row, never over it. At every scroll offset the
+     * chip row's pixels outside the chips are the screen `background` (the list's focus-glow bleed reaches 35dp above
+     * its top, into the chips; without the opaque chip backing drawn above the list, rows showed there as a strip).
+     */
+    @Test
+    fun tvRowsScrollUnderTheChips() = runComposeUiTest {
+        youtube.homeFeedResults = youtube.homeFeedResults +
+            (
+                HomeTopic.ForYou to feed(
+                    shelf("Shelf 1", 1..5, "s1"),
+                    shelf("Shelf 2", 1..5, "s2"),
+                    shelf("Shelf 3", 1..5, "s3"),
+                    shelf("Shelf 4", 1..5, "s4"),
+                    shelf("Shelf 5", 1..5, "s5"),
+                    shelf("Shelf 6", 1..5, "s6"),
+                )
+                )
+        home(DeviceType.Tv, 960, 540, await = HomeTags.card(video(1, "s1").id))
+        val background = darkTelvyColors().background
+        val root = onRoot().getBoundsInRoot()
+        val chipsBounds = onNodeWithTag(HomeTags.CHIPS).getBoundsInRoot()
+        val chips = generateSequence(0) { it + 1 }.takeWhile { exists(HomeTags.chip(it)) }
+            .map { onNodeWithTag(HomeTags.chip(it)).getBoundsInRoot() }.toList()
+        assertTrue(chips.isNotEmpty())
+        val list = onNodeWithTag(HomeTags.LIST)
+        var checked = 0
+        repeat(ScrollSteps) {
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, ScrollStepPx) }
+            waitForIdle()
+            val map = onRoot().captureToImage().toPixelMap()
+            val scale = map.width / (root.right - root.left).value
+            val top = (chipsBounds.top.value * scale).toInt()
+            val bottom = (chipsBounds.bottom.value * scale).toInt()
+            val left = (chipsBounds.left.value * scale).toInt()
+            val right = (chipsBounds.right.value * scale).toInt().coerceAtMost(map.width)
+            for (y in top until bottom) {
+                for (x in left until right) {
+                    val inChip = chips.any { c ->
+                        x >= (c.left.value * scale).toInt() - 1 && x <= (c.right.value * scale).toInt() + 1 &&
+                            y >= (c.top.value * scale).toInt() - 1 && y <= (c.bottom.value * scale).toInt() + 1
+                    }
+                    if (!inChip) {
+                        assertEquals(background, map[x, y], "content drawn over the chips at $x,$y (step $it)")
+                        checked++
+                    }
+                }
+            }
+        }
+        assertTrue(checked > 0)
+    }
+
     /** AC-24 (TV): chips only in personal mode, no notice; row titles from YouTube, untitled → "Recommended". */
     @Test
     fun ac24TvPersonalLayout() = runComposeUiTest {
@@ -287,5 +342,10 @@ class HomePersonalScreenTest {
             val text = file.readText()
             forbidden.forEach { assertTrue(it !in text, "${file.name} references $it") }
         }
+    }
+
+    private companion object {
+        const val ScrollSteps = 12
+        const val ScrollStepPx = 37f
     }
 }

@@ -129,6 +129,8 @@ public data class PlayerUiState(
      * items and until resolved.
      */
     val chapters: List<Chapter> = emptyList(),
+    /** View count from the video details, shown under the title (the cards show only the date, 2026-12-02). */
+    val viewCount: Long? = null,
 )
 
 /**
@@ -585,7 +587,7 @@ public class PlayerViewModel(
             val d = (detailsResult as AppResult.Success).value
             val streams = (streamsResult as AppResult.Success).value
             details = d
-            ui.update { it.copy(title = d.video.title, channel = d.video.channel) }
+            ui.update { it.copy(title = d.video.title, channel = d.video.channel, viewCount = d.video.viewCount) }
             val newItem = buildItem(streams, d) ?: return@launch
             val preferences = readPreferences().also { basePreferences = it }
             val isLive = newItem.isLive || d.video.isLive

@@ -61,6 +61,7 @@ import tv.telvy.core.designsystem.focus.containerFocusBleed
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusBleed
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.focus.scrollerChrome
 import tv.telvy.core.designsystem.focus.withFocusBleed
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
@@ -311,7 +312,12 @@ private fun PersonalContent(
         modifier = Modifier.fillMaxSize().testTag(HomeTags.PERSONAL),
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
     ) {
-        Chips(personal, onSelect = viewModel::selectChip, Modifier.padding(top = safe.calculateTopPadding()))
+        // Drawn above the rows on an opaque backing: rows scroll under the chips, never over them.
+        Chips(
+            personal,
+            onSelect = viewModel::selectChip,
+            Modifier.scrollerChrome().padding(top = safe.calculateTopPadding()),
+        )
         Box(Modifier.fillMaxSize().testTag(HomeTags.CONTENT)) {
             when {
                 // The Continue watching row keeps its list item (and focus) while the feed loads or fails.

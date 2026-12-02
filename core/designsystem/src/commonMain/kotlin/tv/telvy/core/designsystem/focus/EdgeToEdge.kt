@@ -1,6 +1,7 @@
 package tv.telvy.core.designsystem.focus
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
+import tv.telvy.core.designsystem.theme.TelvyTheme
 import androidx.compose.ui.relocation.bringIntoView as bringIntoViewOfParent
 
 // Edge-to-edge scrolling (designsystem-v2 §3.5a): scrollers fill the content area up to the screen edge, the safe
@@ -55,6 +58,17 @@ public fun Modifier.focusBleed(padding: PaddingValues, bleed: Dp): Modifier {
         layout(width, height) { placeable.place(-left, -top) }
     }
 }
+
+/**
+ * Fixed chrome (chips, tabs, a header row) laid out right above an edge-to-edge scroller in the same parent
+ * (designsystem-v2 §3.5a S7): drawn above the scroller on an opaque `background`, so the scroller's [focusBleed] area
+ * and the content scrolled into it pass under the chrome instead of over it. Put it before any padding so the backing
+ * covers the chrome's whole width.
+ */
+@Composable
+public fun Modifier.scrollerChrome(): Modifier = zIndex(ChromeZ).background(TelvyTheme.colors.background)
+
+private const val ChromeZ = 1f
 
 @Immutable
 private class BleedPadding(val padding: PaddingValues, val bleed: Dp, val extraOnly: Boolean) : PaddingValues {

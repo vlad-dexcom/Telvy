@@ -80,7 +80,8 @@ public fun telvyTypography(
         displayLarge = style(heading, FontWeight.ExtraBold, size = 45, lineHeight = 52),
         headlineMedium = style(heading, FontWeight.Bold, size = 28, lineHeight = 36),
         titleLarge = style(heading, FontWeight.Bold, size = 22, lineHeight = 28),
-        titleMedium = style(heading, FontWeight.SemiBold, size = 16, lineHeight = 24),
+        // 1.25× (TV bug: 2-line card titles at 16/24, 20/30 on TV, read as two separate lines).
+        titleMedium = style(heading, FontWeight.SemiBold, size = 16, lineHeight = 20),
         bodyLarge = style(body, FontWeight.Normal, size = 16, lineHeight = 24),
         bodyMedium = style(body, FontWeight.Normal, size = 14, lineHeight = 20),
         bodySmall = style(body, FontWeight.Normal, size = 12, lineHeight = 16),

@@ -2,6 +2,7 @@ package tv.telvy.core.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
@@ -20,9 +21,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -30,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.designsystem.theme.telvyTypography
@@ -76,7 +82,7 @@ class CardsRestyleTest {
                 VideoCard(video, onClick = {}, progress = progress, modifier = Modifier.width(240.dp).testTag("card"))
             }
         }
-        val meta = "1.2K views · 3 days ago"
+        val meta = "3 days ago"
         fun expect(description: String) {
             waitForIdle()
             onNodeWithTag("card")
@@ -104,7 +110,7 @@ class CardsRestyleTest {
         screen(DeviceType.Tv) {
             VideoCard(restyleVideo(live = live), onClick = {}, progress = 0.4f, modifier = Modifier.testTag("card"))
         }
-        val meta = onNode(hasText(" · ", substring = true), useUnmergedTree = true)
+        val meta = onNode(hasText("назад", substring = true), useUnmergedTree = true)
             .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         onNodeWithTag(
             "card"
@@ -223,14 +229,69 @@ class CardsRestyleTest {
         assertEquals(typography.titleMedium.fontSize, title.fontSize)
         assertEquals(FontWeight.SemiBold, title.fontWeight)
         assertEquals(Colors.onSurfaceVariant, onAllText("Blender")[0].color, "channel line")
-        assertEquals(Colors.onSurfaceMuted, textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.color)
+        assertEquals(Colors.onSurfaceMuted, textNode("3 days ago").textLayout().layoutInput.style.color)
         assertEquals(
             typography.labelMedium.fontSize,
-            textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.fontSize
+            textNode("3 days ago").textLayout().layoutInput.style.fontSize
         )
         assertEquals(Colors.onSurfaceMuted, textNode("12K subscribers").textLayout().layoutInput.style.color)
         assertEquals(Colors.onSurfaceMuted, textNode("Official").textLayout().layoutInput.style.color)
         assertEquals(Colors.onSurface, onAllText("Blender")[1].color, "channel card name")
+    }
+
+    /**
+     * User decision 2026-12-02 (cards-and-rows-restyle §3.2): the card's metadata line is only the date. A video with
+     * the server's localized date (2026 TV tiles) shows it as is; a video with a count and an instant shows only the
+     * relative date; neither shows the views.
+     */
+    @Test
+    fun cardMetadataLineIsOnlyTheDate() = runComposeUiTest {
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        val server = restyleVideo().copy(publishedText = "5 часов назад")
+        screen(DeviceType.Tv) {
+            Row {
+                VideoCard(server, onClick = {}, modifier = Modifier.width(240.dp).testTag("server"))
+                VideoCard(restyleVideo(n = 1), onClick = {}, modifier = Modifier.width(240.dp).testTag("numeric"))
+            }
+        }
+        assertEquals(Colors.onSurfaceMuted, textNode("5 часов назад").textLayout().layoutInput.style.color)
+        onNodeWithTag("server").assert(hasContentDescription("Big Buck Bunny, канал Blender, 4:05, 5 часов назад"))
+        onNode(hasText("просмотр", substring = true), useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("numeric").assert(hasContentDescription("назад", substring = true))
+            .assert(hasContentDescription("просмотр", substring = true).not())
+    }
+
+    /**
+     * TV bug (loose card titles): on TV a 2-line title's baselines are about 1.25 × the font size apart (≤ 1.3 with
+     * rounding; 1.5 before), and after a 1-line title the channel line follows the title's line directly; both cards
+     * keep the same height.
+     */
+    @Test
+    fun tvTitleLinesAreTightAndShortTitlesKeepTheLinesClose() = runComposeUiTest {
+        val long = "A long title that wraps over two lines in a narrow card for sure"
+        screen(DeviceType.Tv) {
+            Row {
+                VideoCard(restyleVideo(title = long), {}, Modifier.width(240.dp).testTag("long"))
+                VideoCard(restyleVideo(n = 1, title = "Short"), {}, Modifier.width(240.dp).testTag("short"))
+            }
+        }
+        val title = textNode(long).textLayout()
+        assertEquals(2, title.lineCount)
+        val fontPx = title.layoutInput.style.fontSize.value * title.layoutInput.density.fontScale *
+            title.layoutInput.density.density
+        val pitch = title.getLineBaseline(1) - title.getLineBaseline(0)
+        assertTrue(pitch <= fontPx * 1.3f, "title line pitch $pitch for font $fontPx")
+        val short = onNode(hasText("Short"), useUnmergedTree = true).getBoundsInRoot()
+        val shortLayout = textNode("Short").textLayout()
+        val channel = onAllNodes(hasText("Blender") and hasAnyAncestor(hasTestTag("short")), useUnmergedTree = true)
+            .onFirst().getBoundsInRoot()
+        val firstLineBottom = short.top + (shortLayout.getLineBottom(0) / shortLayout.layoutInput.density.density).dp
+        assertEquals(firstLineBottom.value, channel.top.value, 1f, "channel line right under a 1-line title")
+        assertEquals(
+            onNodeWithTag("long").getBoundsInRoot().height,
+            onNodeWithTag("short").getBoundsInRoot().height,
+            "equal card heights",
+        )
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllText(text: String) =

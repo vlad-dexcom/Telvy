@@ -319,6 +319,22 @@ class PlayerScreenTest {
         onNodeWithTag(PlayerTags.TITLE).assertTextEquals(PlayerTestData.video.title)
     }
 
+    /**
+     * User decision 2026-12-02: cards show only the date, so the views are on the video screen; on TV that is the
+     * player, whose overlay shows the details' view count under the title (en and ru).
+     */
+    @Test
+    fun overlayShowsTheViewCount() = runComposeUiTest {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ru"))
+            playing(player(DeviceType.Tv))
+            onNodeWithTag(PlayerTags.VIEWS).assertTextEquals("1,5 млрд просмотров")
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
     /** AC-38: the unavailable engine shows the localized "player unavailable" error with Back and no Retry. */
     @Test
     fun ac38UnavailableEngineMessage() = runComposeUiTest {

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
@@ -95,6 +96,13 @@ class VideoScreenTest {
             }
         }
         waitForIdle()
+    }
+
+    /** User decision 2026-12-02: cards show only the date; the video screen shows the views (with the date). */
+    @Test
+    fun videoScreenShowsTheViews() = runComposeUiTest {
+        show(DeviceType.Desktop, 1280, 800)
+        onNode(hasText("1.5B views", substring = true)).assertExists()
     }
 
     /** AC-25: Play has initial focus on TV and Desktop and calls onPlay(id, 0); chapters, channel and related work. */

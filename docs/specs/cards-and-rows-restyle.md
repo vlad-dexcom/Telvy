@@ -111,9 +111,9 @@ ring; cards add no focus or indication of their own):
 | Media | 16:9 thumbnail, clipped by the card shape (`TelvyImage`, unchanged loading/branding rules) | 16:9 thumbnail | avatar 56dp, `CircleShape` (unchanged) |
 | Bottom-end overlay | `LiveBadge` if `isLive`, else `DurationBadge(duration)`; inset `spacing.xs`; lifted by the progress-bar height when a bar is drawn | count badge: same style as `DurationBadge` with a leading `TelvyIcon.PlaylistPlay` (16dp, `onScrim`) and the `video_count` plural | — |
 | Bottom bar | watched progress, **3dp**: `primary` fill over an `outlineStrong` track, full width, clamped 0..1, not drawn for null/0 (library §3.5); test tag `VideoCardTags.PROGRESS` kept | — | — |
-| Title | `titleMedium`, `onSurface`, max 2 lines, ellipsis, **always reserves 2 lines** | same | `titleMedium`, 1 line, ellipsis |
+| Title | `titleMedium`, `onSurface`, max 2 lines, ellipsis, **always reserves 2 lines**; after a 1-line title, line 1 and line 2 follow its line directly and the unused title line is left at the bottom of the text block (TV Home bugfix) | same | `titleMedium`, 1 line, ellipsis |
 | Line 1 | channel name: `labelMedium`, `onSurfaceVariant`, 1 line | owner: `labelMedium`, `onSurfaceVariant`, 1 line (reserved even when empty) | subscribers: `labelMedium`, `onSurfaceMuted` |
-| Line 2 | "views · date": `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when empty) | — | `subtitle`: `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when null) |
+| Line 2 | **date only** (user decision, 2026-12-02; was "views · date"): `Video.publishedText` as is when the source gives it localized (the 2026 TV tiles: "3 дня назад"), else the relative `publishedAt`; never the views, which are on the video screen (phone/desktop: `VideoScreen`; TV: the player overlay under the title). `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when empty) | — | `subtitle`: `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when null) |
 | Text padding | `spacing.s` | `spacing.s` | `spacing.s` around the row; `spacing.s` avatar–text gap |
 
 - "Reserves" means `minLines` = `maxLines` on the underlying text, so a card's height depends only on its width and the

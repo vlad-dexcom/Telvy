@@ -27,10 +27,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,12 +45,12 @@ import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.Video
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.channel_card_description
-import tv.telvy.core.resources.format_separated
 import tv.telvy.core.resources.library_watched_percent
 import tv.telvy.core.resources.playlist_card_description
 import tv.telvy.core.resources.video_card_description
 import tv.telvy.core.resources.video_count
 import tv.telvy.core.resources.video_live_badge
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 
@@ -57,6 +59,7 @@ internal val AvatarSize = 56.dp
 private val ProgressHeight = 3.dp
 private const val Percent = 100
 private const val ReservedLine = " "
+private const val TitleLines = 2
 private const val PlaceholderWidth = 0.9f
 private const val PlaceholderLastLineWidth = 0.6f
 private const val PlaceholderInset = 0.2f
@@ -66,8 +69,9 @@ public enum class CardKind { Video, Playlist, Channel }
 
 /**
  * TelvyCard (cards-and-rows-restyle §3.2): 16:9 thumbnail with a [LiveBadge] or [DurationBadge] at the bottom end, a
- * title that always reserves 2 lines, the channel name (`onSurfaceVariant`) and the "views · date" line
- * (`onSurfaceMuted`), so the card height depends only on its width and the device typography.
+ * title that always reserves 2 lines, the channel name (`onSurfaceVariant`) and the date line (`onSurfaceMuted`;
+ * [Video.publishedText] as is, else the relative [Video.publishedAt]; no views), so the card height depends only on
+ * its width and the device typography.
  * [progress] (library §3.5) draws a 3dp `primary` watched-progress bar over an `outlineStrong` track along the bottom
  * of the thumbnail, clamped to 0..1; it is not drawn when null or 0, and lifts the badge when drawn.
  */
@@ -83,7 +87,8 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     val title = branding?.title ?: video.title
     val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
-    val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
+    // Only the date (user decision 2026-12-02, cards-and-rows-restyle §3.2): the views are on the video screen.
+    val meta = video.publishedText ?: relativeTimeText(video.publishedAt, now)
     // Only the templates are resolved in composition; the description is built when semantics are read (AC-30).
     val byTemplate = stringResource(Res.string.video_card_description)
     val watchedTemplate = stringResource(Res.string.library_watched_percent)
@@ -173,17 +178,46 @@ public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modif
 }
 
 /**
- * Text block of video and playlist cards: title (2 reserved lines), [line1] in `onSurfaceVariant` and, for videos,
- * [line2] in `onSurfaceMuted`; every line is reserved even when empty. `null` texts draw skeleton blocks.
+ * Text block of video and playlist cards: title (max 2 lines), [line1] in `onSurfaceVariant` and, for videos,
+ * [line2] in `onSurfaceMuted`; every line is reserved even when empty. A 1-line title keeps the block's 2-line height,
+ * but the lines follow it directly and the unused title line is left at the bottom (cards-and-rows-restyle §3.2).
+ * `null` texts draw skeleton blocks (a skeleton title takes its 2 lines).
  */
 @Composable
 internal fun MediaCardText(title: String?, line1: String?, line2: String? = null, hasLine2: Boolean = line2 != null) {
     val typography = TelvyTheme.typography
     val colors = TelvyTheme.colors
-    Column(Modifier.fillMaxWidth().padding(TelvyTheme.spacing.s)) {
-        CardLine(title, typography.titleMedium, colors.onSurface, lines = 2)
-        CardLine(line1, typography.labelMedium, colors.onSurfaceVariant)
-        if (hasLine2) CardLine(line2, typography.labelMedium, colors.onSurfaceMuted)
+    // Bottom of the title's first line when it has only one (else -1), written by its text layout, which runs inside
+    // this layout's measure (no extra frame).
+    val singleLineBottom = remember { FloatArray(1) }
+    Layout(
+        content = {
+            CardLine(
+                title,
+                typography.titleMedium,
+                colors.onSurface,
+                lines = TitleLines,
+                onTextLayout = { singleLineBottom[0] = if (it.lineCount == 1) it.getLineBottom(0) else -1f },
+            )
+            CardLine(line1, typography.labelMedium, colors.onSurfaceVariant)
+            if (hasLine2) CardLine(line2, typography.labelMedium, colors.onSurfaceMuted)
+        },
+        modifier = Modifier.fillMaxWidth().padding(TelvyTheme.spacing.s),
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+        val titleBlock = placeables.first()
+        val bottom = singleLineBottom[0]
+        // The reserved 2-line title height is kept (equal card heights, §3.4 S1); only the lines move up.
+        val linesTop = if (title != null && bottom >= 0f) ceil(bottom).toInt() else titleBlock.height
+        val height = titleBlock.height + placeables.drop(1).sumOf { it.height }
+        layout(constraints.maxWidth, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            titleBlock.placeRelative(0, 0)
+            var y = linesTop
+            placeables.drop(1).forEach {
+                it.placeRelative(0, y)
+                y += it.height
+            }
+        }
     }
 }
 
@@ -211,7 +245,13 @@ internal fun ChannelCardBody(name: String?, subscribers: String?, subtitle: Stri
  * its lines but adds no semantics; a `null` text is a skeleton placeholder (`surfaceVariant` blocks).
  */
 @Composable
-private fun CardLine(text: String?, style: TextStyle, color: Color, lines: Int = 1) {
+private fun CardLine(
+    text: String?,
+    style: TextStyle,
+    color: Color,
+    lines: Int = 1,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+) {
     val reserved = text.isNullOrEmpty()
     val block = TelvyTheme.colors.surfaceVariant
     BasicText(
@@ -220,6 +260,7 @@ private fun CardLine(text: String?, style: TextStyle, color: Color, lines: Int =
         overflow = TextOverflow.Ellipsis,
         maxLines = lines,
         minLines = lines,
+        onTextLayout = onTextLayout,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (reserved) Modifier.clearAndSetSemantics { } else Modifier)
@@ -258,11 +299,4 @@ private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 /** Test tags of [VideoCard] parts. */
 internal object VideoCardTags {
     const val PROGRESS: String = "video_card_progress"
-}
-
-@Composable
-private fun separated(first: String, second: String): String = when {
-    first.isEmpty() -> second
-    second.isEmpty() -> first
-    else -> stringResource(Res.string.format_separated, first, second)
 }

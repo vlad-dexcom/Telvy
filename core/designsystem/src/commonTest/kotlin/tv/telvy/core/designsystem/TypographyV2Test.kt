@@ -36,7 +36,7 @@ class TypographyV2Test {
         "displayLarge" to Spec(fonts.heading, 800, 45f, 52f),
         "headlineMedium" to Spec(fonts.heading, 700, 28f, 36f),
         "titleLarge" to Spec(fonts.heading, 700, 22f, 28f),
-        "titleMedium" to Spec(fonts.heading, 600, 16f, 24f),
+        "titleMedium" to Spec(fonts.heading, 600, 16f, 20f),
         "bodyLarge" to Spec(fonts.body, 400, 16f, 24f),
         "bodyMedium" to Spec(fonts.body, 400, 14f, 20f),
         "bodySmall" to Spec(fonts.body, 400, 12f, 16f),

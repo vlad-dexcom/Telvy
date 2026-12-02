@@ -288,6 +288,7 @@ internal object TvParser {
             publishedAt = null,
             thumbnails = thumbnails(header.obj("thumbnail")),
             isLive = isLive,
+            publishedText = publishedText(tile),
         )
         val resume = overlays.firstNotNullOfOrNull { it.obj("thumbnailOverlayResumePlaybackRenderer") }
         val position = watch.number("startTimeSeconds")?.takeIf { it > 0 }?.seconds
@@ -320,6 +321,26 @@ internal object TvParser {
             .mapNotNull { it.obj("lineItemRenderer") }
 
     private fun lineTexts(tile: JsonObject): List<String> = lineItems(tile).mapNotNull { it.obj("text").text() }
+
+    /**
+     * The tile's publish date as the server localized it for `hl` ("3 дня назад", "3 days ago"; cards-and-rows-restyle
+     * §3.2). The lines after the channel line read `[badge]*, views, "•", date`: the date is the text after the last
+     * `•` (a separate item, or inside one text). Without a `•` the parts cannot be told apart reliably (a lone item is
+     * the views), so there is no date. Not parsed: shown as is.
+     */
+    private fun publishedText(tile: JsonObject): String? {
+        val texts = tile.obj("metadata").obj("tileMetadataRenderer").arr("lines").orEmpty().drop(1)
+            .flatMap { it.obj("lineRenderer").arr("items").orEmpty() }
+            .mapNotNull { it.obj("lineItemRenderer").obj("text").text()?.trim() }
+            .filter { it.isNotEmpty() }
+        val bullet = texts.indexOfLast { it == SEPARATOR }
+        val date = if (bullet >= 0) {
+            texts.drop(bullet + 1).joinToString(" ")
+        } else {
+            texts.lastOrNull { SEPARATOR in it }?.substringAfterLast(SEPARATOR).orEmpty()
+        }
+        return date.trim().ifEmpty { null }
+    }
 
     /**
      * Channel of a video/playlist tile: a metadata run linking to a channel, else the "Go to channel" entry of the
@@ -435,6 +456,7 @@ internal object TvParser {
      */
     val HistoryRemovalIcons: Set<String> = setOf("DELETE", "REMOVE")
     private const val PERCENT = 100.0
+    private const val SEPARATOR = "•"
     private const val MINUTES_SECONDS = 2
     private const val HOURS_MINUTES_SECONDS = 3
     private val ExactViews = Regex("""([\d,]+) views?""", RegexOption.IGNORE_CASE)

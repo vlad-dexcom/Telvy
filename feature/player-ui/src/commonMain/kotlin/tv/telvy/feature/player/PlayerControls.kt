@@ -55,6 +55,7 @@ import tv.telvy.core.resources.player_settings
 import tv.telvy.core.resources.player_start_over
 import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.TelvyIconButton
+import tv.telvy.core.ui.viewCountText
 import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.player.api.PlaybackProgress
 import tv.telvy.player.api.PlaybackStatus
@@ -95,6 +96,15 @@ internal fun BoxScope.Overlay(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
             state.title?.let { OverlayTitle(state.videoId, it) }
+            viewCountText(state.viewCount).takeIf { it.isNotEmpty() }?.let { views ->
+                TelvyText(
+                    views,
+                    style = TelvyTheme.typography.labelLarge,
+                    color = TelvyTheme.colors.onScrim,
+                    maxLines = 1,
+                    modifier = Modifier.testTag(PlayerTags.VIEWS),
+                )
+            }
             state.channel?.let { channel -> channel.id?.let { id -> channel to id } }?.let { (channel, id) ->
                 TelvyButton(
                     onClick = actions.withActivity { hooks.onOpenChannel(id) },
