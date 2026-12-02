@@ -44,10 +44,10 @@ What it does **not** protect against:
 
 - The private key exists **only** as an encrypted key file on an **offline (air-gapped) machine** and on its two
   offline backups. It never touches a networked dev machine, CI, a cloud drive, a password manager sync, chat or
-  e-mail — not even encrypted.
+  e-mail — not even encrypted. (Exception: the CI-held key variant below.)
 - The tool never takes the private key or the passphrase from command-line arguments or environment variables and
   never prints them. The passphrase is typed into the terminal (`System.console()`); without an interactive terminal
-  the tool refuses to run key operations.
+  the tool refuses to run key operations (sole exception: `sign --passphrase-stdin` for CI, below).
 - **Single-machine variant (accepted for Telvy 0.x, [packaging spec](specs/packaging.md) §7 decision 2).** Instead
   of an air-gapped machine, the encrypted key file lives in `~/Workspace/Keystores/telvy-update.key` (folder mode
   `700`, file mode `600`, outside the repository and any cloud sync) on the maintainer's dev Mac, and `keygen`/`sign`
@@ -56,6 +56,21 @@ What it does **not** protect against:
   `sign`. Residual risk: malware on that Mac could capture the passphrase while it is typed and then use the key file.
   Revisit (move to an offline machine) before 1.0, and treat any sign of compromise of the Mac as a key compromise
   (§7). Step-by-step (Russian): [release-keys.ru.md](release-keys.ru.md).
+- **CI-held key variant ([release-ci spec](specs/release-ci.md) §4, a documented deviation).** Once release CI is
+  implemented, the update key lives as an encrypted key file plus its passphrase in two secrets of the protected
+  GitHub environment `release` (required approval by the owner, `v*` tags only) and is used only by the `sign` job
+  of `release.yml`, through `update-signer sign --passphrase-stdin` (the one exception to the console-only rule
+  above; the tool still never reads argv or environment variables). The key is the **existing** update key (release-ci §9 decision 1, option A): the encrypted key file
+  `telvy-update.key` and its passphrase move from the single-machine variant into the secrets, and the
+  passphrase is then no longer "only on paper". The owner keeps the two offline encrypted backups and the paper
+  fingerprint, to recover from losing GitHub access or the secrets, not from a compromise. Residual risk, accepted:
+  the GitHub account `vlad-dexcom` becomes the **root of trust** for updates. Whoever controls it, or a token
+  able to run and approve the workflow, can sign updates that every installed app accepts, and on Android the
+  APK certificate check does not help (the keystore is in the same environment). §1's "GitHub compromise"
+  protection then covers only the platform and the release assets, not the account. Required: 2FA with a
+  hardware security key or passkey on the account, and no long-lived PAT with `repo`/`workflow` scope. Rotation:
+  a release signed with the old key adds the new key to `UpdateTrust.PUBLIC_KEYS` (§6). Compromise: §7 and
+  release-ci §4.5.
 - The repository contains no private key. `./gradlew checkNoPrivateKeys` (part of `prePr`) fails if any tracked file
   contains an update-signer key file or a PEM/OpenSSH/PGP private key. If it ever fires, treat the key as
   compromised (§7).
@@ -172,6 +187,9 @@ The app accepts up to two embedded keys (any one may verify).
 
 Users on a version older than N can no longer verify updates after step 3; they update manually from the releases
 page.
+
+With release CI (§2 CI-held key variant) the same steps apply: release N is built and signed in CI with the old
+key, then the two update-key secrets are replaced with the new key before N+1 (release-ci §4.5).
 
 ## 7. Compromise response
 
