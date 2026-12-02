@@ -106,7 +106,7 @@ public class LanInterfaces internal constructor(
     }
 }
 
-private fun systemInterfaces(): List<InterfaceInfo> =
+internal fun systemInterfaces(): List<InterfaceInfo> =
     NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().map(::describe)
 
 private fun describe(nif: NetworkInterface): InterfaceInfo = InterfaceInfo(
