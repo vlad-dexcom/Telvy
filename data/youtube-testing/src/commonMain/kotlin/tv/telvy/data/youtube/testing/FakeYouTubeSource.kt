@@ -1,5 +1,6 @@
 package tv.telvy.data.youtube.testing
 
+import kotlinx.coroutines.CompletableDeferred
 import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.UnavailableReason
@@ -45,14 +46,20 @@ public class FakeYouTubeSource : YouTubeSource {
     public var playlistItemsResult: AppResult<Page<Video>> = notConfigured
     public var trendingResult: AppResult<Page<Video>> = notConfigured
 
+    /** While set, `videoDetails` waits for it after recording the call (video-card-menu tests: busy lookups). */
+    public var videoDetailsGate: CompletableDeferred<Unit>? = null
+
     override suspend fun search(query: String, filter: SearchFilter, page: PageToken?): AppResult<SearchResult> =
         record("search($query, $filter, ${page != null})", searchResult)
 
     override suspend fun searchSuggestions(query: String): AppResult<List<String>> =
         record("searchSuggestions($query)", searchSuggestionsResult)
 
-    override suspend fun videoDetails(id: VideoId): AppResult<VideoDetails> =
-        record("videoDetails($id)", videoDetailsResult)
+    override suspend fun videoDetails(id: VideoId): AppResult<VideoDetails> {
+        val result = record("videoDetails($id)", videoDetailsResult)
+        videoDetailsGate?.await()
+        return result
+    }
 
     override suspend fun streams(id: VideoId, refresh: Boolean): AppResult<StreamInfo> =
         record("streams($id, $refresh)", streamsResult)
@@ -81,3 +88,15 @@ public class FakeYouTubeSource : YouTubeSource {
         val notConfigured = AppResult.Failure(AppError.Unavailable(UnavailableReason.NotFound, "Not configured"))
     }
 }
+
+/** Minimal [VideoDetails] of [video] (everything but the video empty), for `videoDetailsResult`. */
+public fun videoDetailsOf(video: Video): VideoDetails = VideoDetails(
+    video = video,
+    description = "",
+    likeCount = null,
+    channel = null,
+    tags = emptyList(),
+    category = null,
+    chapters = emptyList(),
+    isUpcoming = false,
+)

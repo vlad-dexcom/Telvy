@@ -170,6 +170,8 @@ class HomeContinueWatchingScreenTest {
 
     private val menuEntry = hasText("Remove from watch history")
 
+    private val isFocusable = SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused)
+
     private fun ComposeUiTest.menuOpen() = onAllNodes(menuEntry).fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.dialogOpen() = exists(HomeTags.REMOVAL_DIALOG)
@@ -261,13 +263,18 @@ class HomeContinueWatchingScreenTest {
 
     // AC-17 … AC-19
 
-    /** AC-17 (TV): a held OK opens the menu (focus on Remove) without navigating; its KeyUp activates nothing. */
+    /**
+     * AC-17 (TV): a held OK opens the menu without navigating; its KeyUp activates nothing. Focus is on Go to channel,
+     * Remove is last, and feed cards open a menu too (superseded by video-card-menu AC-8).
+     */
     @Test
     fun ac17TvLongPressOpensMenu() = runDesktopComposeUiTest(1920, 1080) {
         rows.state.value = ready(null, 1..3)
         home()
         holdOk()
         assertTrue(menuOpen())
+        onNode(hasText("Go to channel") and isFocusable).assertIsFocused()
+        press(Key.DirectionDown)
         onNode(menuEntry).assertIsFocused()
         assertEquals(emptyList(), opened)
         assertFalse(dialogOpen())
@@ -285,12 +292,13 @@ class HomeContinueWatchingScreenTest {
         assertTrue(menuOpen())
         press(Key.Back)
 
-        // Other Home cards open no menu: a held OK is their click.
+        // Feed cards open a menu with Go to channel only (video-card-menu AC-8); a held OK is not their click.
         press(Key.DirectionDown)
         onNodeWithTag(HomeTags.card(video(1, "l").id)).assertIsFocused()
         holdOk()
         assertFalse(menuOpen())
-        assertEquals(video(1, "l").id, opened.last())
+        onNode(hasText("Go to channel") and isFocusable).assertIsFocused()
+        assertEquals(video(1, "cw").id, opened.last())
     }
 
     /** AC-18 (Phone): a long tap opens the menu as a bottom sheet without navigating; a tap opens the video. */
@@ -354,6 +362,7 @@ class HomeContinueWatchingScreenTest {
         rows.state.value = ready(null, 1..3)
         home()
         holdOk()
+        press(Key.DirectionDown)
         press(Key.DirectionCenter)
         waitUntil { dialogOpen() }
         assertFalse(menuOpen())
@@ -484,6 +493,7 @@ class HomeContinueWatchingScreenTest {
 
     private fun ComposeUiTest.removeFocused() {
         holdOk()
+        press(Key.DirectionDown)
         press(Key.DirectionCenter)
         mainClock.advanceTimeBy(ConfirmGuard.inWholeMilliseconds + 100)
         waitForIdle()
@@ -539,13 +549,16 @@ class HomeContinueWatchingScreenTest {
         assertFalse(stack.isOpen)
     }
 
-    /** AC-24: each card has the "Remove from watch history" custom action; it opens the dialog (paneTitle). */
+    /**
+     * AC-24: each card has the "Remove from watch history" custom action (last, after Go to channel, video-card-menu
+     * AC-17); it opens the dialog (paneTitle).
+     */
     @Test
     fun ac24AccessibilityCustomAction() = runDesktopComposeUiTest(1920, 1080) {
         rows.state.value = ready(null, 1..2)
         home()
         val actions = cw(2).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("More options", "Remove from watch history"), actions.map { it.label })
+        assertEquals(listOf("More options", "Go to channel", "Remove from watch history"), actions.map { it.label })
         actions.last().action()
         waitForIdle()
         assertTrue(dialogOpen())

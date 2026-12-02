@@ -94,7 +94,9 @@ public fun BoxScope.ItemMenu(
 ```
 
 - A `busy` entry keeps focus (it is never disabled, so focus does not jump while it works); its button reports
-  `stateDescription` = `item_menu_working` for accessibility. Its `onClick` is not invoked.
+  `stateDescription` = `item_menu_working` for accessibility. Its `onClick` is not invoked. The progress indicator is
+  a static open ring reported as an indeterminate progress bar (Telvy animations must be finite, designsystem-v2
+  §3.6 M1, detekt `InfiniteAnimation`).
 - `keepsMenuOpen = false` keeps today's behaviour (close, then run). `keepsMenuOpen = true` runs `onClick` without
   closing.
 - `notice` uses `TelvyNotice(tone = TelvyTone.Error, liveRegion = true)`. Focus stays on the entry that was focused.
@@ -150,6 +152,35 @@ public val ChannelLookupTimeout: Duration = 15.seconds
 public fun goToChannelAction(video: Video, target: ChannelTarget?, onOpen: () -> Unit): ItemMenuAction
 ```
 
+Shared screen helpers (same package; added in PR-M1 so the four screens implement §3.3–§3.4 once):
+
+```kotlin
+/** Implemented by the four view models; each delegates to its ChannelLookup. */
+public interface ChannelMenuHost {
+    public fun prepareChannel(video: Video)
+    public fun openChannel(video: Video)
+    public fun closeChannel()
+    public fun channelOpened()
+}
+
+/** Saveable open-menu state (container key, video ID, index; CardMenu.Saver) and the cards' focus registry. */
+@Stable public class CardMenu { public val open: CardRef?; public fun open(card: CardRef, restoreFocus: Boolean = true); public fun close() }
+public data class CardRef(val container: String, val video: String, val index: Int)
+
+/** Modifier.itemMenu with Go to channel (+ extraActions), accessibility actions and focus registration. */
+@Composable public fun Modifier.videoCardMenu(menu: CardMenu, host: ChannelMenuHost, container: String, video: Video,
+    index: Int, extraActions: List<ItemMenuAction> = emptyList(), restoreFocus: Boolean = true, onOpen: () -> Unit = {}): Modifier
+
+/** The open menu: prepare/close the lookup, consume toOpen once (LaunchedEffect keyed on it), return focus (§3.4). */
+@Composable public fun BoxScope.VideoCardMenuOverlay(menu: CardMenu, video: Video?, target: ChannelTarget?,
+    toOpen: ChannelId?, host: ChannelMenuHost, onOpenChannel: (ChannelId) -> Unit,
+    extraActions: List<ItemMenuAction> = emptyList(), onNavigate: (CardRef?) -> Unit = {},
+    fallbackFocus: suspend () -> Unit = {})
+```
+
+`ChannelTarget.Failed` carries an `AppError` of the upstream type with a fixed, generic message (never the upstream
+text, which may contain the video ID).
+
 Rules:
 
 1. **Known ID**: `video.channel.id != null` → no lookup, no request. `open` sets `toOpen` to that ID immediately;
@@ -185,7 +216,9 @@ Common to all four:
   unchanged, continue-watching §3.5).
 - Each view model owns one `ChannelLookup(viewModelScope, { source.videoDetails(it).map { d -> d.video } })` and
   exposes its `target` and `toOpen` in its UI state (`channelTarget`, `channelToOpen`) plus `prepareChannel(video)`,
-  `openChannel(video)`, `closeChannel()`, `channelOpened()` delegating to it.
+  `openChannel(video)`, `closeChannel()`, `channelOpened()` delegating to it (`ChannelMenuHost`).
+- Search's container key is `"<filter>:g<generation>"`, where `SearchUiState.generation` is incremented by every
+  search (new query or filter).
 - The **open menu** is screen UI state (saveable, only IDs and indices): the card's video ID, its container key (the
   row key, Search filter + query generation, the playlist ID, the Library section) and its index. The same video in
   two rows is two different menus. The menu closes when its container or its item disappears (reload, new query,

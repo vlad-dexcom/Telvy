@@ -20,9 +20,12 @@ import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
 import tv.telvy.core.common.LogSink
 import tv.telvy.core.model.Channel
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.ChannelRef
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.testing.FakeClock
 import tv.telvy.core.testing.RecordingLogSink
+import tv.telvy.core.ui.component.ChannelTarget
 import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
@@ -32,6 +35,8 @@ import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.PlaybackSubject
 import tv.telvy.data.youtube.testing.FakeAuthenticatedYouTube
+import tv.telvy.data.youtube.testing.FakeYouTubeSource
+import tv.telvy.data.youtube.testing.videoDetailsOf
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -86,6 +91,7 @@ class LibraryViewModelTest {
     private var previousSink: LogSink = Log.sink
     private var previousLevel = Log.minLevel
     private val local = FakeLocalWatchHistory()
+    private val source = FakeYouTubeSource()
 
     @BeforeTest
     fun installSink() {
@@ -104,13 +110,54 @@ class LibraryViewModelTest {
 
     private fun TestScope.viewModel(auth: AuthRepository, youtube: AuthenticatedYouTube): LibraryViewModel {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return LibraryViewModel(youtube, auth, local)
+        return LibraryViewModel(youtube, auth, local, source)
     }
 
     private fun signedIn() = TestAuthRepository(accounts = listOf(accountA, accountB), active = accountA)
 
     private fun LibraryViewModel.items(section: LibrarySection) =
         state.value.feeds[section]?.items.orEmpty().map { (it.item as ContentItem.VideoItem).video.id }
+
+    /**
+     * video-card-menu AC-7, AC-19: `videoDetails` only for an ID-less card after prepareChannel; an identity switch
+     * clears the lookup and its cache; no IDs or titles in the state's toString() or the logs.
+     */
+    @Test
+    fun videoCardMenuAc7LookupWiringAndIdentitySwitch() = runTest {
+        val auth = signedIn()
+        val idless = (1..20).map { video(it, "as").copy(channel = ChannelRef(null, "Private Channel")) }
+        val youtube = ScriptedYouTube(auth).apply {
+            feeds["subscriptions:null"] =
+                AppResult.Success(Page(idless.map { FeedEntry(ContentItem.VideoItem(it), null) }, null))
+        }
+        val vm = viewModel(auth, youtube)
+        advanceUntilIdle()
+        assertEquals(20, vm.items(LibrarySection.Subscriptions).size)
+        val lookups = { source.calls.count { it.startsWith("videoDetails") } }
+        assertEquals(0, lookups())
+        val channel = ChannelId("UC" + "k".repeat(22))
+        val resolved = idless[0].copy(channel = ChannelRef(channel, "x"))
+        source.videoDetailsResult = AppResult.Success(videoDetailsOf(resolved))
+        vm.prepareChannel(idless[0])
+        advanceUntilIdle()
+        assertEquals(1, lookups())
+        assertEquals(ChannelTarget.Resolved(idless[0].id, channel), vm.state.value.channelTarget)
+        vm.openChannel(idless[0])
+        advanceUntilIdle()
+        assertEquals(channel, vm.state.value.channelToOpen)
+        val text = vm.state.value.toString() + logs.entries.joinToString { it.message }
+        listOf(idless[0].id.value, channel.value, idless[0].title, "Private Channel").forEach {
+            assertFalse(text.contains(it), "AC-19 leaked: $it")
+        }
+
+        auth.activeAccount.value = accountB
+        advanceUntilIdle()
+        assertNull(vm.state.value.channelTarget)
+        assertNull(vm.state.value.channelToOpen)
+        vm.prepareChannel(idless[0])
+        advanceUntilIdle()
+        assertEquals(2, lookups(), "the cache was cleared")
+    }
 
     /** AC-15: Subscriptions first (channels + feed); other sections load only when selected. */
     @Test

@@ -34,6 +34,8 @@ import tv.telvy.core.resources.home_fallback_query_podcasts
 import tv.telvy.core.ui.PageResult
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.Pager
+import tv.telvy.core.ui.component.ChannelLookup
+import tv.telvy.core.ui.component.ChannelMenuHost
 import tv.telvy.core.ui.isRetryable
 import tv.telvy.data.auth.AuthLoadState
 import tv.telvy.data.auth.AuthRepository
@@ -74,15 +76,20 @@ public class HomeViewModel(
     private val fallbackQuery: suspend (TrendingCategory) -> String? = ::localizedFallbackQuery,
     topics: List<HomeTopic> = DefaultTopics,
     accountLoadTimeout: Duration = AccountLoadTimeout,
-) : ViewModel() {
+) : ViewModel(), ChannelMenuHost {
     private val hidden = MutableStateFlow(emptySet<TrendingCategory>())
     private val sections = categories.distinct().map { Section(it) }
     private val topics = topics.distinct().filter { it != HomeTopic.ForYou }
     private val core = MutableStateFlow(Core(accountLoading = true, personal = null, notice = null))
 
+    /** "Go to channel" of the open card menu (video-card-menu §3.2); reset on every identity change. */
+    private val channels = ChannelLookup(viewModelScope, { id -> source.videoDetails(id).map { it.video } })
+
     public val state: StateFlow<HomeUiState> = combine(sections.map { it.pager.state }) { states -> states.toList() }
         .combine(hidden) { states, hiddenCategories -> PublicData(states, hiddenCategories) }
         .combine(core) { public, core -> core.toUi(publicSections(public)) }
+        .combine(channels.target) { ui, target -> ui.copy(channelTarget = target) }
+        .combine(channels.toOpen) { ui, toOpen -> ui.copy(channelToOpen = toOpen) }
         .stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -259,6 +266,14 @@ public class HomeViewModel(
         }
     }
 
+    override fun prepareChannel(video: Video): Unit = channels.prepare(video)
+
+    override fun openChannel(video: Video): Unit = channels.open(video)
+
+    override fun closeChannel(): Unit = channels.close()
+
+    override fun channelOpened(): Unit = channels.opened()
+
     override fun toString(): String = "HomeViewModel"
 
     private fun onAccountTimeout() {
@@ -278,6 +293,7 @@ public class HomeViewModel(
         serverChips = emptyList()
         hiddenTopics.clear()
         identityGeneration++
+        channels.reset()
         // The row and the prompt are dropped in the same emission that clears personal (continue-watching AC-14).
         core.value = Core(accountLoading = false, personal = null, notice = null)
         // A Ready of the new identity may have arrived before this handler ran.

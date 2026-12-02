@@ -21,10 +21,15 @@ import tv.telvy.core.common.Log
 import tv.telvy.core.common.map
 import tv.telvy.core.model.Account
 import tv.telvy.core.model.Channel
+import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.Video
 import tv.telvy.core.ui.PageResult
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.Pager
+import tv.telvy.core.ui.component.ChannelLookup
+import tv.telvy.core.ui.component.ChannelMenuHost
+import tv.telvy.core.ui.component.ChannelTarget
 import tv.telvy.data.auth.AccountStatus
 import tv.telvy.data.auth.AuthAccount
 import tv.telvy.data.auth.AuthLoadState
@@ -34,6 +39,7 @@ import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
+import tv.telvy.data.youtube.api.YouTubeSource
 import kotlin.coroutines.cancellation.CancellationException
 
 public enum class LibrarySection { Subscriptions, History, WatchLater, Liked }
@@ -67,11 +73,16 @@ public data class LibraryUiState(
     /** Account when signed in, Local as guest. */
     val historySource: HistorySource,
     val confirmingClear: Boolean,
+    /** "Go to channel" of the open card menu (video-card-menu §3.3); its toString() is the state name only. */
+    val channelTarget: ChannelTarget? = null,
+    /** One-shot: open this channel now; consumed with [LibraryViewModel.channelOpened]. */
+    val channelToOpen: ChannelId? = null,
 ) {
     /** Counts and the selected section only: no titles, IDs, account name or e-mail (library §3.5, AC-20). */
     override fun toString(): String = "LibraryUiState(accountLoading=$accountLoading, signedIn=${account != null}, " +
         "selected=$selected, feeds=${feeds.mapValues { it.value.items.size }}, channels=${channels.items.size}, " +
-        "prompt=$prompt, historySource=$historySource, confirmingClear=$confirmingClear)"
+        "prompt=$prompt, historySource=$historySource, confirmingClear=$confirmingClear, " +
+        "channelTarget=$channelTarget, channelToOpen=${channelToOpen != null})"
 
     internal companion object {
         val Loading = LibraryUiState(
@@ -96,15 +107,26 @@ public class LibraryViewModel(
     private val youtube: AuthenticatedYouTube,
     private val auth: AuthRepository,
     private val localHistory: LocalWatchHistory,
-) : ViewModel() {
+    /** Public source for "Go to channel" lookups only (video-card-menu §3.3); lazy, so Koin start creates no client. */
+    source: YouTubeSource,
+) : ViewModel(), ChannelMenuHost {
     private val mutableState = MutableStateFlow(LibraryUiState.Loading)
     public val state: StateFlow<LibraryUiState> = mutableState.asStateFlow()
+
+    /** "Go to channel" of the open card menu (video-card-menu §3.2); reset on every identity switch. */
+    private val channels = ChannelLookup(viewModelScope, { id -> source.videoDetails(id).map { it.video } })
 
     private var identity: Identity? = null
     private var loadState = AuthLoadState.Loading
     private var accounts: List<AuthAccount> = emptyList()
 
     init {
+        viewModelScope.launch {
+            channels.target.collect { target -> mutableState.update { it.copy(channelTarget = target) } }
+        }
+        viewModelScope.launch {
+            channels.toOpen.collect { channel -> mutableState.update { it.copy(channelToOpen = channel) } }
+        }
         viewModelScope.launch {
             auth.loadState.first { it != AuthLoadState.Loading }
             // A trigger only: the current values are read load state first (see AuthRepository.loadState), so a stale
@@ -172,10 +194,19 @@ public class LibraryViewModel(
         mutableState.update { it.copy(confirmingClear = false) }
     }
 
+    override fun prepareChannel(video: Video): Unit = channels.prepare(video)
+
+    override fun openChannel(video: Video): Unit = channels.open(video)
+
+    override fun closeChannel(): Unit = channels.close()
+
+    override fun channelOpened(): Unit = channels.opened()
+
     override fun toString(): String = "LibraryViewModel"
 
     private fun switchTo(account: Account?) {
         val first = identity == null
+        channels.reset()
         identity?.scope?.cancel()
         val next = Identity(account)
         identity = next

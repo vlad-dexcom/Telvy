@@ -17,11 +17,16 @@ import tv.telvy.core.common.AppError
 import tv.telvy.core.common.AppResult
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.map
+import tv.telvy.core.model.ChannelId
+import tv.telvy.core.model.Video
 import tv.telvy.core.settings.AppSettings
 import tv.telvy.core.settings.Settings
 import tv.telvy.core.ui.PageResult
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.Pager
+import tv.telvy.core.ui.component.ChannelLookup
+import tv.telvy.core.ui.component.ChannelMenuHost
+import tv.telvy.core.ui.component.ChannelTarget
 import tv.telvy.data.youtube.api.ContentItem
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.SearchFilter
@@ -75,12 +80,19 @@ public data class SearchUiState(
     val voice: VoiceUiState = VoiceUiState.Hidden,
     /** The last permission request was denied: show `search_voice_permission_denied` (voice-search §3.2). */
     val voicePermissionDenied: Boolean = false,
+    /** Incremented by every search (new query or filter): part of a result card menu's container key. */
+    val generation: Int = 0,
+    /** "Go to channel" of the open card menu (video-card-menu §3.3); its toString() is the state name only. */
+    val channelTarget: ChannelTarget? = null,
+    /** One-shot: open this channel now; consumed with [SearchViewModel.channelOpened]. */
+    val channelToOpen: ChannelId? = null,
 ) {
     // The typed text is private: it never ends up in logs through toString() (§3.5, AC-22; voice-search AC-9).
     override fun toString(): String =
         "SearchUiState(filter=$filter, suggestions=${suggestions.size}, history=${history.size}, " +
-            "submitted=${submittedQuery != null}, results=$results, correction=${correction != null}, " +
-            "voice=$voice, voicePermissionDenied=$voicePermissionDenied)"
+            "submitted=${submittedQuery != null}, results=${results?.items?.size}, correction=${correction != null}, " +
+            "voice=$voice, voicePermissionDenied=$voicePermissionDenied, generation=$generation, " +
+            "channelTarget=$channelTarget, channelToOpen=${channelToOpen != null})"
 }
 
 @Suppress("TooManyFunctions") // The §3.5 API plus voice-search §3.2.
@@ -90,7 +102,7 @@ public class SearchViewModel(
     private val settings: Settings,
     private val voice: VoiceInput = NoVoiceInput,
     private val requests: SearchRequests = SearchRequests(),
-) : ViewModel() {
+) : ViewModel(), ChannelMenuHost {
     private val mutableState = MutableStateFlow(
         SearchUiState(
             query = "",
@@ -114,7 +126,16 @@ public class SearchViewModel(
     /** Field text before the running voice session; restored when it is cancelled or fails. */
     private var textBeforeVoice = ""
 
+    /** "Go to channel" of the open card menu (video-card-menu §3.2). */
+    private val channels = ChannelLookup(viewModelScope, { id -> source.videoDetails(id).map { it.video } })
+
     init {
+        viewModelScope.launch {
+            channels.target.collect { target -> mutableState.update { it.copy(channelTarget = target) } }
+        }
+        viewModelScope.launch {
+            channels.toOpen.collect { channel -> mutableState.update { it.copy(channelToOpen = channel) } }
+        }
         viewModelScope.launch {
             history.observe().collect { entries ->
                 allHistory = entries
@@ -346,10 +367,20 @@ public class SearchViewModel(
         }
         searchScope = scope
         pager = newPager
-        mutableState.update { it.copy(results = PagedList.initial(), correction = null) }
+        mutableState.update {
+            it.copy(results = PagedList.initial(), correction = null, generation = it.generation + 1)
+        }
         scope.launch { newPager.state.collect { results -> mutableState.update { it.copy(results = results) } } }
         newPager.loadNext()
     }
+
+    override fun prepareChannel(video: Video): Unit = channels.prepare(video)
+
+    override fun openChannel(video: Video): Unit = channels.open(video)
+
+    override fun closeChannel(): Unit = channels.close()
+
+    override fun channelOpened(): Unit = channels.opened()
 
     public companion object {
         public val SuggestionDebounce: Duration = 300.milliseconds

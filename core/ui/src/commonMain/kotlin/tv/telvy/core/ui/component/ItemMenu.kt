@@ -1,9 +1,11 @@
 package tv.telvy.core.ui.component
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +17,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -35,13 +39,18 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,11 +63,23 @@ import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.item_menu_more_options
+import tv.telvy.core.resources.item_menu_working
 import tv.telvy.core.ui.TelvyIcon
 import kotlin.math.abs
 
-/** One entry of an [ItemMenu] (continue-watching §3.6). */
-public data class ItemMenuAction(val label: String, val icon: TelvyIcon? = null, val onClick: () -> Unit)
+/** One entry of an [ItemMenu] (continue-watching §3.6, video-card-menu §3.1). */
+public data class ItemMenuAction(
+    val label: String,
+    val icon: TelvyIcon? = null,
+    /**
+     * The entry is working (e.g. looking up its target): it stays focusable and announced, shows a small progress
+     * indicator instead of [icon], and presses are ignored.
+     */
+    val busy: Boolean = false,
+    /** Selecting the entry runs [onClick] and leaves the menu open (the caller closes it when done). */
+    val keepsMenuOpen: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 /**
  * Opens a menu for this item (continue-watching §3.6) on: a long press (touch, mouse primary button held), a
@@ -96,8 +117,8 @@ public fun Modifier.itemMenu(
                 },
             ) + actions.map { action ->
                 CustomAccessibilityAction(action.label) {
-                    action.onClick()
-                    true
+                    if (!action.busy) action.onClick()
+                    !action.busy
                 }
             }
         }
@@ -225,16 +246,25 @@ private val EnterKeys = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter)
 private val OpenKeys = setOf(Key.Menu)
 
 /**
- * The item menu (continue-watching §3.6): a [TelvySheet] with the default placement (bottom sheet on Phone, side
- * panel on TV/Desktop) titled [title] (at most [TitleLines] lines, ellipsized; the pane title is the whole [title]),
- * one [TelvyButton] row per action, focus on the first action. Back closes it
- * (Android 16+: through `ModalStack.handleBack`, as for every modal layer). The KeyUp of the press that opened it is
- * ignored. Selecting an action closes the menu, then runs the action.
+ * The item menu (continue-watching §3.6, video-card-menu §3.1): a [TelvySheet] with the default placement (bottom
+ * sheet on Phone, side panel on TV/Desktop) titled [title] (at most [TitleLines] lines, ellipsized; the pane title is
+ * the whole [title]), an optional [notice] (an error [TelvyNotice], polite live region, never focused), one
+ * [TelvyButton] row per action, focus on the first action. Back closes it (Android 16+: through
+ * `ModalStack.handleBack`, as for every modal layer). The KeyUp of the press that opened it is ignored. Selecting an
+ * action closes the menu, then runs the action; a [ItemMenuAction.keepsMenuOpen] action runs without closing; a
+ * [ItemMenuAction.busy] action ignores presses and shows a progress indicator.
  */
 @Composable
-public fun BoxScope.ItemMenu(title: String, actions: List<ItemMenuAction>, onDismissRequest: () -> Unit) {
+public fun BoxScope.ItemMenu(
+    title: String,
+    actions: List<ItemMenuAction>,
+    onDismissRequest: () -> Unit,
+    /** Shown between the title and the entries (e.g. a failure); announced as a live region. */
+    notice: String? = null,
+) {
     val first = remember { FocusRequester() }
     val dismiss by rememberUpdatedState(onDismissRequest)
+    val working = stringResource(Res.string.item_menu_working)
     TelvySheet(
         title = null,
         defaultFocus = first,
@@ -249,18 +279,70 @@ public fun BoxScope.ItemMenu(title: String, actions: List<ItemMenuAction>, onDis
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = TelvyTheme.spacing.s).semantics { heading() },
         )
+        if (notice != null) {
+            TelvyNotice(
+                text = notice,
+                modifier = Modifier.fillMaxWidth().testTag(ItemMenuTags.NOTICE),
+                tone = TelvyTone.Error,
+                liveRegion = true,
+            )
+        }
         actions.forEachIndexed { index, action ->
             TelvyButton(
                 onClick = {
-                    dismiss()
-                    action.onClick()
+                    when {
+                        action.busy -> Unit
+                        action.keepsMenuOpen -> action.onClick()
+                        else -> {
+                            dismiss()
+                            action.onClick()
+                        }
+                    }
                 },
-                modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
+                    .then(if (action.busy) Modifier.semantics { stateDescription = working } else Modifier),
                 style = TelvyButtonStyle.Secondary,
             ) {
-                action.icon?.let { TelvyIcon(it, contentDescription = null) }
+                if (action.busy) {
+                    BusyIndicator(Modifier.testTag(ItemMenuTags.BUSY))
+                } else {
+                    action.icon?.let { TelvyIcon(it, contentDescription = null) }
+                }
                 TelvyText(action.label)
             }
         }
     }
 }
+
+/** Test tags of [ItemMenu]. */
+public object ItemMenuTags {
+    public const val NOTICE: String = "item_menu_notice"
+    public const val BUSY: String = "item_menu_busy"
+}
+
+/**
+ * A small static progress glyph in the icon slot of a busy entry (24 dp, the Secondary button colour): an open ring,
+ * reported as an indeterminate progress bar. Static, as every Telvy animation must be finite (designsystem-v2 §3.6).
+ */
+@Composable
+private fun BusyIndicator(modifier: Modifier = Modifier) {
+    val color = TelvyTheme.colors.onSurface
+    Canvas(
+        modifier
+            .size(24.dp)
+            .padding(3.dp)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate },
+    ) {
+        drawArc(
+            color = color,
+            startAngle = RingStart,
+            sweepAngle = RingSweep,
+            useCenter = false,
+            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
+        )
+    }
+}
+
+private const val RingStart = -90f
+private const val RingSweep = 270f

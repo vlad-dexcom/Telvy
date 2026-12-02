@@ -68,7 +68,7 @@ public val libraryModule: Module = module {
         )
     }
     single { PlaybackHistoryLoader(get<DispatcherProvider>().io) { getKoin().get<PlaybackHistory>() } }
-    viewModel { LibraryViewModel(get(), get(), get()) }
+    viewModel { LibraryViewModel(get(), get(), get(), source = get()) }
 }
 
 /**
