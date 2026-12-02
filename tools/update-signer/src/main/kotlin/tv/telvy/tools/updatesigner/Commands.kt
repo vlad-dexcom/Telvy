@@ -13,6 +13,7 @@ import java.time.Clock
 import kotlin.io.encoding.Base64
 
 /** Environment of one invocation; everything a test needs to fake. */
+@Suppress("LongParameterList") // One fakeable seam per input/output of the tool.
 internal class SignerEnvironment(
     val console: PassphraseConsole,
     val stdout: PrintStream,
@@ -22,6 +23,8 @@ internal class SignerEnvironment(
     val clock: Clock = Clock.systemUTC(),
     /** Keys for `verify --embedded`; the app's [UpdateTrust.PUBLIC_KEYS] in production. */
     val embeddedPublicKeys: List<String> = UpdateTrust.PUBLIC_KEYS,
+    /** Passphrase source for `sign --passphrase-stdin` (release-ci §3.3); production: [StdinPassphrase]. */
+    val stdinPassphrase: PassphraseConsole = StdinPassphrase(System.`in`),
 )
 
 /** The `update-signer` commands (updater spec §3.4). Each throws [SignerException]/[UsageException] on failure. */
@@ -93,12 +96,13 @@ internal class Commands(private val env: SignerEnvironment) {
     }
 
     fun sign(args: List<String>) {
-        val options = Options.parse(args, single = setOf("key", "manifest"))
+        val options = Options.parse(args, single = setOf("key", "manifest"), flags = setOf("passphrase-stdin"))
+        val passphraseSource = if (options.flag("passphrase-stdin")) env.stdinPassphrase else env.console
         val keyFile = path(options.required("key"))
         val manifestFile = path(options.required("manifest"))
         val signatureFile = manifestFile.resolveSibling("${manifestFile.fileName}.sig")
         val manifest = readManifest(manifestFile)
-        val seed = loadSeed(keyFile)
+        val seed = loadSeed(keyFile, passphraseSource)
         val publicKey: ByteArray
         val signature: ByteArray
         try {
@@ -174,11 +178,11 @@ internal class Commands(private val env: SignerEnvironment) {
     }
 
     /** Decrypts the seed after checking the file's permissions; the caller zeroes the result. */
-    private fun loadSeed(keyFile: Path): ByteArray {
+    private fun loadSeed(keyFile: Path, passphraseSource: PassphraseConsole = env.console): ByteArray {
         if (!Files.isRegularFile(keyFile)) failure("key file not found: $keyFile")
         requireOwnerOnly(keyFile)
         val text = readSmallFile(keyFile, KeyFile.MAX_FILE_BYTES).decodeToString()
-        val passphrase = env.console.readPassword("Passphrase: ")
+        val passphrase = passphraseSource.readPassword("Passphrase: ")
         try {
             return KeyFile.decode(text, passphrase)
         } finally {
