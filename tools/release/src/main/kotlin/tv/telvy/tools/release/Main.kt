@@ -6,12 +6,12 @@ import java.nio.file.Path
 import kotlin.system.exitProcess
 
 internal const val Usage: String = """usage:
-  release-tool preflight     --version <x.y.z>
+  release-tool preflight     --version <x.y.z> [--ci]
   release-tool check-apk     --apk <file> --version <x.y.z> --expected-cert-file <file>
   release-tool check-dmg     --dmg <file> --version <x.y.z>
   release-tool checksums     --dir <dir> --out <dir>/SHA256SUMS
   release-tool checksums     --dir <dir> --verify <dir>/SHA256SUMS
-  release-tool verify-public --version <x.y.z> --dist <dir>
+  release-tool verify-public --version <x.y.z> --dist <dir> [--repo <owner>/<name>]
 
 Never reads a private key or a password. See docs/release.md."""
 

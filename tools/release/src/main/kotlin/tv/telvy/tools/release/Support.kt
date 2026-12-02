@@ -15,23 +15,25 @@ internal fun usageError(message: String): Nothing = throw UsageException(message
 
 internal fun fail(message: String): Nothing = throw CheckException(message)
 
-/** `--name value` options; every option is single-valued and no positional arguments are accepted. */
+/** `--name value` options and `--flag` switches; every option is single-valued, no positional arguments. */
 internal class Options private constructor(private val values: Map<String, String>) {
     fun optional(name: String): String? = values[name]
+
+    fun flag(name: String): Boolean = name in values
 
     fun required(name: String): String = optional(name) ?: usageError("missing --$name")
 
     companion object {
-        fun parse(args: List<String>, names: Set<String>): Options {
+        fun parse(args: List<String>, names: Set<String>, flags: Set<String> = emptySet()): Options {
             val values = mutableMapOf<String, String>()
             var index = 0
             while (index < args.size) {
                 val arg = args[index++]
                 if (!arg.startsWith("--")) usageError("unexpected positional argument")
                 val name = arg.removePrefix("--")
-                if (name !in names) usageError("unknown option for this command")
+                if (name !in names && name !in flags) usageError("unknown option for this command")
                 if (name in values) usageError("--$name given twice")
-                values[name] = args.getOrNull(index++) ?: usageError("--$name needs a value")
+                values[name] = if (name in flags) "" else args.getOrNull(index++) ?: usageError("--$name needs a value")
             }
             return Options(values)
         }

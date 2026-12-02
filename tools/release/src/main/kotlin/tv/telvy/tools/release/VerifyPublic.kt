@@ -27,10 +27,10 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
         .build()
 
     fun run(args: List<String>) {
-        val options = Options.parse(args, setOf("version", "dist"))
+        val options = Options.parse(args, setOf("version", "dist", "repo"))
         val version = ReleaseVersion.parse(options.required("version"))
         val dist = env.workingDir.resolve(options.required("dist"))
-        val base = baseUri()
+        val base = options.optional("repo")?.let(::repositoryUrl) ?: baseUri()
         val latest = "$base/releases/latest/download/"
         val tagged = "$base/releases/download/v${version.text}/"
         listOf(ManifestName, SignatureName).forEach { name ->
@@ -54,6 +54,12 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
             env.stdout.println("OK: ${tagged + name}")
         }
         env.stdout.println("verify-public OK: v${version.text}, ${sums.size} artifact(s), manifest signature valid")
+    }
+
+    /** release-ci §3.5: `--repo <owner>/<name>` (rehearsal repository, from `TELVY_RELEASE_REPO` in publish.sh). */
+    private fun repositoryUrl(repo: String): String {
+        if (!RepositoryName.matches(repo)) usageError("--repo must be <owner>/<name>")
+        return "https://github.com/$repo"
     }
 
     private fun baseUri(): String {
@@ -122,6 +128,7 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
     }
 
     internal companion object {
+        val RepositoryName = Regex("""[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}""")
         const val ManifestName = "telvy-update.json"
         const val SignatureName = "telvy-update.json.sig"
         private const val HttpOk = 200
