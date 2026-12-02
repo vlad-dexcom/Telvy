@@ -9,8 +9,8 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * Telvy as a YouTube Lounge remote (remote-sender spec §3.1). Process-wide singleton on phones. Never throws to callers.
- * All network work is off the main thread.
+ * Telvy as a YouTube Lounge remote (remote-sender spec §3.1). Process-wide singleton on phones.
+ * Never throws to callers. All network work is off the main thread.
  */
 public interface RemoteSender {
     public val state: StateFlow<SenderState>

@@ -5,8 +5,8 @@ package tv.telvy.data.remote.sender
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import tv.telvy.data.remote.LanInterfaces
@@ -33,6 +33,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** remote-sender §3.4 on real loopback sockets: the phone's DIAL client against a scriptable [FakeDialScreen]. */
+@Suppress("TooManyFunctions")
 class DialDiscoveryTest {
     private val sockets = CopyOnWriteArrayList<Pair<LanSocketKind, SocketAddress>>()
     private val tv = FakeDialScreen(friendlyName = "Living room")
@@ -53,7 +54,9 @@ class DialDiscoveryTest {
     )
 
     /** Runs one search window and returns the final list. */
-    private fun search(discovery: DialDiscovery = discovery()): List<DiscoveredScreen> = runBlocking(Dispatchers.Default) {
+    private fun search(
+        discovery: DialDiscovery = discovery()
+    ): List<DiscoveredScreen> = runBlocking(Dispatchers.Default) {
         withTimeout(20.seconds) {
             val last = discovery.discover().first { it is DiscoveryState.Found && !it.searching }
             (last as DiscoveryState.Found).screens
@@ -104,6 +107,7 @@ class DialDiscoveryTest {
     }
 
     @Test
+    @Suppress("LanSocketApi")
     fun senderAcS10SocketsCloseWhenTheCollectorCancels() {
         val discovery = discovery(window = 30.seconds)
         runBlocking(Dispatchers.Default) {
@@ -136,21 +140,39 @@ class DialDiscoveryTest {
 
     @Test
     fun senderAcS12DeviceDescriptionChecks() {
-        val ok = { body: String -> FakeDialScreen.response(200, body, "Application-URL: http://127.0.0.1:${tv.port}/apps/") }
+        val ok = { body: String ->
+            FakeDialScreen.response(
+                200,
+                body,
+                "Application-URL: http://127.0.0.1:${tv.port}/apps/"
+            )
+        }
         skipped({ description = { FakeDialScreen.response(200, descriptionXml()) } })
-        skipped({ description = { FakeDialScreen.response(200, descriptionXml(), "Application-URL: http://127.0.0.2:$port/apps/") } })
-        skipped({ description = { FakeDialScreen.response(200, descriptionXml(), "Application-URL: http://127.0.0.1:$port/other/") } })
+        skipped({
+            description = {
+                FakeDialScreen.response(200, descriptionXml(), "Application-URL: http://127.0.0.2:$port/apps/")
+            }
+        })
+        skipped({
+            description = {
+                FakeDialScreen.response(200, descriptionXml(), "Application-URL: http://127.0.0.1:$port/other/")
+            }
+        })
         skipped({ description = { FakeDialScreen.response(302, "", "Location: http://192.168.1.1/") } })
         skipped({
             description = {
-                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nApplication-URL: http://127.0.0.1:$port/apps/\r\n\r\n" +
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n" +
+                    "Application-URL: http://127.0.0.1:$port/apps/\r\n\r\n" +
                     "5\r\nhello\r\n0\r\n\r\n"
             }
         })
         skipped({ description = { ok(descriptionXml(extra = "<x>${"a".repeat(17 * 1024)}</x>")) } })
         skipped({
             description = {
-                ok("<?xml version=\"1.0\"?><!DOCTYPE root [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>" + descriptionXml().substringAfter("?>"))
+                ok(
+                    "<?xml version=\"1.0\"?><!DOCTYPE root [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>" +
+                        descriptionXml().substringAfter("?>"),
+                )
             }
         })
         skipped({ description = { ok(descriptionXml(name = "&x;").replace("<root", "<!ENTITY x \"y\"><root")) } })
@@ -170,7 +192,10 @@ class DialDiscoveryTest {
         tv.app = {
             FakeDialScreen.response(
                 200,
-                FakeDialScreen.APP_XML.replace("</service>", "<additionalData><screenId>synthscreenADDITIONAL01</screenId></additionalData></service>"),
+                FakeDialScreen.APP_XML.replace(
+                    "</service>",
+                    "<additionalData><screenId>synthscreenADDITIONAL01</screenId></additionalData></service>",
+                ),
             )
         }
         val found = search().single()
@@ -194,11 +219,17 @@ class DialDiscoveryTest {
         listOf("Origin", "Cookie", "Authorization").forEach { assertEquals(null, launch.header(it), it) }
         assertTrue(UuidV4.matches(code))
         // A second launch to the same TV within 5 s: no request.
-        assertEquals(DialLaunchOutcome.RateLimited, runBlocking { discovery.launch(screen, DefaultRemoteSender.pairingCode()) })
+        assertEquals(
+            DialLaunchOutcome.RateLimited,
+            runBlocking { discovery.launch(screen, DefaultRemoteSender.pairingCode()) }
+        )
         assertEquals(1, tv.requests.count { it.requestLine.startsWith("POST") })
         tv.launch = { FakeDialScreen.response(403, "") }
         Thread.sleep(5_100)
-        assertEquals(DialLaunchOutcome.Failed, runBlocking { discovery.launch(screen, DefaultRemoteSender.pairingCode()) })
+        assertEquals(
+            DialLaunchOutcome.Failed,
+            runBlocking { discovery.launch(screen, DefaultRemoteSender.pairingCode()) }
+        )
     }
 
     @Test

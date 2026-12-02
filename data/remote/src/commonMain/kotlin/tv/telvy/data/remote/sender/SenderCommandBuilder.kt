@@ -12,6 +12,7 @@ import kotlin.time.Duration.Companion.seconds
  * The outgoing allow-list (remote-sender §3.5): one function per allowed Lounge command, each re-validated with the
  * receiver's rules (remote-control V2–V6). There is no way to send a command by name. Pure.
  */
+@Suppress("TooManyFunctions")
 internal object SenderCommandBuilder {
     const val MAX_QUEUE: Int = 200
     private val MAX_TIME = Validation.MAX_TIME_SECONDS.seconds

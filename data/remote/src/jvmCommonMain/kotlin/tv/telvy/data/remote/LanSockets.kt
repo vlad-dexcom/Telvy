@@ -189,11 +189,12 @@ public fun openLoopbackTestSender(observer: LanSocketObserver? = null): LanDatag
 }
 
 private const val LoopbackFirst: Byte = 127
+private const val LoopbackBacklog = 8
 
 /** Tests only (remote-sender §3.10): a TCP listener on 127.0.0.1 for a fake DIAL TV. */
 @LoopbackForTestsOnly
 public fun openLoopbackTestListener(): LanTestListener =
-    LanTestListener(ServerSocket(0, 8, InetAddress.getByAddress(byteArrayOf(LoopbackFirst, 0, 0, 1))))
+    LanTestListener(ServerSocket(0, LoopbackBacklog, InetAddress.getByAddress(byteArrayOf(LoopbackFirst, 0, 0, 1))))
 
 /** Tests only (remote-sender §3.10): the SSDP group socket on the loopback interface for a fake DIAL TV. */
 @LoopbackForTestsOnly

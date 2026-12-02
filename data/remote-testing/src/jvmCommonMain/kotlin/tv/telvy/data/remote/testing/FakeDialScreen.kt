@@ -15,9 +15,17 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /** One HTTP request the [FakeDialScreen] received (head lines and body, verbatim). */
-public class RecordedDialRequest(public val requestLine: String, public val headers: List<String>, public val body: String) {
+public class RecordedDialRequest(
+    public val requestLine: String,
+    public val headers: List<String>,
+    public val body: String
+) {
     public fun header(name: String): String? =
-        headers.firstOrNull { it.substringBefore(':').trim().equals(name, ignoreCase = true) }?.substringAfter(':')?.trim()
+        headers.firstOrNull {
+            it.substringBefore(
+                ':'
+            ).trim().equals(name, ignoreCase = true)
+        }?.substringAfter(':')?.trim()
 }
 
 /**
@@ -45,7 +53,13 @@ public class FakeDialScreen(
 
     /** Raw HTTP response of `GET /dd*` (any path starting with `/dd`). */
     @Volatile
-    public var description: () -> String = { response(200, descriptionXml(), "Application-URL: http://127.0.0.1:$port/apps/") }
+    public var description: () -> String = {
+        response(
+            200,
+            descriptionXml(),
+            "Application-URL: http://127.0.0.1:$port/apps/"
+        )
+    }
 
     /** Raw HTTP response of `GET /apps/YouTube`. */
     @Volatile
@@ -53,7 +67,13 @@ public class FakeDialScreen(
 
     /** Raw HTTP response of `POST /apps/YouTube` (the hook may also register the pairing code with a fake Lounge). */
     @Volatile
-    public var launch: (RecordedDialRequest) -> String = { response(201, "", "Location: http://127.0.0.1:$port/apps/YouTube/run") }
+    public var launch: (RecordedDialRequest) -> String = {
+        response(
+            201,
+            "",
+            "Location: http://127.0.0.1:$port/apps/YouTube/run"
+        )
+    }
 
     /** Delay before any HTTP response is written. */
     @Volatile
@@ -87,7 +107,7 @@ public class FakeDialScreen(
     """.trimIndent()
 
     private fun serveSsdp() {
-        val buffer = ByteArray(4096)
+        val buffer = ByteArray(SSDP_BUFFER_SIZE)
         while (!receiver.isClosed) {
             val packet = DatagramPacket(buffer, buffer.size)
             try {
@@ -118,9 +138,10 @@ public class FakeDialScreen(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun handle(connection: LanTestConnection) {
         try {
-            connection.setTimeout(10_000)
+            connection.setTimeout(CONNECTION_TIMEOUT_MS)
             val head = readHead(connection) ?: return
             val lines = head.split("\r\n")
             val headers = lines.drop(1).filter { it.isNotEmpty() }
@@ -141,7 +162,7 @@ public class FakeDialScreen(
                 path != null && path.startsWith("/dd") -> description()
                 path == "/apps/YouTube" && method == "GET" -> app()
                 path == "/apps/YouTube" && method == "POST" -> launch(request)
-                else -> response(404, "")
+                else -> response(HTTP_NOT_FOUND, "")
             }
             if (responseDelayMs > 0) Thread.sleep(responseDelayMs)
             connection.output.write(answer.toByteArray(Charsets.UTF_8))
@@ -159,8 +180,9 @@ public class FakeDialScreen(
             out.write(b)
             val bytes = out.toByteArray()
             val n = bytes.size
-            if (n >= 4 && bytes[n - 4] == CR && bytes[n - 3] == LF && bytes[n - 2] == CR && bytes[n - 1] == LF) {
-                return String(bytes, 0, n - 4, Charsets.UTF_8)
+            val end = HEAD_TERMINATOR.size
+            if (n >= end && HEAD_TERMINATOR.indices.all { bytes[n - end + it] == HEAD_TERMINATOR[it] }) {
+                return String(bytes, 0, n - end, Charsets.UTF_8)
             }
         }
     }
@@ -168,6 +190,10 @@ public class FakeDialScreen(
     public companion object {
         private const val CR: Byte = 13
         private const val LF: Byte = 10
+        private val HEAD_TERMINATOR = byteArrayOf(CR, LF, CR, LF)
+        private const val SSDP_BUFFER_SIZE = 4096
+        private const val CONNECTION_TIMEOUT_MS = 10_000
+        private const val HTTP_NOT_FOUND = 404
         public const val DIAL_ST: String = "urn:dial-multiscreen-org:service:dial:1"
 
         public val APP_XML: String = """

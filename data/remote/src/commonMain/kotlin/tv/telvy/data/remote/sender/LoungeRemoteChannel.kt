@@ -100,7 +100,7 @@ internal class LoungeRemoteChannel(
     }
 
     /** Runs until cancelled, or returns after [ChannelEvent.Lost]. */
-    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
+    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements", "ReturnCount", "NestedBlockDepth")
     suspend fun run() {
         var protocolErrors = 0
         var failures = 0

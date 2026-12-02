@@ -96,7 +96,8 @@ internal object DialParsing {
         var index = withoutDeclaration.indexOf("<!")
         while (index >= 0) {
             if (!withoutDeclaration.startsWith("<!--", index)) return false
-            index = withoutDeclaration.indexOf("<!", withoutDeclaration.indexOf("-->", index).takeIf { it >= 0 } ?: return false)
+            val commentEnd = withoutDeclaration.indexOf("-->", index).takeIf { it >= 0 } ?: return false
+            index = withoutDeclaration.indexOf("<!", commentEnd)
         }
         return true
     }

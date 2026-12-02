@@ -17,7 +17,10 @@ class LanSocketApiTest {
     }
 
     /** Lints [code] as `data/remote/src/jvmCommonMain/kotlin/tv/telvy/data/remote/LanSockets.kt`. */
-    private fun lanSocketsFindings(code: String): Int = findingsAt("jvmCommonMain/kotlin/tv/telvy/data/remote/LanSockets.kt", code)
+    private fun lanSocketsFindings(code: String): Int = findingsAt(
+        "jvmCommonMain/kotlin/tv/telvy/data/remote/LanSockets.kt",
+        code
+    )
 
     /** Lints [code] as `data/remote/src/<path>`. */
     private fun findingsAt(path: String, code: String): Int {

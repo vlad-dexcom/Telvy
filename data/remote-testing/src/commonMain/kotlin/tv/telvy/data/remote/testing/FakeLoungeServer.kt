@@ -114,7 +114,12 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     // ---- Remote side (remote-sender spec §3.10): the same lounges, seen by a sender (`device=REMOTE_CONTROL`). ----
 
-    private class RemoteSession(val sid: String, val gsid: String, val screenId: String, val device: Map<String, String>) {
+    private class RemoteSession(
+        val sid: String,
+        val gsid: String,
+        val screenId: String,
+        val device: Map<String, String>,
+    ) {
         var nextArrayId = 0L
         var poll: Channel<String>? = null
         val pending = mutableListOf<String>()
@@ -171,8 +176,11 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     public fun setScreenOnline(online: Boolean) {
         locked { screenOnline = online }
         locked { remoteSessions.values.toList() }.forEach {
-            if (online) deliverRemote(it, "loungeStatus", remoteLoungeStatus(it.screenId))
-            else deliverRemote(it, "loungeScreenDisconnected", null)
+            if (online) {
+                deliverRemote(it, "loungeStatus", remoteLoungeStatus(it.screenId))
+            } else {
+                deliverRemote(it, "loungeScreenDisconnected", null)
+            }
         }
     }
 
@@ -192,7 +200,12 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
 
     /** Every open remote poll ends normally. */
     public fun endRemotePolls() {
-        locked { remoteSessions.values.forEach { it.poll?.close(); it.poll = null } }
+        locked {
+            remoteSessions.values.forEach {
+                it.poll?.close()
+                it.poll = null
+            }
+        }
     }
 
     /** Every remote session is unknown from now on (`400 Unknown SID`); open polls end. */
@@ -290,13 +303,25 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
             "pairing/generate_screen_id" -> text(HttpStatusCode.OK, nextScreenId())
             "pairing/get_lounge_token_batch" -> tokenBatch(record.form["screen_ids"].orEmpty())
             "pairing/get_pairing_code" -> {
-                record.form["screen_id"]?.let { registerScreenForPairingCode(it, issuedLinkCode, record.form["screen_name"]) }
+                record.form["screen_id"]?.let {
+                    registerScreenForPairingCode(
+                        it,
+                        issuedLinkCode,
+                        record.form["screen_name"]
+                    )
+                }
                 text(HttpStatusCode.OK, issuedLinkCode)
             }
             "pairing/register_pairing_code" -> {
                 val screenId = record.form["screen_id"]
                 val code = record.form["pairing_code"]
-                if (screenId != null && code != null) registerScreenForPairingCode(screenId, code, record.form["screen_name"])
+                if (screenId != null && code != null) {
+                    registerScreenForPairingCode(
+                        screenId,
+                        code,
+                        record.form["screen_name"]
+                    )
+                }
                 text(HttpStatusCode.OK, "")
             }
             "bc/bind" -> when {
@@ -474,6 +499,7 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
         return text(HttpStatusCode.OK, body)
     }
 
+    @Suppress("ReturnCount")
     private fun MockRequestHandleScope.remotePost(record: RecordedLoungeRequest): HttpResponseData {
         val session = locked { remoteSessions[record.query["SID"]]?.takeIf { !it.expired } }
             ?: return text(HttpStatusCode.BadRequest, "Unknown SID")
@@ -527,7 +553,11 @@ public class FakeLoungeServer(private val clock: Clock, dispatcher: CoroutineDis
     /** A screen's outgoing messages reach the remotes bound to its lounge. */
     private fun relayToRemotes(messages: List<OutgoingMessage>) {
         val sessions = locked { remoteSessions.values.filter { it.screenId == currentScreen } }
-        sessions.forEach { s -> messages.forEach { deliverRemote(s, it.name, if (it.fields.isEmpty()) null else jsonArgs(it.fields)) } }
+        sessions.forEach { s ->
+            messages.forEach {
+                deliverRemote(s, it.name, if (it.fields.isEmpty()) null else jsonArgs(it.fields))
+            }
+        }
     }
 
     private fun deliverRemote(session: RemoteSession, name: String, args: JsonObject?) {

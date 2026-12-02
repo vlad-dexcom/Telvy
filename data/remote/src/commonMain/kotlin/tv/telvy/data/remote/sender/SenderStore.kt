@@ -58,6 +58,7 @@ internal class SenderStore(private val storage: SecureStorage) {
     }
 
     /** Valid entries only (anything malformed is dropped), most recent first. */
+    @Suppress("ReturnCount")
     suspend fun load(): List<StoredScreen> {
         val text = storage.getString(KEY) ?: return emptyList()
         if (text.length > MAX_BYTES) return emptyList()

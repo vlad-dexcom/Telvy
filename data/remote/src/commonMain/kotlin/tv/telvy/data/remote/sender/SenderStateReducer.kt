@@ -29,7 +29,7 @@ internal sealed interface SenderInbound {
  * Maps incoming Lounge messages to [SenderInbound] (§3.5). Pure. Only the listed fields are read; `loungeStatus` yields
  * only whether the screen is present (no member ID or name leaves this function); values outside V5/V6 are ignored.
  */
-@Suppress("ReturnCount")
+@Suppress("ReturnCount", "TooManyFunctions")
 internal object SenderStateReducer {
     private val json = Json { ignoreUnknownKeys = true }
     private const val SCREEN_TYPE = "LOUNGE_SCREEN"
@@ -50,10 +50,12 @@ internal object SenderStateReducer {
     private fun nowPlaying(args: JsonObject?, current: TvPlayback?, now: Instant): SenderInbound {
         val videoId = args?.string("videoId")?.let(VideoId::parseOrNull)
         val sameVideo = videoId != null && videoId == current?.videoId
-        val position = Validation.time(args?.string("currentTime")) ?: if (sameVideo) current.position else Duration.ZERO
+        val position = Validation.time(args?.string("currentTime"))
+            ?: if (sameVideo) current.position else Duration.ZERO
         val playback = TvPlayback(
             videoId = videoId,
-            state = state(args?.string("state"), videoId) ?: if (videoId == null) TvPlayState.Idle else TvPlayState.Unstarted,
+            state = state(args?.string("state"), videoId)
+                ?: if (videoId == null) TvPlayState.Idle else TvPlayState.Unstarted,
             position = if (videoId == null) Duration.ZERO else position,
             positionAt = now,
             duration = reportedDuration(args, current?.duration?.takeIf { sameVideo }),

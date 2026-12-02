@@ -61,7 +61,9 @@ tasks.register<Test>("recordSenderFixtures") {
     systemProperty("telvy.recordSenderFixtures", "true")
     systemProperty(
         "telvy.fixtureDir",
-        rootProject.layout.projectDirectory.dir("data/remote-testing/src/commonMain/resources/fixtures").asFile.absolutePath,
+        rootProject.layout.projectDirectory.dir(
+            "data/remote-testing/src/commonMain/resources/fixtures"
+        ).asFile.absolutePath,
     )
     filter { includeTestsMatching("*.SenderFixtureRecordingTest") }
     testLogging { showStandardStreams = true }

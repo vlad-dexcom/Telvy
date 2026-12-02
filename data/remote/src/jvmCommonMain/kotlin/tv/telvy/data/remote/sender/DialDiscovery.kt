@@ -102,6 +102,7 @@ public class DialDiscovery internal constructor(
         awaitCancellation()
     }.flowOn(dispatchers.io)
 
+    @Suppress("ReturnCount")
     override suspend fun launch(screen: DiscoveredScreen, pairingCode: String): DialLaunchOutcome {
         val target = synchronized(targetsLock) { targets[screen.handle] } ?: return DialLaunchOutcome.Failed
         val allowed = synchronized(launchLimiter) { launchLimiter.tryAcquire(target.app.key) }
@@ -144,7 +145,11 @@ public class DialDiscovery internal constructor(
                             val fresh = synchronized(seen) {
                                 replies.tryAcquire(Unit) && seen.size < MAX_LOCATIONS && seen.add(location.id)
                             }
-                            if (fresh) launch(dispatchers.io) { check(lan, location)?.let { onScreen(it, location.id) } }
+                            if (fresh) {
+                                launch(
+                                    dispatchers.io
+                                ) { check(lan, location)?.let { onScreen(it, location.id) } }
+                            }
                         }
                     }
                 }
@@ -211,7 +216,11 @@ public class DialDiscovery internal constructor(
             if (DialParsing.tag(service.body, "name") != "YouTube") return null
             // `additionalData` (e.g. a screenId) is ignored: every TV goes through the pairing-code path (§8 Q2).
             val rawName = DialParsing.tag(description.body, "friendlyName").orEmpty().take(DialParsing.MAX_NAME)
-            val kind = if (DialParsing.tag(description.body, "manufacturer") == "Telvy") ScreenKind.Telvy else ScreenKind.YouTube
+            val kind = if (DialParsing.tag(description.body, "manufacturer") == "Telvy") {
+                ScreenKind.Telvy
+            } else {
+                ScreenKind.YouTube
+            }
             val handle = newHandle()
             synchronized(targetsLock) { targets[handle] = Target(lan, appTarget) }
             return DiscoveredScreen(sanitizeDeviceName(rawName), kind, handle)
@@ -223,7 +232,9 @@ public class DialDiscovery internal constructor(
         }
     }
 
-    private fun newHandle(): String = buildString { repeat(HANDLE_LENGTH) { append(HandleChars[random.nextInt(HandleChars.length)]) } }
+    private fun newHandle(): String = buildString {
+        repeat(HANDLE_LENGTH) { append(HandleChars[random.nextInt(HandleChars.length)]) }
+    }
 
     internal companion object {
         val SEARCH_WINDOW: Duration = 30.seconds

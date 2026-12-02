@@ -2,32 +2,31 @@
 
 package tv.telvy.data.remote.sender
 
+import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.request.post
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import tv.telvy.core.network.CleartextRequestException
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.security.SecureStorage
 import tv.telvy.core.security.getString
 import tv.telvy.core.testing.InMemorySecureStorage
 import tv.telvy.core.testing.UnavailableSecureStorage
+import tv.telvy.data.remote.LoungeHostException
+import tv.telvy.data.remote.LoungeHostGuard
 import tv.telvy.data.remote.api.sender.ApprovalState
 import tv.telvy.data.remote.api.sender.RemoteSender
 import tv.telvy.data.remote.api.sender.SenderCommand
 import tv.telvy.data.remote.api.sender.SenderResult
 import tv.telvy.data.remote.api.sender.SenderState
-import io.ktor.client.plugins.cookies.HttpCookies
-import io.ktor.client.plugins.pluginOrNull
-import io.ktor.client.request.post
-import tv.telvy.core.network.CleartextRequestException
-import tv.telvy.data.remote.LoungeHostException
-import tv.telvy.data.remote.LoungeHostGuard
 import tv.telvy.data.remote.createLoungeHttpClient
 import tv.telvy.data.remote.sender.SenderEnv.Companion.CODE
 import tv.telvy.data.remote.sender.SenderEnv.Companion.SCREEN_ID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -114,7 +113,7 @@ class SenderStorageTest {
     @Test
     fun senderAcS24FailedWriteLeavesTheConnectionSessionOnly() = runTest {
         val storage = object : SecureStorage by InMemorySecureStorage() {
-            override suspend fun put(key: String, value: ByteArray): Unit = throw IllegalStateException("disk full")
+            override suspend fun put(key: String, value: ByteArray): Unit = error("disk full")
         }
         withSender(SenderEnv(this, storage = storage)) {
             screen()

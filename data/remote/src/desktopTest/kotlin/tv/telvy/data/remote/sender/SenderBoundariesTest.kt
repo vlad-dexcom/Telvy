@@ -43,7 +43,9 @@ class SenderBoundariesTest {
             "getNowPlaying", "getVolume",
         )
         val constructions = senderSources.flatMap { file ->
-            Regex("""OutgoingMessage\(\s*("[^"]*"|[^"\s,)]+)""").findAll(file.readText()).map { file.name to it.groupValues[1] }
+            Regex(
+                """OutgoingMessage\(\s*("[^"]*"|[^"\s,)]+)"""
+            ).findAll(file.readText()).map { file.name to it.groupValues[1] }
         }
         // Outgoing messages are built only by the builder, each with a literal name from the allow-list.
         constructions.forEach { (file, name) ->
@@ -74,7 +76,8 @@ class SenderBoundariesTest {
             val text = file.readText()
             listOf(
                 "AuthRepository", "tv.telvy.data.auth", "tv.telvy.data.updater", "tv.telvy.data.youtube",
-                "HttpCookies", "CookiesStorage", "import tv.telvy.data.auth", "tv.telvy.core.settings", ".edit {", "settings.set(",
+                "HttpCookies", "CookiesStorage", "import tv.telvy.data.auth", "tv.telvy.core.settings", ".edit {",
+                "settings.set(",
             ).forEach { assertFalse(it in text, "${file.name} references $it") }
         }
         val script = File("build.gradle.kts").readText()
@@ -83,11 +86,17 @@ class SenderBoundariesTest {
     }
 
     @Test
+    @Suppress("LongMethod")
     fun senderAcS28ScriptedSessionLogsNoSecrets() = runTest {
         val tv = FakeDialScreen(friendlyName = "Kitchen TV Secret Name")
         val discovery = DialDiscovery(
-            RealDispatchers, LanInterfaces.loopbackForTests(), kotlinx.coroutines.flow.emptyFlow(), null, Clock.System,
-            Random, 30.seconds,
+            RealDispatchers,
+            LanInterfaces.loopbackForTests(),
+            kotlinx.coroutines.flow.emptyFlow(),
+            null,
+            Clock.System,
+            Random,
+            30.seconds,
         )
         val codes = mutableListOf<String>()
         try {
@@ -100,8 +109,11 @@ class SenderBoundariesTest {
                 }
                 val screen = withContext(Dispatchers.Default) {
                     withTimeout(15.seconds) {
-                        (discovery.discover().first { it is DiscoveryState.Found && it.screens.isNotEmpty() } as DiscoveryState.Found)
-                            .screens.single()
+                        (
+                            discovery.discover().first {
+                                it is DiscoveryState.Found && it.screens.isNotEmpty()
+                            } as DiscoveryState.Found
+                            ).screens.single()
                     }
                 }
                 val spinner = backgroundScope.launch(dispatcher) { while (isActive) yield() }
@@ -110,7 +122,11 @@ class SenderBoundariesTest {
                 settle()
                 server.screenSend(
                     "loungeStatus",
-                    mapOf("devices" to """[{"type":"LOUNGE_SCREEN","id":"SCREENDEVICESYNTH","name":"Kitchen TV Secret Name"},{"type":"REMOTE_CONTROL","id":"OTHERIDSYNTH77","name":"Other Phone Secret"}]"""),
+                    mapOf(
+                        "devices" to
+                            """[{"type":"LOUNGE_SCREEN","id":"SCREENDEVICESYNTH","name":"Kitchen TV Secret Name"},""" +
+                            """{"type":"REMOTE_CONTROL","id":"OTHERIDSYNTH77","name":"Other Phone Secret"}]"""
+                    ),
                 )
                 server.screenSend("remoteConnected", mapOf("id" to "OTHERIDSYNTH77", "name" to "Other Phone Secret"))
                 tvState()
@@ -143,7 +159,10 @@ class SenderBoundariesTest {
                 val text = logs.entries.joinToString("\n") { "${it.tag} ${it.message} ${it.throwable}" }
                 assertTrue(logs.entries.any { it.tag == "RemoteSender" }, "the session was logged at all")
                 secrets.forEach { assertFalse(it in text, "log contains a secret") }
-                assertFalse(Regex("""\b\d{1,3}(\.\d{1,3}){3}\b""").containsMatchIn(text), "log contains an IPv4 address")
+                assertFalse(
+                    Regex("""\b\d{1,3}(\.\d{1,3}){3}\b""").containsMatchIn(text),
+                    "log contains an IPv4 address"
+                )
             }
         } finally {
             tv.close()

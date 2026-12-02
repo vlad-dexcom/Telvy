@@ -80,7 +80,12 @@ class SenderCommandTest {
             // PlayQueue without a playlist sends no listId.
             advance(1.seconds)
             assertEquals(
-                "setPlaylist" to mapOf("videoId" to a.value, "videoIds" to a.value, "currentIndex" to "0", "currentTime" to "0.000"),
+                "setPlaylist" to mapOf(
+                    "videoId" to a.value,
+                    "videoIds" to a.value,
+                    "currentIndex" to "0",
+                    "currentTime" to "0.000",
+                ),
                 last(SenderCommand.PlayQueue(listOf(a), 0, null, Duration.ZERO)),
             )
         }
@@ -135,7 +140,12 @@ class SenderCommandTest {
             advance(60.seconds)
             assertEquals(9, sent("getNowPlaying").size)
             val before = server.remoteRequests.size
-            listOf(SenderCommand.Play, SenderCommand.Pause, SenderCommand.SetVolume(1, null), SenderCommand.Stop).forEach {
+            listOf(
+                SenderCommand.Play,
+                SenderCommand.Pause,
+                SenderCommand.SetVolume(1, null),
+                SenderCommand.Stop
+            ).forEach {
                 assertEquals(SenderResult.Failed(SenderError.NotConnected), sender.send(it))
             }
             assertEquals(before, server.remoteRequests.size)
@@ -186,7 +196,14 @@ class SenderCommandTest {
             connectActive()
             server.screenSend(
                 "nowPlaying",
-                mapOf("videoId" to b.value, "currentTime" to "12.500", "duration" to "300.000", "state" to "2", "listId" to "", "currentIndex" to ""),
+                mapOf(
+                    "videoId" to b.value,
+                    "currentTime" to "12.500",
+                    "duration" to "300.000",
+                    "state" to "2",
+                    "listId" to "",
+                    "currentIndex" to ""
+                ),
             )
             server.screenSend("onVolumeChanged", mapOf("volume" to "35", "muted" to "false"))
             server.screenSend("onHasPreviousNextChanged", mapOf("hasPrevious" to "true", "hasNext" to "false"))
@@ -200,7 +217,10 @@ class SenderCommandTest {
             assertEquals(false, p.muted)
             assertTrue(p.hasPrevious)
             assertFalse(p.hasNext)
-            server.screenSend("onStateChange", mapOf("currentTime" to "20.000", "duration" to "300.000", "state" to "1"))
+            server.screenSend(
+                "onStateChange",
+                mapOf("currentTime" to "20.000", "duration" to "300.000", "state" to "1")
+            )
             settle()
             assertEquals(TvPlayState.Playing, connected.playback?.state)
             assertEquals(20.seconds, connected.playback?.position)
@@ -216,7 +236,10 @@ class SenderCommandTest {
             server.screenSend("nowPlaying", mapOf("videoId" to "not a video", "currentTime" to "1.000", "state" to "1"))
             settle()
             assertNull(connected.playback?.videoId)
-            server.screenSend("nowPlaying", mapOf("videoId" to "", "currentTime" to "0.000", "duration" to "0.000", "state" to "0"))
+            server.screenSend(
+                "nowPlaying",
+                mapOf("videoId" to "", "currentTime" to "0.000", "duration" to "0.000", "state" to "0")
+            )
             settle()
             assertEquals(TvPlayState.Idle, connected.playback?.state)
             assertNull(connected.playback?.duration)

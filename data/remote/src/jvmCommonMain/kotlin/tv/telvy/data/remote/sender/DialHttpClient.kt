@@ -1,10 +1,10 @@
 package tv.telvy.data.remote.sender
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import tv.telvy.data.remote.LanAddress
 import tv.telvy.data.remote.LanSockets
 import tv.telvy.data.remote.closeQuietly
@@ -36,7 +36,12 @@ internal class DialHttpClient(
     suspend fun postForm(lan: LanAddress, location: DialLocation, body: String): DialHttpResponse =
         request(lan, location, "POST", body)
 
-    private suspend fun request(lan: LanAddress, target: DialLocation, method: String, body: String?): DialHttpResponse {
+    private suspend fun request(
+        lan: LanAddress,
+        target: DialLocation,
+        method: String,
+        body: String?,
+    ): DialHttpResponse {
         if (!lan.contains(target.address)) throw DialClientException("Peer outside the LAN")
         val socket = sockets.dialClient(lan.address)
         try {
@@ -49,24 +54,24 @@ internal class DialHttpClient(
                 }
                 try {
                     runInterruptible(dispatcher) {
-                    socket.connect(InetSocketAddress(target.address, target.port), CONNECT_TIMEOUT_MS)
-                    socket.setTimeout(READ_TIMEOUT_MS)
-                    val bytes = body?.encodeToByteArray()
-                    val head = buildString {
-                        append("$method ${target.path} HTTP/1.1\r\n")
-                        append("Host: ${target.key}\r\n")
-                        append("Connection: close\r\n")
-                        append("User-Agent: Telvy\r\n")
-                        if (bytes != null) {
-                            append("Content-Type: application/x-www-form-urlencoded\r\n")
-                            append("Content-Length: ${bytes.size}\r\n")
+                        socket.connect(InetSocketAddress(target.address, target.port), CONNECT_TIMEOUT_MS)
+                        socket.setTimeout(READ_TIMEOUT_MS)
+                        val bytes = body?.encodeToByteArray()
+                        val head = buildString {
+                            append("$method ${target.path} HTTP/1.1\r\n")
+                            append("Host: ${target.key}\r\n")
+                            append("Connection: close\r\n")
+                            append("User-Agent: Telvy\r\n")
+                            if (bytes != null) {
+                                append("Content-Type: application/x-www-form-urlencoded\r\n")
+                                append("Content-Length: ${bytes.size}\r\n")
+                            }
+                            append("\r\n")
                         }
-                        append("\r\n")
-                    }
-                    socket.output.write(head.encodeToByteArray())
-                    bytes?.let { socket.output.write(it) }
-                    socket.output.flush()
-                    read(socket.input)
+                        socket.output.write(head.encodeToByteArray())
+                        bytes?.let { socket.output.write(it) }
+                        socket.output.flush()
+                        read(socket.input)
                     }
                 } finally {
                     watchdog.cancel()
@@ -84,7 +89,7 @@ internal class DialHttpClient(
         if (parts.size < 2 || (parts[0] != "HTTP/1.1" && parts[0] != "HTTP/1.0")) {
             throw DialClientException("Bad status line")
         }
-        val status = parts[1].takeIf { it.length == 3 && it.all(Char::isDigit) }?.toInt()
+        val status = parts[1].takeIf { it.length == STATUS_CODE_DIGITS && it.all(Char::isDigit) }?.toInt()
             ?: throw DialClientException("Bad status")
         val headers = mutableMapOf<String, String>()
         var headerBytes = 0
@@ -100,7 +105,7 @@ internal class DialHttpClient(
         }
         if (headers["transfer-encoding"] != null) throw DialClientException("Chunked encoding")
         val length = headers["content-length"]?.let { value ->
-            value.takeIf { it.isNotEmpty() && it.length <= 6 && it.all(Char::isDigit) }?.toInt()
+            value.takeIf { it.isNotEmpty() && it.length <= MAX_CONTENT_LENGTH_DIGITS && it.all(Char::isDigit) }?.toInt()
                 ?: throw DialClientException("Bad Content-Length")
         }
         if (length != null && length > MAX_BODY) throw DialClientException("Body too large")
@@ -144,6 +149,8 @@ internal class DialHttpClient(
         val RESPONSE_TIMEOUT: Duration = 5.seconds
         private const val READ_TIMEOUT_MS = 5_000
         private const val BUFFER = 4096
+        private const val STATUS_CODE_DIGITS = 3
+        private const val MAX_CONTENT_LENGTH_DIGITS = 6
         private const val CR = '\r'.code
         private const val LF = '\n'.code
     }

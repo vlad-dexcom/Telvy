@@ -58,7 +58,10 @@ class SenderFixturesTest {
         assertNull(playback.duration)
     }
 
-    /** AC-S17 on the recording: the Lounge rewrites `setPlaylist` (adds `listId`, integer `currentTime`); still valid. */
+    /**
+     * AC-S17 on the recording: the Lounge rewrites `setPlaylist` (adds `listId`, integer `currentTime`);
+     * still valid.
+     */
     @Test
     fun senderAcS17RecordedCommandsAsTheScreenSawThem() {
         val chunks = runBlocking {
@@ -70,7 +73,12 @@ class SenderFixturesTest {
         val play = assertIs<RemoteCommand.PlayQueue>(commands[0])
         assertEquals(12.seconds, play.start)
         assertEquals(
-            listOf(RemoteCommand.Pause, RemoteCommand.SeekTo(30.seconds), RemoteCommand.SetVolume(40, false), RemoteCommand.Stop),
+            listOf(
+                RemoteCommand.Pause,
+                RemoteCommand.SeekTo(30.seconds),
+                RemoteCommand.SetVolume(40, false),
+                RemoteCommand.Stop
+            ),
             commands.drop(1),
         )
     }

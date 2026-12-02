@@ -73,6 +73,7 @@ internal class LoungeRemoteApi(private val client: HttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Path C/D. Null when the code is unknown or expired (`404` or an empty answer). */
+    @Suppress("ReturnCount", "ThrowsCount")
     suspend fun getScreen(pairingCode: String): PairedScreen? {
         val body = try {
             call(HttpMethod.Post, "pairing/get_screen", form = mapOf("pairing_code" to pairingCode))
@@ -91,6 +92,7 @@ internal class LoungeRemoteApi(private val client: HttpClient) {
     }
 
     /** Path R. Null when the batch has no valid token for [screenId] (the link was revoked, §3.3). */
+    @Suppress("ReturnCount")
     suspend fun loungeToken(screenId: String): LoungeToken? {
         val body = call(HttpMethod.Post, "pairing/get_lounge_token_batch", form = mapOf("screen_ids" to screenId))
         val batch = decode<TokenBatchResponse>(body) ?: throw LoungeProtocolException("Invalid token batch")

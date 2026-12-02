@@ -43,7 +43,9 @@ class LiveSenderCheckTest {
             val printer = launch { sender.state.collect { println("STATE ${describe(it)}") } }
             println("CONNECT ${sender.connectWithCode(code)}")
             val active = withTimeoutOrNull(3.minutes) {
-                sender.state.first { it is SenderState.Connected && it.approval == ApprovalState.Active || it is SenderState.Lost }
+                sender.state.first {
+                    it is SenderState.Connected && it.approval == ApprovalState.Active || it is SenderState.Lost
+                }
             }
             if (active is SenderState.Connected) {
                 listOf(

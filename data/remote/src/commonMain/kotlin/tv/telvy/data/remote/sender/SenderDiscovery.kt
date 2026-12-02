@@ -18,8 +18,8 @@ public interface SenderDiscovery {
     public fun discover(): Flow<DiscoveryState>
 
     /**
-     * Launches the YouTube app on [screen] (found by this discovery) with [pairingCode]. Rate limited per TV (1 per 5 s,
-     * 10 per 10 min); an unknown handle is [DialLaunchOutcome.Failed].
+     * Launches the YouTube app on [screen] (found by this discovery) with [pairingCode].
+     * Rate limited per TV (1 per 5 s, 10 per 10 min); an unknown handle is [DialLaunchOutcome.Failed].
      */
     public suspend fun launch(screen: DiscoveredScreen, pairingCode: String): DialLaunchOutcome
 

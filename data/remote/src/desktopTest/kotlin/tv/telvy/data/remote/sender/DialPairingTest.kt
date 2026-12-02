@@ -7,17 +7,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
 import tv.telvy.data.remote.DialLaunchResult
 import tv.telvy.data.remote.LanInterfaces
-import tv.telvy.data.remote.RemoteDiscovery
 import tv.telvy.data.remote.LoopbackForTestsOnly
 import tv.telvy.data.remote.RealDispatchers
+import tv.telvy.data.remote.RemoteDiscovery
 import tv.telvy.data.remote.RemoteEnv
 import tv.telvy.data.remote.api.DiscoveryStatus
 import tv.telvy.data.remote.api.PairingVia
@@ -52,6 +52,7 @@ class DialPairingTest {
     )
 
     /** Finds a TV in real time (the search sockets run on real threads). */
+    @Suppress("RedundantSuspendModifier")
     private suspend fun find(discovery: DialDiscovery): DiscoveredScreen = withContext(Dispatchers.Default) {
         withTimeout(15.seconds) {
             val found = discovery.discover().first { it is DiscoveryState.Found && it.screens.isNotEmpty() }
@@ -113,7 +114,11 @@ class DialPairingTest {
         receiver.start()
         phone.start()
         try {
-            waitFor { receiver.settle().let { (receiver.state as? RemoteControlState.Running)?.discovery == DiscoveryStatus.Advertising } }
+            waitFor {
+                receiver.settle().let {
+                    (receiver.state as? RemoteControlState.Running)?.discovery == DiscoveryStatus.Advertising
+                }
+            }
             val screen = find(discovery)
             assertEquals("Telvy (macOS)", screen.name)
             assertEquals(ScreenKind.Telvy, screen.kind)

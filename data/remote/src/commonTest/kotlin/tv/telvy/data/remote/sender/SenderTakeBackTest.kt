@@ -71,7 +71,11 @@ class SenderTakeBackTest {
             val open = take("30.000", "100.000", "2") as TakeBackResult.Open
             assertEquals(30.seconds, open.start)
             assertEquals(list, open.playlistId, "the TV's video is in the phone's queue")
-            assertEquals(1234.seconds, (take("1234.000", "0.000", "1") as TakeBackResult.Open).start, "unknown duration")
+            assertEquals(
+                1234.seconds,
+                (take("1234.000", "0.000", "1") as TakeBackResult.Open).start,
+                "unknown duration"
+            )
             advance(1.seconds)
             tvState(videoId = "9bZkp7q19f0", time = "5.000", state = "2")
             val other = async { sender.takeBack(TvAfterTakeBack.LeavePaused) }

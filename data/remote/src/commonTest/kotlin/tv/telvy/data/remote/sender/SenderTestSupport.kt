@@ -44,7 +44,8 @@ class SenderEnv(
 ) {
     val dispatcher = receiver?.dispatcher ?: StandardTestDispatcher(scope.testScheduler)
     val clock: Clock = receiver?.clock ?: object : Clock {
-        override fun now(): Instant = Instant.fromEpochMilliseconds(RemoteEnv.EPOCH_MS + scope.testScheduler.currentTime)
+        override fun now(): Instant =
+            Instant.fromEpochMilliseconds(RemoteEnv.EPOCH_MS + scope.testScheduler.currentTime)
     }
     val logs: RecordingLogSink = receiver?.logs ?: RecordingLogSink().also {
         Log.sink = it
@@ -108,7 +109,10 @@ class SenderEnv(
         duration: String = "100.000",
         state: String = "1",
     ) {
-        server.screenSend("nowPlaying", mapOf("videoId" to videoId, "currentTime" to time, "duration" to duration, "state" to state))
+        server.screenSend(
+            "nowPlaying",
+            mapOf("videoId" to videoId, "currentTime" to time, "duration" to duration, "state" to state)
+        )
         settle()
     }
 

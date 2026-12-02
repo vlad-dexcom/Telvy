@@ -156,7 +156,13 @@ public class DefaultRemoteSender(
                 is PairOutcome.Failed -> if (outcome.error == SenderError.Protocol) result = idle(outcome.error)
             }
             if (result == null) {
-                if (clock.now() + DIAL_POLL_INTERVAL > deadline) result = idle(SenderError.Network) else delay(DIAL_POLL_INTERVAL)
+                if (clock.now() + DIAL_POLL_INTERVAL > deadline) {
+                    result = idle(SenderError.Network)
+                } else {
+                    delay(
+                        DIAL_POLL_INTERVAL
+                    )
+                }
             }
         }
         checkNotNull(result)
@@ -207,7 +213,11 @@ public class DefaultRemoteSender(
         val playback = s.playback
         val videoId = playback?.videoId ?: return@onLane TakeBackResult.Failed(SenderError.NothingPlaying)
         val start = takeBackPosition(playback)
-        val message = if (tvAfter == TvAfterTakeBack.Stop) SenderCommandBuilder.stopVideo() else SenderCommandBuilder.pause()
+        val message = if (tvAfter == TvAfterTakeBack.Stop) {
+            SenderCommandBuilder.stopVideo()
+        } else {
+            SenderCommandBuilder.pause()
+        }
         val tvUpdated = commandBucket.tryAcquire() && s.channel.send(listOf(message))
         val playlistId = s.queue?.takeIf { videoId in it.videoIds }?.playlistId
         TakeBackResult.Open(videoId, playlistId, start, tvUpdated)
@@ -248,6 +258,7 @@ public class DefaultRemoteSender(
         scope.launch { guarded { connectSaved(target) } }
     }
 
+    @Suppress("ReturnCount")
     private suspend fun connectSaved(id: SavedScreenId): SenderResult {
         loaded.await()
         val entry = saved.firstOrNull { it.localId == id.value } ?: return SenderResult.Failed(SenderError.NotConnected)
@@ -360,6 +371,7 @@ public class DefaultRemoteSender(
         false
     }
 
+    @Suppress("ReturnCount")
     private suspend fun sendSimple(s: Session, message: OutgoingMessage?): SenderResult {
         if (message == null) return SenderResult.Failed(SenderError.Protocol)
         if (!commandBucket.tryAcquire()) return SenderResult.Failed(SenderError.RateLimited)
@@ -371,6 +383,7 @@ public class DefaultRemoteSender(
         return sendQueueMessage(s, queue, message)
     }
 
+    @Suppress("ReturnCount")
     private suspend fun addToQueue(s: Session, command: SenderCommand.AddToQueue): SenderResult {
         val current = s.queue ?: return sendQueue(s, SenderQueue(listOf(command.videoId), 0, null), Duration.ZERO)
         if (current.videoIds.size >= SenderCommandBuilder.MAX_QUEUE) return SenderResult.Failed(SenderError.Protocol)
@@ -393,7 +406,8 @@ public class DefaultRemoteSender(
 
     /** Slider drags are coalesced: at most one `setVolume` per [VOLUME_INTERVAL], the last value always sent. */
     private fun setVolume(s: Session, command: SenderCommand.SetVolume): SenderResult {
-        SenderCommandBuilder.setVolume(command.volume, command.muted) ?: return SenderResult.Failed(SenderError.Protocol)
+        SenderCommandBuilder.setVolume(command.volume, command.muted)
+            ?: return SenderResult.Failed(SenderError.Protocol)
         s.pendingVolume = command
         if (s.volumeJob == null) {
             s.volumeJob = scope.launch {
@@ -409,9 +423,18 @@ public class DefaultRemoteSender(
         return SenderResult.Ok
     }
 
-    private fun result(ok: Boolean): SenderResult = if (ok) SenderResult.Ok else SenderResult.Failed(SenderError.Network)
+    private fun result(ok: Boolean): SenderResult = if (ok) {
+        SenderResult.Ok
+    } else {
+        SenderResult.Failed(
+            SenderError.Network
+        )
+    }
 
-    /** §3.12: `Ended` or within the last 5 s → 0; clamped to `0..duration`; unknown duration → the reported position. */
+    /**
+     * §3.12: `Ended` or within the last 5 s → 0; clamped to `0..duration`;
+     * unknown duration → the reported position.
+     */
     private fun takeBackPosition(playback: TvPlayback): Duration {
         val duration = playback.duration ?: return playback.position
         val position = playback.position + elapsedWhilePlaying(playback)
@@ -422,8 +445,11 @@ public class DefaultRemoteSender(
     }
 
     private fun elapsedWhilePlaying(playback: TvPlayback): Duration =
-        if (playback.state == TvPlayState.Playing) (clock.now() - playback.positionAt).coerceAtLeast(Duration.ZERO)
-        else Duration.ZERO
+        if (playback.state == TvPlayState.Playing) {
+            (clock.now() - playback.positionAt).coerceAtLeast(Duration.ZERO)
+        } else {
+            Duration.ZERO
+        }
 
     private fun publish() {
         val s = session ?: return
@@ -526,7 +552,17 @@ public class DefaultRemoteSender(
             Log.d(TAG) { "Bound" }
             if (!everBound && localId != null) {
                 everBound = true
-                persist(saved.map { if (it.localId == localId) it.copy(lastUsed = clock.now().toEpochMilliseconds()) else it })
+                persist(
+                    saved.map {
+                        if (it.localId == localId) {
+                            it.copy(
+                                lastUsed = clock.now().toEpochMilliseconds()
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                )
             }
             everBound = true
             channel.send(listOf(SenderCommandBuilder.getNowPlaying(), SenderCommandBuilder.getVolume()))
@@ -664,6 +700,7 @@ public class DefaultRemoteSender(
         internal fun newRandomId(): String = Base64Url.encode(Crypto.randomBytes(ID_BYTES))
 
         /** A UUID v4 from a CSPRNG; a fresh one per DIAL attempt, never stored (§3.3 path D). */
+        @Suppress("MagicNumber")
         internal fun pairingCode(): String {
             val b = Crypto.randomBytes(ID_BYTES)
             b[6] = ((b[6].toInt() and 0x0f) or 0x40).toByte()

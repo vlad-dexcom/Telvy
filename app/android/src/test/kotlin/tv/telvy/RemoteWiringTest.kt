@@ -109,31 +109,31 @@ class RemoteWiringTest {
 
     private val verifyExtraTypes: List<kotlin.reflect.KClass<*>> =
         listOf(
-                Context::class,
-                String::class,
-                Boolean::class,
-                Path::class,
-                Distribution::class,
-                HttpClientEngine::class,
-                HttpClientConfig::class,
-                SqlDriver::class,
-                List::class,
-                VideoId::class,
-                ChannelId::class,
-                PlaylistId::class,
-                PlayerArgs::class,
-                PlayerEngine::class,
-                Function0::class,
-                Function1::class,
-                CoroutineContext::class,
-                SettingsEnvironment::class,
-                BackupCrypto::class,
-                CrashLogActions::class,
-                // DefaultRemoteControl's random source has a default value.
-                Random::class,
-                // DefaultRemoteSender: default sender name and the account-switch flow.
-                kotlinx.coroutines.flow.Flow::class,
-            ) + flavorVerifyExtraTypes
+            Context::class,
+            String::class,
+            Boolean::class,
+            Path::class,
+            Distribution::class,
+            HttpClientEngine::class,
+            HttpClientConfig::class,
+            SqlDriver::class,
+            List::class,
+            VideoId::class,
+            ChannelId::class,
+            PlaylistId::class,
+            PlayerArgs::class,
+            PlayerEngine::class,
+            Function0::class,
+            Function1::class,
+            CoroutineContext::class,
+            SettingsEnvironment::class,
+            BackupCrypto::class,
+            CrashLogActions::class,
+            // DefaultRemoteControl's random source has a default value.
+            Random::class,
+            // DefaultRemoteSender: default sender name and the account-switch flow.
+            kotlinx.coroutines.flow.Flow::class,
+        ) + flavorVerifyExtraTypes
 
     /**
      * remote-control AC-57 (merged manifest of this variant): the three normal-level permissions, no foreground

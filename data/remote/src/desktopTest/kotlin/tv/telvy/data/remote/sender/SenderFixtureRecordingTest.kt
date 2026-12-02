@@ -21,10 +21,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume
+import tv.telvy.core.model.VideoId
 import tv.telvy.core.network.NetworkConfig
 import tv.telvy.core.network.createHttpClient
+import tv.telvy.core.settings.AppSettings
 import tv.telvy.core.testing.InMemorySecureStorage
-import tv.telvy.core.model.VideoId
 import tv.telvy.data.remote.DefaultRemoteControl
 import tv.telvy.data.remote.DefaultRemotePlaybackHub
 import tv.telvy.data.remote.MapSettings
@@ -38,7 +39,6 @@ import tv.telvy.data.remote.api.sender.ApprovalState
 import tv.telvy.data.remote.api.sender.SenderCommand
 import tv.telvy.data.remote.api.sender.SenderResult
 import tv.telvy.data.remote.api.sender.SenderState
-import tv.telvy.core.settings.AppSettings
 import tv.telvy.data.remote.createLoungeHttpClient
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -56,7 +56,10 @@ class SenderFixtureRecordingTest {
     private class Exchange(val method: String, val path: String, val query: String, val status: Int, val body: String)
 
     /** Passes everything to [real] and copies every response body as it streams. */
-    private class TeeEngine(private val real: HttpClientEngine, private val record: (Exchange) -> Unit) : HttpClientEngine {
+    private class TeeEngine(
+        private val real: HttpClientEngine,
+        private val record: (Exchange) -> Unit
+    ) : HttpClientEngine {
         override val dispatcher get() = real.dispatcher
         override val config get() = real.config
         override val supportedCapabilities get() = real.supportedCapabilities
@@ -81,16 +84,32 @@ class SenderFixtureRecordingTest {
                 } finally {
                     out.flushAndClose()
                     val path = data.url.encodedPath.removePrefix("/api/lounge/")
-                    record(Exchange(data.method.value, path, data.url.encodedQuery, response.statusCode.value, text.toString()))
+                    record(
+                        Exchange(
+                            data.method.value,
+                            path,
+                            data.url.encodedQuery,
+                            response.statusCode.value,
+                            text.toString()
+                        )
+                    )
                 }
             }
-            return HttpResponseData(response.statusCode, response.requestTime, response.headers, response.version, out, response.callContext)
+            return HttpResponseData(
+                response.statusCode,
+                response.requestTime,
+                response.headers,
+                response.version,
+                out,
+                response.callContext
+            )
         }
 
         override fun close() = real.close()
     }
 
     @Test
+    @Suppress("LongMethod")
     fun recordSenderSide() {
         Assume.assumeTrue("recordSenderFixtures only", System.getProperty("telvy.recordSenderFixtures") == "true")
         val dir = File(checkNotNull(System.getProperty("telvy.fixtureDir")))
@@ -104,7 +123,9 @@ class SenderFixtureRecordingTest {
         val received = CopyOnWriteArrayList<RemoteCommand>()
         val screenStorage = InMemorySecureStorage()
         val receiver = DefaultRemoteControl(
-            settings = MapSettings(mapOf(AppSettings.RemoteControlEnabled to true, AppSettings.RemoteDiscoveryEnabled to false)),
+            settings = MapSettings(
+                mapOf(AppSettings.RemoteControlEnabled to true, AppSettings.RemoteDiscoveryEnabled to false)
+            ),
             secureStorage = screenStorage,
             visibility = TestVisibility(true),
             hub = hub,
@@ -163,23 +184,35 @@ class SenderFixtureRecordingTest {
         val PAIR_DELAY = (System.getProperty("telvy.pairDelaySeconds")?.toIntOrNull() ?: 3).seconds
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private fun writeFixtures(dir: File, senderLog: List<Exchange>, screenLog: List<Exchange>) {
         val all = senderLog + screenLog
         val secrets = LinkedHashMap<String, String>()
         fun secret(value: String?, label: String) {
-            if (value != null && value.length >= 4 && value !in secrets) secrets[value] = "${label}SYNTH${secrets.size + 1}"
+            if (value != null && value.length >= 4 && value !in secrets) {
+                secrets[value] = "${label}SYNTH${secrets.size + 1}"
+            }
         }
-        val keyed = Regex(""""(screenId|loungeToken|deviceId|id|localChannelEncryptionKey|queueId|ownerObfuscatedGaiaId|cachedSessionState)"\s*:\s*"([^"\\]+)"""")
-        val escaped = Regex("""\\"(screenId|loungeToken|deviceId|id|localChannelEncryptionKey)\\"\s*:\s*\\"([^"\\]+)\\"""")
+        val keyed = Regex(
+            """"(screenId|loungeToken|deviceId|id|localChannelEncryptionKey|""" +
+                """queueId|ownerObfuscatedGaiaId|cachedSessionState)"\s*:\s*"([^"\\]+)""""
+        )
+        val escaped = Regex(
+            """\\"(screenId|loungeToken|deviceId|id|localChannelEncryptionKey)\\"\s*:\s*\\"([^"\\]+)\\""""
+        )
         val session = Regex("""\["(c|S)","([^"]+)"""")
         all.forEach { e ->
-            Regex("(?:^|&)(SID|gsessionid|loungeIdToken|id)=([^&]+)").findAll(e.query).forEach { secret(it.groupValues[2], it.groupValues[1]) }
+            Regex(
+                "(?:^|&)(SID|gsessionid|loungeIdToken|id)=([^&]+)"
+            ).findAll(e.query).forEach { secret(it.groupValues[2], it.groupValues[1]) }
             keyed.findAll(e.body).forEach { secret(it.groupValues[2], it.groupValues[1]) }
             escaped.findAll(e.body).forEach { secret(it.groupValues[2], it.groupValues[1]) }
             session.findAll(e.body).forEach { secret(it.groupValues[2], it.groupValues[1]) }
         }
         fun scrub(text: String): String = secrets.entries.sortedByDescending { it.key.length }
             .fold(text) { acc, (value, synthetic) -> acc.replace(value, synthetic) }
+
+        @Suppress("UnreachableCode")
         fun reframe(raw: String): String {
             val bytes = raw.toByteArray(Charsets.UTF_8)
             val out = StringBuilder()
@@ -199,7 +232,14 @@ class SenderFixtureRecordingTest {
         }
         fun firstBody(log: List<Exchange>, predicate: (Exchange) -> Boolean) = log.firstOrNull(predicate)?.body
         val lounge = File(dir, "lounge").also { it.mkdirs() }
-        firstBody(senderLog) { it.path == "pairing/get_screen" }?.let { File(lounge, "sender-get-screen.json").writeText(scrub(it) + "\n") }
+        firstBody(
+            senderLog
+        ) { it.path == "pairing/get_screen" }?.let {
+            File(
+                lounge,
+                "sender-get-screen.json"
+            ).writeText(scrub(it) + "\n")
+        }
         firstBody(senderLog) { it.path == "bc/bind" && it.method == "POST" && "SID=" !in it.query }
             ?.let { File(lounge, "sender-bind-open.txt").writeText(reframe(it)) }
         senderLog.filter { it.path == "bc/bind" && it.method == "GET" }.maxByOrNull { it.body.length }

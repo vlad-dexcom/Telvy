@@ -15,7 +15,9 @@ import kotlin.test.assertTrue
 /** AC-S11 / AC-S12: pure reply, URL and XML checks. */
 class DialParsingTest {
     private val lan: LanAddress = LanInterfaces.forTests(
-        listOf(InterfaceInfo("en0", true, false, false, false, true, listOf(InetAddress.getByName("192.168.1.20") to 24))),
+        listOf(
+            InterfaceInfo("en0", true, false, false, false, true, listOf(InetAddress.getByName("192.168.1.20") to 24))
+        ),
     ).select().single()
     private val tvAddress = InetAddress.getByName("192.168.1.50")
 
