@@ -286,6 +286,9 @@ jobs:
           echo "BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" >> "$GITHUB_ENV"
           mkdir dist
 
+      - name: Check the APK alignment (16 KiB pages)
+        run: '"$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 inputs/android/android-full-release-unsigned.apk'
+
       - name: Write the APK keystore
         env:
           TELVY_RELEASE_KEYSTORE_B64: ${{ secrets.TELVY_RELEASE_KEYSTORE_B64 }}
@@ -300,14 +303,15 @@ jobs:
           TELVY_RELEASE_STORE_PASSWORD: ${{ secrets.TELVY_RELEASE_STORE_PASSWORD }}
         run: |
           set -euo pipefail
-          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 4 inputs/android/android-full-release-unsigned.apk
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks "$RUNNER_TEMP/keys/release.p12" --ks-type PKCS12 --ks-key-alias telvy \
             --ks-pass env:TELVY_RELEASE_STORE_PASSWORD --key-pass env:TELVY_RELEASE_STORE_PASSWORD \
             --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
             --v4-signing-enabled false \
             --out "dist/telvy-$VERSION.apk" inputs/android/android-full-release-unsigned.apk
-          rm -f "$RUNNER_TEMP/keys/release.p12"
+
+      - name: Delete the APK keystore
+        run: rm -f "$RUNNER_TEMP/keys/release.p12"
 
       - name: Check the APK against the pin, then SHA256SUMS
         run: |
@@ -339,7 +343,9 @@ jobs:
             env -u TELVY_UPDATE_KEY_PASSPHRASE \
               tools/update-signer/build/install/update-signer/bin/update-signer sign --passphrase-stdin \
               --key "$RUNNER_TEMP/keys/update.key" --manifest dist/telvy-update.json
-          rm -f "$RUNNER_TEMP/keys/update.key"
+
+      - name: Delete the update key
+        run: rm -f "$RUNNER_TEMP/keys/update.key"
 
       - name: Verify the signature with the embedded keys
         run: |

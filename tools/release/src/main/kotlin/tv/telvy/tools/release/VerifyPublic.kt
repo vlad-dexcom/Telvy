@@ -18,7 +18,8 @@ import kotlin.io.encoding.Base64
  * packaging AC-12/AC-14: downloads the published release exactly as an app or a user would — anonymously (no
  * `Authorization` header; `GH_TOKEN`/`GITHUB_TOKEN` are never read) — and checks it against `dist/`: manifest and
  * signature bytes from both `releases/latest/download/` and `releases/download/v<x.y.z>/`, `SHA256SUMS`, every listed
- * artifact's hash, and the manifest signature with the app's embedded keys.
+ * artifact's hash, and the manifest signature with the app's embedded keys. The manifest/signature comparison is
+ * retried for up to 2 minutes (release-ci §3.2).
  */
 internal class VerifyPublic(private val env: ReleaseEnvironment) {
     private val client = HttpClient.newBuilder()
@@ -36,8 +37,10 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
         listOf(ManifestName, SignatureName).forEach { name ->
             val local = readLocal(dist, name)
             listOf(latest, tagged).forEach { prefix ->
-                if (!download(prefix + name, local.size.toLong()).contentEquals(local)) {
-                    fail("published $name at ${prefix + name} differs from dist/$name")
+                retrying {
+                    if (!download(prefix + name, local.size.toLong()).contentEquals(local)) {
+                        fail("published $name at ${prefix + name} differs from dist/$name")
+                    }
                 }
                 env.stdout.println("OK: ${prefix + name}")
             }
@@ -54,6 +57,30 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
             env.stdout.println("OK: ${tagged + name}")
         }
         env.stdout.println("verify-public OK: v${version.text}, ${sums.size} artifact(s), manifest signature valid")
+    }
+
+    /**
+     * release-ci §3.2: right after publishing, `releases/latest` can still point at the previous release (or 404) for
+     * a while, so the manifest/signature comparison is retried for [ReleaseEnvironment.publicRetryWindow].
+     */
+    private fun retrying(check: () -> Unit) {
+        val deadline = System.nanoTime() + env.publicRetryWindow.toNanos()
+        while (true) {
+            try {
+                check()
+                return
+            } catch (e: CheckException) {
+                waitOrRethrow(deadline, e)
+            } catch (e: java.io.IOException) {
+                waitOrRethrow(deadline, e)
+            }
+        }
+    }
+
+    private fun waitOrRethrow(deadline: Long, cause: Exception) {
+        if (System.nanoTime() + env.publicRetryInterval.toNanos() > deadline) throw cause
+        env.stdout.println("not yet: ${cause.message}; retrying in ${env.publicRetryInterval.seconds} s")
+        Thread.sleep(env.publicRetryInterval.toMillis())
     }
 
     /** release-ci §3.5: `--repo <owner>/<name>` (rehearsal repository, from `TELVY_RELEASE_REPO` in publish.sh). */

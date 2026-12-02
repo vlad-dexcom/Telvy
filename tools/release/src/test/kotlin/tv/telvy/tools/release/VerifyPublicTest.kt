@@ -26,12 +26,19 @@ class VerifyPublicTest {
     private val publicKey = Base64.getEncoder().encodeToString(keyPair.public.encoded.takeLast(32).toByteArray())
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
     private val served = mutableMapOf<String, ByteArray>()
+
+    /** Paths that answer with [staleBody] for their first requests (the lagging `releases/latest` redirect). */
+    private val stale = Collections.synchronizedMap(mutableMapOf<String, Int>())
+    private val staleBody = "{}".toByteArray()
     private val authorizationHeaders = Collections.synchronizedList(mutableListOf<String?>())
 
     init {
         server.createContext("/") { exchange ->
             authorizationHeaders += exchange.requestHeaders.getFirst("Authorization")
-            val body = served[exchange.requestURI.path]
+            val path = exchange.requestURI.path
+            val staleLeft = stale[path] ?: 0
+            if (staleLeft > 0) stale[path] = staleLeft - 1
+            val body = if (staleLeft > 0) staleBody else served[path]
             exchange.sendResponseHeaders(if (body == null) 404 else 200, body?.size?.toLong() ?: -1)
             body?.let { exchange.responseBody.write(it) }
             exchange.close()
@@ -137,5 +144,20 @@ class VerifyPublicTest {
             KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public.encoded.takeLast(32).toByteArray(),
         )
         assertFails("manifest rejected with the embedded keys", keys = listOf(otherKey))
+    }
+
+    @Test
+    fun releaseCiVerifyPublicRetriesWhileLatestLags() {
+        publish()
+        stale["/releases/latest/download/telvy-update.json"] = 3
+        val harness = ToolHarness(temp.root.toPath(), listOf(publicKey), base, java.time.Duration.ofSeconds(10))
+        assertEquals(0, harness.run("verify-public", "--version", "0.1.0", "--dist", "dist"), harness.stderr)
+        assertEquals(3, harness.stdout.lines().count { it.startsWith("not yet: published telvy-update.json") })
+        assertContains(harness.stdout, "verify-public OK")
+
+        stale["/releases/latest/download/telvy-update.json"] = 1000
+        val shortWindow = ToolHarness(temp.root.toPath(), listOf(publicKey), base, java.time.Duration.ofMillis(200))
+        assertEquals(1, shortWindow.run("verify-public", "--version", "0.1.0", "--dist", "dist"))
+        assertContains(shortWindow.stderr, "differs from dist/telvy-update.json")
     }
 }

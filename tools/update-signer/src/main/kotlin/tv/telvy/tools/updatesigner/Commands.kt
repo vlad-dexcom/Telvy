@@ -23,8 +23,11 @@ internal class SignerEnvironment(
     val clock: Clock = Clock.systemUTC(),
     /** Keys for `verify --embedded`; the app's [UpdateTrust.PUBLIC_KEYS] in production. */
     val embeddedPublicKeys: List<String> = UpdateTrust.PUBLIC_KEYS,
-    /** Passphrase source for `sign --passphrase-stdin` (release-ci §3.3); production: [StdinPassphrase]. */
-    val stdinPassphrase: PassphraseConsole = StdinPassphrase(System.`in`),
+    /**
+     * Passphrase source for `sign --passphrase-stdin` (release-ci §3.3). Production: [StdinPassphrase] on the raw file
+     * descriptor, not `System.in`, whose buffer would keep a copy of the passphrase that is never zeroed.
+     */
+    val stdinPassphrase: PassphraseConsole = StdinPassphrase(java.io.FileInputStream(java.io.FileDescriptor.`in`)),
 )
 
 /** The `update-signer` commands (updater spec §3.4). Each throws [SignerException]/[UsageException] on failure. */
