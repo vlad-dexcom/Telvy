@@ -112,7 +112,7 @@ app/
 ## 4. Этапы и приоритеты
 
 **P0 — Фундамент**
-- Репозиторий vlad-dexcom/Telvy, лицензия GPL-3.0, build-logic, version catalog, локальная проверка `./gradlew prePr` (вместо CI), detekt/ktlint, Kover, dependency verification.
+- Репозиторий vlad-dexcom/Telvy, лицензия GPL-3.0, build-logic, version catalog, локальная проверка `./gradlew prePr` (вместо CI для PR; релизы собирает `release.yml`), detekt/ktlint, Kover, dependency verification.
 - core/common, model, network, security, settings, database, testing.
 - designsystem: тема, FocusSystem для D-pad, InputMode, адаптивные раскладки (TV / phone / desktop).
 - Локализация: core/resources, строки ru + en через Compose Multiplatform resources.
@@ -168,7 +168,7 @@ app/
 
 | ID | Задача | Описание | Зависит от |
 |---|---|---|---|
-| repo-setup | Настройка репозитория и сборки | Репозиторий vlad-dexcom/Telvy, GPL-3.0, build-logic, version catalog, локальный агрегатный таск `prePr` (без CI), detekt/ktlint, Kover, dependency verification | — |
+| repo-setup | Настройка репозитория и сборки | Репозиторий vlad-dexcom/Telvy, GPL-3.0, build-logic, version catalog, локальный агрегатный таск `prePr` (без CI для PR), detekt/ktlint, Kover, dependency verification | — |
 | core-modules | Core-модули | core/common, model, network (Ktor, HTTPS-only), security (SecureStorage expect/actual), settings, database (SQLDelight), testing | repo-setup |
 | designsystem | Дизайн-система и фокус | Тема, компоненты, D-pad FocusSystem, InputMode, адаптивные раскладки TV/phone/desktop; core/resources со строками ru/en (Compose resources) | repo-setup |
 | app-shells | Каркасы приложений | app/android (LAUNCHER+LEANBACK, flavors full/foss, защищённый манифест) и app/desktop с навигацией и DI | core-modules, designsystem |
@@ -206,7 +206,7 @@ app/
 
 ## 8. Указания для агента-исполнителя
 - Одна сессия на задачу из §7; результат каждой задачи — отдельный PR в `vlad-dexcom/Telvy`.
-- CI (GitHub Actions) для проверок **не используется**. Перед публикацией (и каждым обновлением) PR обязательно локально выполнить `./gradlew prePr` — detekt/ktlint, Android lint, тесты, Kover, dependency verification, сборка всех Android-вариантов (full/foss × debug/release) и Desktop-приложения. Красный `prePr` — PR не публикуется.
+- CI (GitHub Actions) для проверок PR **не используется**: ни одного workflow на `pull_request`/`push`. Единственный разрешённый workflow — релизный `.github/workflows/release.yml` (ручной запуск на теге `v*`, [spec release-ci](docs/specs/release-ci.md)); его правила проверяет `checkWorkflows` в `prePr`. Перед публикацией (и каждым обновлением) PR обязательно локально выполнить `./gradlew prePr` — detekt/ktlint, Android lint, тесты, Kover, dependency verification, сборка всех Android-вариантов (full/foss × debug/release) и Desktop-приложения. Красный `prePr` — PR не публикуется.
 - В описании PR обязательно указать, что `./gradlew prePr` пройден: ОС, на которой запускался, и результат. Desktop собирается только под текущую ОС; изменения, зависящие от ОС (player-mpv, packaging, keyring), дополнительно проверять вручную на остальных ОС и указывать это в PR.
 - Выполнять задачи в порядке зависимостей; независимые (например, player-mpv прототип и youtube-newpipe) можно вести параллельно.
 - Требования раздела 3 обязательны для каждой задачи; нарушение — блокер ревью.

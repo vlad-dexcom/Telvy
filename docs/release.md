@@ -1,8 +1,10 @@
 # Releasing Telvy
 
-The maintainer's checklist for every release (spec [`packaging`](specs/packaging.md) §8). Releases are built on the
-maintainer's Apple Silicon Mac with JDK 21 and the Android SDK; there is no CI. Only emulators are used for testing,
-never a user's device.
+The maintainer's checklist for every release (specs [`packaging`](specs/packaging.md) §8 and
+[`release-ci`](specs/release-ci.md)). Releases are built, signed, published and verified by the GitHub Actions
+workflow [`release.yml`](../.github/workflows/release.yml), started by hand on a pushed `v<x.y.z>` tag. There is still
+no CI for pull requests (`./gradlew prePr` stays the local gate). The local procedure on the maintainer's Apple Silicon
+Mac is kept as the [fallback](#fallback-local-procedure). Only emulators are used for testing, never a user's device.
 
 What a release contains (`v<x.y.z>` on GitHub Releases, published directly as **latest**):
 
@@ -18,7 +20,9 @@ What a release contains (`v<x.y.z>` on GitHub Releases, published directly as **
 `SHA256SUMS` is written before the manifest exists; the manifest and its signature authenticate themselves.
 
 Keys: the APK release keystore and the Ed25519 update key were created by the owner following
-[`release-keys.ru.md`](release-keys.ru.md) and live only in `~/Workspace/Keystores`. Only public values are in the
+[`release-keys.ru.md`](release-keys.ru.md). Their offline copies live in `~/Workspace/Keystores` and on the USB
+backups; for CI they are also the four secrets of the protected environment `release` (`release-keys.ru.md` §9,
+release-ci §5), usable only by the `sign` job after the owner's approval. Only public values are in the
 repository: the Ed25519 public key in `UpdateTrust.PUBLIC_KEYS` (`data/updater`) and the SHA-256 of the release
 certificate in `tools/release/apk-signer-sha256.txt`. Never print, copy or commit the keystore, the key file or a
 password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and private keys.
@@ -30,9 +34,73 @@ password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and p
 | `tools/release/build.sh <v>` | `release-tool preflight` → clean `--no-daemon` build of `:app:android:assembleFullRelease` and `:app:desktop:packageDmg` → empties and fills `dist/` → `check-apk`, `check-dmg` → `SHA256SUMS` |
 | `tools/release/manifest.sh <v>` | `update-signer manifest` for the APK and the DMG, with the pinned certificate → `dist/telvy-update.json` |
 | `tools/release/publish.sh [--dry-run] <v>` | refuses unless `update-signer verify --embedded --artifacts dist` and `SHA256SUMS` pass, and if `v<v>` is already published; draft → artifacts → `SHA256SUMS` → manifest → signature (last) → published as latest → `release-tool verify-public` |
-| `release-tool` (`./gradlew :tools:release:installDist`, then `tools/release/build/install/release-tool/bin/release-tool`) | `preflight`, `check-apk`, `check-dmg`, `checksums`, `verify-public`; reads only public files |
+| `release-tool` (`./gradlew :tools:release:installDist`, then `tools/release/build/install/release-tool/bin/release-tool`) | `preflight [--ci]`, `check-apk`, `check-dmg`, `checksums`, `verify-public [--repo <owner>/<name>]`; reads only public files |
+| `tools/release/manifest.sh --prebuilt <v>` | CI: the same manifest without running Gradle (tools from `RELEASE_TOOL`/`UPDATE_SIGNER`) |
+| `tools/release/ci/check-gradle-wrapper.sh` | CI: `gradle-wrapper.jar` against the official SHA-256 of the pinned Gradle version |
+| `tools/release/ci/verify-inputs.sh <file> <sha256> …` | CI: the `sign`/`publish` jobs refuse any input artifact whose hash differs from the producing job's output |
+| `update-signer sign --passphrase-stdin` | CI only: the passphrase from a piped, non-terminal stdin (release-ci §3.3); locally it is always typed |
 
-## Procedure
+## Procedure (GitHub Actions)
+
+`release.yml` runs `preflight` (ref, wrapper, `release-tool preflight --ci`) → `android` (unsigned APK) and `macos`
+(arm64 DMG, `check-dmg`) → `sign` (environment `release`: `apksigner`, `check-apk` against the pin, `SHA256SUMS`,
+manifest, `update-signer sign`, `verify --embedded`) → `publish` (`publish.sh`) → `verify-public` (no credentials).
+A dry run (`dry_run=true`, the default) stops after `sign` with `publish.sh --dry-run` and uploads nothing signed.
+
+1. **Freeze and release PR**: steps 1–3 of the [fallback](#fallback-local-procedure) (Baseline Profile on a TV
+   emulator, `telvy.version`, notes, `prePr`), merged into `main`.
+2. **Tag** the merged commit (the `v*` tag ruleset lets only the admin create it):
+
+   ```sh
+   git switch main && git pull --ff-only
+   git tag -a v<v> -m "Telvy <v>" && git push origin v<v>
+   ```
+
+3. **Dry run** and approval:
+
+   ```sh
+   gh workflow run release.yml --repo vlad-dexcom/Telvy --ref v<v> -f dry_run=true
+   gh run watch --repo vlad-dexcom/Telvy "$(gh run list --repo vlad-dexcom/Telvy --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
+   ```
+
+   When `sign` waits for the `release` environment: open the run, check that it is on tag `v<v>` and the expected
+   commit and that `preflight`, `android` and `macos` are green (the `preflight` log prints the embedded key
+   fingerprint and the Baseline Profile commit; a stale-profile warning needs a reason), then **Review deployments →
+   Approve**. In the `sign` log compare the certificate SHA-256 with `tools/release/apk-signer-sha256.txt`, the update
+   key fingerprint with the paper record, and read the planned `gh` commands of `publish.sh --dry-run`.
+4. **Release**: the same with `-f dry_run=false`, approve again. `publish` uploads into a draft (artifacts →
+   `SHA256SUMS` → manifest → signature), publishes it as latest and runs `verify-public`; the `verify-public` job
+   repeats it on a fresh runner without any token.
+5. **Verify public** from your shell without credentials (step 10 of the fallback) and run the **end-to-end** check
+   (step 11 of the fallback: a local `0.0.9` build on emulators; for the first CI release also the Gatekeeper path
+   of the CI-built DMG on the Mac, release-ci AC-14).
+6. **Log** the run URL, the runner images, JDK and SDK versions from the logs in the [release log](#release-log).
+
+Rules for `release.yml`:
+
+- **Never** re-run it with "Enable debug logging" and never set `ACTIONS_STEP_DEBUG`/`ACTIONS_RUNNER_DEBUG`: the logs
+  of a public repository are public (release-ci decision 7; `checkWorkflows` refuses the variables).
+- A re-run is fine (`publish.sh` continues a draft); a re-run of `sign` asks for approval again. A published version
+  is refused: release a new patch version.
+- If something looks wrong while `sign` waits: **Reject**. Nothing was signed.
+
+**Rollback (CI)**: as step 12 of the fallback (manifest and signature first), then delete the run's artifacts (they
+are public on a public repository and expire after 1 day anyway):
+
+```sh
+gh release delete-asset v<v> telvy-update.json --repo vlad-dexcom/Telvy --yes
+gh release delete-asset v<v> telvy-update.json.sig --repo vlad-dexcom/Telvy --yes
+gh api repos/vlad-dexcom/Telvy/actions/runs/<run-id>/artifacts --jq '.artifacts[] | "\(.id) \(.name)"'
+gh api -X DELETE repos/vlad-dexcom/Telvy/actions/artifacts/<artifact-id>
+```
+
+**Suspected compromise** of a key, a secret or the account: delete the four environment secrets at once
+(`release-keys.ru.md` §9, step 7) and follow release-ci §4.5 (a local fallback release that rotates the key).
+
+## Fallback: local procedure
+
+Used only when GitHub Actions is unavailable or after a key compromise (release-ci §3.3, §4.5). It needs the offline
+copies of the keys.
 
 1. **Freeze.** All feature PRs of the release are merged into `main`:
 
@@ -145,8 +213,24 @@ password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and p
 
 ## Rehearsal with throw-away keys
 
-Before a release, the whole pipeline can be run without the real keys and without touching GitHub (done for 0.1.0
-on `main`, all green). In a temp directory, never in `~/Workspace/Keystores`:
+**CI rehearsal** (release-ci §3.5, done for the implementation PR): a throw-away **public** repository (for example
+`vlad-dexcom/telvy-release-rehearsal`) gets a snapshot of the tree with a throw-away update public key in
+`UpdateTrust.PUBLIC_KEYS` and the throw-away certificate pin, a `release` environment and four throw-away secrets
+(the same commands as `release-keys.ru.md` §9 with throw-away files), and a `v<v>` tag. Then:
+
+- runs on a branch and on tags `v1.2`, `v1.2.3-rc1`, `x1.2.3` fail in `preflight` before any build (AC-3);
+- a dry run is green after the approval, with no signed artifact (AC-7), and its logs hold none of the secret
+  values (AC-10: search `gh run view <id> --log` for each value and its Base64);
+- a real run there (`dry_run=false`) publishes into that repository: `publish.sh` and `verify-public` take it from
+  `TELVY_RELEASE_REPO`, which the workflow sets to the repository it runs in. In `vlad-dexcom/Telvy` any other value
+  is refused. The manifest's artifact URLs still point to `vlad-dexcom/Telvy` (`UpdateEndpoints`), so
+  `verify-public` there also needs that constant changed in the snapshot.
+
+Delete the throw-away repository afterwards (`gh repo delete <owner>/<name>`, needs the `delete_repo` scope, or
+Settings → Delete this repository).
+
+**Local rehearsal**: the whole local pipeline can be run without the real keys and without touching GitHub (done for
+0.1.0 on `main`, all green). In a temp directory, never in `~/Workspace/Keystores`:
 
 1. `git clone --bare` the checkout as a fake `origin` (set `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository
    GIT_CONFIG_VALUE_0=all` if git refuses the bare repository) and clone it again as the working copy.
@@ -159,6 +243,9 @@ on `main`, all green). In a temp directory, never in `~/Workspace/Keystores`:
 5. Delete the temp directory (keys, clone and `dist/`).
 
 ## Release log
+
+From the first CI release on, add the run URL and the runner images (`ubuntu-24.04`/`macos-15` versions from the
+"Set up job" log) to the notes.
 
 | Version | Commit | JDK / Android SDK | Notes |
 |---|---|---|---|
