@@ -56,7 +56,7 @@ internal object SenderStateReducer {
             state = state(args?.string("state"), videoId) ?: if (videoId == null) TvPlayState.Idle else TvPlayState.Unstarted,
             position = if (videoId == null) Duration.ZERO else position,
             positionAt = now,
-            duration = duration(args?.string("duration")) ?: current?.duration?.takeIf { sameVideo },
+            duration = reportedDuration(args, current?.duration?.takeIf { sameVideo }),
             volume = current?.volume,
             muted = current?.muted,
             hasPrevious = current?.hasPrevious ?: false,
@@ -73,7 +73,7 @@ internal object SenderStateReducer {
             state = state(args.string("state"), base.videoId) ?: base.state,
             position = position ?: base.position,
             positionAt = if (position != null) now else base.positionAt,
-            duration = duration(args.string("duration")) ?: base.duration,
+            duration = reportedDuration(args, base.duration),
         )
         return SenderInbound.Playback(playback, isState = true)
     }
@@ -131,8 +131,11 @@ internal object SenderStateReducer {
         else -> TvPlayState.Unstarted
     }
 
-    /** V5; `0` means not known (idle or live). */
-    private fun duration(value: String?): Duration? = Validation.time(value)?.takeIf { it.isPositive() }
+    /** V5; a reported `0` means not known (idle or live); an absent or invalid value keeps [previous]. */
+    private fun reportedDuration(args: JsonObject?, previous: Duration?): Duration? {
+        val reported = Validation.time(args?.string("duration")) ?: return previous
+        return reported.takeIf { it.isPositive() }
+    }
 
     private fun bool(value: String?): Boolean? = when (value) {
         "true" -> true

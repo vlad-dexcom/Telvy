@@ -337,8 +337,10 @@ public class DefaultRemoteSender(
     private suspend fun endSession(terminate: Boolean) {
         val s = session ?: return
         session = null
-        if (terminate && s.lost == null) withTimeoutOrNull(TERMINATE_TIMEOUT) { s.channel.terminate() }
+        // The poll is cancelled first, so it is not re-opened after the terminate.
         s.job?.cancelAndJoin()
+        s.volumeJob?.cancel()
+        if (terminate && s.lost == null) withTimeoutOrNull(TERMINATE_TIMEOUT) { s.channel.terminate() }
         mutableState.value = SenderState.Idle
     }
 
