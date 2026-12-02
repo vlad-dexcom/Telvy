@@ -32,5 +32,7 @@ cd "$ROOT"
   --apk-package tv.telvy --apk-version-code "$VERSION_CODE" --apk-cert-sha256 "$pin" \
   --out dist/telvy-update.json
 
-echo "Wrote dist/telvy-update.json. Read it, then sign:"
-echo "  $UPDATE_SIGNER sign --key ~/Workspace/Keystores/telvy-update.key --manifest dist/telvy-update.json"
+if [[ "$prebuilt" == false ]]; then
+  echo "Wrote dist/telvy-update.json. Read it, then sign:"
+  echo "  $UPDATE_SIGNER sign --key ~/Workspace/Keystores/telvy-update.key --manifest dist/telvy-update.json"
+fi
