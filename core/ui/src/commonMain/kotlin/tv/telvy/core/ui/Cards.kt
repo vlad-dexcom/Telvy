@@ -83,7 +83,11 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     val title = branding?.title ?: video.title
     val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
-    val meta = separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
+    val meta = if (video.metadata.isNotEmpty()) {
+        video.metadata.reduce { line, part -> separated(line, part) }
+    } else {
+        separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
+    }
     // Only the templates are resolved in composition; the description is built when semantics are read (AC-30).
     val byTemplate = stringResource(Res.string.video_card_description)
     val watchedTemplate = stringResource(Res.string.library_watched_percent)

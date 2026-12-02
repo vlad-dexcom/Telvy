@@ -233,6 +233,22 @@ class CardsRestyleTest {
         assertEquals(Colors.onSurface, onAllText("Blender")[1].color, "channel card name")
     }
 
+    /**
+     * TV bug (no views or date on TV cards): a video with the server's localized metadata line (2026 TV tiles: no
+     * parsed count or date) shows it as is, in the metadata style, and describes it.
+     */
+    @Test
+    fun serverMetadataLineIsShownAsIs() = runComposeUiTest {
+        Locale.setDefault(Locale.forLanguageTag("ru"))
+        val video = restyleVideo(viewCount = null).copy(metadata = listOf("1,2 тыс. просмотров", "3 дня назад"))
+        screen(DeviceType.Tv) {
+            VideoCard(video, onClick = {}, modifier = Modifier.width(240.dp).testTag("card"))
+        }
+        val line = "1,2 тыс. просмотров · 3 дня назад"
+        assertEquals(Colors.onSurfaceMuted, textNode(line).textLayout().layoutInput.style.color)
+        onNodeWithTag("card").assert(hasContentDescription(line, substring = true))
+    }
+
     private fun androidx.compose.ui.test.ComposeUiTest.onAllText(text: String) =
         onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().map { node ->
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()

@@ -113,7 +113,7 @@ ring; cards add no focus or indication of their own):
 | Bottom bar | watched progress, **3dp**: `primary` fill over an `outlineStrong` track, full width, clamped 0..1, not drawn for null/0 (library §3.5); test tag `VideoCardTags.PROGRESS` kept | — | — |
 | Title | `titleMedium`, `onSurface`, max 2 lines, ellipsis, **always reserves 2 lines** | same | `titleMedium`, 1 line, ellipsis |
 | Line 1 | channel name: `labelMedium`, `onSurfaceVariant`, 1 line | owner: `labelMedium`, `onSurfaceVariant`, 1 line (reserved even when empty) | subscribers: `labelMedium`, `onSurfaceMuted` |
-| Line 2 | "views · date": `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when empty) | — | `subtitle`: `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when null) |
+| Line 2 | "views · date": `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when empty). When the source gives the line already localized (`Video.metadata`: the 2026 TV tiles, "1,2 тыс. просмотров", "3 дня назад"), its parts are shown as is, joined with `format_separated` | — | `subtitle`: `labelMedium`, `onSurfaceMuted`, 1 line (reserved even when null) |
 | Text padding | `spacing.s` | `spacing.s` | `spacing.s` around the row; `spacing.s` avatar–text gap |
 
 - "Reserves" means `minLines` = `maxLines` on the underlying text, so a card's height depends only on its width and the

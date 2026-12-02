@@ -288,6 +288,7 @@ internal object TvParser {
             publishedAt = null,
             thumbnails = thumbnails(header.obj("thumbnail")),
             isLive = isLive,
+            metadata = metadataLine(tile),
         )
         val resume = overlays.firstNotNullOfOrNull { it.obj("thumbnailOverlayResumePlaybackRenderer") }
         val position = watch.number("startTimeSeconds")?.takeIf { it > 0 }?.seconds
@@ -320,6 +321,17 @@ internal object TvParser {
             .mapNotNull { it.obj("lineItemRenderer") }
 
     private fun lineTexts(tile: JsonObject): List<String> = lineItems(tile).mapNotNull { it.obj("text").text() }
+
+    /**
+     * The tile's metadata line as the server localized it for `hl` (cards-and-rows-restyle §3.1 line 2): the texts of
+     * the lines after the channel line ("1,2 тыс. просмотров", "3 дня назад"), without badges (no text) and the `•`
+     * separator items. Shown as is: abbreviated and localized counts and relative dates are not parsed.
+     */
+    private fun metadataLine(tile: JsonObject): List<String> =
+        tile.obj("metadata").obj("tileMetadataRenderer").arr("lines").orEmpty().drop(1)
+            .flatMap { it.obj("lineRenderer").arr("items").orEmpty() }
+            .mapNotNull { it.obj("lineItemRenderer").obj("text").text()?.trim() }
+            .filter { it.isNotEmpty() && it != SEPARATOR }
 
     /**
      * Channel of a video/playlist tile: a metadata run linking to a channel, else the "Go to channel" entry of the
@@ -435,6 +447,7 @@ internal object TvParser {
      */
     val HistoryRemovalIcons: Set<String> = setOf("DELETE", "REMOVE")
     private const val PERCENT = 100.0
+    private const val SEPARATOR = "•"
     private const val MINUTES_SECONDS = 2
     private const val HOURS_MINUTES_SECONDS = 3
     private val ExactViews = Regex("""([\d,]+) views?""", RegexOption.IGNORE_CASE)

@@ -18,7 +18,7 @@ def thumbs(vid=None, url=None):
 def text(s): return {"simpleText": s}
 
 def video_tile(n, title, channel=CH1, channel_name="Synthetic Channel One", duration="3:33", resume=None,
-               start=None, live=False, thumb=None, channel_in_menu=False, views="1,234 views"):
+               start=None, live=False, thumb=None, channel_in_menu=False, views="1,234 views", line2=None):
     overlays = [{"thumbnailOverlayTimeStatusRenderer": {"text": text("LIVE" if live else duration),
                                                          "style": "LIVE" if live else "DEFAULT"}}]
     if resume is not None:
@@ -33,8 +33,8 @@ def video_tile(n, title, channel=CH1, channel_name="Synthetic Channel One", dura
             "header": {"tileHeaderRenderer": {"thumbnail": thumb or thumbs(v(n)), "thumbnailOverlays": overlays}},
             "metadata": {"tileMetadataRenderer": {"title": text(title), "lines": [
                 {"lineRenderer": {"items": [line1]}},
-                {"lineRenderer": {"items": [{"lineItemRenderer": {"text": text(views)}},
-                                            {"lineItemRenderer": {"text": text("2 days ago")}}]}}]}},
+                {"lineRenderer": {"items": line2 or [{"lineItemRenderer": {"text": text(views)}},
+                                                     {"lineItemRenderer": {"text": text("2 days ago")}}]}}]}},
             "onSelectCommand": {"clickTrackingParams": "SCRUBBED", "watchEndpoint": watch},
             "trackingParams": "SCRUBBED"}
     if channel and channel_in_menu:
@@ -328,6 +328,30 @@ S["home-2026"] = [
         home_shelf(None, [home_video_2026(23, "Synthetic home twentythree")], kind=GRID),
     ]}})),
 ]
+
+def line2_2026(views, ago, badge=False):
+    """The real 2026 TV tile metadata line (recorded shape, key names only): optional badges, the views text with an
+    accessibility label, a "•" item, the relative date; all already localized for `hl`."""
+    items = [{"lineItemRenderer": {"badge": {"metadataBadgeRenderer": {"style": "BADGE_STYLE_TYPE_SIMPLE",
+                                                                       "label": "4K"}}}}] if badge else []
+    items.append({"lineItemRenderer": {"text": {"simpleText": views, "accessibility": {
+        "accessibilityData": {"label": views}}}}})
+    if ago:
+        items += [{"lineItemRenderer": {"text": text("•")}}, {"lineItemRenderer": {"text": text(ago)}}]
+    return items
+
+for lang, rows in {
+    "ru": [("1,2 тыс. просмотров", "3 дня назад", True), ("5 млн просмотров", "1 год назад", False),
+           ("870 просмотров", None, False)],
+    "en": [("1.2K views", "3 days ago", True), ("5M views", "1 year ago", False), ("870 views", None, False)],
+}.items():
+    S["home-2026-" + lang] = [
+        ex("browse", "default", browse({"sectionListRenderer": {"contents": [
+            home_shelf("Synthetic panel row", [home_video_2026(51 + i, "Synthetic metadata %d" % i,
+                                                               line2=line2_2026(*row)) for i, row in enumerate(rows)],
+                       "4qmFsgSyntheticPanelShelf"),
+        ]}})),
+    ]
 
 def unknown_tile(n, title):
     """A tile shape the parser does not know: no ID, no endpoint it understands."""
