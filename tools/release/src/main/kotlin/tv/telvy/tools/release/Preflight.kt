@@ -9,14 +9,22 @@ import kotlin.io.encoding.Base64
  * packaging AC-9: refuses to start a release unless the repository is exactly the tagged `origin/main` commit with
  * a clean tree, the Gradle version matches, the updater has an embedded key, the certificate pin and the release
  * notes exist. Every problem is reported, not only the first.
+ *
+ * release-ci AC-5, `--ci` (the `preflight` job of `release.yml`): the checkout is the tag, so instead of
+ * `HEAD == origin/main` the tag commit must be `HEAD` and **reachable from** `origin/main` (main may have moved on
+ * since tagging). It also prints the commit that last changed the Baseline Profile and warns (never fails) when that
+ * commit is not newer than the previous release tag (release-ci §3.7).
  */
 internal class Preflight(private val env: ReleaseEnvironment) {
     private val root: Path = env.workingDir
     private val problems = mutableListOf<String>()
 
     fun run(args: List<String>) {
-        val version = ReleaseVersion.parse(Options.parse(args, setOf("version")).required("version"))
-        checkGit(version)
+        val options = Options.parse(args, setOf("version"), flags = setOf("ci"))
+        val version = ReleaseVersion.parse(options.required("version"))
+        val ci = options.flag("ci")
+        checkGit(version, ci)
+        if (ci) reportBaselineProfile(version)
         checkGradleVersion(version)
         checkEmbeddedKeys()
         runCatching { readPin(root.resolve(PinFile)) }.onFailure { problems += it.message.orEmpty() }
@@ -26,23 +34,43 @@ internal class Preflight(private val env: ReleaseEnvironment) {
                 "preflight found ${problems.size} problem(s):\n  " + problems.joinToString("\n  ")
             )
         }
-        env.stdout.println("preflight OK: v${version.text} (versionCode ${version.versionCode})")
+        val mode = if (ci) " [ci]" else ""
+        env.stdout.println("preflight OK$mode: v${version.text} (versionCode ${version.versionCode})")
     }
 
     private fun git(vararg args: String): ProcessResult = exec(listOf("git") + args, root)
 
     private fun gitValue(vararg args: String): String? = git(*args).takeIf { it.exitCode == 0 }?.output?.trim()
 
-    private fun checkGit(version: ReleaseVersion) {
-        if (git("fetch", "--quiet", "origin", "main").exitCode != 0) problems += "git fetch origin main failed"
+    private fun checkGit(version: ReleaseVersion, ci: Boolean) {
+        val fetch = if (ci) {
+            git("fetch", "--quiet", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main")
+        } else {
+            git("fetch", "--quiet", "origin", "main")
+        }
+        if (fetch.exitCode != 0) problems += "git fetch origin main failed"
         val status = git("status", "--porcelain", "--untracked-files=all")
         val dirty = status.output.lines().filter { it.isNotBlank() }.map { it.drop(PorcelainPrefix) }
             .filterNot { it == "dist/" || it.startsWith("dist/") }
         if (status.exitCode != 0) problems += "git status failed"
         if (dirty.isNotEmpty()) problems += "working tree is not clean (${dirty.size} changed or untracked path(s))"
         val head = gitValue("rev-parse", "HEAD")
+        checkHeadAgainstMain(head, ci)
+        checkTag(version, head)
+    }
+
+    /** Local: `HEAD == origin/main`. CI: the tag checkout must be reachable from `origin/main` (release-ci §3.1). */
+    private fun checkHeadAgainstMain(head: String?, ci: Boolean) {
         val main = gitValue("rev-parse", "refs/remotes/origin/main")
-        if (head == null || head != main) problems += "HEAD is not origin/main"
+        if (ci) {
+            val reachable = head != null && main != null && git("merge-base", "--is-ancestor", head, main).exitCode == 0
+            if (!reachable) problems += "HEAD is not reachable from origin/main"
+        } else if (head == null || head != main) {
+            problems += "HEAD is not origin/main"
+        }
+    }
+
+    private fun checkTag(version: ReleaseVersion, head: String?) {
         val tag = "v${version.text}"
         val localTag = gitValue("rev-parse", "-q", "--verify", "refs/tags/$tag^{commit}")
         when {
@@ -53,6 +81,26 @@ internal class Preflight(private val env: ReleaseEnvironment) {
             .filter { it.isNotBlank() }.associate { line -> line.substringAfter('\t') to line.substringBefore('\t') }
         val remoteCommit = remote["refs/tags/$tag^{}"] ?: remote["refs/tags/$tag"]
         if (remoteCommit != head) problems += "tag $tag is not pushed to origin at HEAD"
+    }
+
+    private fun reportBaselineProfile(version: ReleaseVersion) {
+        val profileCommit = gitValue("log", "-1", "--format=%H", "HEAD", "--", BaselineProfile).orEmpty()
+        if (profileCommit.isEmpty()) {
+            env.stdout.println("warning: $BaselineProfile has no commit (no Baseline Profile)")
+            return
+        }
+        val summary = gitValue("log", "-1", "--format=%h %cs %s", profileCommit).orEmpty()
+        env.stdout.println("Baseline Profile last changed in $summary")
+        val previous = gitValue("describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^")
+            ?.takeIf { it != "v${version.text}" }
+            ?: return
+        val stale = git("merge-base", "--is-ancestor", profileCommit, previous).exitCode == 0
+        if (stale) {
+            env.stdout.println(
+                "warning: the Baseline Profile is not newer than $previous; regenerate it in the release PR " +
+                    "(docs/release.md) unless the hot paths did not change",
+            )
+        }
     }
 
     private fun checkGradleVersion(version: ReleaseVersion) {
@@ -95,6 +143,7 @@ internal class Preflight(private val env: ReleaseEnvironment) {
     internal companion object {
         const val PinFile = "tools/release/apk-signer-sha256.txt"
         const val NotesDir = "tools/release/notes"
+        const val BaselineProfile = "app/android/src/main/generated/baselineProfiles/baseline-prof.txt"
         const val MaxNotesChars = 4000
         const val Ed25519PublicKeyBytes = 32
 

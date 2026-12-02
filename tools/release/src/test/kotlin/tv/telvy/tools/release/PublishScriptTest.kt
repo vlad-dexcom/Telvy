@@ -60,6 +60,7 @@ class PublishScriptTest {
             put("PATH", "${bin.path}:/usr/bin:/bin")
             put("RELEASE_TOOL", File(bin, "release-tool").path)
             put("UPDATE_SIGNER", File(bin, "update-signer").path)
+            listOf("GITHUB_ACTIONS", "GITHUB_REPOSITORY", "TELVY_RELEASE_REPO").forEach(::remove)
             putAll(env)
         }
         val process = builder.start()
@@ -138,5 +139,59 @@ class PublishScriptTest {
         val badVersion = publish("0.1")
         assertEquals(1, badVersion.first)
         assertContains(badVersion.second, "version must be MAJOR.MINOR.PATCH")
+    }
+
+    @Test
+    fun releaseCiAc6DryRunHonoursTheRehearsalRepository() {
+        val rehearsal = "vlad-dexcom/telvy-release-rehearsal"
+        val env = mapOf(
+            "TELVY_RELEASE_REPO" to rehearsal,
+            "GITHUB_ACTIONS" to "true",
+            "GITHUB_REPOSITORY" to rehearsal,
+        )
+        val (code, output) = publish("--dry-run", "0.1.0", env = env)
+        assertEquals(0, code, output)
+        val planned = output.lines().filter { it.startsWith("+ ") }
+        assertEquals(expectedChanges.size + 1, planned.size, output)
+        assertTrue(planned.dropLast(1).all { "--repo $rehearsal " in it }, output)
+        assertContains(planned.last(), "verify-public --version 0.1.0 --dist dist --repo $rehearsal")
+        assertFalse("vlad-dexcom/Telvy" in planned.joinToString("\n"), output)
+        assertContains(calls(), "gh release view v0.1.0 --repo $rehearsal --json isDraft --jq .isDraft")
+    }
+
+    @Test
+    fun releaseCiNit1RehearsalOverrideIsRefusedInTheRealRepository() {
+        val inReal = publish(
+            "--dry-run",
+            "0.1.0",
+            env = mapOf("TELVY_RELEASE_REPO" to "attacker/fork", "GITHUB_REPOSITORY" to "vlad-dexcom/Telvy"),
+        )
+        assertEquals(1, inReal.first, inReal.second)
+        assertContains(inReal.second, "refused in vlad-dexcom/Telvy")
+        val foreign = publish(
+            "--dry-run",
+            "0.1.0",
+            env = mapOf(
+                "TELVY_RELEASE_REPO" to "attacker/fork",
+                "GITHUB_ACTIONS" to "true",
+                "GITHUB_REPOSITORY" to "vlad-dexcom/telvy-release-rehearsal",
+            ),
+        )
+        assertEquals(1, foreign.first, foreign.second)
+        assertContains(foreign.second, "not the repository this workflow runs in")
+        val malformed = publish("--dry-run", "0.1.0", env = mapOf("TELVY_RELEASE_REPO" to "a/b; rm -rf /"))
+        assertEquals(1, malformed.first)
+        assertTrue(calls().none { it.startsWith("gh ") })
+        // The default in the real repository's workflow is accepted.
+        val real = publish(
+            "--dry-run",
+            "0.1.0",
+            env = mapOf(
+                "TELVY_RELEASE_REPO" to "vlad-dexcom/Telvy",
+                "GITHUB_ACTIONS" to "true",
+                "GITHUB_REPOSITORY" to "vlad-dexcom/Telvy",
+            ),
+        )
+        assertEquals(0, real.first, real.second)
     }
 }

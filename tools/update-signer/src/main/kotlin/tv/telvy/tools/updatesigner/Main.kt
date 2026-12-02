@@ -10,10 +10,11 @@ internal const val Usage: String = """usage:
                          --artifact <platform>:<kind>:<arch>:<path> ...
                          [--apk-package <name> --apk-version-code <n> --apk-cert-sha256 <hex> ...]
                          [--released-at <ISO-8601 UTC>] --out telvy-update.json
-  update-signer sign     --key <key-file> --manifest telvy-update.json
+  update-signer sign     --key <key-file> --manifest telvy-update.json [--passphrase-stdin]
   update-signer verify   --public-key <base64>|--embedded --manifest <file> --sig <file> [--artifacts <dir>]
 
-Passphrases are read from the terminal only. See docs/updates.md."""
+Passphrases are read from the terminal only; sign --passphrase-stdin (CI) reads a piped,
+non-terminal stdin. See docs/updates.md."""
 
 public fun main(args: Array<String>) {
     val environment = SignerEnvironment(

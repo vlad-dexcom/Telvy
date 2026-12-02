@@ -37,7 +37,8 @@ Requirements: JDK 21 and the Android SDK (`ANDROID_HOME` or `local.properties` w
 
 ## Pull requests: local checks are mandatory
 
-There is no CI. Before publishing or updating a pull request, run:
+There is no CI for pull requests; releases are built by [`release.yml`](.github/workflows/release.yml), started by
+hand on a release tag ([`docs/release.md`](docs/release.md)). Before publishing or updating a pull request, run:
 
 ```bash
 ./gradlew prePr
@@ -51,6 +52,22 @@ plus the Android security checks: `check<Variant>ManifestSecurity` (merged manif
 `checkFoss{Debug,Release}NoGoogleServices`, `checkFullDependencies` (Crashlytics only) and
 `checkNoFirebaseConfigCommitted`, and the `build-logic` tests. No release key is needed: without one the release
 APKs are unsigned.
+
+### Workflow checks (`checkWorkflows`)
+
+`prePr` also runs `./gradlew checkWorkflows` on `.github/workflows/`: the structural rules of
+[release-ci §3.9](docs/specs/release-ci.md) (only `workflow_dispatch`, `permissions: {}`, SHA-pinned GitHub-owned
+actions, no caches, no expressions in `run:`, secrets only in the `sign` job…), then
+[`actionlint`](https://github.com/rhysd/actionlint) (syntax and semantics, plus `shellcheck` on `run:` scripts when
+it is installed) and [`zizmor --offline`](https://github.com/zizmorcore/zizmor) (security audit: template injection,
+credential persistence, excessive permissions, cache poisoning, unpinned actions). Both linters are mandatory: the
+task fails with an install hint when one is missing from `PATH`. Checked with actionlint 1.7.12, zizmor 1.33.1 and
+shellcheck 0.11:
+
+```bash
+brew install actionlint zizmor shellcheck
+# without Homebrew: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 && pipx install zizmor==1.33.1
+```
 
 ## Testing performance on a TV (`benchmarkRelease`)
 

@@ -10,6 +10,8 @@ internal class ToolHarness(
     private val dir: Path,
     private val keys: List<String> = listOf(TestKeys.EmbeddedKey),
     private val baseUrl: String = PublicReleaseBaseUrl,
+    /** No retries unless a test asks for them. */
+    private val retryWindow: java.time.Duration = java.time.Duration.ZERO,
 ) {
     private val stdoutBytes = ByteArrayOutputStream()
     private val stderrBytes = ByteArrayOutputStream()
@@ -25,10 +27,13 @@ internal class ToolHarness(
             workingDir = dir,
             embeddedPublicKeys = keys,
             releaseBaseUrl = baseUrl,
+            publicRetry = RetryPolicy(retryWindow, java.time.Duration.ofMillis(RetryIntervalMillis)),
         )
         return run(args.toList(), env)
     }
 }
+
+private const val RetryIntervalMillis = 50L
 
 internal object TestKeys {
     /** Any well-formed key; tests that verify signatures use their own [TestEd25519] key. */

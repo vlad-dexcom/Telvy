@@ -27,7 +27,9 @@ internal class SignerHarness(val dir: Path, private val embeddedKeys: List<Strin
     val stdout: String get() = stdoutBytes.toString(Charsets.UTF_8)
     val stderr: String get() = stderrBytes.toString(Charsets.UTF_8)
 
-    fun run(console: PassphraseConsole, vararg args: String): Int = run(
+    fun run(console: PassphraseConsole, vararg args: String): Int = run(console, FakeConsole(), *args)
+
+    fun run(console: PassphraseConsole, stdin: PassphraseConsole, vararg args: String): Int = run(
         args.toList(),
         SignerEnvironment(
             console = console,
@@ -36,6 +38,7 @@ internal class SignerHarness(val dir: Path, private val embeddedKeys: List<Strin
             workingDir = dir,
             clock = clock,
             embeddedPublicKeys = embeddedKeys,
+            stdinPassphrase = stdin,
         ),
     )
 

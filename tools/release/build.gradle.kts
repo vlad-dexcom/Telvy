@@ -29,9 +29,9 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
 }
 
-// AC-13: the publish.sh dry-run test runs the shell scripts of this directory.
+// packaging AC-13, release-ci AC-6/AC-9(b): script tests run the shell scripts of this directory.
 tasks.withType<Test>().configureEach {
     systemProperty("telvy.release.scriptsDir", layout.projectDirectory.asFile.absolutePath)
     systemProperty("telvy.release.repositoryRoot", rootDir.absolutePath)
-    inputs.files(fileTree(layout.projectDirectory) { include("*.sh", "apk-signer-sha256.txt", "notes/**") })
+    inputs.files(fileTree(layout.projectDirectory) { include("*.sh", "ci/**", "apk-signer-sha256.txt", "notes/**") })
 }

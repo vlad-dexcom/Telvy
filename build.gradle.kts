@@ -9,7 +9,13 @@ val checkNoPrivateKeys = tasks.register<PrivateKeyScanTask>("checkNoPrivateKeys"
     repositoryDir.set(layout.projectDirectory)
 }
 
-// Mandatory local gate before publishing a PR (there is no CI). Every dependency resolved here is
+// release-ci AC-1/AC-2: structural rules, actionlint and zizmor on .github/workflows (there is no PR CI).
+val checkWorkflows = tasks.register<CheckWorkflowsTask>("checkWorkflows") {
+    repositoryDir.set(layout.projectDirectory)
+    searchPath.set(providers.environmentVariable("PATH").orElse(""))
+}
+
+// Mandatory local gate before publishing a PR (there is no CI for pull requests). Every dependency resolved here is
 // checked against gradle/verification-metadata.xml, so this also enforces dependency verification.
 tasks.register("prePr") {
     group = "verification"
@@ -46,5 +52,6 @@ tasks.register("prePr") {
         ":app:android:checkNoFirebaseConfigCommitted",
     )
     dependsOn(checkNoPrivateKeys)
+    dependsOn(checkWorkflows)
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
 }

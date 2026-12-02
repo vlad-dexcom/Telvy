@@ -15,23 +15,25 @@ internal fun usageError(message: String): Nothing = throw UsageException(message
 
 internal fun fail(message: String): Nothing = throw CheckException(message)
 
-/** `--name value` options; every option is single-valued and no positional arguments are accepted. */
+/** `--name value` options and `--flag` switches; every option is single-valued, no positional arguments. */
 internal class Options private constructor(private val values: Map<String, String>) {
     fun optional(name: String): String? = values[name]
+
+    fun flag(name: String): Boolean = name in values
 
     fun required(name: String): String = optional(name) ?: usageError("missing --$name")
 
     companion object {
-        fun parse(args: List<String>, names: Set<String>): Options {
+        fun parse(args: List<String>, names: Set<String>, flags: Set<String> = emptySet()): Options {
             val values = mutableMapOf<String, String>()
             var index = 0
             while (index < args.size) {
                 val arg = args[index++]
                 if (!arg.startsWith("--")) usageError("unexpected positional argument")
                 val name = arg.removePrefix("--")
-                if (name !in names) usageError("unknown option for this command")
+                if (name !in names && name !in flags) usageError("unknown option for this command")
                 if (name in values) usageError("--$name given twice")
-                values[name] = args.getOrNull(index++) ?: usageError("--$name needs a value")
+                values[name] = if (name in flags) "" else args.getOrNull(index++) ?: usageError("--$name needs a value")
             }
             return Options(values)
         }
@@ -106,4 +108,34 @@ internal fun exec(
         fail("${command.first()} timed out")
     }
     return ProcessResult(process.exitValue(), output)
+}
+
+/** Retries a check that fails with [CheckException]/[java.io.IOException] until [window] has passed. */
+internal data class RetryPolicy(val window: java.time.Duration, val interval: java.time.Duration) {
+    fun <T> run(log: java.io.PrintStream, check: () -> T): T {
+        val deadline = System.nanoTime() + window.toNanos()
+        while (true) {
+            val failure = try {
+                return check()
+            } catch (e: CheckException) {
+                e
+            } catch (e: java.io.IOException) {
+                e
+            }
+            if (System.nanoTime() + interval.toNanos() > deadline) throw failure
+            log.println("not yet: ${failure.message}; retrying in ${interval.toMillis()} ms")
+            Thread.sleep(interval.toMillis())
+        }
+    }
+
+    companion object {
+        private const val PublicWindowMinutes = 2L
+        private const val PublicIntervalSeconds = 10L
+
+        /** release-ci §3.2: `releases/latest` can point at the previous release for a while after publishing. */
+        val PublicRelease = RetryPolicy(
+            java.time.Duration.ofMinutes(PublicWindowMinutes),
+            java.time.Duration.ofSeconds(PublicIntervalSeconds),
+        )
+    }
 }

@@ -18,7 +18,8 @@ import kotlin.io.encoding.Base64
  * packaging AC-12/AC-14: downloads the published release exactly as an app or a user would — anonymously (no
  * `Authorization` header; `GH_TOKEN`/`GITHUB_TOKEN` are never read) — and checks it against `dist/`: manifest and
  * signature bytes from both `releases/latest/download/` and `releases/download/v<x.y.z>/`, `SHA256SUMS`, every listed
- * artifact's hash, and the manifest signature with the app's embedded keys.
+ * artifact's hash, and the manifest signature with the app's embedded keys. The manifest/signature comparison is
+ * retried for up to 2 minutes (release-ci §3.2).
  */
 internal class VerifyPublic(private val env: ReleaseEnvironment) {
     private val client = HttpClient.newBuilder()
@@ -27,18 +28,16 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
         .build()
 
     fun run(args: List<String>) {
-        val options = Options.parse(args, setOf("version", "dist"))
+        val options = Options.parse(args, setOf("version", "dist", "repo"))
         val version = ReleaseVersion.parse(options.required("version"))
         val dist = env.workingDir.resolve(options.required("dist"))
-        val base = baseUri()
+        val base = options.optional("repo")?.let(::repositoryUrl) ?: baseUri()
         val latest = "$base/releases/latest/download/"
         val tagged = "$base/releases/download/v${version.text}/"
         listOf(ManifestName, SignatureName).forEach { name ->
             val local = readLocal(dist, name)
             listOf(latest, tagged).forEach { prefix ->
-                if (!download(prefix + name, local.size.toLong()).contentEquals(local)) {
-                    fail("published $name at ${prefix + name} differs from dist/$name")
-                }
+                env.publicRetry.run(env.stdout) { checkPublished(prefix + name, name, local) }
                 env.stdout.println("OK: ${prefix + name}")
             }
         }
@@ -54,6 +53,18 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
             env.stdout.println("OK: ${tagged + name}")
         }
         env.stdout.println("verify-public OK: v${version.text}, ${sums.size} artifact(s), manifest signature valid")
+    }
+
+    private fun checkPublished(url: String, name: String, local: ByteArray) {
+        if (!download(url, local.size.toLong()).contentEquals(local)) {
+            fail("published $name at $url differs from dist/$name")
+        }
+    }
+
+    /** release-ci §3.5: `--repo <owner>/<name>` (rehearsal repository, from `TELVY_RELEASE_REPO` in publish.sh). */
+    private fun repositoryUrl(repo: String): String {
+        if (!RepositoryName.matches(repo)) usageError("--repo must be <owner>/<name>")
+        return "https://github.com/$repo"
     }
 
     private fun baseUri(): String {
@@ -122,6 +133,7 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
     }
 
     internal companion object {
+        val RepositoryName = Regex("""[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}""")
         const val ManifestName = "telvy-update.json"
         const val SignatureName = "telvy-update.json.sig"
         private const val HttpOk = 200

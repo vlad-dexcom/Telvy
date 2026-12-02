@@ -6,12 +6,12 @@ import java.nio.file.Path
 import kotlin.system.exitProcess
 
 internal const val Usage: String = """usage:
-  release-tool preflight     --version <x.y.z>
+  release-tool preflight     --version <x.y.z> [--ci]
   release-tool check-apk     --apk <file> --version <x.y.z> --expected-cert-file <file>
   release-tool check-dmg     --dmg <file> --version <x.y.z>
   release-tool checksums     --dir <dir> --out <dir>/SHA256SUMS
   release-tool checksums     --dir <dir> --verify <dir>/SHA256SUMS
-  release-tool verify-public --version <x.y.z> --dist <dir>
+  release-tool verify-public --version <x.y.z> --dist <dir> [--repo <owner>/<name>]
 
 Never reads a private key or a password. See docs/release.md."""
 
@@ -25,6 +25,8 @@ internal class ReleaseEnvironment(
     val embeddedPublicKeys: List<String> = UpdateTrust.PUBLIC_KEYS,
     /** Where release assets are downloaded from (tests: a local fake server). */
     val releaseBaseUrl: String = PublicReleaseBaseUrl,
+    /** release-ci §3.2: how long `verify-public` keeps retrying the manifest/signature (the latest redirect lags). */
+    val publicRetry: RetryPolicy = RetryPolicy.PublicRelease,
 )
 
 internal const val PublicReleaseBaseUrl: String = "https://github.com/vlad-dexcom/Telvy"

@@ -186,3 +186,138 @@ Google TV: Настройки › Конфиденциальность › Бе�
 4. Дальше приложение запускается как обычно. Обновления, скачанные самим Telvy, этого шага не требуют.
 
 Перед этим можно проверить файл: `shasum -a 256 ~/Downloads/Telvy-0.1.0-arm64.dmg` и сравнить с `SHA256SUMS`.
+
+## 9. Ключи в GitHub Actions (релизный CI)
+
+Нормативная часть: [spec release-ci](specs/release-ci.md) §4–§5 и приложение A. С этого момента релизы собирает и
+подписывает workflow `release.yml` (см. [release.md](release.md)). Поэтому оба ключа становятся секретами
+защищённого окружения `release`: существующий ключ обновлений `telvy-update.key` (решение 1, вариант A) и keystore
+APK.
+
+**Остаточный риск (вы его приняли).** Главная защита обновлений теперь — аккаунт `vlad-dexcom`. Кто получит
+контроль над ним (или над токеном, которым можно запустить и одобрить `release.yml`), сможет подписать и
+опубликовать обновление, которое примут все установленные приложения, и на Android (keystore лежит в том же
+окружении), и на macOS. Офлайн-ключа для восстановления не остаётся. После компрометации приложения защищены только
+тогда, когда установят релиз, подписанный старым ключом и встраивающий новый (§4.5 спеки). Пароль ключа обновлений
+больше не хранится «только на бумаге»: он теперь есть и в секрете GitHub.
+
+Всё делается на вашем Mac. Значения ключей и паролей никогда не печатаются в терминал и не попадают в историю
+оболочки: файлы передаются через `base64 … |`, пароли — через `security … |` или скрытый ввод `gh`. Агенту ничего из
+этого не передавайте. Команды `gh api` ниже проверены на одноразовом репозитории репетиции.
+
+**0. Подготовка.** Выполните `gh auth login` (ваш аккаунт `vlad-dexcom`). Включите на аккаунте 2FA с passkey или
+аппаратным ключом (не SMS). Удалите лишние Personal Access Tokens со scope `repo`/`workflow` (Settings → Developer
+settings) и проверьте авторизованные приложения (Settings → Applications).
+
+```sh
+REPO=vlad-dexcom/Telvy
+ME_ID="$(gh api users/vlad-dexcom --jq .id)"
+```
+
+**1. Окружение `release`.** Нужно:
+- обязательный ревьюер — `vlad-dexcom`;
+- "Prevent self-review" **выключен** (вы и запускаете, и одобряете);
+- "Allow administrators to bypass" **выключен**;
+- деплой только с тегов `v*`.
+
+```sh
+printf '%s' '{"wait_timer": 0, "prevent_self_review": false, "can_admins_bypass": false,
+  "reviewers": [{"type": "User", "id": ME_ID}],
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' \
+  | sed "s/ME_ID/$ME_ID/" | gh api -X PUT "repos/$REPO/environments/release" --input -
+gh api -X POST "repos/$REPO/environments/release/deployment-branch-policies" -f name='v*' -f type=tag
+```
+
+То же в UI: Settings → Environments → New environment → `release`. Дальше:
+- Required reviewers: `vlad-dexcom`;
+- снять флажок "Allow administrators to bypass configured protection rules";
+- Deployment branches and tags → "Selected branches and tags" → Add rule → тип **Tag**, шаблон `v*`.
+
+**2. Настройки Actions.** Нужно:
+- разрешены только actions от GitHub, с обязательным пиннингом по полному SHA;
+- токен по умолчанию только на чтение;
+- Actions не создают и не одобряют PR;
+- workflow из форков запускаются только после одобрения.
+
+```sh
+gh api -X PUT "repos/$REPO/actions/permissions" -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true
+printf '%s' '{"github_owned_allowed": true, "verified_allowed": false, "patterns_allowed": []}' \
+  | gh api -X PUT "repos/$REPO/actions/permissions/selected-actions" --input -
+gh api -X PUT "repos/$REPO/actions/permissions/workflow" -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+gh api -X PUT "repos/$REPO/actions/permissions/fork-pr-contributor-approval" -f approval_policy=all_external_contributors
+```
+
+То же в UI: Settings → Actions → General.
+- Actions permissions: "Allow vlad-dexcom, and select non-vlad-dexcom, actions and reusable workflows" → только
+  "Allow actions created by GitHub"; включить "Require actions to be pinned to a full-length commit SHA".
+- Fork pull request workflows: "Require approval for all external contributors".
+- Workflow permissions: "Read repository contents and packages permissions"; флажок "Allow GitHub Actions to create
+  and approve pull requests" выключен.
+
+**3. Защита тегов.** Создавать, менять и удалять теги `v*` может только администратор репозитория, то есть вы.
+
+```sh
+printf '%s' '{"name": "release tags v*", "target": "tag", "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+  "rules": [{"type": "creation"}, {"type": "update"}, {"type": "deletion"}],
+  "bypass_actors": [{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]}' \
+  | gh api -X POST "repos/$REPO/rulesets" --input -
+```
+
+То же в UI: Settings → Rules → Rulesets → New ruleset → New tag ruleset.
+- Target: `v*` (`refs/tags/v*`).
+- Включить Restrict creations, Restrict updates, Restrict deletions.
+- Bypass list: Repository admin.
+- Enforcement: Active.
+
+При `git push` тега git напечатает "Bypassed rule violations … Cannot create ref due to creations being restricted".
+Это нормально: правило обошёл администратор, и тег создан.
+
+**4. Keystore APK.**
+
+```sh
+base64 -i ~/Workspace/Keystores/telvy-release.p12 \
+  | gh secret set TELVY_RELEASE_KEYSTORE_B64 --env release --repo "$REPO"
+security find-generic-password -a "$USER" -s telvy-release-keystore -w | tr -d '\n' \
+  | gh secret set TELVY_RELEASE_STORE_PASSWORD --env release --repo "$REPO"
+```
+
+**5. Ключ обновлений** (существующий `telvy-update.key`):
+
+```sh
+base64 -i ~/Workspace/Keystores/telvy-update.key \
+  | gh secret set TELVY_UPDATE_KEY_B64 --env release --repo "$REPO"
+gh secret set TELVY_UPDATE_KEY_PASSPHRASE --env release --repo "$REPO"
+# gh спросит значение скрытым вводом: введите пароль ключа (с бумаги) и нажмите Enter
+```
+
+- Офлайн-копии файла ключа на флешках и бумажную запись отпечатка оставьте как есть (§4). Они нужны, чтобы
+  восстановиться, если доступ к GitHub будет потерян или секреты удалены.
+- Никому не давайте права записи в репозиторий.
+- Никогда не перезапускайте `release.yml` с отладкой ("Re-run jobs" → "Enable debug logging"): логи публичного
+  репозитория видны всем.
+
+**6. Проверка** (печатаются только имена и настройки):
+
+```sh
+gh secret list --env release --repo "$REPO"   # четыре имени
+gh secret list --repo "$REPO"                 # пусто: никаких секретов уровня репозитория
+gh api "repos/$REPO/environments/release" \
+  --jq '{can_admins_bypass, rules: [.protection_rules[] | {type, reviewers: [.reviewers[]?.reviewer.login]}]}'
+gh api "repos/$REPO/environments/release/deployment-branch-policies" --jq '.branch_policies[] | {name, type}'
+gh api "repos/$REPO/actions/permissions"
+gh api "repos/$REPO/rulesets" --jq '.[] | {name, target, enforcement}'
+```
+
+Dependabot для `github-actions` включается файлом `.github/dependabot.yml` из репозитория, отдельно настраивать его
+не нужно. Раз в неделю он предлагает PR с новыми SHA, и вы ревьюите их как обычные PR (с `prePr`).
+
+**7. Если что-то утекло или вызывает подозрение**: сразу удалите секреты (`gh secret delete <ИМЯ> --env release
+--repo "$REPO"` для всех четырёх) и напишите агенту. Дальше — по §4.5 спеки (ротация через офлайн-копию ключа).
+
+**Релиз** (после мержа релизного PR):
+1. Создайте и отправьте тег: `git tag -a v<x.y.z> -m "Telvy <x.y.z>" && git push origin v<x.y.z>`.
+2. Запустите пробный прогон: `gh workflow run release.yml --repo "$REPO" --ref v<x.y.z> -f dry_run=true`.
+3. Во вкладке Actions откройте запуск и проверьте, что тег и коммит верные, а сборки зелёные. Затем нажмите
+   "Review deployments" → Approve.
+4. После зелёного пробного прогона повторите шаги 2–3 с `-f dry_run=false`.

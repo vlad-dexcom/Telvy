@@ -20,6 +20,8 @@ dependencies {
     // crash-reporting §3.5: applied only when google-services.json exists, always resolved and verified.
     implementation(libs.google.services.gradle.plugin)
     implementation(libs.firebase.crashlytics.gradle.plugin)
+    // release-ci §3.9: checkWorkflows parses the GitHub Actions workflows.
+    implementation(libs.snakeyaml.engine)
 
     testImplementation(libs.kotlin.test.junit)
 }
