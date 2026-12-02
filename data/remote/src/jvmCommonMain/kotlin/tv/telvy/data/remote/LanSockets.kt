@@ -20,12 +20,12 @@ public fun interface LanSocketObserver {
     public fun created(kind: LanSocketKind, localAddress: SocketAddress)
 }
 
-public enum class LanSocketKind { HttpListener, SsdpReceive, SsdpReply, TestSender }
+public enum class LanSocketKind { HttpListener, SsdpReceive, SsdpReply, TestSender, SsdpSearch, DialClient }
 
 /**
  * The only place that may create sockets (§3.6, detekt rule AC-41), and only with an explicit, non-wildcard local
- * address: the DIAL HTTP listener on a LAN address, the SSDP receive socket on the group address, and the SSDP reply
- * sockets on a LAN address.
+ * address: the DIAL HTTP listener on a LAN address, the SSDP receive socket on the group address, the SSDP reply
+ * sockets on a LAN address, and the sender's SSDP search and DIAL client sockets on a LAN address (remote-sender §3.4).
  */
 internal class LanSockets(private val observer: LanSocketObserver?) {
     fun httpListener(address: Inet4Address): LanListener {
@@ -57,6 +57,41 @@ internal class LanSockets(private val observer: LanSocketObserver?) {
         val socket = DatagramSocket(InetSocketAddress(address, 0))
         observer?.created(LanSocketKind.SsdpReply, socket.localSocketAddress)
         return LanDatagramSocket(socket)
+    }
+
+    /**
+     * Sender: the SSDP search socket on [lan] (port 0, TTL 1, multicast out on [lan]'s interface, multicast loopback
+     * off). Replies arrive as unicast on the same socket (remote-sender §3.4). Loopback test addresses keep loopback on
+     * (the TV under test is on the same host).
+     */
+    fun ssdpSearch(lan: LanAddress): LanDatagramSocket {
+        requireSpecific(lan.address)
+        val channel = DatagramChannel.open(StandardProtocolFamily.INET)
+        try {
+            channel.bind(InetSocketAddress(lan.address, 0))
+            channel.setOption(StandardSocketOptions.IP_MULTICAST_TTL, 1)
+            channel.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, lan.address.isLoopbackAddress)
+            lan.nif?.let { channel.setOption(StandardSocketOptions.IP_MULTICAST_IF, it) }
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            channel.close()
+            throw e
+        }
+        observer?.created(LanSocketKind.SsdpSearch, channel.localAddress)
+        return LanDatagramSocket(channel.socket(), multicastTtl = 1)
+    }
+
+    /** Sender: one DIAL HTTP request, bound to [address] before it connects (remote-sender §3.4). */
+    fun dialClient(address: Inet4Address): LanClientSocket {
+        requireSpecific(address)
+        val socket = Socket()
+        try {
+            socket.bind(InetSocketAddress(address, 0))
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            socket.close()
+            throw e
+        }
+        observer?.created(LanSocketKind.DialClient, socket.localSocketAddress)
+        return LanClientSocket(socket)
     }
 
     /**
@@ -100,8 +135,32 @@ internal class LanListener(private val socket: ServerSocket) : Closeable {
     }
 }
 
+/** A bound, outbound-only TCP client socket (the socket type stays in this file, AC-41 / AC-S9). */
+internal class LanClientSocket(private val socket: Socket) : Closeable {
+    val localAddress: SocketAddress get() = socket.localSocketAddress
+
+    fun connect(peer: InetSocketAddress, timeoutMillis: Int) {
+        socket.connect(peer, timeoutMillis)
+    }
+
+    fun setTimeout(millis: Int) {
+        socket.soTimeout = millis
+    }
+
+    val input: java.io.InputStream get() = socket.getInputStream()
+    val output: java.io.OutputStream get() = socket.getOutputStream()
+
+    override fun close() {
+        socket.close()
+    }
+}
+
 /** A bound UDP socket (SSDP receive, reply or test sender). */
-public class LanDatagramSocket internal constructor(private val socket: DatagramSocket) : Closeable {
+public class LanDatagramSocket internal constructor(
+    private val socket: DatagramSocket,
+    /** The multicast TTL this socket was configured with (search sockets: 1), for tests. */
+    internal val multicastTtl: Int? = null,
+) : Closeable {
     public val isClosed: Boolean get() = socket.isClosed
     public val localAddress: SocketAddress get() = socket.localSocketAddress
 
@@ -130,3 +189,40 @@ public fun openLoopbackTestSender(observer: LanSocketObserver? = null): LanDatag
 }
 
 private const val LoopbackFirst: Byte = 127
+
+/** Tests only (remote-sender §3.10): a TCP listener on 127.0.0.1 for a fake DIAL TV. */
+@LoopbackForTestsOnly
+public fun openLoopbackTestListener(): LanTestListener =
+    LanTestListener(ServerSocket(0, 8, InetAddress.getByAddress(byteArrayOf(LoopbackFirst, 0, 0, 1))))
+
+/** Tests only (remote-sender §3.10): the SSDP group socket on the loopback interface for a fake DIAL TV. */
+@LoopbackForTestsOnly
+public fun openLoopbackSsdpReceiver(observer: LanSocketObserver? = null): LanDatagramSocket {
+    val loopback = InetAddress.getByAddress(byteArrayOf(LoopbackFirst, 0, 0, 1))
+    return LanSockets(observer).ssdpReceiver(listOf(NetworkInterface.getByInetAddress(loopback)))
+}
+
+/** A loopback test listener; [accept] hands out [LanTestConnection]s. */
+public class LanTestListener internal constructor(private val socket: ServerSocket) : Closeable {
+    public val localPort: Int get() = socket.localPort
+
+    public fun accept(): LanTestConnection = LanTestConnection(socket.accept())
+
+    override fun close() {
+        socket.close()
+    }
+}
+
+/** One accepted test connection. */
+public class LanTestConnection internal constructor(private val socket: Socket) : Closeable {
+    public val input: java.io.InputStream get() = socket.getInputStream()
+    public val output: java.io.OutputStream get() = socket.getOutputStream()
+
+    public fun setTimeout(millis: Int) {
+        socket.soTimeout = millis
+    }
+
+    override fun close() {
+        socket.close()
+    }
+}

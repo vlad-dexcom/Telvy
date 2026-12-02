@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -122,7 +121,7 @@ public class DefaultRemoteSender(
         scope.cancel()
     }
 
-    override fun discover(): Flow<DiscoveryState> = discovery.discover().flowOn(lane)
+    override fun discover(): Flow<DiscoveryState> = discovery.discover()
 
     override suspend fun connectWithCode(code: String, remember: Boolean): SenderResult = guarded {
         val digits = code.filterNot { it == ' ' }
