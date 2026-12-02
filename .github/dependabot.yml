@@ -17,3 +17,8 @@ updates:
       androidx:
         patterns:
           - "androidx.*"
+  # release-ci §4.2: SHA pins of the GitHub-owned actions in .github/workflows (with their version comments).
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
