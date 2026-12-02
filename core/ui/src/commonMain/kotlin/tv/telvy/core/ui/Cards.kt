@@ -95,6 +95,7 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     val channelName = video.channel.name
     TelvyCard(
         onClick = onClick,
+        opaqueTopAspectRatio = ThumbnailAspect,
         modifier = modifier.semantics {
             contentDescription = describe(
                 byTemplate.withArgs(title, channelName),
@@ -159,6 +160,7 @@ public fun PlaylistCard(playlist: Playlist, onClick: () -> Unit, modifier: Modif
     val template = stringResource(Res.string.playlist_card_description)
     TelvyCard(
         onClick = onClick,
+        opaqueTopAspectRatio = ThumbnailAspect,
         modifier = modifier.semantics {
             contentDescription = template.withArgs(playlist.title, count).trimEnd(' ', ',')
         },

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Measurable
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
+import kotlin.math.floor
 
 /** Tonal elevation levels (designsystem-v2 §3.5). */
 public enum class ElevationLevel { Level0, Level1, Level2, Level3 }
@@ -31,17 +33,21 @@ public enum class ElevationLevel { Level0, Level1, Level2, Level3 }
 /**
  * Tonal elevation: fill + optional `outline` hairline + neutral shadow (Phone / Desktop only; depth on TV comes
  * from tone). Reads the colours, strokes and device type of the nearest `TelvyTheme` / `TelvyRoot`.
+ * [opaqueTopAspectRatio] (width / height): the content always covers a full-width top area of that aspect ratio
+ * with opaque pixels (a card's thumbnail or its placeholder), so the fill skips it (tv-performance §3.4: one fill
+ * less under every thumbnail).
  */
-public fun Modifier.telvyElevation(level: ElevationLevel, shape: Shape): Modifier =
-    this then TelvyElevationElement(level, shape)
+public fun Modifier.telvyElevation(level: ElevationLevel, shape: Shape, opaqueTopAspectRatio: Float? = null): Modifier =
+    this then TelvyElevationElement(level, shape, opaqueTopAspectRatio)
 
-private data class TelvyElevationElement(val level: ElevationLevel, val shape: Shape) :
+private data class TelvyElevationElement(val level: ElevationLevel, val shape: Shape, val opaqueTop: Float?) :
     ModifierNodeElement<TelvyElevationNode>() {
-    override fun create() = TelvyElevationNode(level, shape)
+    override fun create() = TelvyElevationNode(level, shape, opaqueTop)
 
     override fun update(node: TelvyElevationNode) {
         node.level = level
         node.shape = shape
+        node.opaqueTop = opaqueTop
         node.invalidateMeasurement()
         node.invalidateDraw()
     }
@@ -50,10 +56,11 @@ private data class TelvyElevationElement(val level: ElevationLevel, val shape: S
         name = "telvyElevation"
         properties["level"] = level
         properties["shape"] = shape
+        properties["opaqueTopAspectRatio"] = opaqueTop
     }
 }
 
-private class TelvyElevationNode(var level: ElevationLevel, var shape: Shape) :
+private class TelvyElevationNode(var level: ElevationLevel, var shape: Shape, var opaqueTop: Float?) :
     Modifier.Node(), LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
@@ -75,7 +82,13 @@ private class TelvyElevationNode(var level: ElevationLevel, var shape: Shape) :
 
     override fun ContentDrawScope.draw() {
         val colors = currentValueOf(LocalTelvyColors)
-        drawOutline(shape.createOutline(size, layoutDirection, this), level.fill(colors))
+        val fill = shape.createOutline(size, layoutDirection, this)
+        val covered = opaqueTop?.let { (floor(size.width / it) - 1f).coerceIn(0f, size.height) } ?: 0f
+        if (covered > 0f) {
+            clipRect(top = covered) { drawOutline(fill, level.fill(colors)) }
+        } else {
+            drawOutline(fill, level.fill(colors))
+        }
         if (level.hasBorder) {
             val hairline = currentValueOf(LocalTelvyStrokes).hairline.toPx()
             val inset = Size(size.width - hairline, size.height - hairline)
