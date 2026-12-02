@@ -72,8 +72,8 @@ public class UpdateViewModel(private val service: UpdateService) : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                Log.w(Tag) { "Update action failed: ${e::class.simpleName}" }
                 if (error != null) failure.value = Failure(service.state.value, error)
+                Log.w(Tag) { "Update action failed: ${e::class.simpleName}" }
             }
         }
     }

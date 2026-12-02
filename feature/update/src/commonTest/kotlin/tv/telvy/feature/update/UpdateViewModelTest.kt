@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import tv.telvy.core.common.Log
+import tv.telvy.core.common.LogSink
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.update_error_unverified
 import tv.telvy.data.updater.OsSignatureStatus
@@ -23,15 +25,19 @@ import kotlin.test.assertNotEquals
 
 class UpdateViewModelTest {
     private val service = FakeUpdateService()
+    private val defaultLogSink = Log.sink
 
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        // android.util.Log is not available in host tests.
+        Log.sink = LogSink { _, _, _, _ -> }
     }
 
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
+        Log.sink = defaultLogSink
     }
 
     /** AC-31: the ViewModel mirrors every service state of a full happy path and forwards each action. */
