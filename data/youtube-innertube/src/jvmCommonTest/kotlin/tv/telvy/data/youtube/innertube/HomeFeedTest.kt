@@ -162,30 +162,24 @@ class HomeFeedTest {
     }
 
     /**
-     * TV bug (no views or date on the cards): the 2026 tiles' metadata line (badge, localized views, "•", relative
-     * date) reaches the video as the server's texts, in Russian and in English.
+     * TV bug (no views or date on the cards) + user decision 2026-12-02 (cards show only the date): the 2026 tiles'
+     * metadata line (badge, localized views, "•", relative date) gives the date part as the server's text, in
+     * Russian and in English; a line without "•" (views only) gives no date.
      */
     @Test
-    fun the2026TileMetadataLineIsKeptAsLocalizedText() {
-        val expected = mapOf(
-            "ru" to listOf(
-                listOf("1,2 тыс. просмотров", "3 дня назад"),
-                listOf("5 млн просмотров", "1 год назад"),
-                listOf("870 просмотров"),
-            ),
-            "en" to listOf(listOf("1.2K views", "3 days ago"), listOf("5M views", "1 year ago"), listOf("870 views")),
-        )
-        expected.forEach { (lang, lines) ->
-            envTest { metadataLines(lang, lines) }
-        }
+    fun the2026TileDateIsKeptAsLocalizedText() {
+        mapOf(
+            "ru" to listOf("3 дня назад", "1 год назад", null),
+            "en" to listOf("3 days ago", "1 year ago", null),
+        ).forEach { (lang, dates) -> envTest { publishedTexts(lang, dates) } }
     }
 
-    private suspend fun InnerTubeEnv.metadataLines(lang: String, lines: List<List<String>>) {
+    private suspend fun InnerTubeEnv.publishedTexts(lang: String, dates: List<String?>) {
         signIn("a")
         load("home-2026-$lang")
         val videos = youtube().homeFeed().success().sections.single().items
             .map { assertIs<ContentItem.VideoItem>(it.item).video }
-        assertEquals(lines, videos.map { it.metadata }, lang)
+        assertEquals(dates, videos.map { it.publishedText }, lang)
         videos.forEach { assertEquals(ChannelRef(null, "Synthetic Channel Five"), it.channel) }
     }
 

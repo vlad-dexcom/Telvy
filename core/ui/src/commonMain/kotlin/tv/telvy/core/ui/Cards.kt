@@ -45,7 +45,6 @@ import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.Video
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.channel_card_description
-import tv.telvy.core.resources.format_separated
 import tv.telvy.core.resources.library_watched_percent
 import tv.telvy.core.resources.playlist_card_description
 import tv.telvy.core.resources.video_card_description
@@ -70,8 +69,9 @@ public enum class CardKind { Video, Playlist, Channel }
 
 /**
  * TelvyCard (cards-and-rows-restyle §3.2): 16:9 thumbnail with a [LiveBadge] or [DurationBadge] at the bottom end, a
- * title that always reserves 2 lines, the channel name (`onSurfaceVariant`) and the "views · date" line
- * (`onSurfaceMuted`), so the card height depends only on its width and the device typography.
+ * title that always reserves 2 lines, the channel name (`onSurfaceVariant`) and the date line (`onSurfaceMuted`;
+ * [Video.publishedText] as is, else the relative [Video.publishedAt]; no views), so the card height depends only on
+ * its width and the device typography.
  * [progress] (library §3.5) draws a 3dp `primary` watched-progress bar over an `outlineStrong` track along the bottom
  * of the thumbnail, clamped to 0..1; it is not drawn when null or 0, and lifts the badge when drawn.
  */
@@ -87,11 +87,8 @@ public fun VideoCard(video: Video, onClick: () -> Unit, modifier: Modifier = Mod
     val title = branding?.title ?: video.title
     val brandedThumbnail = branding?.thumbnail
     val badge = if (video.isLive) stringResource(Res.string.video_live_badge) else TelvyFormat.duration(video.duration)
-    val meta = if (video.metadata.isNotEmpty()) {
-        video.metadata.reduce { line, part -> separated(line, part) }
-    } else {
-        separated(viewCountText(video.viewCount), relativeTimeText(video.publishedAt, now))
-    }
+    // Only the date (user decision 2026-12-02, cards-and-rows-restyle §3.2): the views are on the video screen.
+    val meta = video.publishedText ?: relativeTimeText(video.publishedAt, now)
     // Only the templates are resolved in composition; the description is built when semantics are read (AC-30).
     val byTemplate = stringResource(Res.string.video_card_description)
     val watchedTemplate = stringResource(Res.string.library_watched_percent)
@@ -302,11 +299,4 @@ private fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 /** Test tags of [VideoCard] parts. */
 internal object VideoCardTags {
     const val PROGRESS: String = "video_card_progress"
-}
-
-@Composable
-private fun separated(first: String, second: String): String = when {
-    first.isEmpty() -> second
-    second.isEmpty() -> first
-    else -> stringResource(Res.string.format_separated, first, second)
 }

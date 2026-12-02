@@ -6,8 +6,8 @@ import kotlin.time.Instant
 public data class Thumbnail(val url: String, val width: Int, val height: Int)
 
 /**
- * [metadata] is the metadata line as the source already localized it (the TV tiles: "1,2 тыс. просмотров",
- * "3 дня назад"), shown as is instead of [viewCount] / [publishedAt] when not empty.
+ * [publishedText] is the publish date as the source already localized it, relative (the TV tiles: "3 дня назад"),
+ * shown as is instead of [publishedAt] when not null.
  */
 public data class Video(
     val id: VideoId,
@@ -18,7 +18,7 @@ public data class Video(
     val publishedAt: Instant?,
     val thumbnails: List<Thumbnail>,
     val isLive: Boolean,
-    val metadata: List<String> = emptyList(),
+    val publishedText: String? = null,
 )
 
 /**

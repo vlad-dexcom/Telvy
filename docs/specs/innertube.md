@@ -323,11 +323,11 @@ maps them to §3.2 models:
   clamped). `position` is set only when the response has seconds.
 - Thumbnails: URLs starting with `//` get `https:`; other non-https URLs are dropped (same rule as youtube-newpipe).
   Counts and durations that cannot be parsed become `null`.
-- `Video.metadata`: the tile's metadata line as the server localized it for `hl` — the texts of the
-  `tileMetadataRenderer.lines` after the channel line, without badge items (`metadataBadgeRenderer`, no text) and the
-  `•` separator items (recorded 2026 TV home: `[badge]*, views (simpleText + accessibility), "•", relative date]`).
-  The card shows it as is; a TV tile has no exact count or date to parse (only an exact English "1,234 views" fills
-  `viewCount`, `publishedAt` stays null).
+- `Video.publishedText`: the tile's relative publish date as the server localized it for `hl`. The lines after the
+  channel line read `[badge]*, views, "•", date` (recorded 2026 TV home; badges are `metadataBadgeRenderer` items
+  without text): the date is the text after the last `•` (a separate item, or inside one text). Without a `•` the
+  parts cannot be told apart, so there is no date (a lone item is the views). The card shows only the date
+  (cards-and-rows-restyle §3.2); the views are not kept (an exact English "1,234 views" still fills `viewCount`).
 - `Video.channel` is required by `core:model`, its `ChannelRef.id` is optional. A video tile without a channel ID
   (the 2026 TV home has none anywhere in the tile) keeps the first line text as the channel name with `id = null`;
   such a channel is shown but cannot be opened. A playlist owner without an ID is `null`.

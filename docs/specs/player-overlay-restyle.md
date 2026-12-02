@@ -136,7 +136,9 @@ space to the panel and window edges, so the double ring and focus scale are neve
 column uses `focusBleed(vertical = true)` with the matching `contentPadding`.
 
 **Top panel** (`OVERLAY_TOP`): title (`OverlayTitle`, branded title as today) in `headlineMedium`, max 2 lines with
-ellipsis, `onScrim`; the channel button (`CHANNEL`) below it as `TelvyButton(Secondary)` (pill in v2). On Phone, the
+ellipsis, `onScrim`; below it the view count of the video details (`VIEWS`, `labelLarge`, `onScrim`, 1 line, omitted
+when unknown; added 2026-12-02: cards show only the date, cards-and-rows-restyle §3.2); the channel button (`CHANNEL`)
+below it as `TelvyButton(Secondary)` (pill in v2). On Phone, the
 Settings `TelvyIconButton` (`SETTINGS`) sits at the top-end of this panel (§3.3.2).
 
 **Bottom panel** (`OVERLAY`), top to bottom:

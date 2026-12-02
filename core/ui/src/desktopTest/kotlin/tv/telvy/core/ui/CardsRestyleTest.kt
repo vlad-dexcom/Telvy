@@ -82,7 +82,7 @@ class CardsRestyleTest {
                 VideoCard(video, onClick = {}, progress = progress, modifier = Modifier.width(240.dp).testTag("card"))
             }
         }
-        val meta = "1.2K views · 3 days ago"
+        val meta = "3 days ago"
         fun expect(description: String) {
             waitForIdle()
             onNodeWithTag("card")
@@ -110,7 +110,7 @@ class CardsRestyleTest {
         screen(DeviceType.Tv) {
             VideoCard(restyleVideo(live = live), onClick = {}, progress = 0.4f, modifier = Modifier.testTag("card"))
         }
-        val meta = onNode(hasText(" · ", substring = true), useUnmergedTree = true)
+        val meta = onNode(hasText("назад", substring = true), useUnmergedTree = true)
             .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         onNodeWithTag(
             "card"
@@ -229,10 +229,10 @@ class CardsRestyleTest {
         assertEquals(typography.titleMedium.fontSize, title.fontSize)
         assertEquals(FontWeight.SemiBold, title.fontWeight)
         assertEquals(Colors.onSurfaceVariant, onAllText("Blender")[0].color, "channel line")
-        assertEquals(Colors.onSurfaceMuted, textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.color)
+        assertEquals(Colors.onSurfaceMuted, textNode("3 days ago").textLayout().layoutInput.style.color)
         assertEquals(
             typography.labelMedium.fontSize,
-            textNode("1.2K views · 3 days ago").textLayout().layoutInput.style.fontSize
+            textNode("3 days ago").textLayout().layoutInput.style.fontSize
         )
         assertEquals(Colors.onSurfaceMuted, textNode("12K subscribers").textLayout().layoutInput.style.color)
         assertEquals(Colors.onSurfaceMuted, textNode("Official").textLayout().layoutInput.style.color)
@@ -240,19 +240,25 @@ class CardsRestyleTest {
     }
 
     /**
-     * TV bug (no views or date on TV cards): a video with the server's localized metadata line (2026 TV tiles: no
-     * parsed count or date) shows it as is, in the metadata style, and describes it.
+     * User decision 2026-12-02 (cards-and-rows-restyle §3.2): the card's metadata line is only the date. A video with
+     * the server's localized date (2026 TV tiles) shows it as is; a video with a count and an instant shows only the
+     * relative date; neither shows the views.
      */
     @Test
-    fun serverMetadataLineIsShownAsIs() = runComposeUiTest {
+    fun cardMetadataLineIsOnlyTheDate() = runComposeUiTest {
         Locale.setDefault(Locale.forLanguageTag("ru"))
-        val video = restyleVideo(viewCount = null).copy(metadata = listOf("1,2 тыс. просмотров", "3 дня назад"))
+        val server = restyleVideo().copy(publishedText = "5 часов назад")
         screen(DeviceType.Tv) {
-            VideoCard(video, onClick = {}, modifier = Modifier.width(240.dp).testTag("card"))
+            Row {
+                VideoCard(server, onClick = {}, modifier = Modifier.width(240.dp).testTag("server"))
+                VideoCard(restyleVideo(n = 1), onClick = {}, modifier = Modifier.width(240.dp).testTag("numeric"))
+            }
         }
-        val line = "1,2 тыс. просмотров · 3 дня назад"
-        assertEquals(Colors.onSurfaceMuted, textNode(line).textLayout().layoutInput.style.color)
-        onNodeWithTag("card").assert(hasContentDescription(line, substring = true))
+        assertEquals(Colors.onSurfaceMuted, textNode("5 часов назад").textLayout().layoutInput.style.color)
+        onNodeWithTag("server").assert(hasContentDescription("Big Buck Bunny, канал Blender, 4:05, 5 часов назад"))
+        onNode(hasText("просмотр", substring = true), useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("numeric").assert(hasContentDescription("назад", substring = true))
+            .assert(hasContentDescription("просмотр", substring = true).not())
     }
 
     /**

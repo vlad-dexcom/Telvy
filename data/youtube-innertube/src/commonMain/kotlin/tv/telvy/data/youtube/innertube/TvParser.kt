@@ -288,7 +288,7 @@ internal object TvParser {
             publishedAt = null,
             thumbnails = thumbnails(header.obj("thumbnail")),
             isLive = isLive,
-            metadata = metadataLine(tile),
+            publishedText = publishedText(tile),
         )
         val resume = overlays.firstNotNullOfOrNull { it.obj("thumbnailOverlayResumePlaybackRenderer") }
         val position = watch.number("startTimeSeconds")?.takeIf { it > 0 }?.seconds
@@ -323,15 +323,24 @@ internal object TvParser {
     private fun lineTexts(tile: JsonObject): List<String> = lineItems(tile).mapNotNull { it.obj("text").text() }
 
     /**
-     * The tile's metadata line as the server localized it for `hl` (cards-and-rows-restyle §3.1 line 2): the texts of
-     * the lines after the channel line ("1,2 тыс. просмотров", "3 дня назад"), without badges (no text) and the `•`
-     * separator items. Shown as is: abbreviated and localized counts and relative dates are not parsed.
+     * The tile's publish date as the server localized it for `hl` ("3 дня назад", "3 days ago"; cards-and-rows-restyle
+     * §3.2). The lines after the channel line read `[badge]*, views, "•", date`: the date is the text after the last
+     * `•` (a separate item, or inside one text). Without a `•` the parts cannot be told apart reliably (a lone item is
+     * the views), so there is no date. Not parsed: shown as is.
      */
-    private fun metadataLine(tile: JsonObject): List<String> =
-        tile.obj("metadata").obj("tileMetadataRenderer").arr("lines").orEmpty().drop(1)
+    private fun publishedText(tile: JsonObject): String? {
+        val texts = tile.obj("metadata").obj("tileMetadataRenderer").arr("lines").orEmpty().drop(1)
             .flatMap { it.obj("lineRenderer").arr("items").orEmpty() }
             .mapNotNull { it.obj("lineItemRenderer").obj("text").text()?.trim() }
-            .filter { it.isNotEmpty() && it != SEPARATOR }
+            .filter { it.isNotEmpty() }
+        val bullet = texts.indexOfLast { it == SEPARATOR }
+        val date = if (bullet >= 0) {
+            texts.drop(bullet + 1).joinToString(" ")
+        } else {
+            texts.lastOrNull { SEPARATOR in it }?.substringAfterLast(SEPARATOR).orEmpty()
+        }
+        return date.trim().ifEmpty { null }
+    }
 
     /**
      * Channel of a video/playlist tile: a metadata run linking to a channel, else the "Go to channel" entry of the

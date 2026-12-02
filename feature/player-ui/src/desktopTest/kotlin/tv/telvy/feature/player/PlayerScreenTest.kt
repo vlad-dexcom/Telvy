@@ -2,6 +2,7 @@
 
 package tv.telvy.feature.player
 
+import Locale
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,7 +49,6 @@ import tv.telvy.data.youtube.api.PlaybackHistory
 import tv.telvy.data.youtube.testing.FakePlaybackHistory
 import tv.telvy.player.api.SubtitleCue
 import tv.telvy.player.testing.FakePlayerController
-import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -317,6 +317,22 @@ class PlayerScreenTest {
     fun thirdPartyAc27OverlayShowsTheYouTubeTitleWithoutBranding() = runComposeUiTest {
         playing(player(DeviceType.Desktop))
         onNodeWithTag(PlayerTags.TITLE).assertTextEquals(PlayerTestData.video.title)
+    }
+
+    /**
+     * User decision 2026-12-02: cards show only the date, so the views are on the video screen; on TV that is the
+     * player, whose overlay shows the details' view count under the title (en and ru).
+     */
+    @Test
+    fun overlayShowsTheViewCount() = runComposeUiTest {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ru"))
+            playing(player(DeviceType.Tv))
+            onNodeWithTag(PlayerTags.VIEWS).assertTextEquals("1,5 млрд просмотров")
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     /** AC-38: the unavailable engine shows the localized "player unavailable" error with Back and no Retry. */
