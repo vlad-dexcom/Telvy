@@ -238,7 +238,8 @@ archive itself (V6) is not newer than the installed app or its `versionCode` dif
 
 **Android (`androidMain`).**
 - Download directory `Context.noBackupFilesDir/updates/` (private, not backed up); free space ≥ size + 16 MiB, else
-  `InsufficientStorage`. On startup, files for versions ≤ installed are deleted.
+  `InsufficientStorage`. Free space comes from `StatFs.availableBytes`: `java.nio.file.Files.getFileStore` throws
+  `SecurityException` on Android (the crash of 0.1.0 on "Download and install"). On startup, files for versions ≤ installed are deleted.
 - `AndroidArchiveInspector`: `getPackageArchiveInfo(path, GET_SIGNING_CERTIFICATES)` (API 28+, the minSdk). Signer
   set = `apkContentsSigners` if `hasMultipleSigners()`, else `{ signingCertificateHistory.last() }`; each → SHA-256 of
   `Signature.toByteArray()` (DER). Installed set computed the same way from `getPackageInfo(packageName,

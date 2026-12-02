@@ -58,7 +58,7 @@ public class DefaultUpdateService internal constructor(
     private val publicKeys: List<ByteArray>,
     private val location: ManifestLocation,
     private val fileSystem: FileSystem = FileSystem.SYSTEM,
-    private val freeSpace: (Path) -> Long = { java.nio.file.Files.getFileStore(it.toNioPath()).usableSpace },
+    private val freeSpace: (Path) -> Long = ::usableSpace,
     private val language: () -> String = { Locale.getDefault().language },
     /** Creates the download directory right before a download (Desktop: POSIX rwx------). */
     private val createDownloadDir: (Path) -> Unit = { fileSystem.createDirectories(it) },
