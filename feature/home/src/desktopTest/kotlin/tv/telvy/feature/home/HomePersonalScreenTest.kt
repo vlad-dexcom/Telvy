@@ -180,7 +180,16 @@ class HomePersonalScreenTest {
     @Test
     fun tvRowsScrollUnderTheChips() = runComposeUiTest {
         youtube.homeFeedResults = youtube.homeFeedResults +
-            (HomeTopic.ForYou to feed(*(1..6).map { shelf("Shelf $it", 1..5, "s$it") }.toTypedArray()))
+            (
+                HomeTopic.ForYou to feed(
+                    shelf("Shelf 1", 1..5, "s1"),
+                    shelf("Shelf 2", 1..5, "s2"),
+                    shelf("Shelf 3", 1..5, "s3"),
+                    shelf("Shelf 4", 1..5, "s4"),
+                    shelf("Shelf 5", 1..5, "s5"),
+                    shelf("Shelf 6", 1..5, "s6"),
+                )
+                )
         home(DeviceType.Tv, 960, 540, await = HomeTags.card(video(1, "s1").id))
         val background = darkTelvyColors().background
         val root = onRoot().getBoundsInRoot()
