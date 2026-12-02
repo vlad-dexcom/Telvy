@@ -460,7 +460,8 @@ public class DefaultRemoteSender(
         val stateVersion = MutableStateFlow(0)
         private var approvalJob: Job? = null
         private var refreshed: LoungeToken? = null
-        private var offlineSince: Instant? = null
+        private var noScreenSince: Instant? = null
+        private var availabilityOffline = false
 
         val isActive: Boolean
             get() = session === this && bound && lost == null && reconnecting == null &&
@@ -557,7 +558,10 @@ public class DefaultRemoteSender(
                         stateVersion.value++
                     }
                 }
-                is SenderInbound.ScreenPresence -> screenOnline = inbound.online
+                is SenderInbound.ScreenPresence -> {
+                    screenOnline = inbound.online
+                    if (!inbound.online && noScreenSince == null) noScreenSince = clock.now()
+                }
                 is SenderInbound.Ignored -> {
                     ignoredMessages++
                     val name = inbound.name.takeIf { MessageName.matches(it) } ?: "?"
@@ -572,36 +576,46 @@ public class DefaultRemoteSender(
             if (index >= 0 && index != current.currentIndex) queue = current.copy(currentIndex = index)
         }
 
-        /** While reconnecting or the screen is offline: `get_screen_availability` every 30 s; 10 min offline → Lost. */
+        /**
+         * §3.3: `get_screen_availability` every 30 s while reconnecting or while the Lounge says the screen is gone.
+         * No screen seen for [OFFLINE_LIMIT] continuously (the Lounge's messages, `screenOnline = false`, or an
+         * `offline` availability) → Lost. After a Deny the real Lounge removes the screen from the lounge but keeps
+         * answering `online` for the rotated screen ID (PR-S1 recording), so either signal alone counts.
+         */
         private suspend fun availabilityLoop() {
             while (true) {
                 delay(AVAILABILITY_INTERVAL)
                 if (lost != null) return
-                if (reconnecting == null && screenOnline) {
-                    offlineSince = null
+                if (reconnecting != null || !screenOnline) {
+                    when (queryAvailability()) {
+                        true -> availabilityOffline = false
+                        false -> availabilityOffline = true
+                        null -> Unit
+                    }
+                } else {
+                    availabilityOffline = false
+                }
+                val noScreen = !screenOnline || availabilityOffline
+                if (!noScreen) {
+                    noScreenSince = null
                     continue
                 }
-                val online = try {
-                    api.isScreenOnline(token)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                    Log.d(TAG) { "Availability failed: ${e::class.simpleName}" }
-                    null
-                }
-                when (online) {
-                    true -> offlineSince = null
-                    false -> {
-                        val since = offlineSince ?: clock.now().also { offlineSince = it }
-                        if (clock.now() - since >= OFFLINE_LIMIT) {
-                            lose(LostReason.ScreenOffline)
-                            job?.cancel()
-                            return
-                        }
-                    }
-                    null -> Unit
+                val since = noScreenSince ?: clock.now().also { noScreenSince = it }
+                if (clock.now() - since >= OFFLINE_LIMIT) {
+                    lose(LostReason.ScreenOffline)
+                    job?.cancel()
+                    return
                 }
             }
+        }
+
+        private suspend fun queryAvailability(): Boolean? = try {
+            api.isScreenOnline(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            Log.d(TAG) { "Availability failed: ${e::class.simpleName}" }
+            null
         }
 
         private fun lose(reason: LostReason) {

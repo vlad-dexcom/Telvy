@@ -247,6 +247,39 @@ class SenderConnectionTest {
         }
     }
 
+    /**
+     * AC-S7 / AC-S17 as the real Lounge behaves after a Deny: the screen leaves the lounge (`screenOnline = false`),
+     * but `get_screen_availability` keeps answering `online` for the rotated screen ID; 10 min → Lost.
+     */
+    @Test
+    fun senderAcS7ScreenGoneWhileAvailabilityStaysOnlineIsLost() = runTest {
+        withSender {
+            screen()
+            sender.connectWithCode(CODE)
+            server.screenSend("loungeScreenDisconnected", emptyMap())
+            settle()
+            assertFalse(connected.screenOnline)
+            advance(9.minutes)
+            assertIs<SenderState.Connected>(state)
+            assertTrue(requests("pairing/get_screen_availability").isNotEmpty())
+            advance(2.minutes)
+            assertEquals(LostReason.ScreenOffline, (state as SenderState.Lost).reason)
+            assertEquals(1, requests("pairing/get_screen").size)
+        }
+    }
+
+    /** NoResponse alone (the screen still in the lounge) never ends the connection and polls nothing. */
+    @Test
+    fun senderAcS18NoResponseStaysConnectedWithoutAvailabilityPolling() = runTest {
+        withSender {
+            screen()
+            sender.connectWithCode(CODE)
+            advance(30.minutes)
+            assertEquals(ApprovalState.NoResponse, connected.approval)
+            assertTrue(requests("pairing/get_screen_availability").isEmpty())
+        }
+    }
+
     @Test
     fun senderAcS8KeepAliveCancelsPollAndReconnectsRememberedTv() = runTest {
         withSender {

@@ -67,3 +67,14 @@ tasks.register<Test>("recordSenderFixtures") {
     testLogging { showStandardStreams = true }
     outputs.upToDateWhen { false }
 }
+
+tasks.register<Test>("liveSenderCheck") {
+    group = "verification"
+    description = "Pairs the sender with a real Telvy TV by its link code (-PlinkCode=…); not part of check."
+    testClassesDirs = desktopTestCompilation.output.classesDirs
+    classpath = files(desktopTestCompilation.output.allOutputs, desktopTestCompilation.runtimeDependencyFiles)
+    systemProperty("telvy.linkCode", providers.gradleProperty("linkCode").getOrElse(""))
+    filter { includeTestsMatching("*.LiveSenderCheckTest") }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
