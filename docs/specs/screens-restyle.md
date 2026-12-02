@@ -224,7 +224,8 @@ rules (without `inputGuard`).
 `LocalModalOpen` (`:core:ui`; an ordered **modal stack** provided by `TelvyApp`): each shown
 `TelvyDialog`/`TelvySheet` registers in it while composed. Shape (S1, after review of #67):
 `public class ModalStack { val count: Int; val isOpen: Boolean; fun isTop(layer: ModalLayerToken): Boolean;
-fun handleBack(): Boolean; companion object { val Default } }` (`handleBack`: S3, see "Platform Back" below), `LocalModalOpen: ProvidableCompositionLocal<ModalStack>` (default
+fun handleBack(): Boolean; fun guardKey(event: KeyEvent): Boolean; fun focusTop(): Boolean; companion object { val Default } }`
+(`handleBack`: S3, see "Platform Back" below; `guardKey`/`focusTop`: 0.1.1, see "Focus outside the top layer"), `LocalModalOpen: ProvidableCompositionLocal<ModalStack>` (default
 `ModalStack.Default`) and `@Composable fun rememberModalLayer(alwaysOnTop: Boolean = false): ModalLayerToken`.
 **Only the top layer** requests `defaultFocus` (on appearing, on losing focus, and again when the layers above it
 close); a lower layer never reclaims, so stacked layers cannot take focus from each other (no focus livelock), and keys
@@ -235,6 +236,15 @@ there), so it stays above every dialog or sheet whenever it appeared (§3.10 lay
 `EscapeToBack`, and `SearchKeysToVoice`) are `onKeyEvent` ancestors, so the dialog's consumption already stops them;
 additionally they, and any global `onPreviewKeyEvent` handler added later, return `false` without acting while the
 stack is open (defence in depth, AC-3a).
+**Focus outside the top layer (0.1.1, the pairing-prompt focus escape).** A layer re-requests focus only when it
+*loses* it, so a layer that never got focus (its own request did not land) or whose focus went to the app root kept
+none: the app root's fallback parked focus on the root, and its D-pad safety net sent the next D-pad key into the
+NavHost content (on "Link with TV code", the Back button just below the pairing prompt), where OK clicked it. Two rules
+close this for every layer (`TelvyDialog`, `TelvySheet`, `ItemMenu`, the account picker): `TelvyApp`'s outermost key
+observer (after the Back press tracker) calls `ModalStack.guardKey`. While a layer is shown and focus is outside the
+top layer, every key is consumed, a KeyDown moves focus to the layer's `defaultFocus` (else its first focusable), and
+Back/Escape acts as the layer's own Back key (KeyUp of a KeyDown seen there, `inputGuard` and `dismissOnBack`
+apply). The root fallback calls `ModalStack.focusTop()` first and focuses the root only when no layer is shown.
 When a layer closes, focus goes back to the screen below by its own rules; if it is left on nothing, the app root's
 fallback and its D-pad safety net apply (navigation-restyle §3.7). The modal key rules never consume D-pad moves, so
 the safety net is reachable whenever no layer is shown.
@@ -604,7 +614,12 @@ re-implemented.
   (simulating the player overlay) ends, within one frame, with focus back on `defaultFocus`; the same holds for
   `TelvySheet`. With stacked layers (dialog over dialog, dialog over sheet, the pairing prompt over a dialog opened before or
   after it) only the top layer holds and reclaims focus, the UI goes idle (no focus ping-pong), the lower layer gets no
-  keys, and when the top closes the lower layer's `defaultFocus` is focused again.
+  keys, and when the top closes the lower layer's `defaultFocus` is focused again. With focusables above, below,
+  left and right of a `TelvyDialog`, `TelvySheet` or `ItemMenu`, every D-pad move from each of its entries keeps focus
+  inside. With focus outside the shown layer (its `defaultFocus` never attached, a screen element focused), Right,
+  OK, Enter, Down and Up click nothing below and leave focus inside the layer (`ModalStack.guardKey` at the root, as
+  `TelvyApp` installs it). In `TelvyApp` (TV), a dialog shown above the NavHost whose own focus request does not land
+  gets the root fallback focus: Right never focuses the screen below and OK clicks nothing there (0.1.1).
 - AC-4 (UI) `TelvyDialog` semantics: `paneTitle` = title, the title node is a heading. For a 300-character notice in
   a 360×640 dp window the notice's `TextLayoutResult` has `hasVisualOverflow == false` and the notice can be scrolled
   fully into the visible area while the action buttons remain visible.
@@ -746,7 +761,9 @@ re-implemented.
   +0.5 s does not call `dismiss` and the prompt stays, Back at +1.1 s calls it once; (b) the player overlay
   requesting focus while the prompt is open leaves focus on **Deny** within one frame; (c) `MediaPlayPause`,
   `MediaNext`, a letter key and `Key.Search` while the prompt is open send no command to `FakePlayerController`,
-  open no voice search and leave the prompt open.
+  open no voice search and leave the prompt open. (d) Over "Link with TV code" (0.1.1): Up/Down/Left keep focus on
+  Deny, Right reaches Allow, Up/Down/Right keep it there, the Link screen's Back is never focused; with focus on that
+  Back, Back dismisses only the prompt and the Link screen stays.
 - AC-52 (UI) With `claimsApprovedId`, the warning is a `TelvyNotice(Warning)` inside the dialog above the buttons
   (`PROMPT_WARNING` bounds are above `DENY` bounds), shows the warning icon and has no own dismiss action. Its text
   is fully readable: every `TextLayoutResult` of the notice has `hasVisualOverflow == false` and no ellipsis, and its
