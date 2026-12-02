@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the Telvy icon sources (tools/branding); concept A "Sunset Play". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="36" android:gradientRadius="80">
+                <item android:offset="0" android:color="#FF2A201A" />
+                <item android:offset="1" android:color="#FF141210" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="80" android:gradientRadius="46">
+                <item android:offset="0" android:color="#57FF5722" />
+                <item android:offset="1" android:color="#00FF5722" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher label of the benchmarkRelease build type, so it is never mistaken for the release build. -->
+    <string name="app_name" translatable="false">Telvy Bench</string>
+</resources>

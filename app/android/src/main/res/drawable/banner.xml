@@ -1,16 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder Android TV banner (320x180dp) until the design system task. -->
+<!-- Generated from the Telvy icon sources (tools/branding); concept A "Sunset Play". -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp"
     android:height="180dp"
     android:viewportWidth="320"
-    android:viewportHeight="180"
-    tools:ignore="VectorRaster">
+    android:viewportHeight="180">
     <path
-        android:fillColor="#FF1E88E5"
+        android:fillColor="#FF141210"
         android:pathData="M0,0h320v180h-320z" />
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M140,60L190,90L140,120Z" />
+        android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="92" android:centerY="118" android:gradientRadius="120">
+                <item android:offset="0" android:color="#61FF5722" />
+                <item android:offset="1" android:color="#00FF5722" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group>
+        <clip-path android:pathData="M19.484,32h124v64h-124z M19.484,100h124v8h-124z M19.484,113.2h124v7.2h-124z M19.484,127.2h124v20.8h-124z" />
+        <path
+            android:pathData="M48.77,48.19 Q41.48,44.00 41.48,52.40 L41.48,127.60 Q41.48,136.00 48.77,131.81 L114.20,94.19 Q121.48,90.00 114.20,85.81 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="42" android:endX="0" android:endY="138">
+                    <item android:offset="0" android:color="#FFFFD24A" />
+                    <item android:offset="0.38" android:color="#FFFBBF24" />
+                    <item android:offset="0.62" android:color="#FFFF5722" />
+                    <item android:offset="1" android:color="#FFD73B00" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <path
+        android:fillColor="#FFFAF8F5"
+        android:pathData="M145.12599999999998 113.76V74.622H130.14399999999998V66.24000000000001H169.08399999999997V74.622H154.10199999999998V113.76Z M190.92999999999998 114.75Q185.45199999999997 114.75 181.27749999999997 112.3905Q177.10299999999998 110.031 174.74349999999998 105.8895Q172.38399999999996 101.748 172.38399999999996 96.402Q172.38399999999996 90.561 174.69399999999996 86.238Q177.00399999999996 81.915 181.06299999999996 79.52250000000001Q185.12199999999996 77.13 190.402 77.13Q196.01199999999997 77.13 199.93899999999996 79.77Q203.86599999999999 82.41 205.74699999999999 87.195Q207.628 91.98 207.06699999999998 98.44800000000001H198.18999999999997V95.148Q198.18999999999997 89.703 196.45749999999998 87.3105Q194.72499999999997 84.918 190.79799999999997 84.918Q186.21099999999998 84.918 184.04949999999997 87.7065Q181.88799999999998 90.495 181.88799999999998 95.94Q181.88799999999998 100.923 184.04949999999997 103.6455Q186.21099999999998 106.36800000000001 190.402 106.36800000000001Q193.04199999999997 106.36800000000001 194.92299999999997 105.21300000000001Q196.80399999999997 104.058 197.79399999999998 101.88000000000001L206.76999999999998 104.45400000000001Q204.75699999999998 109.33800000000001 200.41749999999996 112.04400000000001Q196.07799999999997 114.75 190.92999999999998 114.75ZM179.11599999999999 98.44800000000001V91.78200000000001H202.74399999999997V98.44800000000001Z M215.152 113.76V65.25H224.128V113.76Z M243.664 113.76 230.72799999999998 78.12H239.70399999999998L248.152 102.804L256.59999999999997 78.12H265.57599999999996L252.64 113.76Z M276.06999999999994 129.6 282.93399999999997 110.724 283.066 116.268 267.556 78.12H276.86199999999997L287.28999999999996 105.114H285.17799999999994L295.53999999999996 78.12H304.51599999999996L284.38599999999997 129.6Z" />
 </vector>
