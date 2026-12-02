@@ -283,13 +283,15 @@ public fun TextStyle.tabularNumbers(): TextStyle
 
 Base scale (Phone and Desktop); TV multiplies size and line height by **1.25** (unchanged `TvScale`, designsystem
 AC-16). Sizes of existing styles are **unchanged** to keep layout churn minimal; families and weights change.
+`titleMedium` line height is 1.25 × its size (amendment, TV Home bugfix: at 16/24, 20/30 on TV, 2-line card titles
+read as two separate lines). Line-height trimming stays the platform default (`includeFontPadding = false`).
 
 | Style | Family | Weight | Size / line (sp) | TV (sp) | Use |
 |---|---|---|---|---|---|
 | `displayLarge` | Manrope | 800 | 45 / 52 | 56.25 / 65 | hero titles (later `tv-home-hero`) |
 | `headlineMedium` | Manrope | 700 | 28 / 36 | 35 / 45 | screen titles |
 | `titleLarge` | Manrope | 700 | 22 / 28 | 27.5 / 35 | section and dialog titles |
-| `titleMedium` | Manrope | 600 | 16 / 24 | 20 / 30 | row titles, card titles |
+| `titleMedium` | Manrope | 600 | 16 / 20 | 20 / 25 | card titles, notices, list item titles |
 | `bodyLarge` | Inter | 400 | 16 / 24 | 20 / 30 | descriptions |
 | `bodyMedium` | Inter | 400 | 14 / 20 | 17.5 / 25 | default text |
 | `bodySmall` 🆕 | Inter | 400 | 12 / 16 | 15 / 20 | captions |

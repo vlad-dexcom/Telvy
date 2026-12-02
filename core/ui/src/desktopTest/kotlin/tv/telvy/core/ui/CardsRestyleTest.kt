@@ -2,6 +2,7 @@ package tv.telvy.core.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
@@ -20,9 +21,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -30,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
 import tv.telvy.core.designsystem.theme.telvyTypography
@@ -247,6 +253,39 @@ class CardsRestyleTest {
         val line = "1,2 тыс. просмотров · 3 дня назад"
         assertEquals(Colors.onSurfaceMuted, textNode(line).textLayout().layoutInput.style.color)
         onNodeWithTag("card").assert(hasContentDescription(line, substring = true))
+    }
+
+    /**
+     * TV bug (loose card titles): on TV a 2-line title's baselines are about 1.25 × the font size apart (≤ 1.3 with
+     * rounding; 1.5 before), and after a 1-line title the channel line follows the title's line directly; both cards
+     * keep the same height.
+     */
+    @Test
+    fun tvTitleLinesAreTightAndShortTitlesKeepTheLinesClose() = runComposeUiTest {
+        val long = "A long title that wraps over two lines in a narrow card for sure"
+        screen(DeviceType.Tv) {
+            Row {
+                VideoCard(restyleVideo(title = long), {}, Modifier.width(240.dp).testTag("long"))
+                VideoCard(restyleVideo(n = 1, title = "Short"), {}, Modifier.width(240.dp).testTag("short"))
+            }
+        }
+        val title = textNode(long).textLayout()
+        assertEquals(2, title.lineCount)
+        val fontPx = title.layoutInput.style.fontSize.value * title.layoutInput.density.fontScale *
+            title.layoutInput.density.density
+        val pitch = title.getLineBaseline(1) - title.getLineBaseline(0)
+        assertTrue(pitch <= fontPx * 1.3f, "title line pitch $pitch for font $fontPx")
+        val short = onNode(hasText("Short"), useUnmergedTree = true).getBoundsInRoot()
+        val shortLayout = textNode("Short").textLayout()
+        val channel = onAllNodes(hasText("Blender") and hasAnyAncestor(hasTestTag("short")), useUnmergedTree = true)
+            .onFirst().getBoundsInRoot()
+        val firstLineBottom = short.top + (shortLayout.getLineBottom(0) / shortLayout.layoutInput.density.density).dp
+        assertEquals(firstLineBottom.value, channel.top.value, 1f, "channel line right under a 1-line title")
+        assertEquals(
+            onNodeWithTag("long").getBoundsInRoot().height,
+            onNodeWithTag("short").getBoundsInRoot().height,
+            "equal card heights",
+        )
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllText(text: String) =
