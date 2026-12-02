@@ -109,11 +109,13 @@ class ThumbnailOverdrawTest {
         for (tag in listOf(VIDEO, PLAYLIST)) assertNear(colors.surfaceVariant, thumbnailPixel(tag), "$tag placeholder")
         release.complete(Unit)
         val overBackground = blend(colors.background)
-        waitUntil(timeoutMillis = 10_000) { listOf(VIDEO, PLAYLIST).all { thumbnailPixel(it) != colors.surfaceVariant } }
+        waitUntil(timeoutMillis = 10_000) {
+            listOf(VIDEO, PLAYLIST).all { thumbnailPixel(it) != colors.surfaceVariant }
+        }
         waitForIdle()
         for (tag in listOf(VIDEO, PLAYLIST)) {
-            val pixel = thumbnailPixel(tag)
-            assertNear(overBackground, pixel, "$tag: only the background under the image (not ${blend(colors.surface)})")
+            val under = "only the background under the image (not ${blend(colors.surface)})"
+            assertNear(overBackground, thumbnailPixel(tag), "$tag: $under")
         }
     }
 

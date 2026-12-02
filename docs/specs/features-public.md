@@ -179,7 +179,8 @@ public class ImageUrlRejectedException : IllegalArgumentException
 public fun List<Thumbnail>.bestFor(widthPx: Int): Thumbnail?
 
 /**
- * AsyncImage over bestFor(measured width). Placeholder: surfaceVariant box. No crossfade on TV.
+ * AsyncImage over bestFor(measured width). Placeholder: surfaceVariant box (on TV only until the image is loaded,
+ * tv-performance AC-33). No crossfade on TV.
  * [fallback] (third-party §3.6.3) is shown if loading [thumbnails] fails (e.g. HTTP 204 from DeArrow).
  */
 @Composable public fun TelvyImage(

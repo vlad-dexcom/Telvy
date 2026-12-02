@@ -328,8 +328,9 @@ public data class TelvyStrokes(
 
 public enum class ElevationLevel { Level0, Level1, Level2, Level3 }
 
-/** Tonal elevation: fill + optional hairline border + shadow (never on TV). */
-public fun Modifier.telvyElevation(level: ElevationLevel, shape: Shape): Modifier
+/** Tonal elevation: fill + optional hairline border + shadow (never on TV). [opaqueTopAspectRatio]: the fill skips
+ *  a full-width opaque top area of that aspect ratio (a card thumbnail; tv-performance AC-33). */
+public fun Modifier.telvyElevation(level: ElevationLevel, shape: Shape, opaqueTopAspectRatio: Float? = null): Modifier
 
 // AdaptiveInfo gains (appended, defaulted in `of`):
 public data class AdaptiveInfo(/* … existing … */, val gutter: Dp)   // Phone 12dp, Desktop 24dp, Tv 40dp
@@ -400,6 +401,12 @@ public fun Modifier.pivotItem(enabled: Boolean = true): Modifier
   pin the focused card at the 48dp start; the Home list pins the focused **row** (header included: `ContentRow` relays
   requests as its own bounds) at its 27dp top padding; grids pin the focused line at the top padding. Phone and
   desktop keep the platform default.
+  *Cost (0.1.1, tv-performance §1.2a, AC-33):* pinning the focused row at the top keeps the next row's thumbnails on
+  screen too, so a vertical scroll redraws about twice the thumbnail area of the old "scroll until visible" (which
+  left the focused row at the bottom and the row above cut at its text). The TA1 GPU is fill-bound, so thumbnails
+  are painted over the background only: `TelvyCard(opaqueTopAspectRatio = 16/9)` skips the `surface` fill under the
+  thumbnail, and on TV `TelvyImage` stops drawing its `surfaceVariant` placeholder once the image is loaded. The
+  pivot itself (position, animation) is unchanged.
 - **S7 Chrome above a scroller** (amendment, TV Home bugfix): a scroller whose top padding is smaller than the bleed
   (Home rows below the chips, the Library grid below the tabs / Clear history / channel row, the Channel grid below
   its header and tabs, the Search grid below the filters) draws up to `FocusGlowBleed` (35dp) **above** its top, into

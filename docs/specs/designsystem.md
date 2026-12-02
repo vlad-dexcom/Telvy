@@ -254,7 +254,9 @@ public enum class TelvyButtonStyle { Primary, Secondary }
 )
 
 @Composable public fun TelvyCard(
-    onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
+    onClick: () -> Unit, modifier: Modifier = Modifier,
+    opaqueTopAspectRatio: Float? = null,  // no surface fill under an opaque top thumbnail (tv-performance AC-33)
+    content: @Composable ColumnScope.() -> Unit,
 )
 
 @Composable public fun TelvyChip(
