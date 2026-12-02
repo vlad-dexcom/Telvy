@@ -145,4 +145,11 @@ class RedactorTest {
         }
         assertEquals("theme=cl&said=1", Redactor.redact("theme=cl&said=1"))
     }
+
+    /** remote-sender AC-S28: the sender's stored per-screen device ID is masked too. */
+    @Test
+    fun senderAcS28MasksTheSenderDeviceId() {
+        assertRedacted("""{"localId":"x","deviceId":"SECRET9"}""", "SECRET9")
+        assertRedacted("deviceId=SECRET9&v=2", "SECRET9")
+    }
 }

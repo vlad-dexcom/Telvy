@@ -20,6 +20,17 @@ import tv.telvy.data.remote.api.RemotePlaybackHub
 import tv.telvy.data.remote.api.RemotePlaybackTarget
 import tv.telvy.data.remote.api.RemoteQueue
 import tv.telvy.data.remote.api.RemoteResult
+import tv.telvy.data.remote.api.sender.DiscoveredScreen
+import tv.telvy.data.remote.api.sender.DiscoveryState
+import tv.telvy.data.remote.api.sender.RemoteSender
+import tv.telvy.data.remote.api.sender.SavedScreen
+import tv.telvy.data.remote.api.sender.SavedScreenId
+import tv.telvy.data.remote.api.sender.SenderCommand
+import tv.telvy.data.remote.api.sender.SenderError
+import tv.telvy.data.remote.api.sender.SenderResult
+import tv.telvy.data.remote.api.sender.SenderState
+import tv.telvy.data.remote.api.sender.TakeBackResult
+import tv.telvy.data.remote.api.sender.TvAfterTakeBack
 
 /** Settable [RemoteControl] for UI tests; records every call. */
 public class FakeRemoteControl : RemoteControl {
@@ -72,5 +83,50 @@ public class FakeRemotePlaybackHub : RemotePlaybackHub {
         registrations += target
         mutableTarget.value = target
         return RemotePlaybackHub.Registration { mutableTarget.compareAndSet(target, null) }
+    }
+}
+
+/** Settable [RemoteSender] for UI tests (remote-sender §3.10); records every call, never touches the network. */
+public class FakeRemoteSender : RemoteSender {
+    override val state: MutableStateFlow<SenderState> = MutableStateFlow(SenderState.Idle)
+    override val savedScreens: MutableStateFlow<List<SavedScreen>> = MutableStateFlow(emptyList())
+    override val canRemember: MutableStateFlow<Boolean> = MutableStateFlow(true)
+
+    /** What [discover] emits. */
+    public var discoveryFlow: Flow<DiscoveryState> = flowOf(DiscoveryState.Searching)
+    public var result: SenderResult = SenderResult.Ok
+    public var takeBackResult: TakeBackResult = TakeBackResult.Failed(SenderError.NothingPlaying)
+    public val calls: MutableList<String> = mutableListOf()
+    public val commands: MutableList<SenderCommand> = mutableListOf()
+
+    override fun discover(): Flow<DiscoveryState> = discoveryFlow
+
+    override suspend fun connect(screen: DiscoveredScreen, remember: Boolean): SenderResult =
+        record("connect:${screen.handle}:$remember")
+
+    override suspend fun connectWithCode(code: String, remember: Boolean): SenderResult =
+        record("code:$code:$remember")
+
+    override suspend fun connect(screen: SavedScreenId): SenderResult = record("saved:${screen.value}")
+
+    override suspend fun disconnect() {
+        record("disconnect")
+    }
+
+    override suspend fun forget(screen: SavedScreenId): SenderResult = record("forget:${screen.value}")
+
+    override suspend fun send(command: SenderCommand): SenderResult {
+        commands += command
+        return record("send")
+    }
+
+    override suspend fun takeBack(tvAfter: TvAfterTakeBack): TakeBackResult {
+        calls += "takeBack:$tvAfter"
+        return takeBackResult
+    }
+
+    private fun record(call: String): SenderResult {
+        calls += call
+        return result
     }
 }

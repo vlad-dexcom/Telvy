@@ -20,6 +20,8 @@ import tv.telvy.data.remote.RemoteDiscovery
 import tv.telvy.data.remote.RemotePlatform
 import tv.telvy.data.remote.androidNetworkChanges
 import tv.telvy.data.remote.api.AppVisibility
+import tv.telvy.data.remote.sender.DialDiscovery
+import tv.telvy.data.remote.sender.SenderDiscovery
 
 /** remote-control §7 decision 1: Android TV (the `DeviceType.Tv` rule) is a receiver; phones and tablets are not. */
 public fun Context.isRemoteControlReceiver(): Boolean = isTelevision()
@@ -36,6 +38,20 @@ internal actual fun remotePlatformModule(): Module = module {
             multicastLock = AndroidMulticastLock(context),
         )
     }
+    includes(appVisibilityModule)
+    single { RemoteReceiver(discoverySupported = true) }
+}
+
+/** Phones and tablets (remote-sender §3.9): DIAL discovery client with the network callback; same visibility. */
+internal actual fun senderPlatformModule(): Module = module {
+    includes(appVisibilityModule)
+    single<SenderDiscovery> {
+        DialDiscovery(dispatchers = get(), networkChanges = androidNetworkChanges(androidContext()))
+    }
+}
+
+/** Foreground from ProcessLifecycleOwner (10 s stop debounce), shared by the receiver and the sender. */
+private val appVisibilityModule: Module = module {
     single<AppVisibility> {
         val dispatchers = get<DispatcherProvider>()
         val lifecycle = ProcessLifecycleOwner.get().lifecycle
@@ -45,7 +61,6 @@ internal actual fun remotePlatformModule(): Module = module {
             initial = false,
         )
     }
-    single { RemoteReceiver(discoverySupported = true) }
 }
 
 /** ON_START → true, ON_STOP → false; observed on the main thread (the flow is collected there). */
