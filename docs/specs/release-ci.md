@@ -3,7 +3,7 @@
 Automated releases on GitHub Actions. Extends `packaging` ([spec](packaging.md), #89/#92) and moves its §8 procedure
 from the maintainer's Mac into one release workflow; uses `updater` ([spec](updater.md), [`docs/updates.md`](../updates.md))
 and `tv-performance` ([spec](tv-performance.md)).
-Status: **draft** (spec PR; open questions in §9). The implementation PR must reference the acceptance-criteria IDs
+Status: **accepted** (decisions in §9, confirmed by the user on #104). The implementation PR must reference the acceptance-criteria IDs
 (`AC-n`) below in test names/KDoc and in its description.
 
 Project rule, unchanged: **there is no CI for pull requests**. `./gradlew prePr` stays the local, mandatory PR check
@@ -46,7 +46,7 @@ certificate, `check-dmg`, `SHA256SUMS`, `verify --embedded`, `verify-public`) mu
   ```
 
   Pushing a tag alone starts nothing. That way a dry run can always come before the real run, and an accidentally
-  pushed tag publishes nothing (open question Q2).
+  pushed tag publishes nothing (decision 2).
 - The version comes **only from the ref**. The first job fails unless `github.ref_type == tag` and `github.ref_name`
   matches `^v(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$`. Expressions are never interpolated into `run:`
   scripts: values go through `env:` and are validated in the script (template-injection rule, §4.2).
@@ -77,7 +77,7 @@ All jobs: `runs-on` a pinned image (`ubuntu-24.04`, `macos-15`), `timeout-minute
 per-job grants, `actions/checkout` with `persist-credentials: false` and `fetch-depth: 0` (preflight needs the
 history), Gradle always with `--no-daemon`, no caches. Only GitHub-owned actions, pinned by full commit SHA (§4.2):
 `actions/checkout`, `actions/upload-artifact`, `actions/download-artifact`, and `actions/setup-java` only if the
-image's JDK 21 is missing (the images ship one in `JAVA_HOME_21_X64` / `JAVA_HOME_21_arm64`; open question Q6).
+image's JDK 21 is missing (the images ship one in `JAVA_HOME_21_X64` / `JAVA_HOME_21_arm64`; decision 6).
 
 | Job | Runner | Permissions / environment | Secrets | Does |
 |---|---|---|---|---|
@@ -115,7 +115,7 @@ Notes:
   both artifacts.
 - `publish.sh` needs no change: it already takes the tools from `RELEASE_TOOL`/`UPDATE_SIGNER` and uses `gh` with
   `GH_TOKEN`.
-- The local procedure (`docs/release.md`) stays valid as the **fallback** (GitHub Actions unavailable, a CI key
+- The local procedure (`docs/release.md`) stays valid as the **fallback** (GitHub Actions unavailable, a key
   compromise, §4.5).
 
 ### 3.4 macOS runner specifics
@@ -198,15 +198,15 @@ There is no PR CI, so the workflow is checked locally by `prePr`, through a new 
   The YAML is parsed with SnakeYAML, already in `gradle/verification-metadata.xml`. If it turns out to be only a
   transitive build-tool dependency, the rules use line-based parsing instead. Either way, no new unverified
   dependency.
-- **`actionlint` and `zizmor --offline`** on `.github/workflows/`, versions documented in the README. Recommendation
-  (Q5): mandatory, so the task fails with an install hint when a binary is missing.
+- **`actionlint` and `zizmor --offline`** on `.github/workflows/`, versions documented in the README. Decision
+  (decision 5): mandatory, so the task fails with an install hint when a binary is missing.
 
 ### 3.10 Documentation changes
 
 - This PR:
   - this spec;
   - `packaging.md` §2/§3.4/§8 point here;
-  - `docs/updates.md` §2 gets the CI-held key variant and §6 the CI key rotation;
+  - `docs/updates.md` §2 gets the CI-held key variant and §6 the rotation in CI;
   - `updater.md` §3.4 gets the `--passphrase-stdin` exception.
 - Implementation PR:
   - `docs/release.md` becomes the CI procedure, with the local one kept as the fallback;
@@ -305,8 +305,12 @@ trust for updates. Every rule below narrows that.
   - no long-lived PAT with `repo`/`workflow` scope (`gh auth` tokens are reviewed in Settings → Applications);
   - the approval gate (an attacker with the account can approve too, so it protects against tokens/collaborators
     without the account, not against the account);
-  - the tag ruleset;
-  - the recovery key (Q1).
+  - the tag ruleset.
+- **No offline recovery key** (decision 1, option A). The existing update key moves into CI, and no key that CI
+  cannot reach stays embedded. A compromise of the key therefore lasts until a release, signed with that same key,
+  ships a new key (§4.5). Until users have that release, an attacker holding the key can still sign. The user's
+  offline backups of the key file (`release-keys.ru.md` §4) cover only **loss** (for example, GitHub access is lost
+  or the secrets are deleted), not compromise.
 - **GitHub platform or runner compromise** (a malicious action release, a compromised runner image, GitHub-side
   secret exposure). Mitigated by GitHub-owned actions only, SHA pins, no caches, and keys present for a few seconds of
   one job.
@@ -315,26 +319,28 @@ trust for updates. Every rule below narrows that.
 
 ### 4.5 Key rotation and compromise response
 
-- **Recommended setup (Q1)**: a **new CI-only update key** ("CI key"). The existing offline key stays embedded as a
-  **recovery key** and never enters CI. `UpdateTrust.MAX_KEYS = 2` allows exactly this pair.
-  1. The user creates the CI key locally (Appendix A, `update-signer keygen`) and stores it as environment secrets.
-  2. Release N, **built and signed locally as today** with the offline key, adds the CI public key to
-     `UpdateTrust.PUBLIC_KEYS` (both keys embedded).
-  3. From N+1 on, CI signs with the CI key. Users who skip N and stay on ≤ 0.1.x without the CI key cannot verify
-     N+1. They update manually once (the release notes of N+1 say so). This is the cost of keeping the recovery key
-     offline.
-- **CI key rotation** (routine, or after a suspicion):
-  1. **Delete the environment secrets** (`gh secret delete … --env release`). CI can no longer sign.
-  2. Create a new CI key.
-  3. Build release M **locally** (`docs/release.md` fallback), signed with the **offline recovery key**, embedding
-     {recovery, new CI}. Every installed app accepts it (it trusts the recovery key), and from M on the old CI key
-     is no longer trusted.
-  4. Put the new CI key into the secrets and continue with CI.
+- **Setup (decision 1, option A)**: the **existing** update key (`telvy-update.key`, the one embedded in
+  `UpdateTrust.PUBLIC_KEYS` since 0.1.0) and its passphrase become environment secrets (Appendix A). No transition
+  release is needed: the first CI release is the next version. The user keeps the two offline encrypted backups of
+  the key file (`release-keys.ru.md` §4) and the paper fingerprint for recovery. The rule that the passphrase is
+  "only on paper" ends: it is now also a GitHub secret.
+- **Routine rotation** (`docs/updates.md` §6, the same in CI):
+  1. Create a new key locally.
+  2. Release N, signed in CI with the **old** key, embeds {old, new} in `UpdateTrust.PUBLIC_KEYS`.
+  3. Replace the two update-key secrets with the new key. From N+1 on, CI signs with the new key.
+  4. Remove the old public key two releases later.
+- **Suspected compromise** of the update key, the secrets or the account (`docs/updates.md` §7):
+  1. **Delete the four environment secrets** (`gh secret delete … --env release`). CI can no longer sign.
+  2. Secure the account: passkey, revoke tokens, check collaborators and the environment's deployment history.
+  3. Create a new key. Then build one release **locally** (`docs/release.md` fallback) that embeds **only the new
+     key** and is signed one last time with the old key, from the offline backup. That is the only way installed
+     apps can reach it, and it adds no risk because the attacker may hold the old key anyway.
+  4. Put the new key into the secrets and continue with CI. Announce the incident. Until users have that release, a
+     forged manifest is possible. Android is **not** protected by the certificate check in this setup, because the
+     keystore lives in the same environment.
 - **APK keystore compromise**: the certificate cannot be rotated for installed apps (a new certificate breaks
-  updates; APK v3 key rotation is out of scope), the same as today (`release-keys.ru.md`). Installed Android apps
-  then rely on the manifest key alone: an attacker needs the keystore **and** a trusted update key. Response: delete
-  the secrets, rotate the CI update key as above (the recovery key stays offline, so the attacker cannot obtain a
-  trusted key from CI again), announce the incident.
+  updates; APK v3 key rotation is out of scope), the same as today (`release-keys.ru.md`). Because both keys share
+  the environment, treat it as a compromise of the update key too and follow the steps above.
 - Afterwards, as `docs/updates.md` §7 step 4:
   - review account access, revoke tokens;
   - audit releases, runs and environment deployment history (Settings → Environments → release).
@@ -345,7 +351,7 @@ trust for updates. Every rule below narrows that.
 |---|---|---|
 | `TELVY_RELEASE_KEYSTORE_B64` | Base64 (one line) of `telvy-release.p12` | `sign`: decoded to `$RUNNER_TEMP/keys/release.p12` |
 | `TELVY_RELEASE_STORE_PASSWORD` | keystore password (= key password for PKCS#12) | `sign`: `apksigner --ks-pass/--key-pass env:` |
-| `TELVY_UPDATE_KEY_B64` | Base64 (one line) of the CI update key file (`telvy-update-ci.key`, Q1) | `sign`: decoded to `$RUNNER_TEMP/keys/update.key` (0600) |
+| `TELVY_UPDATE_KEY_B64` | Base64 (one line) of the existing update key file `telvy-update.key` (decision 1) | `sign`: decoded to `$RUNNER_TEMP/keys/update.key` (0600) |
 | `TELVY_UPDATE_KEY_PASSPHRASE` | passphrase of that key file | `sign`: `update-signer sign --passphrase-stdin` |
 
 The key alias `telvy` is not secret and is written in the workflow. Base64 is single-line (macOS `base64 -i` does
@@ -367,7 +373,7 @@ Appendix A (copied into `release-keys.ru.md` §9 in the implementation PR).
   - a missing `persist-credentials: false`;
   - a missing `retention-days`.
 - AC-2 `actionlint` and `zizmor --offline` report no findings on `.github/workflows/` (run by `checkWorkflows`;
-  behaviour when missing per Q5).
+  behaviour when missing per decision 5).
 - AC-3 The workflow validates the ref: on a branch ref, or on a tag like `v1.2`, `v1.2.3-rc1` or `x1.2.3`, the
   `preflight` job fails before any build, and `sign` never starts (dry run on the rehearsal repository).
 
@@ -441,8 +447,8 @@ Appendix A (copied into `release-keys.ru.md` §9 in the implementation PR).
 
 - `packaging`: `:tools:release` (`preflight` gets `--ci`), `tools/release/{manifest,publish}.sh` (`--prebuilt`,
   `TELVY_RELEASE_REPO`), the asset set and upload order, `apk-signer-sha256.txt`, notes.
-- `updater`: `:tools:update-signer` (`sign --passphrase-stdin`), `UpdateTrust.PUBLIC_KEYS` (second key for Q1, in
-  release N), `docs/updates.md`.
+- `updater`: `:tools:update-signer` (`sign --passphrase-stdin`), `UpdateTrust.PUBLIC_KEYS` (unchanged: the existing
+  key), `docs/updates.md`.
 - `tv-performance`: Baseline Profile stays manual (§3.7). `preflight` only warns.
 - `player-mpv`: natives download on the macOS runner (public, verified by lock).
 - Shared files (implementation PR):
@@ -454,36 +460,38 @@ Appendix A (copied into `release-keys.ru.md` §9 in the implementation PR).
   1. this spec merged;
   2. the implementation PR, with the rehearsal on a throw-away repository (AC-1–AC-10);
   3. the user sets up the environment, rules and secrets (Appendix A, AC-11/AC-12);
-  4. with Q1 as recommended: release N built locally with both public keys embedded;
-  5. release N+1 is the first CI release (AC-13/AC-14).
+  4. the next release is the first CI release (AC-13/AC-14). No transition release is needed (decision 1).
 
-## 9. Open questions (with recommendations)
+## 9. Resolved decisions
 
-1. **Which update key goes into CI?**
-   - (A) The existing offline key: no transition release, but no offline recovery key left, and its "never digital"
-     passphrase rule ends.
-   - (B) A **new CI key**, with the offline key kept embedded as a recovery key (§4.5): one locally signed transition
-     release N first. Users who skip N update manually once.
+All decided by the user on the spec PR (#104).
 
-   *Recommendation: B.*
-2. **Trigger.** `workflow_dispatch` on a tag only (a dry run first, an accidental tag push does nothing), or also
-   `push: tags: v*` (one step less; the approval gate still guards).
-   *Recommendation: dispatch only.*
-3. **APK keystore in CI** (user decision: everything in CI). Noted alternative: keep the keystore local and sign the
-   APK locally (hybrid), so a CI compromise alone cannot produce an APK that installs over Telvy.
-   *Recommendation: follow the decision (all CI). With B, the recovery key keeps a CI leak recoverable.*
-4. **Signed artifact between `sign` and `publish`.** Kept with a 1-day retention (the files go public minutes later).
-   The alternative is one combined job with `contents: write` and secrets.
-   *Recommendation: separate jobs as specified* (least privilege, coordinator's requirement).
-5. **actionlint/zizmor mandatory in `prePr`?** If mandatory, a missing binary fails `prePr` (the maintainer's Mac
-   needs `brew install actionlint zizmor`). Otherwise they run when installed and warn when absent.
-   *Recommendation: mandatory* (one maintainer machine, cheap install, and it is the only check workflows get).
-6. **JDK on runners**: the image's preinstalled JDK 21 (no extra action) or `actions/setup-java` (exact Temurin
-   patch pinned).
-   *Recommendation: preinstalled, print `java -version`. Switch to `setup-java` only if an image drops JDK 21.*
-7. **Debug re-runs.** GitHub lets anyone with write access re-run with debug logging. Secrets stay masked, but
-   step-level detail increases.
-   *Recommendation: document "never enable debug logging for release.yml". No technical block is available.*
+1. **Which update key goes into CI.** *Decision*: **A**, the **existing** update key moves into CI (the user's
+   choice; the alternative was B, a new CI key with the old one kept offline as an embedded recovery key, which
+   needed a locally built transition release). No transition release. The user keeps the offline encrypted backups
+   and the paper fingerprint for recovery from loss. *Residual risk*, accepted:
+   - the GitHub account `vlad-dexcom` is the **root of trust** for updates: whoever controls it, or a token that can
+     run and approve `release.yml`, can sign and publish an update that every installed app (Android and macOS)
+     accepts;
+   - there is no offline key left to recover with, so after a compromise apps are protected only once they install
+     a release, signed with the old key, that embeds a new key (§4.5, `docs/updates.md` §6–§7);
+   - the passphrase is no longer "only on paper".
+
+   *Required*: 2FA on the account with a **hardware security key or passkey** (no SMS), and no long-lived PAT with
+   `repo`/`workflow` scope (§4.4, Appendix A step 0).
+2. **Trigger.** *Decision*: `workflow_dispatch` on a `v*` tag only, with `dry_run` on by default. Pushing a tag starts
+   nothing (§3.1).
+3. **APK keystore.** *Decision*: in the CI secrets of `release` (everything in CI). The APK certificate check
+   therefore does not protect against a compromise of CI or the account (§4.4).
+4. **Signed artifact between `sign` and `publish`.** *Decision*: separate jobs (`contents: write` only in
+   `publish`), every artifact with `retention-days: 1`, and no signed artifact in a dry run (§3.2, §3.5).
+5. **actionlint/zizmor.** *Decision*: mandatory in `prePr` through `checkWorkflows`. A missing binary fails with an
+   install hint (§3.9).
+6. **JDK on the runners.** *Decision*: the runner image's preinstalled JDK 21 (`JAVA_HOME_21_X64` /
+   `JAVA_HOME_21_arm64`), with `java -version` printed. Switch to a SHA-pinned `actions/setup-java` only if an image
+   drops JDK 21.
+7. **Debug re-runs.** *Decision*: forbidden for `release.yml` and documented (`docs/release.md`, Appendix A).
+   GitHub offers no technical block, and anyone with write access can choose "Enable debug logging" on a re-run.
 
 ## Appendix A. Настройка секретов и окружения (для владельца ключей)
 
@@ -522,29 +530,20 @@ security find-generic-password -a "$USER" -s telvy-release-keystore -w | tr -d '
   | gh secret set TELVY_RELEASE_STORE_PASSWORD --env release --repo "$REPO"
 ```
 
-**5. Ключ обновлений для CI** (вариант B из Q1: новый ключ, старый остаётся офлайн как резервный):
+**5. Ключ обновлений** (решение 1, вариант A: существующий ключ `telvy-update.key` переносится в CI):
 
 ```sh
-./gradlew :tools:update-signer:installDist
-tools/update-signer/build/install/update-signer/bin/update-signer keygen \
-  --out ~/Workspace/Keystores/telvy-update-ci.key
-```
-
-- Пароль сгенерируйте в менеджере паролей (≥ 32 случайных символа), вставьте его в приглашение `keygen` (дважды).
-  Он будет храниться в секрете GitHub. Копию запишите на бумагу вместе с бэкапом файла (как в §4
-  `release-keys.ru.md`).
-- Запишите на бумагу отпечаток, который напечатает `keygen`. Публичный ключ (Base64) передайте агенту для релиза N
-  (он не секретный).
-
-```sh
-base64 -i ~/Workspace/Keystores/telvy-update-ci.key \
+base64 -i ~/Workspace/Keystores/telvy-update.key \
   | gh secret set TELVY_UPDATE_KEY_B64 --env release --repo "$REPO"
 gh secret set TELVY_UPDATE_KEY_PASSPHRASE --env release --repo "$REPO"
-# gh спросит значение скрытым вводом: вставьте пароль ключа и нажмите Enter
+# gh спросит значение скрытым вводом: введите пароль ключа (с бумаги) и нажмите Enter
 ```
 
-(Вариант A из Q1: те же команды для `~/Workspace/Keystores/telvy-update.key` и его пароля. Тогда пароль перестаёт
-быть «только на бумаге».)
+- Офлайн-копии файла ключа на флешках и бумажную запись отпечатка оставьте как есть: они нужны, чтобы восстановиться,
+  если доступ к GitHub будет потерян или секреты удалены.
+- Пароль теперь хранится и в секрете GitHub, поэтому главная защита — аккаунт `vlad-dexcom`. Включите вход по
+  passkey или аппаратному ключу (шаг 0) и никому не давайте права записи в репозиторий.
+- Отладочный перезапуск ("Re-run jobs" → "Enable debug logging") для `release.yml` не используйте никогда.
 
 **6. Проверка** (печатаются только имена):
 
