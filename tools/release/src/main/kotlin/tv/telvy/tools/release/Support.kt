@@ -109,3 +109,33 @@ internal fun exec(
     }
     return ProcessResult(process.exitValue(), output)
 }
+
+/** Retries a check that fails with [CheckException]/[java.io.IOException] until [window] has passed. */
+internal data class RetryPolicy(val window: java.time.Duration, val interval: java.time.Duration) {
+    fun <T> run(log: java.io.PrintStream, check: () -> T): T {
+        val deadline = System.nanoTime() + window.toNanos()
+        while (true) {
+            val failure = try {
+                return check()
+            } catch (e: CheckException) {
+                e
+            } catch (e: java.io.IOException) {
+                e
+            }
+            if (System.nanoTime() + interval.toNanos() > deadline) throw failure
+            log.println("not yet: ${failure.message}; retrying in ${interval.toMillis()} ms")
+            Thread.sleep(interval.toMillis())
+        }
+    }
+
+    companion object {
+        private const val PublicWindowMinutes = 2L
+        private const val PublicIntervalSeconds = 10L
+
+        /** release-ci §3.2: `releases/latest` can point at the previous release for a while after publishing. */
+        val PublicRelease = RetryPolicy(
+            java.time.Duration.ofMinutes(PublicWindowMinutes),
+            java.time.Duration.ofSeconds(PublicIntervalSeconds),
+        )
+    }
+}

@@ -26,8 +26,7 @@ internal class ReleaseEnvironment(
     /** Where release assets are downloaded from (tests: a local fake server). */
     val releaseBaseUrl: String = PublicReleaseBaseUrl,
     /** release-ci §3.2: how long `verify-public` keeps retrying the manifest/signature (the latest redirect lags). */
-    val publicRetryWindow: java.time.Duration = java.time.Duration.ofMinutes(2),
-    val publicRetryInterval: java.time.Duration = java.time.Duration.ofSeconds(10),
+    val publicRetry: RetryPolicy = RetryPolicy.PublicRelease,
 )
 
 internal const val PublicReleaseBaseUrl: String = "https://github.com/vlad-dexcom/Telvy"

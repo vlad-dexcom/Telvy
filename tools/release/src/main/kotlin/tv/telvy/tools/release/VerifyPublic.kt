@@ -37,11 +37,7 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
         listOf(ManifestName, SignatureName).forEach { name ->
             val local = readLocal(dist, name)
             listOf(latest, tagged).forEach { prefix ->
-                retrying {
-                    if (!download(prefix + name, local.size.toLong()).contentEquals(local)) {
-                        fail("published $name at ${prefix + name} differs from dist/$name")
-                    }
-                }
+                env.publicRetry.run(env.stdout) { checkPublished(prefix + name, name, local) }
                 env.stdout.println("OK: ${prefix + name}")
             }
         }
@@ -59,28 +55,10 @@ internal class VerifyPublic(private val env: ReleaseEnvironment) {
         env.stdout.println("verify-public OK: v${version.text}, ${sums.size} artifact(s), manifest signature valid")
     }
 
-    /**
-     * release-ci §3.2: right after publishing, `releases/latest` can still point at the previous release (or 404) for
-     * a while, so the manifest/signature comparison is retried for [ReleaseEnvironment.publicRetryWindow].
-     */
-    private fun retrying(check: () -> Unit) {
-        val deadline = System.nanoTime() + env.publicRetryWindow.toNanos()
-        while (true) {
-            try {
-                check()
-                return
-            } catch (e: CheckException) {
-                waitOrRethrow(deadline, e)
-            } catch (e: java.io.IOException) {
-                waitOrRethrow(deadline, e)
-            }
+    private fun checkPublished(url: String, name: String, local: ByteArray) {
+        if (!download(url, local.size.toLong()).contentEquals(local)) {
+            fail("published $name at $url differs from dist/$name")
         }
-    }
-
-    private fun waitOrRethrow(deadline: Long, cause: Exception) {
-        if (System.nanoTime() + env.publicRetryInterval.toNanos() > deadline) throw cause
-        env.stdout.println("not yet: ${cause.message}; retrying in ${env.publicRetryInterval.seconds} s")
-        Thread.sleep(env.publicRetryInterval.toMillis())
     }
 
     /** release-ci §3.5: `--repo <owner>/<name>` (rehearsal repository, from `TELVY_RELEASE_REPO` in publish.sh). */

@@ -27,8 +27,7 @@ internal class ToolHarness(
             workingDir = dir,
             embeddedPublicKeys = keys,
             releaseBaseUrl = baseUrl,
-            publicRetryWindow = retryWindow,
-            publicRetryInterval = java.time.Duration.ofMillis(RetryIntervalMillis),
+            publicRetry = RetryPolicy(retryWindow, java.time.Duration.ofMillis(RetryIntervalMillis)),
         )
         return run(args.toList(), env)
     }
