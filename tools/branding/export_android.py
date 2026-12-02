@@ -26,7 +26,13 @@ def argb(hex_rgb, alpha=1.0):
     return f"#{round(alpha * 255):02X}{hex_rgb.lstrip('#').upper()}"
 
 
-def glyphs(text, size, x, baseline, tracking=0.0, anchor="start"):
+def _num(v):
+    t = f"{v:.2f}".rstrip("0").rstrip(".")
+    return "0" if t == "-0" else t
+
+
+def glyph_list(text, size, x, baseline, tracking=0.0, anchor="start"):
+    """[(path, left, right)] per glyph with baked transforms (one path each keeps lint's VectorPath happy)."""
     f = R.MANROPE
     s = size / f.upm
     total = sum(f.gs[f.cmap[ord(c)]].width for c in text) + tracking * f.upm * (len(text) - 1)
@@ -35,11 +41,16 @@ def glyphs(text, size, x, baseline, tracking=0.0, anchor="start"):
     out, adv = [], 0.0
     for c in text:
         g = f.cmap[ord(c)]
-        pen = SVGPathPen(f.gs)
+        pen = SVGPathPen(f.gs, ntos=_num)
         f.gs[g].draw(TransformPen(pen, (s, 0, 0, -s, x + adv * s, baseline)))
-        out.append(pen.getCommands())
-        adv += f.gs[g].width + tracking * f.upm
-    return " ".join(out)
+        w = f.gs[g].width
+        out.append((pen.getCommands(), x + adv * s, x + (adv + w) * s))
+        adv += w + tracking * f.upm
+    return out
+
+
+def glyph_paths(text, size, x, baseline, fill, tracking=0.0, anchor="start"):
+    return "".join(path(d, fill=fill) for d, _, _ in glyph_list(text, size, x, baseline, tracking, anchor) if d)
 
 
 def rect(x, y, w, h):
@@ -67,10 +78,13 @@ def path(d, fill=None, grad=None, even_odd=False):
     return f'    <path\n        android:fillColor="{fill}"{fr}\n        android:pathData="{d}" />\n'
 
 
-def vector(w, h, body, vw=None, vh=None, aapt=False):
+def vector(w, h, body, vw=None, vh=None, aapt=False, ignore=None):
     ns = '\n    xmlns:aapt="http://schemas.android.com/aapt"' if aapt else ""
+    if ignore:
+        ns += '\n    xmlns:tools="http://schemas.android.com/tools"'
+    ig = f'\n    tools:ignore="{ignore}"' if ignore else ""
     return (HEADER + f'<vector xmlns:android="http://schemas.android.com/apk/res/android"{ns}\n'
-            f'    android:width="{w}dp"\n    android:height="{h}dp"\n'
+            f'    android:width="{w}dp"\n    android:height="{h}dp"{ig}\n'
             f'    android:viewportWidth="{vw or w}"\n    android:viewportHeight="{vh or h}">\n{body}</vector>\n')
 
 
@@ -102,22 +116,26 @@ RIBBON_INK = "#FF062A35"
 
 
 def ribbon(label_fill=RIBBON_INK, band_fill=argb(R.CYAN)):
-    lbl = glyphs("DEBUG", 7.6, 54, 74 + R.MANROPE.cap_height(7.6) / 2, tracking=0.08, anchor="middle")
+    lbl = glyph_paths("DEBUG", 7.6, 54, 74 + R.MANROPE.cap_height(7.6) / 2, label_fill, tracking=0.08, anchor="middle")
     return (f'    <group\n        android:pivotX="54"\n        android:pivotY="54"\n        android:rotation="-45">\n'
-            + indent(path(rect(6, 68, 96, 12), fill=band_fill)) + indent(path(lbl, fill=label_fill))
+            + indent(path(rect(6, 68, 96, 12), fill=band_fill)) + indent(lbl)
             + "    </group>\n")
 
 
 def mono_ribbon():
     """Monochrome: the mark with a gap around the band, the band with the label knocked out."""
     keep = rect(-80, -80, 268, 146.4) + " " + rect(-80, 81.6, 268, 106.4)  # rotated space minus y 66.4..81.6
-    lbl = glyphs("DEBUG", 7.6, 54, 74 + R.MANROPE.cap_height(7.6) / 2, tracking=0.08, anchor="middle")
+    gl = glyph_list("DEBUG", 7.6, 54, 74 + R.MANROPE.cap_height(7.6) / 2, tracking=0.08, anchor="middle")
+    # The band is cut into one slice per glyph (split between glyphs) so each even-odd path stays short.
+    cuts = [6.0] + [(gl[i][2] + gl[i + 1][1]) / 2 for i in range(len(gl) - 1)] + [102.0]
+    band = "".join(path(rect(cuts[i], 68, cuts[i + 1] - cuts[i], 12) + " " + gl[i][0], fill="#FFFFFFFF", even_odd=True)
+                   for i in range(len(gl)))
     inner = ('<group\n    android:pivotX="54"\n    android:pivotY="54"\n    android:rotation="45">\n'
              + mark(fill="#FFFFFFFF") + "</group>\n")
     return (f'    <group\n        android:pivotX="54"\n        android:pivotY="54"\n        android:rotation="-45">\n'
             f'        <clip-path android:pathData="{keep}" />\n' + indent(inner, 8) + "    </group>\n"
             f'    <group\n        android:pivotX="54"\n        android:pivotY="54"\n        android:rotation="-45">\n'
-            + indent(path(rect(6, 68, 96, 12) + " " + lbl, fill="#FFFFFFFF", even_odd=True)) + "    </group>\n")
+            + indent(band) + "    </group>\n")
 
 
 def banner(debug):
@@ -130,14 +148,15 @@ def banner(debug):
             + path(rect(0, 0, 320, 180), grad=grad_radial(92, 118, 120, [
                 (0, argb(R.VERMILION500, 0.38)), (1, argb(R.VERMILION500, 0))]))
             + mark(mk, cx - 54 * mk, cy - 54 * mk)
-            + path(glyphs("Telvy", size, x0 + mark_w + gap, 90 + R.MANROPE.cap_height(size) / 2), fill=argb(R.STONE50)))
+            + glyph_paths("Telvy", size, x0 + mark_w + gap, 90 + R.MANROPE.cap_height(size) / 2, argb(R.STONE50)))
     if debug:
-        lbl = glyphs("DEBUG", 11, 50, 10 + R.MANROPE.cap_height(11) / 2, tracking=0.08, anchor="middle")
+        lbl = glyph_paths("DEBUG", 11, 50, 10 + R.MANROPE.cap_height(11) / 2, RIBBON_INK, tracking=0.08,
+                          anchor="middle")
         body += ('    <group\n        android:rotation="45"\n        android:translateX="268"\n'
                  '        android:translateY="-2">\n'
-                 + indent(path(rect(-10, 0, 120, 20), fill=argb(R.CYAN))) + indent(path(lbl, fill=RIBBON_INK))
+                 + indent(path(rect(-10, 0, 120, 20), fill=argb(R.CYAN))) + indent(lbl)
                  + "    </group>\n")
-    return vector(320, 180, body, aapt=True)
+    return vector(320, 180, body, aapt=True, ignore="VectorRaster")
 
 
 ADAPTIVE = HEADER + """<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
