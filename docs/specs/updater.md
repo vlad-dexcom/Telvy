@@ -236,6 +236,18 @@ Desktop compares `AppVersion` with `AppInfo.versionName` (unparsable, e.g. `dev`
 `UpToDate`; lower → `UpToDate` with no download (a manifest never offers a downgrade). `Downgrade` is reported when the
 archive itself (V6) is not newer than the installed app or its `versionCode` differs from the manifest.
 
+**Unexpected exceptions.** No exception other than `CancellationException` escapes `check()`, `download()` or
+`install()`. Each one ends in `Failed`, deletes the downloads and never continues the chain:
+- Storage preparation (clearing the directory, creating it, free space) and the `.part` → file move →
+  `InsufficientStorage`, before any request.
+- The rest of V1–V5 → `Network`.
+- `ArchiveInspector` → `CertificateMismatch`; `OsSignatureVerifier` → `OsSignatureInvalid` (fail closed).
+- `canInstall()`/`install()` → `InstallFailed`.
+
+The startup cleanup and the deletes on failure and cancel paths are best-effort: a file left behind is never
+installable, and the next start or download deletes it. Logs name only the exception type, never paths, URLs or
+tokens.
+
 **Android (`androidMain`).**
 - Download directory `Context.noBackupFilesDir/updates/` (private, not backed up); free space ≥ size + 16 MiB, else
   `InsufficientStorage`. Free space comes from `StatFs.availableBytes`: `java.nio.file.Files.getFileStore` throws
@@ -298,6 +310,10 @@ public class UpdateViewModel(service: UpdateService) : ViewModel {
  *  Never takes initial focus (TV). Actions: "Details" (onOpen → UpdateRoute), "Later" (skip). */
 @Composable public fun UpdateBanner(viewModel: UpdateViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier)
 ```
+
+The ViewModel catches any unexpected exception (not `CancellationException`) from a service call: check/download →
+`Failed(Network)`, install → `Failed(InstallFailed)`. Its `state` shows that until the service state changes (e.g. on
+**Retry**) and never crashes `viewModelScope`.
 
 Screen: installed version, available version, size, release notes as plain `TelvyText` in a focusable scrollable
 column (D-pad scrolls; no links, no markup), primary action per state (**Check for updates** / **Download and
@@ -399,8 +415,9 @@ use `runComposeUiTest` in `desktopTest`. ACs marked **[security]** are the plan 
   `HashMismatch`; the file is deleted; `ArchiveInspector`, `OsSignatureVerifier` and the installer are never called.
 - AC-15 Body longer than `size` → aborted after `size + 1` bytes with `SizeMismatch`; shorter → `SizeMismatch`;
   partial files are deleted on failure and on `cancel()`; `Downloading.bytesRead` is monotonic.
-- AC-16 Insufficient free space (fake) → `InsufficientStorage` before any request; startup cleanup deletes
-  downloaded files for versions ≤ installed.
+- AC-16 Insufficient free space (fake) → `InsufficientStorage` before any request; so does a storage seam that throws
+  (free space, creating or listing the directory), with no crash. Startup cleanup deletes downloaded files for
+  versions ≤ installed.
 - AC-17 TOCTOU: if the verified file is modified before `install()` (test hook), the gateway's re-hash fails →
   `HashMismatch`; Android abandons the session (Robolectric shadow records `abandon()`), Desktop starts no process.
 - AC-18 Chain order: with recording fakes, the call order is fetch manifest → fetch signature → verify → select →

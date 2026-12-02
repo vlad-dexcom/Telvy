@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import okio.ByteString.Companion.toByteString
+import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toOkioPath
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
@@ -135,8 +136,12 @@ internal class FakeArchiveInspector(
     private val log: CallLog,
     var info: ArchiveInspector.ArchiveInfo? = ArchiveInspector.ArchiveInfo("tv.telvy", 13, setOf(InstalledCert)),
 ) : ArchiveInspector {
+    /** When set, inspect() throws it. */
+    var failure: Exception? = null
+
     override fun inspect(file: Path): ArchiveInspector.ArchiveInfo? {
         log.add("inspect")
+        failure?.let { throw it }
         return info
     }
 }
@@ -148,9 +153,13 @@ internal class FakeOsVerifier(
     /** When set, verify() suspends on it (after completing [entered]). */
     var gate: Gate? = null
 
+    /** When set, verify() throws it. */
+    var failure: Exception? = null
+
     override suspend fun verify(file: Path, artifact: UpdateManifest.Artifact): OsSignatureResult {
         log.add("osVerify")
         gate?.pass()
+        failure?.let { throw it }
         return result
     }
 }
@@ -162,9 +171,16 @@ internal class FakeInstaller(private val log: CallLog, var canInstall: Boolean =
     /** When set, install() suspends on it (after completing [entered]), like waiting for the system confirmation. */
     var gate: Gate? = null
 
+    /** When set, install() throws it. */
+    var failure: Exception? = null
+
+    /** When set, canInstall() throws it. */
+    var canInstallFailure: Exception? = null
+
     override suspend fun install(file: Path, sha256: String, artifact: UpdateManifest.Artifact): AppResult<Unit> {
         log.add("install")
         gate?.pass()
+        failure?.let { throw it }
         if (sha256Hex(Files.readAllBytes(file.toNioPath())) != sha256) {
             return AppResult.Failure(AppError.Security("HashMismatch"))
         }
@@ -172,7 +188,10 @@ internal class FakeInstaller(private val log: CallLog, var canInstall: Boolean =
         return AppResult.Success(Unit)
     }
 
-    override fun canInstall(): Boolean = canInstall
+    override fun canInstall(): Boolean {
+        canInstallFailure?.let { throw it }
+        return canInstall
+    }
 
     override fun openInstallPermissionSettings(): Boolean = true
 }
@@ -220,7 +239,14 @@ internal class UpdaterHarness(
     var freeSpace: Long = Long.MAX_VALUE,
     val clock: FakeClock = FakeClock(Instant.fromEpochSeconds(1_800_000_000)),
     networkConfig: NetworkConfig = NetworkConfig(userAgent = "Telvy/test", maxRetries = 0),
+    fileSystem: FileSystem = FileSystem.SYSTEM,
 ) {
+    /** When set, the free-space provider throws it (like getFileStore's SecurityException on Android). */
+    var freeSpaceFailure: Exception? = null
+
+    /** When set, creating the download directory throws it. */
+    var createDirFailure: Exception? = null
+
     val log = CallLog()
     val requests = mutableListOf<HttpRequestData>()
     val downloadDir: Path = Files.createTempDirectory("updater-test").toOkioPath()
@@ -272,12 +298,20 @@ internal class UpdaterHarness(
         dispatchers = TestDispatchers,
         publicKeys = publicKeys ?: listOf(key.publicKey),
         location = ManifestLocation.Production,
-        freeSpace = { freeSpace },
+        fileSystem = fileSystem,
+        freeSpace = {
+            freeSpaceFailure?.let { throw it }
+            freeSpace
+        },
         language = { "en" },
+        createDownloadDir = {
+            createDirFailure?.let { throw it }
+            fileSystem.createDirectories(it)
+        },
     )
 
     /** Records "verify" between the fetches and selection; the verifier itself is pure. */
-    fun files(): List<Path> = okio.FileSystem.SYSTEM.list(downloadDir)
+    fun files(): List<Path> = FileSystem.SYSTEM.list(downloadDir)
 
     fun artifactRequests(): List<HttpRequestData> = requests.filter {
         it.url.toString() != UpdateEndpoints.MANIFEST_URL && it.url.toString() != UpdateEndpoints.SIGNATURE_URL
