@@ -596,7 +596,11 @@ before the 1 s guard does nothing. This holds for Back as a key event **and** fo
 `OnBackPressedDispatcher` (Android 16+ with targetSdk ≥ 36 sends the remote's Back that way, never as
 `KEYCODE_BACK`): the prompt is a `TelvyDialog`, and while it is shown the app's modal back handler routes a dispatcher
 Back to it, never to the NavHost below, and also never to a screen's own Back step below it (e.g. the player
-hiding its overlay; modals are asked first, screens-restyle §3.1 "Screen Back steps"). The connection notice announces only devices that joined silently (P3): an approved ID that
+hiding its overlay; modals are asked first, screens-restyle §3.1 "Screen Back steps"). D-pad focus never leaves
+the prompt (0.1.1 fix): Left/Right move between Deny and Allow, Up/Down stay inside, and while focus is outside it
+(on the app root or the screen below, e.g. the "Link with TV code" Back button just below the dialog) no key acts
+there: the app root's modal key guard consumes it and returns focus to Deny, and Back dismisses the prompt only
+(screens-restyle §3.1 "Focus outside the top layer"). The connection notice announces only devices that joined silently (P3): an approved ID that
 arrived while `Running.commandsBlocked` was true (this also covers joins that get no request because of the 60 s
 prompt limit or the pending-request cap) or that had a pairing request at any time during its current stay (allowed,
 or dismissed and possibly an impostor using an approved ID, T5) is never announced until it has left and rejoined

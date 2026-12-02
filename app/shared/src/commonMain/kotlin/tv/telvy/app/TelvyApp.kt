@@ -166,8 +166,13 @@ internal fun TelvyAppContent(
             PlayerWindowEffect(playerVisible = destination?.hasRoute<PlayerRoute>() == true, deviceType = deviceType)
             VoiceSearchNavigation(navController)
             val content: @Composable () -> Unit = {
-                // Outermost key observer: sees every Back key press first (BackPressTracker).
-                Box(Modifier.fillMaxSize().onPreviewKeyEvent(backPress::onKeyEvent)) {
+                // Outermost key observer: sees every Back key press first (BackPressTracker). Then the modal guard:
+                // while a dialog or sheet is shown, no key acts outside it (remote-control §3.8).
+                Box(
+                    Modifier.fillMaxSize()
+                        .onPreviewKeyEvent(backPress::onKeyEvent)
+                        .onPreviewKeyEvent(modals::guardKey),
+                ) {
                     FallbackFocus(destination, deviceType, contentFocus) {
                         AppChrome(modifier, deviceType, navController, contentFocus, navHost, accounts)
                         accounts?.let {
@@ -206,12 +211,14 @@ private fun FallbackFocus(
     val requester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     val root = remember(deviceType) { RootFocus(leftToNavigation = deviceType == DeviceType.Tv) }
+    val modals = LocalModalOpen.current
     if (deviceType != DeviceType.Phone) {
         LaunchedEffect(destination, hasFocus) {
             if (destination == null || hasFocus) return@LaunchedEffect
             // Give the destination's own initial focus a chance first.
             repeat(FallbackFocusFrames) { withFrameNanos { } }
-            if (!hasFocus) root.take(requester)
+            // A shown dialog or sheet takes the focus (screens-restyle §3.1): never the root below it.
+            if (!hasFocus && !modals.focusTop()) root.take(requester)
         }
     }
     val focusManager = LocalFocusManager.current

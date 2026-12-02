@@ -23,6 +23,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -53,6 +54,11 @@ public enum class TelvyTone { Neutral, Info, Warning, Error }
  * layers never take focus from each other; when it closes, the next one becomes top and takes focus back. Layers
  * registered with `alwaysOnTop` (the pairing prompt, §3.10) stay above every other layer, whenever they appeared.
  * Global key handlers return `false` without acting while [isOpen] (AC-3a).
+ *
+ * D-pad focus never leaves the top layer (remote-control §3.8): besides each layer's own trap, [guardKey] (the app
+ * root's outermost key observer) keeps every key that arrives while focus is outside the top layer from acting below it
+ * and moves focus into the layer, and [focusTop] lets the app's fallback focus park focus on the top layer instead of
+ * the app root.
  */
 @Stable
 public class ModalStack {
@@ -82,6 +88,42 @@ public class ModalStack {
         return true
     }
 
+    /**
+     * The app root's outermost key guard (`onPreviewKeyEvent`, before any focused element sees the key). While a layer
+     * is shown and focus is outside the top layer (on the app root, on the screen below or on a layer below), the key
+     * never acts there: a KeyDown moves focus to the layer's default focus, every key is consumed, and Back/Escape
+     * acts like the layer's own Back key (on the KeyUp of a KeyDown seen here, after its `inputGuard`). Returns false
+     * (no effect) while no layer is shown or the top layer holds focus.
+     */
+    public fun guardKey(event: KeyEvent): Boolean {
+        val layer = top()
+        val back = event.key in BackKeys
+        return when {
+            layer == null -> {
+                guardedBack.clear()
+                false
+            }
+            // A Back whose KeyDown arrived here acts on its KeyUp, even if focus returned to the layer in between.
+            back && event.type == KeyEventType.KeyUp && guardedBack.remove(event.key) -> {
+                layer.onBack?.invoke()
+                true
+            }
+            layer.hasFocus -> false
+            else -> {
+                if (event.type == KeyEventType.KeyDown) {
+                    if (back) guardedBack += event.key
+                    layer.takeFocus?.invoke()
+                }
+                true
+            }
+        }
+    }
+
+    /** Moves focus to the top layer's default focus; false when no layer is shown or it cannot take focus. */
+    public fun focusTop(): Boolean = top()?.takeFocus?.invoke() ?: false
+
+    private val guardedBack = mutableSetOf<Key>()
+
     private fun top(): ModalLayerToken? = layers.lastOrNull { it.alwaysOnTop } ?: layers.lastOrNull()
 
     internal fun push(layer: ModalLayerToken) {
@@ -102,7 +144,19 @@ public class ModalStack {
 public class ModalLayerToken internal constructor(internal val alwaysOnTop: Boolean) {
     /** The layer's guard-aware Back action, used by [ModalStack.handleBack]; set by the shared modal layer. */
     internal var onBack: (() -> Unit)? = null
+
+    /** Whether focus is inside the layer; plain field, updated by its focus events. */
+    internal var hasFocus: Boolean = false
+
+    /** Moves focus into the layer (its default focus, else its first focusable); true when it holds focus after. */
+    internal var takeFocus: (() -> Boolean)? = null
 }
+
+/** Focus to [defaultFocus], else into the layer ([layerFocus], its first focusable); true when it holds focus after. */
+private fun ModalLayerToken.focusInside(defaultFocus: FocusRequester, layerFocus: FocusRequester): Boolean =
+    runCatching { defaultFocus.requestFocus() }.getOrDefault(false) ||
+        runCatching { layerFocus.requestFocus() }.getOrDefault(false) ||
+        hasFocus
 
 /**
  * Registers the calling composable as a modal layer of [LocalModalOpen] while it is composed and returns its token;
@@ -189,6 +243,9 @@ internal fun ModalLayer(
     val backDown = remember { mutableSetOf<Key>() }
     // The same rule for a Back that reaches the app only through the platform dispatcher (ModalStack.handleBack).
     SideEffect { layer.onBack = { if (armed && dismissable) dismiss() } }
+    // ModalStack.guardKey/focusTop: focus back into the layer when a key arrives while focus is outside it.
+    val layerFocus = remember { FocusRequester() }
+    SideEffect { layer.takeFocus = { layer.focusInside(defaultFocus, layerFocus) } }
     // Focus on appearing and whenever this layer becomes the top again (a layer above it closed).
     // Read in the effect (after this layer registered), so the first request is not delayed by a frame.
     LaunchedEffect(defaultFocus) {
@@ -226,10 +283,12 @@ internal fun ModalLayer(
                 // The screen below may take focus (e.g. the player overlay): take it back before the next frame.
                 // Only the top layer does, so a layer above this one (a dialog, the pairing prompt) keeps its focus.
                 .onFocusChanged { focus ->
+                    layer.hasFocus = focus.hasFocus
                     if (!focus.hasFocus && stack.isTop(layer)) {
                         scope.launch { if (stack.isTop(layer)) runCatching { defaultFocus.requestFocus() } }
                     }
                 }
+                .focusRequester(layerFocus)
                 .dpadFocusTrap(DpadDirection.Up, DpadDirection.Down, DpadDirection.Left, DpadDirection.Right),
         ) {
             if (scrim) Box(Modifier.matchParentSize().background(TelvyTheme.colors.scrim))
