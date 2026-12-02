@@ -23,7 +23,8 @@ Two transports, one control channel:
 | **Link with TV code** | Telvy asks the Lounge for a 12-digit pairing code and shows it; the user types it on the phone. | Lounge (HTTPS) |
 | **DIAL discovery** (optional sub-feature) | SSDP responder + DIAL REST app endpoint so the phone on the same Wi-Fi shows Telvy in its Cast list. The phone's `POST /apps/YouTube` carries a one-time `pairingCode` that Telvy registers with the Lounge. | Inbound, LAN only: UDP 1900 multicast + one HTTP listener bound to the LAN address |
 
-Receivers: **Android TV** and **Desktop** (§7 decision 1). Android phones/tablets are not receivers.
+Receivers: **Android TV** and **Desktop** (§7 decision 1). Android phones/tablets are not receivers; they can be
+**senders** (Telvy on the phone as a Lounge remote), specified in [remote-sender](remote-sender.md) (§7 decision 17).
 
 Supported remote commands (allow-list, §3.3): play a video or a queue of videos, update the queue, play, pause, seek,
 volume and mute, next, previous, stop. Telvy reports now-playing, play state, position, volume and has-previous/next.
@@ -50,8 +51,10 @@ FocusSystem, feature modules depend only on `:core:*`, `:data:*-api` and `:playe
 
 ## 2. Out of scope
 
-- **Android phones and tablets as receivers**, and Telvy acting as a *sender* (casting from Telvy to a TV or a
-  Chromecast). Google Cast (CASTV2 / Cast SDK receiver) is not implemented; only DIAL + Lounge.
+- **Android phones and tablets as receivers**, and Google Cast sending from Telvy (to a Chromecast). Google Cast
+  (CASTV2 / Cast SDK receiver) is not implemented; only DIAL + Lounge. *Amended:* Telvy on a phone acting as a Lounge
+  **remote** for a Telvy (or YouTube) screen is a separate task, [remote-sender](remote-sender.md); it changes nothing
+  in this spec's receiver (§7 decision 17).
 - **Background operation on Android**: no foreground service, no `WAKE_LOCK`, no boot receiver, no starting an
   activity from the background (§7 decision 2). Remote control works while a Telvy activity is started.
 - **Using the phone user's YouTube credentials.** The `ctt` (credential transfer token) and any other credential-like
@@ -1065,3 +1068,10 @@ No new third-party library is planned besides `androidx.lifecycle:lifecycle-proc
     bind-open `loungeStatus` no longer listed it. **Decision:** P1 as amended: members are removed only by the
     `loungeStatus` of a bind-open response; relayed-capable messages only add members or trigger a re-bind (fail
     closed, AC-28, AC-31). The fixture is `fixtures/lounge/relayed-by-sender.txt`.
+17. **Telvy phones as senders** *(added with the [remote-sender](remote-sender.md) spec, 2026-12-02)* — **Decision:**
+    the receiver is unchanged and treats a Telvy phone exactly like any other Lounge remote: it joins through a link
+    code (`get_screen`) or a DIAL launch (`POST /apps/YouTube` with a one-time `pairingCode`, no `Origin` header, which
+    §3.6 already accepts, and a UUID that passes V11), counts as a new registration (P2), gets the pairing prompt, and
+    is subject to P1–P11 and the §3.3 allow-list. There is no trust shortcut by `app`, device name or any other field a
+    sender chooses, since any sender could claim to be Telvy. A Deny or **Reset pairing** revokes the phone like any
+    remote (it then shows "link again", remote-sender §3.3).
