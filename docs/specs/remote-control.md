@@ -498,7 +498,9 @@ only to a source address inside the subnet of the reply socket's LAN address.
 **Android specifics (`androidMain`).** While discovery runs, a `WifiManager.MulticastLock` (reference-counted, tag
 `telvy-remote`) is held and released on every stop path. Manifest additions (all `normal` protection level):
 `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE`. No service, receiver or provider is added;
-nothing new is exported. `network_security_config` is unchanged (it governs outbound traffic; the Lounge stays HTTPS).
+nothing new is exported. *Amended (remote-sender PR-S3, §7 decision 17):* the same APK later declares the phone-only,
+non-exported `RemoteSenderService` (`connectedDevice`) with `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`
+and `POST_NOTIFICATIONS`; the receiver never starts or uses them. `network_security_config` is unchanged (it governs outbound traffic; the Lounge stays HTTPS).
 
 ### 3.7 Player integration (`:feature:player-ui`, `:core:navigation`, `:app:shared`)
 
@@ -890,7 +892,11 @@ Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemo
 
 - AC-57 Android manifest (merged, all variants): adds exactly `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
   `CHANGE_WIFI_MULTICAST_STATE`; no new service, receiver, provider or exported component; no `FOREGROUND_SERVICE*`,
-  `WAKE_LOCK` or `RECEIVE_BOOT_COMPLETED` (manifest test). PR-R2: the `foss` flavor
+  `WAKE_LOCK` or `RECEIVE_BOOT_COMPLETED` (manifest test). *Amended by remote-sender PR-S3 (remote-sender AC-S57):*
+  the only allowed additions are the non-exported `RemoteSenderService` (`foregroundServiceType="connectedDevice"`, no
+  intent filter), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` and `POST_NOTIFICATIONS`, used only by
+  the phone sender; `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, receivers and other `FOREGROUND_SERVICE_*` stay forbidden,
+  and a test asserts that the receiver code path never starts the service. PR-R2: the `foss` flavor
   used to remove `ACCESS_NETWORK_STATE` (merged from Media3); it is now requested in every variant, and the build's
   manifest allow-list (`ManifestSecurityRules`) has the three permissions for all variants.
 - AC-58 Android (Robolectric): the multicast lock is acquired only while discovery runs and released on disable,
@@ -1074,4 +1080,6 @@ No new third-party library is planned besides `androidx.lifecycle:lifecycle-proc
     §3.6 already accepts, and a UUID that passes V11), counts as a new registration (P2), gets the pairing prompt, and
     is subject to P1–P11 and the §3.3 allow-list. There is no trust shortcut by `app`, device name or any other field a
     sender chooses, since any sender could claim to be Telvy. A Deny or **Reset pairing** revokes the phone like any
-    remote (it then shows "link again", remote-sender §3.3).
+    remote (it then shows "link again", remote-sender §3.3). The receiver's foreground-only rule (decision 2) is
+    unchanged; the phone-only foreground service of remote-sender §3.13 is declared in the same APK but never used by
+    the receiver (AC-57 as amended).

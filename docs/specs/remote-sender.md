@@ -11,8 +11,9 @@ It builds on remote-control (Lounge client, framing, validation, rate limiter, L
 ([spec](video-card-menu.md), item menu), `screens-restyle` ([spec](screens-restyle.md), dialogs, sheets, notices),
 `navigation-restyle` ([spec](navigation-restyle.md), phone bottom bar), `auth` ([spec](auth.md), only as a
 boundary) and `core-modules` ([spec](core-modules.md), `SecureStorage`, `Redactor`).
-Status: **draft**. Open questions with recommendations are in §8; after the user decides them they move to §7 and
-the status becomes **accepted**. The implementation PRs must reference the `AC-Sn` IDs below in test names or KDoc
+Status: **accepted**. The user decided every open question of the spec PR (2026-12-02); the answers are in §8 (all
+closed) and §7. Two answers differ from the first draft's recommendations and are specified here: background control
+with a media notification and lock-screen controls (§3.13, PR-S3), and "Watch on phone" (§3.12, PR-S2). The implementation PRs must reference the `AC-Sn` IDs below in test names or KDoc
 (for example `senderAcS12NoCttSent`) and in their descriptions.
 
 ## 0. What exists today
@@ -45,7 +46,11 @@ On an Android phone (or tablet), the user can:
    screen and video card menus ("Play on TV", "Add to TV queue").
 3. **Control playback** on a remote screen: now playing, play/pause, seek, ±10 s, volume, next/previous, the queue
    the phone sent, disconnect. A mini-controller stays visible on top-level screens while connected.
-4. **Come back later**: the TV is remembered; the next time the phone connects silently (if the TV's pairing policy
+4. **Take the video back**: "Watch on phone" continues the TV's video on the phone from the same position, then stops
+   the TV or leaves it paused (the user chooses each time, §3.12).
+5. **Control from the background**: while connected, a media-style notification and the lock screen offer play/pause,
+   ±10 s and Disconnect (§3.13).
+6. **Come back later**: the TV is remembered; the next time the phone connects silently (if the TV's pairing policy
    allows a silent rejoin, remote-control §3.4 P3). Several TVs can be remembered; one is active at a time.
 
 It works **signed out** on both sides. Telvy never sends the phone's account, cookies or credential-transfer tokens
@@ -74,15 +79,19 @@ attack surface or proprietary dependencies for no user-visible gain.
   later Desktop UI is cheap; this task ships the UI on Android phones and tablets only.
 - **Android TV as a sender** (a TV controlling another TV). Receivers keep `remoteModule` only.
 - **Google Cast / Chromecast (CASTV2)** sending, DLNA/UPnP AV, AirPlay, Miracast, screen mirroring.
-- **Background control**: no foreground service, no media-style notification, no lock-screen controls, no wake
-  lock (§8 Q4). The sender runs while a Telvy activity is started (10 s stop debounce, like the receiver).
+- **Background work without a connection**: the foreground service of §3.13 runs only while connected to a TV; no
+  discovery, pairing or reconnect-from-scratch in the background, no wake lock, no Wi-Fi lock, no boot receiver, no
+  media-button receiver, no `MediaSessionService`/`MediaBrowserService` (nothing exported).
+- **Notification/lock-screen extras** beyond §3.13: no next/previous, queue, volume (no remote-volume `DeviceInfo`),
+  seek bar scrubbing, "Watch on phone" or pairing actions there; no Android Auto, Wear or Assistant controllers.
 - **Using the phone user's account on the TV**: no `ctt`, no `Authorization`, no cookies, no account name, avatar or
   history is ever sent (§3.5). Private/unlisted videos that only the phone account can see fail on the TV with its
   normal player error (the phone shows "The TV could not play this video" when the TV reports `Ended`/`Unstarted`
   without progress, §3.8).
 - **Commands outside the TV allow-list** (remote-control §3.3): no D-pad, voice, subtitle/audio track, quality, speed,
   autoplay mode, captions style, live chat, account or settings commands, even toward official YouTube screens.
-- **"Take back to phone"** (resume on the phone at the TV's position) — §8 Q7 (later).
+- **Automatic hand-over** (moving playback without a user action, e.g. when the phone leaves the Wi-Fi), and taking
+  over the TV's whole queue: "Watch on phone" moves one video (with the phone's own playlist context, §3.12).
 - **Changes to the receiver** (remote-control §3), except the documentation amendments listed in §6.2.
 - **Recording or using the official YouTube app's traffic** beyond what remote-control §4.8 already plans.
 - IPv6 discovery (same as remote-control §7 decision 6), Wake-on-LAN, waking a TV that is off or in the background.
@@ -104,6 +113,7 @@ designsystem FocusSystem, and the feature dependency rules (`verifyFeatureDepend
 | `:feature:player-ui`, `:feature:video`, `:feature:home`, `:feature:search`, `:feature:playlist`, `:feature:library` | Optional cast slots / item-menu entries (§3.8); no dependency on the sender API |
 | `:app:shared`, `:app:android` | `remoteSenderModule` (phones only), wiring, routes, mini-controller placement (§3.9) |
 | `:feature:settings` | Optional "Linked TVs" section slot, phones only (§3.11) |
+| `:app:shared` (`androidMain`), `:app:android` manifest | `RemoteSenderService` (foreground service `connectedDevice`, non-exported), `RemoteTvSession` (Media3 `MediaSession` around a remote-state player), notification (§3.13, PR-S3) |
 
 ### 3.1 `:data:remote-api` — sender surface (package `tv.telvy.data.remote.api.sender`)
 
@@ -135,6 +145,12 @@ public interface RemoteSender {
 
     /** Typed commands only; each maps to one allow-listed Lounge command (§3.5). No-op unless Connected. */
     public suspend fun send(command: SenderCommand): SenderResult
+
+    /**
+     * "Watch on phone" (§3.12): refreshes the TV state, computes the position, sends `stopVideo` or `pause` per
+     * [tvAfter], and returns what the phone should open. Never navigates by itself.
+     */
+    public suspend fun takeBack(tvAfter: TvAfterTakeBack): TakeBackResult
 
     public companion object {
         public const val MAX_SAVED_SCREENS: Int = 8
@@ -227,12 +243,23 @@ public sealed interface SenderCommand {
     public data object Stop : SenderCommand
 }
 
+public enum class TvAfterTakeBack { Stop, LeavePaused }
+
+public sealed interface TakeBackResult {
+    /** Open `PlayerRoute(videoId, playlistId, start)` on the phone. [tvUpdated] false: the TV command failed. */
+    public data class Open(
+        val videoId: VideoId, val playlistId: PlaylistId?, val start: Duration, val tvUpdated: Boolean,
+    ) : TakeBackResult
+    public data class Failed(val error: SenderError) : TakeBackResult   // nothing playing on the TV, not Active, …
+}
+
 public sealed interface SenderResult {
     public data object Ok : SenderResult
     public data class Failed(val error: SenderError) : SenderResult
 }
 public enum class SenderError {
     InvalidCode, CodeNotFound, NotConnected, Network, RateLimited, SecureStorageUnavailable, Protocol, TooManyScreens,
+    NothingPlaying,
 }
 ```
 
@@ -296,10 +323,12 @@ is the PR-R2 scripted sender (`device=REMOTE_CONTROL`, `app=youtube-desktop`, `t
   user action and the TV prompts again.
 - **One active TV.** Connecting to another TV disconnects the current one first. Discovery and connection attempts
   are cancelled when the Connect screen is left, except a connection already bound.
-- **Lifecycle.** The sender runs while a Telvy activity is started (`AppVisibility`, 10 s stop debounce, as
-  remote-control §3.5): on stop, the bind poll is cancelled (no `terminate`, the Lounge drops the remote after about
-  40 s, fixtures README) and discovery sockets are closed; on start, a previously connected, remembered TV reconnects
-  silently (path R). The receiver policy decides whether that rejoin is silent on the TV (P3).
+- **Lifecycle.** The sender's bind session runs while `SenderKeepAlive.active` is true: a Telvy activity is started
+  (`AppVisibility`, 10 s stop debounce, as remote-control §3.5) **or** `RemoteSenderService` is running (§3.13,
+  PR-S3; before PR-S3 only the activity counts). When it turns false, the bind poll is cancelled (no `terminate`; the
+  Lounge drops the remote after about 40 s, fixtures README). Discovery always stops when the Connect screen is left.
+  When it turns true again, a previously connected, remembered TV reconnects silently (path R); a session-only
+  connection is gone. The receiver policy decides whether that rejoin is silent on the TV (P3).
 
 ### 3.4 DIAL discovery client (`:data:remote`, `jvmCommonMain`, internal)
 
@@ -446,7 +475,8 @@ public class SenderSettingsViewModel(sender: RemoteSender) : ViewModel()
 release; −10 / play-pause / +10 (`SeekBy(±10 s)`, the same step as the player, features-public decision 16);
 previous/next (enabled from `hasPrevious`/`hasNext`); volume slider and mute; **Stop**; the queue (the phone's
 `SenderQueue`, current item marked; tap → `PlayQueue` at that index); **Disconnect** (returns to Idle; the TV stays
-remembered). `Lost` shows the two explanations of §3.3 with **Link again** and **Forget**.
+remembered); **Watch on phone** (§3.12). `Lost` shows the two explanations of §3.3 with **Link again** and
+**Forget**.
 
 **Mini-controller**: 64 dp bar above the phone bottom bar (navigation-restyle §3.3) on top-level destinations only,
 with thumbnail, title, play/pause and a tap target that opens the remote screen; hidden while Idle/Unavailable;
@@ -484,7 +514,8 @@ TV and Desktop builds never show any sender entry (no `remoteSenderModule`, slot
   `LoungeSenderHttpClient`), `DialDiscovery` (Android: `LanInterfaces()` + `androidNetworkChanges`), and the three
   view models. `AppVisibility` is the same `ProcessLifecycleOwner` binding as the receiver (moved to a module both use).
 - PR-S1 public entry points of `:data:remote` (implementation types stay internal):
-  `DefaultRemoteSender(secureStorage, visibility, httpClient, discovery, dispatchers, clock, random, senderName)`,
+  `DefaultRemoteSender(secureStorage, keepAlive, httpClient, discovery, dispatchers, clock, random, senderName)`
+  (`keepAlive: SenderKeepAlive`, `StateFlow<Boolean>` = activity started ∨ service running, §3.3),
   `SenderDiscovery` (`None` = no LAN discovery) and, in `jvmCommonMain`, `DialDiscovery(dispatchers, interfaces,
   networkChanges, socketObserver, clock, random)`.
 - Routes (`:core:navigation`, additive, serializable, no arguments): `RemoteSenderConnectRoute`,
@@ -493,7 +524,8 @@ TV and Desktop builds never show any sender entry (no `remoteSenderModule`, slot
   phone's per-screen `id` and the token). `Redactor` (`:core:common`) already covers `pairing_code`, `pairingCode`,
   `screen_id`, `screenId`, `screen_ids`, `lounge_token`, `loungeToken`, `loungeIdToken`, `SID`, `gsessionid`, `AID`;
   PR-S1 adds any parameter the sender uses that is missing.
-- Android manifest: **no change** (AC-S27).
+- Android manifest: no change in PR-S1/PR-S2; PR-S3 adds exactly the service and permissions of §3.13 (AC-S27,
+  AC-S57).
 
 ### 3.10 Testing support (`:data:remote-testing`)
 
@@ -524,10 +556,129 @@ a "Sender side" section. No physical device and no official YouTube app is neede
 - No settings key: the sender makes outbound requests only on a user action and listens on nothing, so it needs no
   off-by-default switch (§8 Q1). Nothing of it is exported or imported.
 
+### 3.12 Watch on phone ("take back", PR-S2)
+
+The user moves the video playing on the TV to the phone and continues from the same position.
+
+- **Entry.** **Watch on phone** on the remote screen (enabled while `Active`, `screenOnline` and
+  `TvPlayback.videoId != null`); the mini-controller's overflow has the same entry. Not in the notification (§2).
+- **Choice.** Tapping it opens a `TelvySheet` titled with the video's title (from the phone's own lookup, §3.5, so the
+  user sees what will open) with two actions: **Stop on TV** (default focus, first) and **Leave TV paused**, plus
+  Cancel. The choice is asked every time (no stored preference).
+- **Position.** `takeBack` sends `getNowPlaying` and waits up to 2 s for a fresh `nowPlaying`/`onStateChange` (else
+  uses the last one); position = last reported position + elapsed time while `Playing`, clamped to `0..duration`;
+  `Ended` or within the last 5 s → 0; unknown duration (live or not reported) → the reported position as is, and the
+  player applies its normal start rules (features-public §3.7).
+- **TV command first, then the phone.** **Stop on TV** sends `stopVideo` (the receiver calls `PlayerController.stop()`,
+  remote-control §3.7); **Leave TV paused** sends `pause`. Then the result `Open(videoId, playlistId, start)` is
+  returned; `:app:shared` opens `PlayerRoute(videoId, playlistId, start)` with `replacePlayer` (one `PlayerRoute` on
+  the stack, like any other player open). If the TV command fails or is rate limited, the phone still opens the video
+  (`tvUpdated = false`) and shows the notice "Couldn't stop the TV" / "Couldn't pause the TV".
+- **Playlist context.** `playlistId` = the `listId` of the phone's `SenderQueue` when the TV's `videoId` is in that
+  queue, else null (a single video). The phone never takes the TV's queue from incoming data.
+- **Connection.** The phone stays connected after a take-back (the user can send the video back); §3.13's inactivity
+  rule ends the background service later.
+- **Untrusted input.** `videoId`/position come from incoming Lounge state that any lounge member can forge
+  (remote-control §7 decision 16). This is acceptable because it happens only on the user's tap, shows the title
+  first, opens only a `VideoId` (validated) in Telvy's own player with the phone's normal account and rules (the same
+  as tapping any video in the app), and never opens a URL. A forged state can at worst open a different public video.
+- **Recording.** Playback on the phone is recorded in the phone's history by the normal library rules; nothing is
+  sent to the TV about it.
+
+### 3.13 Background control: notification and lock screen (PR-S3, Android phones)
+
+While connected to a TV, the user can control it from a media-style notification and the lock screen.
+
+**Component.** `RemoteSenderService` (`:app:shared` `androidMain`, declared in the app manifest):
+`android:exported="false"`, no intent filter, `android:foregroundServiceType="connectedDevice"`. Android 14+ rules:
+the `connectedDevice` type requires `FOREGROUND_SERVICE_CONNECTED_DEVICE` and one prerequisite permission; the app
+already holds `CHANGE_WIFI_MULTICAST_STATE` (normal, remote-control §3.6), which is one of the allowed prerequisites,
+and `ACCESS_NETWORK_STATE`. `mediaPlayback` is **not** used: nothing plays on the phone, and its notification would
+claim local playback. The type is a decision of this spec (§7 decision 5); if Google Play's foreground-service
+declaration review rejects `connectedDevice` for this use, the fallback is `mediaPlayback` with a spec update.
+
+**Manifest additions (PR-S3, all variants; one APK serves TV and phone):** `FOREGROUND_SERVICE` (normal),
+`FOREGROUND_SERVICE_CONNECTED_DEVICE` (normal), `POST_NOTIFICATIONS` (runtime, API 33+), and the service. No
+`WAKE_LOCK` (still removed), no receiver, no `MediaSessionService`, nothing exported. `ManifestSecurityRules`
+`AllowedPermissions` gets the three entries with justifications; remote-control AC-57 is amended accordingly
+(remote-control §7 decision 17). The receiver (TV, Desktop) never starts the service.
+
+**Start.** When the sender becomes `Connected(approval = Active)` while a Telvy activity is started (so the start is
+always a foreground start, allowed on Android 12+), `:app:shared` starts the service with
+`startForegroundService` and the service calls `startForeground(id, notification, FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)`
+within 5 s. It is never started from the background, from a notification action, by another app or by incoming
+Lounge data. If the start is refused (`ForegroundServiceStartNotAllowedException`, missing permission), the sender
+keeps working in the foreground only and logs the failure class name.
+
+**Notification permission.** `POST_NOTIFICATIONS` is requested (API 33+) once, at the first `Active` connection, with a
+one-line rationale shown before the system dialog ("Show TV controls in notifications and on the lock screen"). Denied
+→ no further prompts; the foreground service still runs (the system lists it in the task manager), and a hint in
+"Linked TVs" explains how to enable it. Media-session notifications may be shown without the permission on some
+versions; the spec does not rely on it.
+
+**Notification** (channel `remote_sender`, importance low, no sound/vibration, `CATEGORY_TRANSPORT`, ongoing, `MediaStyle`
+with the session token):
+- content: title = the video title from the phone's lookup (the same text the remote screen shows), text = "On
+  ‹TV name›" (the sanitized name the user saw when connecting), large icon = the thumbnail already loaded for the
+  remote screen (no extra request); while nothing plays: "Connected to ‹TV name›". Never a video ID, screen ID,
+  token, code, device ID, account name or URL;
+- `VISIBILITY_PRIVATE` with a public version "Telvy · Connected to a TV" and no title, so the lock screen follows the
+  user's "sensitive notification content" setting;
+- actions (compact view: all three): −10 s, Play/Pause, +10 s, and **Disconnect** (expanded view). There is no
+  connect, pair, approve, forget, "watch on phone", queue or volume action;
+- content intent: `PendingIntent.getActivity` (explicit `MainActivity`, `FLAG_IMMUTABLE`) with the action
+  `tv.telvy.action.OPEN_TV_REMOTE` and no extras; `MainActivity` opens `RemoteSenderControlRoute` only if the sender
+  is `Connected`, else it just shows the app. The action carries no data, so another app sending it can at most open
+  the remote screen;
+- action intents: explicit `PendingIntent.getService` to `RemoteSenderService` (`FLAG_IMMUTABLE`), actions
+  `…SEEK_BACK`, `…TOGGLE`, `…SEEK_FORWARD`, `…DISCONNECT`; the service ignores any other action and any extra.
+
+**MediaSession (lock screen, system media controls, headset buttons).** `RemoteTvSession` = a Media3 `MediaSession`
+(`media3-session`, already a dependency of `:player:media3`) owned by the service, around `RemoteTvPlayer`, a
+`SimpleBasePlayer` that mirrors `TvPlayback` (one `MediaItem` with title, artist = channel, artwork; state
+playing/paused/buffering/ended; position + `positionAt`) and maps:
+
+| Player command | Sender command |
+|---|---|
+| `COMMAND_PLAY_PAUSE` | `Play` / `Pause` |
+| `COMMAND_SEEK_BACK` / `COMMAND_SEEK_FORWARD` (increment 10 s) | `SeekBy(∓10 s)` |
+| `COMMAND_STOP` | `disconnect()` (the same as the Disconnect action) |
+| `COMMAND_GET_CURRENT_MEDIA_ITEM`, `COMMAND_GET_METADATA`, `COMMAND_GET_TIMELINE` | read-only |
+
+All other commands (set media items, seek in item, next/previous, volume, speed, shuffle/repeat, `setDeviceVolume`)
+are unavailable. `DeviceInfo` is `PLAYBACK_TYPE_LOCAL` with no volume control, so the phone's volume keys keep
+controlling the phone (§2). `MediaSession.Callback.onConnect` accepts only the media notification controller, the
+system (System UI, `Process.SYSTEM_UID`, the platform's legacy controller for media buttons) and Telvy itself; every
+other app's controller (notification listeners, Wear, Auto, Assistant) is rejected. The session has no
+`setSessionActivity` beyond the content intent above and no custom commands. It reports `Playing` only while the TV
+reports `Playing`, so a local Telvy player session (features-public, activity-scoped) that plays wins media buttons by
+the normal system rule.
+
+All commands from the notification and the session go through `RemoteSender.send`, so the allow-list, `Active`
+gating and rate limits of §3.5 apply unchanged; while not `Active` or `!screenOnline` the controls are shown disabled
+(actions omitted, session commands unavailable).
+
+**Network while the screen is off.** No wake lock or Wi-Fi lock is taken. In Doze the long poll may be cut; the
+sender reconnects with backoff when the network returns. A notification/lock-screen action wakes the screen; if the
+channel is not bound, the sender reconnects (path R, ≤ 10 s) and then sends the command (only that one command is
+kept, latest per kind; it is dropped if the reconnect fails, and the notification shows "Reconnecting…").
+
+**Stop.** The service stops itself (`stopForeground(REMOVE)` + `stopSelf`) and the session is released when:
+- the user taps **Disconnect** (notification or app), forgets the TV, or connects to another TV (the new connection
+  starts it again);
+- the sender is `Idle`, `Lost` or `Unavailable`;
+- **inactivity**: while no Telvy activity is started and the TV reports `Idle`, `Ended`, `Unstarted`, `Paused` or no
+  state for 10 min, or the sender has been `Reconnecting` / `!screenOnline` for 5 min;
+- the user swipes Telvy from Recents (`onTaskRemoved`): connected-device control continues, like other cast senders
+  (§7 decision 6); the notification's Disconnect ends it.
+Process death ends everything; the service is `START_NOT_STICKY` and is never restarted by the system. Stopping the
+service does not disconnect while a Telvy activity is started (the activity lifecycle then applies).
+
 ## 4. Acceptance criteria
 
-Implementation is split into **PR-S1** (data layer: AC-S1…AC-S30) and **PR-S2** (phone UI, slots, wiring:
-AC-S31…AC-S46). Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemorySecureStorage` /
+Implementation is split into **PR-S1** (data layer: AC-S1…AC-S30, AC-S47–AC-S49), **PR-S2** (phone UI, slots,
+wiring, Watch on phone: AC-S31…AC-S46, AC-S50–AC-S52) and **PR-S3** (background service, notification, MediaSession:
+AC-S53…AC-S66). Unless stated otherwise, tests are `commonTest` with `FakeLoungeServer`, `InMemorySecureStorage` /
 `UnavailableSecureStorage`, `FakeClock`, a test dispatcher and `RecordingLogSink`.
 
 ### 4.1 Pairing and connection (PR-S1)
@@ -547,8 +698,10 @@ AC-S31…AC-S46). Unless stated otherwise, tests are `commonTest` with `FakeLoun
   (±20 %); 5 protocol errors in a row → `Lost(Protocol)`.
 - AC-S7 Token batch without a token for the stored screen → `Lost(LinkRevoked)`; `get_screen_availability` offline
   for 10 min of virtual time → `Lost(ScreenOffline)`; no automatic re-pairing in either case.
-- AC-S8 `AppVisibility` false → within 2 s the poll is cancelled, no request is in flight, discovery sockets are
-  closed; true again → a remembered, previously connected TV reconnects without `get_screen`.
+- AC-S8 `SenderKeepAlive.active` false (no started activity and no service) → within 2 s the poll is cancelled, no
+  request is in flight, discovery sockets are closed; true again → a remembered, previously connected TV reconnects
+  without `get_screen`; a session-only connection does not come back. With the service running, a stopped activity
+  does not cancel the poll (PR-S3 part: AC-S55).
 
 ### 4.2 DIAL discovery (PR-S1, `desktopTest` with `LanTestHarness` + `FakeDialScreen`, plus pure tests)
 
@@ -608,8 +761,8 @@ AC-S31…AC-S46). Unless stated otherwise, tests are `commonTest` with `FakeLoun
 - AC-S26 Every sender request goes to `https://www.youtube.com/api/lounge/…` (host guard; `http://` or another host
   fails before the engine) or to a validated same-subnet DIAL address; no request carries `Authorization` or
   `Cookie`; the sender `HttpClient` has no `GoogleAuth` plugin.
-- AC-S27 Merged Android manifest of all variants: no new permission, service, receiver, provider or exported component
-  compared with `main` (existing manifest test).
+- AC-S27 PR-S1/PR-S2: the merged Android manifest of all variants has no new permission, service, receiver, provider
+  or exported component compared with `main` (existing manifest test). PR-S3: see AC-S57.
 - AC-S28 Logging: a scripted session (discover, launch, get_screen, bind, approve, commands, reconnect, forget) at
   verbose level produces no record with the screen ID, token, pairing code/UUID, `SID`, `gsessionid`, device ID, TV
   name, other members' IDs/names, or any IPv4 address; `Redactor` tests cover added params.
@@ -647,19 +800,80 @@ AC-S31…AC-S46). Unless stated otherwise, tests are `commonTest` with `FakeLoun
   are absent from deep-link handling.
 - AC-S43 Strings: all new strings exist in en and ru (`remote_sender_*`), `HardcodedUiText` passes; the sender name
   "Telvy (Android)" is a code constant, not a resource (not localized, remote-control §7 decision 4 rationale).
-- AC-S44 Lifecycle on Android (Robolectric): leaving the app for > 10 s cancels the poll; returning reconnects a
-  remembered TV.
+- AC-S44 Lifecycle on Android (Robolectric, before PR-S3 or with the service not running): leaving the app for > 10 s
+  cancels the poll; returning reconnects a remembered TV.
 - AC-S45 Accessibility: every control has a content description; the status text is a polite live region; touch
   targets ≥ 48 dp.
 - AC-S46 `./gradlew prePr` passes (each PR).
 
-### 4.6 Manual checks (PR-S2 description, emulators only)
+### 4.5a Watch on phone (data part PR-S1, UI part PR-S2)
+
+- AC-S47 `takeBack(Stop)`: sends `getNowPlaying`, waits ≤ 2 s (virtual time) for fresh state, sends exactly one
+  `stopVideo`, and returns `Open(videoId, playlistId, start)` with `start` = reported position + elapsed playing
+  time; `takeBack(LeavePaused)` sends `pause` instead. No state within 2 s → the last state is used.
+- AC-S48 Position rules: `Ended` or within the last 5 s → 0; clamped to `0..duration`; unknown duration → the
+  reported position. `playlistId` = the sent queue's `listId` iff the TV's `videoId` is in the phone's
+  `SenderQueue`, else null. Not `Active`, `!screenOnline` or `videoId == null` → `Failed(NothingPlaying|NotConnected)`
+  and nothing is sent.
+- AC-S49 A failed or rate-limited TV command still returns `Open(…, tvUpdated = false)`; the connection stays up
+  after a take-back.
+- AC-S50 UI: **Watch on phone** is enabled only under AC-S48's conditions; the sheet shows the looked-up title and
+  **Stop on TV** (default focus, first) / **Leave TV paused** / Cancel; choosing one calls `takeBack` with that value
+  and, on `Open`, navigates with `replacePlayer` to `PlayerRoute(videoId, playlistId, start)` (one `PlayerRoute` on
+  the stack); `tvUpdated = false` shows the matching notice.
+- AC-S51 A relayed (forged) `nowPlaying` alone never opens anything; only the user's tap does (sequence test with a
+  relayed state change before and after the tap: the opened video is the one whose title the sheet showed).
+- AC-S52 The mini-controller overflow offers the same entry with the same rules.
+
+### 4.5b Background control (PR-S3, Robolectric unless stated)
+
+- AC-S53 The service is started exactly when the sender becomes `Connected(Active)` while an activity is started, with
+  `FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE`, and `startForeground` is called within 5 s; it is never started while
+  `WaitingForTv`, from the background, from a notification intent, or on a receiver configuration (TV/Desktop
+  Koin graph has no sender, test).
+- AC-S54 Stop conditions: Disconnect (notification or app), forget, `Idle`/`Lost`/`Unavailable`, 10 min of inactivity
+  in the background (each TV state listed in §3.13), and 5 min `Reconnecting`/`!screenOnline` each stop the service
+  and release the session; a started activity keeps the connection after the service stops.
+- AC-S55 With the service running and no started activity, the bind poll stays open (FakeClock beyond the 10 s
+  debounce) and commands from the notification reach the `FakeLoungeServer`.
+- AC-S56 Notification content: title/text/large icon equal the remote screen's values; the public version has no
+  title; no notification field contains the video ID, screen ID, token, code, device ID or account name (substring
+  search with synthetic values); actions are exactly −10 s, Play/Pause, +10 s, Disconnect, all `FLAG_IMMUTABLE` and
+  explicit; there is no action that connects, pairs or approves.
+- AC-S57 Merged manifest (all variants): compared with `main`, exactly `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `POST_NOTIFICATIONS` and one service `RemoteSenderService` with
+  `exported="false"`, no intent filter and `foregroundServiceType="connectedDevice"`; still no `WAKE_LOCK`,
+  `RECEIVE_BOOT_COMPLETED`, receiver or `MediaSessionService`; `ManifestSecurityRules` and remote-control AC-57 tests
+  are updated and pass.
+- AC-S58 Service intents: an intent with an unknown action or with extras changes nothing; `…TOGGLE`/`…SEEK_*`/
+  `…DISCONNECT` map to `Play|Pause`/`SeekBy(∓10 s)`/`disconnect()`; while not `Active` they send nothing.
+- AC-S59 `OPEN_TV_REMOTE` opens `RemoteSenderControlRoute` only while `Connected`; with any extras or data it behaves
+  the same and reads nothing.
+- AC-S60 MediaSession: available commands are exactly those of the §3.13 table; play/pause and seek back/forward map
+  to the sender commands; `setMediaItem`, next, `setDeviceVolume`, seek-to-position are unavailable;
+  `DeviceInfo.playbackType == LOCAL`.
+- AC-S61 `onConnect` rejects a controller from another package (Media3 test utils) and accepts the media notification
+  controller and the app's own controller.
+- AC-S62 `POST_NOTIFICATIONS` (API 33+): requested once after the first `Active` connection with the rationale;
+  denied → never requested again and the service still starts; API < 33 → no request.
+- AC-S63 A notification action while the channel is not bound triggers a reconnect and sends that command after it
+  (≤ 10 s, virtual time); a failed reconnect drops it; only the latest command per kind is kept.
+- AC-S64 `ForegroundServiceStartNotAllowedException` (simulated) leaves the sender working in the foreground, with a
+  log record containing only the exception class name.
+- AC-S65 Logging during a background session (notification actions, reconnect, stop) satisfies AC-S28.
+- AC-S66 Strings (`remote_sender_notification_*`, the rationale, the channel name) exist in en and ru.
+
+### 4.6 Manual checks (PR-S2 and PR-S3 descriptions, emulators only)
 
 Two emulators on one host network (a phone AVD and a TV AVD, or the phone AVD and Telvy Desktop on the same
 machine/LAN): code pairing; DIAL discovery where the emulator network allows multicast (otherwise noted); the TV
 prompt appears and nothing plays before Allow; play, pause, seek, ±10, volume, next/previous, Add to TV queue, Stop;
 Deny on the TV → the phone ends in `Lost` and Link again prompts again; disconnect/reconnect after backgrounding;
-signed-out phone and signed-out TV; `lsof -i`/`ss -tunp` on the host shows no listening socket from the phone app.
+signed-out phone and signed-out TV; `lsof -i`/`ss -tunp` on the host shows no listening socket from the phone app;
+Watch on phone with both choices (PR-S2). PR-S3 (phone emulators on API 33, 34 and the current target): notification
+and lock-screen controls with the app in the background and with the screen off and on again; notification
+permission granted and denied; `adb shell dumpsys activity services tv.telvy` shows the service only while connected
+and with type `connectedDevice`; it stops after Disconnect and after the inactivity timeout.
 No physical device is used (user rule). Testing against an official YouTube TV app is optional and noted if done.
 
 ## 5. §3 security checklist
@@ -672,11 +886,11 @@ No physical device is used (user rule). Testing against an official YouTube TV a
 | 3.2 Tokens | Yes | Screen ID, lounge token and per-screen device ID only in `SecureStorage`; unavailable → session-only, no plaintext fallback (AC-S23, AC-S24). |
 | 3.3 Auth header isolation | Yes | No `GoogleAuth`, no cookies, no `ctt`, no account data to the Lounge or the TV (AC-S3, AC-S13, AC-S16, AC-S26, AC-S29). |
 | 3.4 Backups | Yes | SecureStorage is in `noBackupFilesDir`; nothing in settings exports (AC-S23). |
-| 3.5 Android components | Yes | No new component, permission or exported entry; routes not deep-linkable (AC-S27, AC-S42). |
+| 3.5 Android components | Yes | PR-S1/S2: no new component or permission (AC-S27). PR-S3: one **non-exported** `connectedDevice` foreground service without intent filter, started only from the foreground while connected; three permissions (two normal, `POST_NOTIFICATIONS` runtime); no receiver, no exported `MediaSessionService`; immutable explicit PendingIntents; the content-intent action carries no data (AC-S53, AC-S57–AC-S59). MediaSession controllers from other apps are rejected (AC-S61). Routes not deep-linkable (AC-S42). |
 | 3.6 Updates | No | The sender cannot reach the updater (AC-S29). |
 | 3.7 Remote JS | No | No WebView; Lounge and DIAL data parsed strictly with size limits, XML without DTD/entities (AC-S12, AC-S20). |
 | 3.8 Logs | Yes | Redacted identifiers, names never logged, scripted no-leak test (AC-S28). |
-| 3.9 Privacy | Yes | Fixed non-identifying sender name; per-TV device IDs (no cross-TV linking, AC-S4); other members' identities not kept (AC-S21); discovery only while the Connect screen is open (AC-S10); foreground only (AC-S8). |
+| 3.9 Privacy | Yes | Fixed non-identifying sender name; per-TV device IDs (no cross-TV linking, AC-S4); other members' identities not kept (AC-S21); discovery only while the Connect screen is open (AC-S10); background only while connected, with a visible notification, stopped on inactivity (AC-S53, AC-S54); the notification shows only what the remote screen shows, and a private lock-screen version (AC-S56). |
 | 3.10 Supply chain | Yes | No new dependency. |
 | 3.11 R8 | Yes | New `kotlinx.serialization` models use the existing keep rules (release build in `prePr`). |
 | 3.12 DIAL/cast | Yes | The TV side is unchanged: every phone goes through the TV's prompt and cannot bypass Deny (AC-S14, AC-S17); the phone's DIAL use is discovery + launch only, no listener, sockets bound to LAN addresses (AC-S9). |
@@ -694,7 +908,12 @@ No physical device is used (user rule). Testing against an official YouTube TV a
 | S-T7 | Phone account leaks to the TV (`ctt`, cookies) | Never sent | AC-S3, AC-S16, AC-S26 |
 | S-T8 | The phone floods the TV or the Lounge (button mashing, slider drags, polling) | Sender rate limits equal to the receiver's, slider coalescing, bounded polling and backoff | AC-S6, AC-S13, AC-S18, AC-S19 |
 | S-T9 | Code brute force against other people's TVs | 12-digit codes, codes expire on the TV (4 min); the phone limits `get_screen` by code to 1 per 3 s and 10 per 10 min; and pairing still needs approval on the TV | AC-S1 |
-| S-T10 | Silent always-on discovery or listening on hostile networks | Discovery only while the Connect screen is visible, ≤ 30 s, no listener, foreground only | AC-S8, AC-S10 |
+| S-T10 | Silent always-on discovery or listening on hostile networks | Discovery only while the Connect screen is visible, ≤ 30 s, no listener; the background service only keeps an existing connection and stops on inactivity | AC-S8, AC-S10, AC-S54 |
+| S-T11 | Another app drives the TV through the phone (MediaSession controller, notification listener, intents to the service or activity) | Session `onConnect` allow-list, restricted player commands, non-exported service, explicit immutable PendingIntents, the activity action carries no data and only opens the remote screen; every path goes through `RemoteSender.send` (allow-list, `Active`, rate limits) | AC-S58–AC-S61 |
+| S-T12 | Notification or lock screen leaks secrets or viewing data | Only the title/TV name the user already sees, private lock-screen version, no identifiers | AC-S56 |
+| S-T13 | Pairing or approval from the notification / lock screen | No such action or command exists; the service is never started before `Active` | AC-S53, AC-S56, AC-S58 |
+| S-T14 | Forged TV state opens content on the phone ("Watch on phone") | Only on the user's tap, title shown first, validated `VideoId` in Telvy's player, no URLs | AC-S50, AC-S51 |
+| S-T15 | Battery drain from a forgotten background connection | Inactivity and reconnect timeouts, no wake/Wi-Fi lock, `START_NOT_STICKY` | AC-S54 |
 
 Residual risks (accepted): the Lounge is an undocumented Google API (as for the receiver); DIAL is cleartext and
 unauthenticated by design (only a one-time code crosses the LAN, and the TV still prompts); a phone that holds a TV's
@@ -725,49 +944,59 @@ validation, rate limiter, `AppVisibility`, `FakeLoungeServer`), `features-public
 | `:core:navigation` | Two routes (§3.9) |
 | `:core:resources` | `remote_sender_*` strings |
 | `:core:common` | `Redactor` params if missing (§3.9) |
-| `:app:shared`, `:app:android` | `remoteSenderModule`, `AppVisibility` shared by both modules, slots, mini-controller |
-| `remote-control.md` | §1/§2 cross-reference, §7 decision 17 (this PR) |
+| `:app:shared`, `:app:android` | `remoteSenderModule`, `AppVisibility`/`SenderKeepAlive`, slots, mini-controller, Watch on phone navigation (PR-S2); `RemoteSenderService`, `RemoteTvSession`/`RemoteTvPlayer`, notification channel, `OPEN_TV_REMOTE` handling, `media3-session` dependency in `:app:shared` `androidMain` (existing catalog entry), manifest additions (PR-S3) |
+| `build-logic` `ManifestSecurityRules` | Three `AllowedPermissions` entries with justifications (PR-S3) |
+| `remote-control.md` | §1/§2 cross-reference, §3.6 manifest note, AC-57 amendment, §7 decision 17 (this PR) |
 | `fixtures/README.md` | "Sender side" section (PR-S1) |
 
 ### 6.3 Implementation PRs
 
-1. **PR-S1** — data layer: `RemoteSender` API, Lounge remote client, DIAL discovery client, store, fakes, recorded
-   sender fixtures, receiver round-trip tests (AC-S1…AC-S30). No UI.
+1. **PR-S1** — data layer: `RemoteSender` API (incl. `takeBack`), Lounge remote client, DIAL discovery client, store,
+   fakes, recorded sender fixtures, receiver round-trip tests (AC-S1…AC-S30, AC-S47–AC-S49). No UI.
 2. **PR-S2** — phone UI and integration: Connect/remote screens, mini-controller, cast button, Video screen button,
-   item-menu entries, Settings section, Koin wiring, manual checks (AC-S31…AC-S46).
+   item-menu entries, Watch on phone, Settings section, Koin wiring, manual checks (AC-S31…AC-S46, AC-S50–AC-S52).
+   No manifest change.
+3. **PR-S3** — background control: `RemoteSenderService`, notification, MediaSession, notification permission,
+   manifest and `ManifestSecurityRules` changes, remote-control AC-57 test update, manual checks (AC-S53…AC-S66).
 
 ## 7. Resolved decisions
 
-1. **Transport.** — **Decision (recommended, §1.1):** (A) Telvy phone as a YouTube Lounge remote; no custom protocol,
-   no Cast SDK. The TV side is reused unchanged.
-2. **Desktop as a sender?** — **Recommendation: later.** Desktop is itself a receiver and is rarely used as a remote;
-   the data layer is common code, so a Desktop UI is a small follow-up when asked for. *(Pending user confirmation,
-   §8 Q8.)*
+1. **Transport.** — **Decision (user, 2026-12-02):** (A) Telvy phone as a YouTube Lounge remote (§1.1); no custom
+   protocol, no Cast SDK. The TV side is reused unchanged.
+2. **Desktop as a sender?** — **Decision (user):** later (§8 Q8). The data layer is common code, so a Desktop UI is a
+   small follow-up.
 3. **Is the phone special for a Telvy TV?** — **Decision:** no. A Telvy TV treats a Telvy phone like any remote:
    prompt, P1–P11, no trust shortcut by `app`, name or `ScreenKind`. Anything else would let any sender claim to be
    Telvy (remote-control §7 decision 17).
+4. **Background control.** — **Decision (user, §8 Q4):** now, as PR-S3: media-style notification with play/pause,
+   ±10 s and Disconnect, plus lock-screen controls through a MediaSession, while connected (§3.13).
+5. **Foreground-service type.** — **Decision:** `connectedDevice` (controlling an external device over the network),
+   prerequisite satisfied by the existing `CHANGE_WIFI_MULTICAST_STATE`; not `mediaPlayback`, since the phone plays
+   nothing. Fallback to `mediaPlayback` only with a spec update if Play's declaration review requires it.
+6. **Swipe from Recents.** — **Decision:** the background connection continues (like cast senders); Disconnect in the
+   notification or the inactivity rule ends it (§3.13).
+7. **Watch on phone.** — **Decision (user, §8 Q7):** now, in PR-S2: continue on the phone from the TV's position,
+   then **Stop on TV** or **Leave TV paused**, chosen each time (§3.12).
 
-## 8. Open questions (with recommendations)
+## 8. Open questions — all closed (user, 2026-12-02)
 
-1. **Q1 Off-by-default switch for the sender on phones?** The receiver is off by default because it *listens*. The
-   sender only makes outbound requests on a user action. **Recommendation:** no switch; the cast button is visible on
-   phones from the start.
-2. **Q2 Use `additionalData` `screenId` from official YouTube TV apps** (skip the pairing-code launch)? It would make
-   those TVs connect without a fresh registration. **Recommendation:** no; always use the pairing-code path, one code
-   path, and Telvy TVs never expose a screen ID anyway (remote-control AC-38).
-3. **Q3 Sender name shown in the TV prompt.** **Recommendation:** fixed "Telvy (Android)", not localized, no model or
-   user name. Alternative: let the user rename it in "Linked TVs" (later).
-4. **Q4 Control while the phone screen is off / app in background** (media notification, lock-screen controls)?
-   Needs a foreground service (`connectedDevice`) and a notification. **Recommendation:** not now (foreground only,
-   like the receiver); revisit after feedback.
-5. **Q5 SecureStorage unavailable on the phone.** **Recommendation:** allow session-only connections (nothing
-   remembered) rather than disabling the feature; the secrets then live only in memory.
-6. **Q6 Future Android local-network permission.** **Recommendation:** request it lazily when the user taps "Search
-   on Wi-Fi"; code entry never needs it. Revisit when the target SDK is raised.
-7. **Q7 "Take back to phone"** (continue on the phone at the TV's position). **Recommendation:** later; it would act
-   on untrusted incoming state, so it needs its own small design (user action, public video only).
-8. **Q8 Desktop sender** — see §7 decision 2. **Recommendation:** later.
-9. **Q9 Mini-controller on non-top-level screens** (Video, Channel, Playlist). **Recommendation:** top-level only in
-   PR-S2, to keep the safe-area rules simple; extend if the user asks.
-10. **Q10 Send the playlist context** (≤ 200 loaded entries + `listId`) or only the single video? **Recommendation:**
-    the playlist context, so next/previous on the TV follow the phone's playlist.
+1. **Q1 Off-by-default switch for the sender on phones?** **Closed: no switch**; the cast button is visible on phones
+   from the start (the sender only makes outbound requests on a user action).
+2. **Q2 Use `additionalData` `screenId` from official YouTube TV apps?** **Closed: no**; always pair with a one-time
+   `pairingCode` (§3.4).
+3. **Q3 Sender name shown in the TV prompt.** **Closed:** fixed "Telvy (Android)", not localized, no model or user
+   name (§3.3).
+4. **Q4 Control while the phone is in the background / screen off.** **Closed — changed from the draft
+   recommendation:** now. Media-style notification (play/pause, ±10 s, Disconnect) and lock-screen controls
+   (MediaSession) while connected; `connectedDevice` foreground service, `POST_NOTIFICATIONS`,
+   `FOREGROUND_SERVICE_CONNECTED_DEVICE`; stops on disconnect or inactivity; no identifiers in the notification and no
+   pairing/approval from it (§3.13, PR-S3).
+5. **Q5 SecureStorage unavailable on the phone.** **Closed:** session-only connections, nothing remembered (§3.6).
+6. **Q6 Android local-network permission.** **Closed:** requested only when a Wi-Fi search starts; code entry never
+   needs it (§3.4).
+7. **Q7 "Take back to phone".** **Closed — changed from the draft recommendation:** now. "Watch on phone" continues
+   the TV's video on the phone from the same position, then stops the TV or leaves it paused (the user chooses,
+   §3.12, PR-S2).
+8. **Q8 Desktop sender.** **Closed:** later (§7 decision 2).
+9. **Q9 Mini-controller on non-top-level screens.** **Closed:** top-level screens only (§3.7).
+10. **Q10 Playlist context.** **Closed:** send up to 200 loaded entries plus `listId` (§3.5).
