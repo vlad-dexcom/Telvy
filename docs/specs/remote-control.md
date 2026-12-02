@@ -430,8 +430,11 @@ socket is open, no multicast lock is held and no Lounge request is in flight.
   times the screen out), sockets are closed, the multicast lock released, pending prompts
   cleared. Pairing data in `SecureStorage` is kept (§7 decision 7).
 - `DiscoveryEnabled` (§3.11) off → Lounge only (link code still works), no inbound socket at all.
-- Network changes (Android `ConnectivityManager.NetworkCallback`; Desktop: interface poll every 30 s) re-run
-  interface selection (§3.6) and restart the DIAL/SSDP sockets on the new address.
+- Network changes (Android `ConnectivityManager.NetworkCallback`; all receivers: interface poll every 30 s) re-run
+  interface selection (§3.6). The DIAL/SSDP sockets are restarted on the new addresses only when the selected
+  address/prefix list differs from the one being advertised; an unchanged re-check leaves the open sockets alone.
+  If a DIAL listener or the SSDP receive socket closes while still advertising, everything is closed and the status
+  is `DiscoveryStatus.Error` (never a stale `Advertising`) until the next interface change or restart.
 - All work runs on `dispatchers.io` in one supervisor scope owned by `DefaultRemoteControl`; no `GlobalScope`.
 
 ### 3.6 DIAL and SSDP (`:data:remote`, `jvmCommonMain`, internal)
