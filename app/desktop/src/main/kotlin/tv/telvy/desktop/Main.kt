@@ -143,7 +143,8 @@ internal suspend fun awaitInstallerHandOff(service: UpdateService): UpdateState 
  * Crash handlers first (crash-reporting §3.4: DesktopCrashReporting from AppDirectories.logDir, created outside
  * Koin; its settings are bound once Koin is up); configureLogging(isDebug);
  * startKoin { modules(appModules(desktopAppModule)) }; application {
- * Window(title = app_name, icon = AppIcon, state = rememberWindowState(size = 1280×800 dp), onCloseRequest = ::exitApplication)
+ * Window(title = app_name, icon = AppIcon, state = rememberWindowState(size = 1280×800 dp),
+ * onCloseRequest = ::exitApplication)
  * { window.minimumSize = 640×480; TelvyApp() } }; stopKoin() after application() returns.
  */
 public fun main() {
