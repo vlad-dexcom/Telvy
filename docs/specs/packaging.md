@@ -45,7 +45,9 @@ certificate (`tools/release/apk-signer-sha256.txt`, §3.4).
   archives, deterministic jpackage output and an independent rebuilder; jpackage DMGs and AGP's zip timestamps are not
   deterministic today and there is no CI (plan §8). Deferred; the release records the commit, JDK and SDK versions
   in the release notes footer instead.
-- **CI automation of releases** — plan §8: no GitHub Actions; releases are built on the maintainer's Mac.
+- **CI automation of releases** — out of scope here; specified separately in [`release-ci`](release-ci.md) (one
+  release-only workflow behind a protected `release` environment; still no CI for pull requests). The local
+  procedure of §8 stays as its fallback.
 - **AAB / Google Play, Firebase Crashlytics configuration for releases** (§7 decision 4), **beta channel** (updater
   §7 decision 13). Releases are published directly as latest (§7 decision 6).
 
@@ -133,6 +135,11 @@ Thin shell wrappers (`set -euo pipefail`, no `set -x`, never echo variables that
 | `tools/release/publish.sh <x.y.z>` | refuses unless `update-signer verify --embedded --artifacts dist` passes and `SHA256SUMS` matches; `gh release create v<v> --draft --verify-tag`; uploads APK, DMG, mapping, `SHA256SUMS`, then `telvy-update.json` and `.sig` **last**; publishes the draft directly as **latest** (`gh release edit --draft=false --latest`), then runs `release-tool verify-public` |
 
 Generated output goes to `dist/` (gitignored).
+
+[`release-ci`](release-ci.md) §3.3 extends these tools for CI: `preflight --ci` (tag commit reachable from
+`origin/main` instead of `HEAD == origin/main`), `manifest.sh --prebuilt`, `TELVY_RELEASE_REPO` for rehearsals, and
+`update-signer sign --passphrase-stdin`. In CI the APK is built unsigned and signed with `apksigner` (same v2 + v3
+parameters as §3.2) in the job that holds the keystore.
 
 ### 3.5 Updater configuration (public values only)
 
@@ -289,6 +296,9 @@ All decided by the user on the spec PR (#89).
 ## 8. Release procedure (checklist, every release)
 
 Machine: the maintainer's Mac (arm64), JDK 21, Android SDK build-tools; emulators only (never a user's device).
+Once [`release-ci`](release-ci.md) is implemented, steps 4–10 run in GitHub Actions (`release.yml`, approval in the
+`release` environment) and this local procedure is the fallback (release-ci §3.3, §4.5); steps 1–3 and 11–13 stay
+manual.
 
 1. **Freeze**: all feature PRs for the release merged into `main`; `git switch main && git pull`.
 2. **Baseline Profile**: on a TV emulator, `ANDROID_SERIAL=emulator-<port> ./gradlew

@@ -44,10 +44,11 @@ What it does **not** protect against:
 
 - The private key exists **only** as an encrypted key file on an **offline (air-gapped) machine** and on its two
   offline backups. It never touches a networked dev machine, CI, a cloud drive, a password manager sync, chat or
-  e-mail — not even encrypted.
+  e-mail — not even encrypted. (Exception: the CI key of the CI-held key variant below; the offline/recovery key
+  still never enters CI.)
 - The tool never takes the private key or the passphrase from command-line arguments or environment variables and
   never prints them. The passphrase is typed into the terminal (`System.console()`); without an interactive terminal
-  the tool refuses to run key operations.
+  the tool refuses to run key operations (sole exception: `sign --passphrase-stdin` for CI, below).
 - **Single-machine variant (accepted for Telvy 0.x, [packaging spec](specs/packaging.md) §7 decision 2).** Instead
   of an air-gapped machine, the encrypted key file lives in `~/Workspace/Keystores/telvy-update.key` (folder mode
   `700`, file mode `600`, outside the repository and any cloud sync) on the maintainer's dev Mac, and `keygen`/`sign`
@@ -56,6 +57,16 @@ What it does **not** protect against:
   `sign`. Residual risk: malware on that Mac could capture the passphrase while it is typed and then use the key file.
   Revisit (move to an offline machine) before 1.0, and treat any sign of compromise of the Mac as a key compromise
   (§7). Step-by-step (Russian): [release-keys.ru.md](release-keys.ru.md).
+- **CI-held key variant ([release-ci spec](specs/release-ci.md) §4, a documented deviation).** Once release CI is
+  implemented, a **CI update key** lives as an encrypted key file plus its passphrase in two secrets of the protected
+  GitHub environment `release` (required approval by the owner, `v*` tags only) and is used only by the `sign` job
+  of `release.yml`, through `update-signer sign --passphrase-stdin` (the one exception to the console-only rule
+  below; the tool still never reads argv or environment variables). Recommended (release-ci Q1): the CI key is a
+  **new** key, and the existing key stays offline/single-machine as an embedded **recovery key** that never enters
+  CI; `UpdateTrust.PUBLIC_KEYS` then holds {recovery, CI}. Residual risk: whoever controls the GitHub account `vlad-dexcom`
+  (or a token able to run the workflow and approve it) can sign updates; §1's "GitHub compromise" protection then
+  covers only the platform and release assets, not the account. Rotation of the CI key and compromise response:
+  release-ci §4.5 (a local release signed with the recovery key replaces the CI key).
 - The repository contains no private key. `./gradlew checkNoPrivateKeys` (part of `prePr`) fails if any tracked file
   contains an update-signer key file or a PEM/OpenSSH/PGP private key. If it ever fires, treat the key as
   compromised (§7).
@@ -172,6 +183,10 @@ The app accepts up to two embedded keys (any one may verify).
 
 Users on a version older than N can no longer verify updates after step 3; they update manually from the releases
 page.
+
+With release CI and the recovery-key setup (§2 CI-held key variant), the CI key is rotated without the two-release
+overlap: release-ci §4.5 (delete the environment secrets, build one release locally signed with the offline recovery
+key that embeds {recovery, new CI key}, then continue in CI).
 
 ## 7. Compromise response
 

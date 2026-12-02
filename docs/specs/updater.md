@@ -349,7 +349,9 @@ update-signer verify   --public-key <base64>|--embedded --manifest <f> --sig <f>
 Key file: `TELVY-ED25519-KEY-V1` header, Argon2id (m = 64 MiB, t = 3, p = 1, 16-byte salt) → AES-256-GCM
 (`Crypto.aesGcmEncrypt`, AAD = header) over the 32-byte seed. Rules: the private key and passphrase are never read
 from argv or environment variables and never printed; the passphrase is read with `System.console().readPassword()`
-(no console → error); `keygen` refuses to overwrite and creates the file with POSIX `rw-------`; `sign` refuses a key
+(no console → error) — sole exception, added by [`release-ci`](release-ci.md) §3.3: `sign --passphrase-stdin` reads
+it from a non-terminal stdin for the CI `sign` job (refuses a terminal stdin and an empty value; never for
+`keygen`/`pubkey`); `keygen` refuses to overwrite and creates the file with POSIX `rw-------`; `sign` refuses a key
 file readable by group/others on POSIX; `sign` verifies the new signature with `ManifestVerifier` before writing and
 prints the public-key fingerprint so the operator can compare it with the embedded one; seeds/passphrase arrays are
 zeroed after use. `manifest` writes deterministic JSON (sorted artifacts, fixed key order, `\n` line ending); the APK
