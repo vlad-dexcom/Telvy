@@ -128,11 +128,14 @@ public fun TelvyButton(
  * Focusable, clickable card; exposes `Role.Button` to accessibility. `medium` shape on tonal elevation `Level1`
  * (`surface` + `outline` hairline); hover/press overlays and the focus ring as for [TelvyButton], plus the focus
  * glow on TV in Remote mode (designsystem-v2 §3.7.1; hosting containers use `containerFocusBleed`).
+ * [opaqueTopAspectRatio]: the content starts with a full-width opaque area of that aspect ratio (a thumbnail that
+ * always draws an image or a placeholder); the `surface` fill is not drawn under it (`telvyElevation`).
  */
 @Composable
 public fun TelvyCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    opaqueTopAspectRatio: Float? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = TelvyTheme.colors
@@ -142,7 +145,7 @@ public fun TelvyCard(
             modifier = modifier
                 .focusHighlight(shape, glow = true)
                 .clip(shape)
-                .telvyElevation(ElevationLevel.Level1, shape)
+                .telvyElevation(ElevationLevel.Level1, shape, opaqueTopAspectRatio)
                 .clickable(
                     role = Role.Button,
                     interactionSource = null,

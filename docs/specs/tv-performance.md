@@ -63,6 +63,25 @@ a rough check on a TV emulator (`drawer` and `drawerback`, in rounds interleaved
 within ~3 points, p90 within ~3 ms). AC-8 below (drawer ≤ 2 %) is checked on the TA1 once before the release, with the
 user's permission.
 
+### 1.2a Rows regression after the TV spacing audit (0.1.1)
+
+The 0.1.0 TA1 recheck (A/B on the same TV, 472557a → c44c4d6) found rows 1.3 → 3.8 % and rowsfast 1.9 → 4.1 % jank,
+p90 12 → 17 ms, caused by #97 (TV spacing). The framestats of those runs show where it went: the UI thread is
+unchanged (animation + traversal ≈ 2.2 ms per frame), while the GPU time per frame (issue → GPU completed) rose from
+5.1 to 6.5 ms in rows (p90 6.2 → 9.0 ms) but only from 5.0 to 5.5 ms in focus. The slow rows frames spend 8–10 ms on
+the GPU after the swap, so the TA1 is **fill-bound** there. Cause: the vertical pivot (designsystem-v2 §3.5a P1) pins
+the focused row at the top, so the next row's thumbnails stay on screen as well. A vertical scroll redraws about twice
+the thumbnail area of the old "scroll until visible" (the focused row at the bottom, the row above cut at its text).
+Every thumbnail pixel was filled five times: the window background, the app background, the card `surface`, the
+`TelvyImage` placeholder and the image. One extra row of four 448×252 px thumbnails at five fills is ≈ 2.2 Mpx
+per frame, about the measured +1.4 ms on the TA1 GPU.
+Not a cause: on a TV emulator (Perfetto, 20-row Home; 5 rows clamp the pivot), the vertical pivot changes neither the
+frames per move nor the UI-thread or RenderThread work. A desktop probe shows that no visible row recomposes or
+re-measures on a pivot scroll; only the entering row composes. Keys, `contentType` and nested prefetch (AC-30, AC-32)
+hold. The emulator's GPU (host or SwiftShader) is not fill-bound, so it does not show the regression at all.
+Fix (§7 decision 9, AC-33): thumbnails are painted over the background only (3 fills instead of 5); the pivot look is
+unchanged.
+
 *Perf-gate rule (user, 2026-12-01):* only PRs that change hot rendering paths (focus, rows/cards, the player overlay,
 the drawer) are measured. On a TV emulator that is a rough check: no big regression (jank within ~3 points, p90 within
 ~3 ms), in rounds interleaved with `main`. The precise measurement runs on the user's TV once before a release, all
@@ -224,6 +243,14 @@ Design: cards-and-rows-restyle §3.3 R6.
   and a `VideoCard` given an equal re-created `Video` does not recompose (`HomePerformanceTest`,
   `RowsPerformanceTest`).
 
+- **AC-33** (0.1.1, §1.2a) A loaded thumbnail on TV is painted over the row background only: `VideoCard` and
+  `PlaylistCard` pass `opaqueTopAspectRatio = 16/9` to `TelvyCard` (no `surface` fill under the thumbnail), and
+  `TelvyImage` draws its `surfaceVariant` placeholder only until the image is loaded (the state is read in the draw
+  phase, so loading recomposes nothing; with crossfade, off TV, the placeholder stays). Verified with a
+  half-transparent test image: the placeholder shows while loading, then the pixel is the image over the background,
+  not over `surface`/`surfaceVariant` (`ThumbnailOverdrawTest`). Gate: rows/rowsfast as in AC-31 (TA1 once before the
+  release, with permission); on the emulator a rough interleaved check plus the HWUI overdraw view.
+
 ### 4.4 Manual checks (PR 1 description)
 
 - `prePr` passes, with its SHA. AC-8 table measured on the TA1. Which build was left on the TV.
@@ -275,3 +302,10 @@ above. PR 2 follows PR 1, and PR 3 follows PR 2, each rebased onto `main` after 
    rough check: no big regression (within ~3 points of jank and ~3 ms of p90), measured in rounds interleaved with
    `main`. The precise TA1 measurement of all scenarios happens once before a release, only with the user's
    permission.
+9. **Rows pivot regression (0.1.1)**. The user's "pivot to start" look of #97 stays as it is, on both axes. The cost
+   comes from what the pivot keeps on screen (two rows of thumbnails), not from how it scrolls, so a cheaper or
+   snapping animation (option a) would not remove it, and the pivot causes no recomposition or relayout (option b,
+   checked). A "comfort band" that scrolls only when the row leaves a band (option c) would bring back the old
+   bottom-aligned look and was not needed. The fix removes two of the five fills under every thumbnail instead
+   (AC-33). Follow-up candidate, not in 0.1.1: the window background under the full-screen app background is one more
+   fill on every frame of every screen.
