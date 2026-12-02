@@ -30,7 +30,7 @@ okio = "3.18.2"
 java-keyring = "1.0.4"
 bouncycastle = "1.87"
 # release-ci §3.9: checkWorkflows parses .github/workflows (already verified in gradle/verification-metadata.xml).
-snakeyaml-engine = "2.7"
+snakeyaml-engine = "3.2"
 turbine = "1.2.1"
 jna = "5.19.1"
 navigation-compose = "2.10.0"
