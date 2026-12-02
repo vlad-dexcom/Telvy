@@ -40,6 +40,7 @@ import tv.telvy.core.designsystem.adaptive.horizontalOnly
 import tv.telvy.core.designsystem.adaptive.safeContentPadding
 import tv.telvy.core.designsystem.adaptive.withoutTop
 import tv.telvy.core.designsystem.component.TelvyText
+import tv.telvy.core.designsystem.focus.scrollerChrome
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
@@ -169,7 +170,8 @@ private fun ChannelContent(
                 Modifier.fillMaxSize().padding(top = safe.calculateTopPadding()),
                 verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
             ) {
-                Box(Modifier.padding(safe.horizontalOnly())) { header() }
+                // Above the grid on an opaque backing: the grid scrolls under the header and tabs, never over them.
+                Box(Modifier.scrollerChrome().padding(safe.horizontalOnly())) { header() }
                 grid(Modifier.fillMaxWidth().weight(1f), null, below)
             }
         }

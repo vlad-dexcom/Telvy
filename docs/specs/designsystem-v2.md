@@ -377,6 +377,7 @@ public fun PaddingValues.withFocusBleed(bleed: Dp): PaddingValues        // per 
 public fun Modifier.focusBleed(padding: PaddingValues, bleed: Dp): Modifier  // per side max(0, bleed − padding)
 @Composable public fun TvPivot(leading: Dp, enabled: Boolean, content: @Composable () -> Unit)
 public fun Modifier.pivotItem(enabled: Boolean = true): Modifier
+@Composable public fun Modifier.scrollerChrome(): Modifier  // fixed chrome drawn above the scroller below it
 ```
 
 - **E1 Owner**: the shell never pads a destination (app-shells §3.2a); each screen reads `safeContentPadding` once
@@ -397,6 +398,13 @@ public fun Modifier.pivotItem(enabled: Boolean = true): Modifier
   pin the focused card at the 48dp start; the Home list pins the focused **row** (header included: `ContentRow` relays
   requests as its own bounds) at its 27dp top padding; grids pin the focused line at the top padding. Phone and
   desktop keep the platform default.
+- **S7 Chrome above a scroller** (amendment, TV Home bugfix): a scroller whose top padding is smaller than the bleed
+  (Home rows below the chips, the Library grid below the tabs / Clear history / channel row, the Channel grid below
+  its header and tabs, the Search grid below the filters) draws up to `FocusGlowBleed` (35dp) **above** its top, into
+  the 16dp gap and the chrome above it. That chrome uses `scrollerChrome()` (before its padding): it is drawn above the
+  scroller (`zIndex`) on an opaque `background`, so the glow and rows scrolled into the bleed pass **under** the chips
+  and tabs and never draw over them (on the TV, rows scrolled up showed as a strip through the chip labels). The
+  chrome's height is outside the scroller, so the pivot's top keep-out (P1) already starts below it.
 - **Not changed**: content still starts after the 72dp rail (navigation-restyle §3.8, decision 19); the expanded
   drawer panel and its scrim draw over the content as before. Content does not run under the collapsed rail.
 

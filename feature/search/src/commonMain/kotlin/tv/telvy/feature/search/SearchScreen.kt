@@ -60,6 +60,7 @@ import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
 import tv.telvy.core.designsystem.focus.focusHighlight
 import tv.telvy.core.designsystem.focus.initialFocus
+import tv.telvy.core.designsystem.focus.scrollerChrome
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -347,7 +348,9 @@ private fun Results(
     val end = padding.calculateEndPadding(LocalLayoutDirection.current)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
         Row(
-            modifier = Modifier.padding(end = end).testTag(SearchTags.FILTERS).dpadFocusGroup(),
+            // Above the results grid on an opaque backing: the grid scrolls under the filters, never over them.
+            modifier = Modifier.scrollerChrome().fillMaxWidth().padding(end = end).testTag(SearchTags.FILTERS)
+                .dpadFocusGroup(),
             horizontalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
             SearchFilter.entries.forEach { filter ->

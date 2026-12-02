@@ -42,6 +42,7 @@ import tv.telvy.core.designsystem.component.TelvyButton
 import tv.telvy.core.designsystem.component.TelvyButtonStyle
 import tv.telvy.core.designsystem.component.TelvyText
 import tv.telvy.core.designsystem.focus.dpadFocusGroup
+import tv.telvy.core.designsystem.focus.scrollerChrome
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
@@ -131,7 +132,15 @@ public fun LibraryScreen(
                 SkeletonRow(CardKind.Video, horizontal.testTag(LibraryTags.LOADING))
                 return@Column
             }
-            Tabs(state.selected, focus, onSelect = viewModel::select, onRefresh = viewModel::refresh, horizontal)
+            // The tabs, the Clear history button and the channel row are drawn above the grid on an opaque backing:
+            // the grid scrolls under them, never over them.
+            Tabs(
+                state.selected,
+                focus,
+                onSelect = viewModel::select,
+                onRefresh = viewModel::refresh,
+                Modifier.scrollerChrome().then(horizontal),
+            )
             val holder = rememberSaveableStateHolder()
             Box(Modifier.fillMaxSize().testTag(LibraryTags.CONTENT)) {
                 val prompt = state.prompt
@@ -333,7 +342,7 @@ private fun SectionContent(
             // A full-width group, so Down from any tab enters it (as the former in-place row did). spacing.m below
             // it keeps the button off the grid (screens-restyle §3.8).
             Row(
-                Modifier.fillMaxWidth()
+                Modifier.scrollerChrome().fillMaxWidth()
                     .padding(
                         start = safe.calculateStartPadding(direction),
                         end = safe.calculateEndPadding(direction),
@@ -402,7 +411,7 @@ private fun ChannelsRow(state: LibraryUiState, viewModel: LibraryViewModel, call
         key = { it.id },
         onLoadMore = viewModel::loadMoreChannels,
         onRetry = viewModel::retry,
-        modifier = Modifier.testTag(LibraryTags.CHANNELS),
+        modifier = Modifier.scrollerChrome().testTag(LibraryTags.CHANNELS),
         skeleton = CardKind.Channel,
     ) { channel ->
         ChannelCard(
