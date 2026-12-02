@@ -84,19 +84,23 @@ compose.desktop {
                 "jdk.security.auth",
                 "jdk.unsupported",
             )
+            // Generated from tools/branding (release art); dev runs use src/main/resources/icon/telvy-dev.png.
             macOS {
+                iconFile.set(project.file("icons/telvy.icns"))
                 bundleID = "tv.telvy.desktop"
                 // macOS rejects a zero major; CFBundle version = 1.0.<versionCode> (packaging §7 decision 1, AC-5).
                 packageVersion = telvyVersion.macBundleVersion
                 dmgPackageVersion = telvyVersion.macBundleVersion
             }
             windows {
+                iconFile.set(project.file("icons/telvy.ico"))
                 // Fixed forever: MSI upgrades are matched by this UUID.
                 upgradeUuid = "7b2dffeb-4729-487a-a01c-e0d0a1465a11"
                 menu = true
             }
             linux {
                 packageName = "telvy"
+                iconFile.set(project.file("icons/telvy.png"))
             }
         }
         buildTypes.release.proguard {

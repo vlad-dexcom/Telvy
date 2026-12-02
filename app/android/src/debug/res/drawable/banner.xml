@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the Telvy icon sources (tools/branding); concept A "Sunset Play". -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:width="320dp"
+    android:height="180dp"
+    tools:ignore="VectorRaster"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#FF141210"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="92" android:centerY="118" android:gradientRadius="120">
+                <item android:offset="0" android:color="#61FF5722" />
+                <item android:offset="1" android:color="#00FF5722" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group>
+        <clip-path android:pathData="M19.484,32h124v64h-124z M19.484,100h124v8h-124z M19.484,113.2h124v7.2h-124z M19.484,127.2h124v20.8h-124z" />
+        <path
+            android:pathData="M48.77,48.19 Q41.48,44.00 41.48,52.40 L41.48,127.60 Q41.48,136.00 48.77,131.81 L114.20,94.19 Q121.48,90.00 114.20,85.81 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="42" android:endX="0" android:endY="138">
+                    <item android:offset="0" android:color="#FFFFD24A" />
+                    <item android:offset="0.38" android:color="#FFFBBF24" />
+                    <item android:offset="0.62" android:color="#FFFF5722" />
+                    <item android:offset="1" android:color="#FFD73B00" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+    <path
+        android:fillColor="#FFFAF8F5"
+        android:pathData="M145.13 113.76V74.62H130.14V66.24H169.08V74.62H154.1V113.76Z" />
+    <path
+        android:fillColor="#FFFAF8F5"
+        android:pathData="M190.93 114.75Q185.45 114.75 181.28 112.39Q177.1 110.03 174.74 105.89Q172.38 101.75 172.38 96.4Q172.38 90.56 174.69 86.24Q177 81.92 181.06 79.52Q185.12 77.13 190.4 77.13Q196.01 77.13 199.94 79.77Q203.87 82.41 205.75 87.19Q207.63 91.98 207.07 98.45H198.19V95.15Q198.19 89.7 196.46 87.31Q194.72 84.92 190.8 84.92Q186.21 84.92 184.05 87.71Q181.89 90.5 181.89 95.94Q181.89 100.92 184.05 103.65Q186.21 106.37 190.4 106.37Q193.04 106.37 194.92 105.21Q196.8 104.06 197.79 101.88L206.77 104.45Q204.76 109.34 200.42 112.04Q196.08 114.75 190.93 114.75ZM179.12 98.45V91.78H202.74V98.45Z" />
+    <path
+        android:fillColor="#FFFAF8F5"
+        android:pathData="M215.15 113.76V65.25H224.13V113.76Z" />
+    <path
+        android:fillColor="#FFFAF8F5"
+        android:pathData="M243.66 113.76 230.73 78.12H239.7L248.15 102.8L256.6 78.12H265.58L252.64 113.76Z" />
+    <path
+        android:fillColor="#FFFAF8F5"
+        android:pathData="M276.07 129.6 282.93 110.72 283.07 116.27 267.56 78.12H276.86L287.29 105.11H285.18L295.54 78.12H304.52L284.39 129.6Z" />
+    <group
+        android:rotation="45"
+        android:translateX="268"
+        android:translateY="-2">
+        <path
+            android:fillColor="#FF34DAFF"
+            android:pathData="M-10,0h120v20h-120z" />
+        <path
+            android:fillColor="#FF062A35"
+            android:pathData="M30.29 13.96V6.04H32.85Q32.94 6.04 33.24 6.05Q33.53 6.05 33.8 6.08Q34.75 6.2 35.42 6.75Q36.09 7.3 36.43 8.15Q36.78 8.99 36.78 10Q36.78 11.01 36.43 11.85Q36.09 12.7 35.42 13.25Q34.75 13.8 33.8 13.92Q33.53 13.95 33.24 13.95Q32.94 13.96 32.85 13.96ZM31.81 12.55H32.85Q33 12.55 33.25 12.54Q33.51 12.54 33.71 12.5Q34.23 12.39 34.55 12.01Q34.88 11.63 35.04 11.1Q35.19 10.57 35.19 10Q35.19 9.41 35.03 8.87Q34.87 8.34 34.54 7.97Q34.21 7.6 33.71 7.5Q33.51 7.46 33.25 7.45Q33 7.45 32.85 7.45H31.81Z" />
+        <path
+            android:fillColor="#FF062A35"
+            android:pathData="M38.98 13.96V6.04H44.15V7.44H40.47V9.13H43.49V10.53H40.47V12.56H44.15V13.96Z" />
+        <path
+            android:fillColor="#FF062A35"
+            android:pathData="M46.35 13.96V6.04H49.52Q50.36 6.04 50.89 6.38Q51.41 6.72 51.65 7.23Q51.89 7.74 51.89 8.26Q51.89 8.93 51.59 9.37Q51.29 9.81 50.77 9.96V9.68Q51.51 9.84 51.88 10.37Q52.26 10.9 52.26 11.56Q52.26 12.27 51.99 12.81Q51.73 13.35 51.2 13.65Q50.67 13.96 49.86 13.96ZM47.87 12.55H49.7Q50.01 12.55 50.24 12.42Q50.48 12.29 50.61 12.06Q50.75 11.83 50.75 11.51Q50.75 11.23 50.63 11.01Q50.52 10.79 50.28 10.66Q50.05 10.53 49.7 10.53H47.87ZM47.87 9.13H49.49Q49.75 9.13 49.95 9.04Q50.14 8.96 50.26 8.77Q50.37 8.59 50.37 8.3Q50.37 7.93 50.15 7.68Q49.92 7.44 49.49 7.44H47.87Z" />
+        <path
+            android:fillColor="#FF062A35"
+            android:pathData="M57.46 14.12Q56.5 14.12 55.78 13.74Q55.05 13.35 54.64 12.65Q54.24 11.94 54.24 10.99V6.05L55.75 6.04V10.98Q55.75 11.37 55.89 11.69Q56.02 12.01 56.25 12.24Q56.48 12.47 56.8 12.59Q57.11 12.72 57.46 12.72Q57.82 12.72 58.13 12.59Q58.44 12.46 58.67 12.23Q58.9 12 59.03 11.68Q59.16 11.36 59.16 10.98V6.04H60.68V10.99Q60.68 11.94 60.27 12.65Q59.87 13.35 59.14 13.74Q58.42 14.12 57.46 14.12Z" />
+        <path
+            android:fillColor="#FF062A35"
+            android:pathData="M66.4 14.12Q65.65 14.12 64.98 13.86Q64.3 13.59 63.78 13.07Q63.26 12.55 62.96 11.78Q62.66 11.01 62.66 10Q62.66 8.69 63.16 7.76Q63.67 6.84 64.52 6.36Q65.37 5.88 66.4 5.88Q67.93 5.88 68.8 6.58Q69.68 7.29 69.98 8.59L68.45 8.81Q68.23 8.12 67.75 7.7Q67.26 7.29 66.5 7.28Q65.75 7.27 65.25 7.61Q64.75 7.94 64.5 8.56Q64.24 9.18 64.24 10Q64.24 10.83 64.5 11.43Q64.75 12.04 65.25 12.37Q65.75 12.71 66.5 12.72Q67.01 12.73 67.43 12.54Q67.84 12.35 68.13 11.95Q68.41 11.55 68.53 10.92H67.28V9.77H70.13Q70.14 9.84 70.15 10.02Q70.15 10.2 70.15 10.23Q70.15 11.37 69.69 12.25Q69.23 13.13 68.39 13.63Q67.55 14.12 66.4 14.12Z" />
+    </group>
+</vector>

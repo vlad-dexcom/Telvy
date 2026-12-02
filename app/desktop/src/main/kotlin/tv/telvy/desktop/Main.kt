@@ -143,7 +143,8 @@ internal suspend fun awaitInstallerHandOff(service: UpdateService): UpdateState 
  * Crash handlers first (crash-reporting §3.4: DesktopCrashReporting from AppDirectories.logDir, created outside
  * Koin; its settings are bound once Koin is up); configureLogging(isDebug);
  * startKoin { modules(appModules(desktopAppModule)) }; application {
- * Window(title = app_name, state = rememberWindowState(size = 1280×800 dp), onCloseRequest = ::exitApplication)
+ * Window(title = app_name, icon = AppIcon, state = rememberWindowState(size = 1280×800 dp),
+ * onCloseRequest = ::exitApplication)
  * { window.minimumSize = 640×480; TelvyApp() } }; stopKoin() after application() returns.
  */
 public fun main() {
@@ -161,6 +162,7 @@ public fun main() {
     contentLocale = applyStartupLocale(uiLanguage)
     // Warm the player engine (libmpv) up off the UI thread (features-public §3.10).
     koin.get<PlayerEngineLoader>().start()
+    AppIcon.installDockIcon()
     try {
         application {
             val updates = remember { GlobalContext.get().get<UpdateService>() }
@@ -174,6 +176,7 @@ public fun main() {
                 onCloseRequest = ::exitApplication,
                 state = windowState,
                 title = windowTitle(),
+                icon = AppIcon.painter,
             ) {
                 window.minimumSize = Dimension(MinWidth, MinHeight)
                 TelvyWindowContent()
