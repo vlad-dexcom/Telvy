@@ -43,6 +43,8 @@ public object Redactor {
         "AID",
         "ctt",
         "device_id",
+        // The sender's per-screen device ID as stored (remote-sender §3.9, AC-S28).
+        "deviceId",
     )
 
     private val paramNames = sensitiveParams.joinToString("|")

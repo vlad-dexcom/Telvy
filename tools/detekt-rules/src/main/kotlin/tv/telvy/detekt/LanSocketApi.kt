@@ -25,7 +25,9 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
  * - in every file, the wildcard-binding forms: `ServerSocket()` / `ServerSocket(port)` / `ServerSocket(port, backlog)`,
  *   `DatagramSocket()` / `MulticastSocket()` and their one-argument forms unless the argument is an inline
  *   two-argument `InetSocketAddress(address, port)`, the one-argument `InetSocketAddress(port)`, `bind(null)`,
- *   `anyLocalAddress`, and the string literals `"0.0.0.0"` / `"::"`.
+ *   `anyLocalAddress`, and the string literals `"0.0.0.0"` / `"::"`;
+ * - in the main source sets of `data/remote` outside `LanSockets.kt`, every `Socket(…)` construction (remote-sender
+ *   AC-S9: the DIAL client socket must be bound to the LAN address, which only `LanSockets` does).
  */
 class LanSocketApi(config: Config = Config.empty) : Rule(config) {
     override val issue: Issue = Issue(
@@ -37,9 +39,12 @@ class LanSocketApi(config: Config = Config.empty) : Rule(config) {
     )
 
     private var exempt = false
+    private var remoteMain = false
 
     override fun visitKtFile(file: KtFile) {
-        exempt = file.virtualFilePath.replace('\\', '/').endsWith(ALLOWED_FILE)
+        val path = file.virtualFilePath.replace('\\', '/')
+        exempt = path.endsWith(ALLOWED_FILE)
+        remoteMain = RemoteMainSources.containsMatchIn(path)
         super.visitKtFile(file)
     }
 
@@ -76,6 +81,7 @@ class LanSocketApi(config: Config = Config.empty) : Rule(config) {
             else -> false
         }
         if (wildcard) report(expression, WILDCARD)
+        if (callee == "Socket" && remoteMain && !exempt) report(expression, SOCKET_OUTSIDE)
     }
 
     override fun visitStringTemplateExpression(expression: KtStringTemplateExpression) {
@@ -107,6 +113,7 @@ class LanSocketApi(config: Config = Config.empty) : Rule(config) {
         )
         val SOCKET_PACKAGES = setOf("java.net", "java.nio.channels")
         val WILDCARD_LITERALS = setOf("0.0.0.0", "::")
+        val RemoteMainSources = Regex("""(^|/)data/remote/src/[A-Za-z]+Main/""")
     }
 }
 

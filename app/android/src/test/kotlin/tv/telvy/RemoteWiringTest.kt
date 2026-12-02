@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import tv.telvy.app.Distribution
 import tv.telvy.app.appModules
 import tv.telvy.app.remoteModule
+import tv.telvy.app.remoteSenderModule
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
@@ -26,6 +27,8 @@ import tv.telvy.data.remote.DefaultRemoteControl
 import tv.telvy.data.remote.RemotePlatform
 import tv.telvy.data.remote.api.RemoteControl
 import tv.telvy.data.remote.api.RemotePlaybackHub
+import tv.telvy.data.remote.api.sender.RemoteSender
+import tv.telvy.data.remote.sender.DefaultRemoteSender
 import tv.telvy.feature.player.PlayerArgs
 import tv.telvy.feature.player.PlayerEngine
 import tv.telvy.feature.settings.BackupCrypto
@@ -60,6 +63,33 @@ class RemoteWiringTest {
         assertNull(koin.getOrNull<RemotePairingResetter>())
     }
 
+    /** remote-sender AC-S30: a phone gets exactly one sender and no receiver; the sender is created lazily. */
+    @Test
+    fun senderAcS30PhoneHasTheSenderAndNoReceiver() {
+        val koin = startTelvy(context, flavorModule)
+        val sender = koin.get<RemoteSender>()
+        assertSame(koin.get<DefaultRemoteSender>(), sender)
+        assertSame(sender, koin.get<RemoteSender>())
+        assertNull(koin.getOrNull<RemoteControl>())
+        assertNull(koin.getOrNull<DefaultRemoteControl>())
+    }
+
+    /** remote-sender AC-S30: a receiver (TV) configuration never creates the sender. */
+    @Test
+    fun senderAcS30TvHasNoSender() {
+        shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val koin = startTelvy(context, flavorModule)
+        assertNotNull(koin.get<RemoteControl>())
+        assertNull(koin.getOrNull<RemoteSender>())
+        assertNull(koin.getOrNull<DefaultRemoteSender>())
+    }
+
+    @OptIn(KoinExperimentalAPI::class)
+    @Test
+    fun senderAcS30PhoneGraphVerifies() {
+        module { includes(appModules(flavorModule) + remoteSenderModule) }.verify(extraTypes = verifyExtraTypes)
+    }
+
     @Test
     fun remoteControlAc60TvHasExactlyOneRemoteControl() {
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
@@ -74,33 +104,36 @@ class RemoteWiringTest {
     @OptIn(KoinExperimentalAPI::class)
     @Test
     fun remoteControlAc60TvGraphVerifies() {
-        module { includes(appModules(flavorModule) + remoteModule) }.verify(
-            extraTypes = listOf(
-                Context::class,
-                String::class,
-                Boolean::class,
-                Path::class,
-                Distribution::class,
-                HttpClientEngine::class,
-                HttpClientConfig::class,
-                SqlDriver::class,
-                List::class,
-                VideoId::class,
-                ChannelId::class,
-                PlaylistId::class,
-                PlayerArgs::class,
-                PlayerEngine::class,
-                Function0::class,
-                Function1::class,
-                CoroutineContext::class,
-                SettingsEnvironment::class,
-                BackupCrypto::class,
-                CrashLogActions::class,
-                // DefaultRemoteControl's random source has a default value.
-                Random::class,
-            ) + flavorVerifyExtraTypes,
-        )
+        module { includes(appModules(flavorModule) + remoteModule) }.verify(extraTypes = verifyExtraTypes)
     }
+
+    private val verifyExtraTypes: List<kotlin.reflect.KClass<*>> =
+        listOf(
+            Context::class,
+            String::class,
+            Boolean::class,
+            Path::class,
+            Distribution::class,
+            HttpClientEngine::class,
+            HttpClientConfig::class,
+            SqlDriver::class,
+            List::class,
+            VideoId::class,
+            ChannelId::class,
+            PlaylistId::class,
+            PlayerArgs::class,
+            PlayerEngine::class,
+            Function0::class,
+            Function1::class,
+            CoroutineContext::class,
+            SettingsEnvironment::class,
+            BackupCrypto::class,
+            CrashLogActions::class,
+            // DefaultRemoteControl's random source has a default value.
+            Random::class,
+            // DefaultRemoteSender: default sender name and the account-switch flow.
+            kotlinx.coroutines.flow.Flow::class,
+        ) + flavorVerifyExtraTypes
 
     /**
      * remote-control AC-57 (merged manifest of this variant): the three normal-level permissions, no foreground

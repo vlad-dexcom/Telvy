@@ -17,9 +17,15 @@ class LanSocketApiTest {
     }
 
     /** Lints [code] as `data/remote/src/jvmCommonMain/kotlin/tv/telvy/data/remote/LanSockets.kt`. */
-    private fun lanSocketsFindings(code: String): Int {
+    private fun lanSocketsFindings(code: String): Int = findingsAt(
+        "jvmCommonMain/kotlin/tv/telvy/data/remote/LanSockets.kt",
+        code
+    )
+
+    /** Lints [code] as `data/remote/src/<path>`. */
+    private fun findingsAt(path: String, code: String): Int {
         val root = Files.createTempDirectory("lan-sockets")
-        val file = root.resolve("data/remote/src/jvmCommonMain/kotlin/tv/telvy/data/remote/LanSockets.kt")
+        val file = root.resolve("data/remote/src/$path")
         file.parent.createDirectories()
         file.writeText(code)
         return rule.lint(file).size
@@ -92,5 +98,17 @@ class LanSocketApiTest {
         // Once for the socket type outside LanSockets.kt, once for the wildcard form.
         assertFindings(2, "val s = java.net.ServerSocket(8080)\n")
         assertFindings(1, "val a = java.net.InetSocketAddress(8080)\n")
+    }
+
+    /** remote-sender AC-S9: client sockets in data/remote main code only through LanSockets (bound to the LAN). */
+    @Test
+    fun senderAcS9ReportsSocketConstructionInRemoteMainSources() {
+        val code = "fun f(a: java.net.InetAddress) {\n    java.net.Socket()\n    java.net.Socket(a, 80)\n}\n"
+        assertEquals(2, findingsAt("jvmCommonMain/kotlin/tv/telvy/data/remote/sender/DialHttpClient.kt", code))
+        assertEquals(2, findingsAt("androidMain/kotlin/tv/telvy/data/remote/X.kt", code))
+        assertEquals(0, lanSocketsFindings(code))
+        // Test helpers (raw HTTP clients against the receiver) and other modules are not covered.
+        assertEquals(0, findingsAt("desktopTest/kotlin/tv/telvy/data/remote/LanTestSupport.kt", code))
+        assertFindings(0, code)
     }
 }

@@ -1,0 +1,8 @@
+917
+[[0,["c","cSYNTH7","",8]]
+,[1,["S","SSYNTH8"]]
+,[2,["loungeStatus",{"queueId":"queueIdSYNTH5","devices":"[{\"app\":\"lb-v4\",\"capabilities\":\"dsp,que,mus\",\"clientName\":\"tvhtml5\",\"experiments\":\"\",\"name\":\"Telvy (macOS)\",\"theme\":\"cl\",\"id\":\"deviceIdSYNTH3\",\"type\":\"LOUNGE_SCREEN\",\"hasCc\":\"true\",\"receiverIdentityMatchStatus\":\"IS_RECEIVER\"},{\"app\":\"youtube-desktop\",\"pairingType\":\"unknown\",\"capabilities\":\"que,mus\",\"clientName\":\"web\",\"experiments\":\"\",\"name\":\"Telvy (Android)\",\"theme\":\"cl\",\"id\":\"idSYNTH4\",\"type\":\"REMOTE_CONTROL\",\"localChannelEncryptionKey\":\"localChannelEncryptionKeySYNTH6\",\"receiverIdentityMatchStatus\":\"MATCHES_RECEIVER\"}]"}]]
+,[3,["playlistModified",{"listId":"queueIdSYNTH5"}]]
+,[4,["onAutoplayModeChanged",{"autoplayMode":"UNSUPPORTED"}]]
+,[5,["onPlaylistModeChanged",{"shuffleEnabled":"false","loopEnabled":"false"}]]
+]

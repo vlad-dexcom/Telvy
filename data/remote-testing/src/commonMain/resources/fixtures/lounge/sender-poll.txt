@@ -1,0 +1,15 @@
+16
+[[6,["noop"]]
+]
+64
+[[7,["onAutoplayModeChanged",{"autoplayMode":"UNSUPPORTED"}]]
+]
+154
+[[8,["nowPlaying",{"currentTime":"0.000","listId":"queueIdSYNTH5","duration":"0.000","loadedTime":"0.000","videoId":"","state":"0","currentIndex":""}]]
+]
+127
+[[9,["playlistModified",{"listId":"queueIdSYNTH5","firstVideoId":"dQw4w9WgXcQ","videoId":"dQw4w9WgXcQ","currentIndex":"0"}]]
+]
+65
+[[10,["onAutoplayModeChanged",{"autoplayMode":"UNSUPPORTED"}]]
+]

@@ -125,14 +125,17 @@ public interface RemoteSender {
     /** Remembered TVs, most recently used first, at most [MAX_SAVED_SCREENS]. Read from SecureStorage. */
     public val savedScreens: StateFlow<List<SavedScreen>>
 
+    /** False when SecureStorage is unavailable: every connection is session-only (§3.6). */
+    public val canRemember: StateFlow<Boolean>
+
     /** Runs SSDP/DIAL discovery while collected (§3.4); completes when the collector cancels. */
     public fun discover(): Flow<DiscoveryState>
 
     /** Pairs with a discovered TV through DIAL (§3.3 path D) and connects. */
-    public suspend fun connect(screen: DiscoveredScreen): SenderResult
+    public suspend fun connect(screen: DiscoveredScreen, remember: Boolean = true): SenderResult
 
     /** Pairs with the 12-digit code shown on the TV (§3.3 path C) and connects. */
-    public suspend fun connectWithCode(code: String): SenderResult
+    public suspend fun connectWithCode(code: String, remember: Boolean = true): SenderResult
 
     /** Reconnects to a remembered TV with its stored screen ID (§3.3 path R). */
     public suspend fun connect(screen: SavedScreenId): SenderResult
@@ -203,10 +206,16 @@ public sealed interface DiscoveryState {
 public enum class DiscoveryUnavailableReason { NoLanInterface, PermissionDenied, Error }
 
 /** One DIAL device that offers the YouTube app. Holds only LAN data; never a screen ID or token. */
-public class DiscoveredScreen internal constructor(
+/**
+ * One DIAL device that offers the YouTube app. Holds only display data and an opaque random [handle] that the
+ * discovery which found it resolves to its validated `Application-URL` (kept inside `:data:remote`); never a screen
+ * ID, token or address. (PR-S1: a public constructor with a handle, since `:data:remote` cannot call an internal
+ * constructor of `:data:remote-api`.)
+ */
+public class DiscoveredScreen(
     public val name: String,               // sanitized friendlyName (V9)
     public val kind: ScreenKind,
-    internal val applicationUrl: String,   // validated http://<same-subnet private IPv4>:<port>/apps/
+    public val handle: String,             // opaque, random per discovery
 ) { override fun toString(): String = "DiscoveredScreen(kind=$kind)" }
 
 public data class TvPlayback(
@@ -291,8 +300,8 @@ is the PR-R2 scripted sender (`device=REMOTE_CONTROL`, `app=youtube-desktop`, `t
 | Path C — code | `POST pairing/get_screen` form `pairing_code=<12 digits>`; at most 1 per 3 s and 10 per 10 min | Input: V7 (12 ASCII digits after removing spaces). Response JSON `screen.{screenId, loungeToken, name, expiration}`: `screenId`/`loungeToken` V1, `name` V9; anything else → `Failed(Protocol)`, nothing stored. `404`/empty → `Failed(CodeNotFound)` |
 | Path D — discovered TV | DIAL `POST <applicationUrl>YouTube` (§3.4) with `pairingCode=<UUID v4>`, then `POST pairing/get_screen` with that `pairing_code` every 1 s for at most 15 s | As path C. The UUID is generated with a CSPRNG per attempt, never reused, never stored |
 | Path R — remembered TV | `POST pairing/get_lounge_token_batch` form `screen_ids=<stored id>` (only when the stored token is within 1 h of `expiration`, or on `401` from `bind`) | As remote-control §3.3 (V1, `screens[0].screenId` must equal the stored ID) |
-| Screen presence | `POST pairing/get_screen_availability` form `lounge_token=<token>` (at most once per 30 s, only while `Reconnecting`) | `screens[0].status` `online`/`offline`; anything else = offline |
-| Bind open | `POST bc/bind?RID=1&VER=8&CVER=1&auth_failure_option=send_error` form `device=REMOTE_CONTROL, id=<per-screen device ID>, name=<sender name>, app, mdx-version, capabilities, theme, loungeIdToken` | Framing: remote-control AC-10 limits; `c`/`S` give `SID`/`gsessionid` (not logged) |
+| Screen presence | `POST pairing/get_screen_availability` form `lounge_token=<token>` (at most once per 30 s, only while `Reconnecting` or `screenOnline = false`) | `screens[0].status` `online`/`offline`; anything else = offline |
+| Bind open | `POST bc/bind?RID=1&VER=8&CVER=1&auth_failure_option=send_error&device=REMOTE_CONTROL&id=<per-screen device ID>&name=<sender name>&app&mdx-version&capabilities&theme&loungeIdToken&v` (form `count=0`; the PR-S1 recording confirmed these in the query, as the receiver does) | Framing: remote-control AC-10 limits; `c`/`S` give `SID`/`gsessionid` (not logged) |
 | Long poll | `GET bc/bind?…&SID=…&gsessionid=…&AID=…&RID=rpc&CI=0&TYPE=xmlhttp` | Same parser |
 | Command | `POST bc/bind?…&RID=<n>` form `count=1, ofs=<n>, req0__sc=<name>, req0_<field>=…` | Only §3.5 names |
 | Disconnect | `POST bc/bind?…` form `TYPE=terminate, clientDisconnectReason=MDX_SESSION_DISCONNECT_REASON_DISCONNECTED_BY_USER` | — |
@@ -309,12 +318,17 @@ is the PR-R2 scripted sender (`device=REMOTE_CONTROL`, `app=youtube-desktop`, `t
   it is `NoResponse` ("The TV didn't respond. Check the TV for a request, or link again"), and it sends at most one
   more `getNowPlaying` per 15 s while `WaitingForTv`/`NoResponse`. Commands typed while not `Active` are
   **not** queued: the UI disables the controls, and `send` returns `Failed(NotConnected)`. The phone never tries to
-  approve itself; there is no Lounge command for it (AC-S16).
+  approve itself; there is no Lounge command for it (AC-S16). Known limit (PR-S1 recording, fixtures README): a Telvy screen posts one
+  `nowPlaying` when its own bind session unblocks; a phone joining within that moment (about 1 s) is inferred `Active`
+  while the prompt is still open. The TV still drops its commands until Allow; it only affects what the phone shows.
 - **Reconnect.** Network/protocol errors back off 1, 2, 4 … 60 s (±20 %); `400 Unknown SID`/`410` → new bind session
   with the same token; `401` → one token refresh (path R) then a new bind. A `loungeScreenDisconnected`, or a
   `loungeStatus` that lists no `LOUNGE_SCREEN`, makes `screenOnline = false` (shown, controls disabled) without
-  disconnecting. After 5 consecutive protocol errors, or when `get_screen_availability` says `offline` for 10 min,
-  the state becomes `Lost(ScreenOffline)`.
+  disconnecting. After 5 consecutive protocol errors the state becomes `Lost(Protocol)`; when
+  no screen has been seen for 10 min continuously (`screenOnline = false` from the Lounge's messages, or
+  `get_screen_availability` `offline`, whichever comes first) it becomes `Lost(ScreenOffline)`. (PR-S1 recording:
+  after a Deny the real Lounge removes the screen from the lounge 60–90 s later, but `get_screen_availability` keeps
+  answering `online` for the rotated screen ID, so availability alone would never end the connection.)
 - **Revocation.** When the TV denies the phone (Deny rotates its screen identity, remote-control §3.4 P8), resets
   pairing, or the user forgets the phone on the TV, the phone's stored screen ID points to a screen that never comes
   online again. The Lounge does not distinguish this from a TV that is off, so the phone shows `Lost(ScreenOffline)`
@@ -343,7 +357,7 @@ Used **only** to find TVs and to hand them a one-time `pairingCode`. It never li
 
 | Socket | Local address | Purpose |
 |---|---|---|
-| SSDP search, one per eligible address | `MulticastSocket(InetSocketAddress(<LAN address>, 0))`, `timeToLive = 1`, `networkInterface` = that interface, loopback mode off | Sends `M-SEARCH` to `239.255.255.250:1900`, receives the unicast replies |
+| SSDP search, one per eligible address | IPv4 `DatagramChannel` bound to `InetSocketAddress(<LAN address>, 0)`, `IP_MULTICAST_TTL = 1`, `IP_MULTICAST_IF` = that interface, `IP_MULTICAST_LOOP` off (a dual-stack `MulticastSocket` cannot send IPv4 multicast on every platform, as for the receiver's test sender) | Sends `M-SEARCH` to `239.255.255.250:1900`, receives the unicast replies |
 | DIAL HTTP client, one per request | `Socket()` then `bind(InetSocketAddress(<LAN address>, 0))`, `connect(<peer>, 3 s)` | `GET` device description, `POST /apps/YouTube` |
 
 - **Search.** `M-SEARCH * HTTP/1.1`, `HOST: 239.255.255.250:1900`, `MAN: "ssdp:discover"`, `MX: 1`,
@@ -514,7 +528,8 @@ TV and Desktop builds never show any sender entry (no `remoteSenderModule`, slot
   `LoungeSenderHttpClient`), `DialDiscovery` (Android: `LanInterfaces()` + `androidNetworkChanges`), and the three
   view models. `AppVisibility` is the same `ProcessLifecycleOwner` binding as the receiver (moved to a module both use).
 - PR-S1 public entry points of `:data:remote` (implementation types stay internal):
-  `DefaultRemoteSender(secureStorage, keepAlive, httpClient, discovery, dispatchers, clock, random, senderName)`
+  `DefaultRemoteSender(secureStorage, keepAlive, httpClient, discovery, dispatchers, clock, random, senderName, resets)`
+  (`resets: Flow<Unit>` clears the phone's `SenderQueue`; `:app:shared` binds it to account switches)
   (`keepAlive: SenderKeepAlive`, `StateFlow<Boolean>` = activity started ∨ service running, §3.3),
   `SenderDiscovery` (`None` = no LAN discovery) and, in `jvmCommonMain`, `DialDiscovery(dispatchers, interfaces,
   networkChanges, socketObserver, clock, random)`.
@@ -542,6 +557,9 @@ public class FakeRemoteSender : RemoteSender                                    
 
 /** jvmCommonMain: a DIAL TV (SSDP responder + HTTP) on loopback through LanTestHarness, scriptable replies. */
 public class FakeDialScreen
+// PR-S1: FakeLoungeServer serves the remote side on a second engine, `remoteEngine` (remoteRequests/remoteOutgoing are
+// its records), so screen-side tests are unchanged. AC-S14 runs the real receiver's DIAL (`LanTestHarness`), and
+// FakeDialScreen scripts hostile and edge-case TVs.
 ```
 
 Fixtures `fixtures/lounge/sender-*.txt` are recorded in PR-S1 from a throw-away screen identity (a Telvy Desktop
@@ -696,8 +714,9 @@ AC-S53…AC-S66). Unless stated otherwise, tests are `commonTest` with `FakeLoun
   or a `401` from `bind`, causes exactly one `get_lounge_token_batch`, and the new token is stored.
 - AC-S6 `400 Unknown SID`/`410` → new bind with the same token; network/protocol errors back off 1, 2, 4 … 60 s
   (±20 %); 5 protocol errors in a row → `Lost(Protocol)`.
-- AC-S7 Token batch without a token for the stored screen → `Lost(LinkRevoked)`; `get_screen_availability` offline
-  for 10 min of virtual time → `Lost(ScreenOffline)`; no automatic re-pairing in either case.
+- AC-S7 Token batch without a token for the stored screen → `Lost(LinkRevoked)`; no screen seen for 10 min of
+  virtual time (`screenOnline = false`, or `get_screen_availability` offline, even while availability says
+  `online`) → `Lost(ScreenOffline)`; `NoResponse` alone never ends the connection; no automatic re-pairing in any case.
 - AC-S8 `SenderKeepAlive.active` false (no started activity and no service) → within 2 s the poll is cancelled, no
   request is in flight, discovery sockets are closed; true again → a remembered, previously connected TV reconnects
   without `get_screen`; a session-only connection does not come back. With the service running, a stopped activity
@@ -736,7 +755,9 @@ AC-S53…AC-S66). Unless stated otherwise, tests are `commonTest` with `FakeLoun
   every phone command is dropped by the receiver and the sender stays `WaitingForTv` (no state arrives); after
   `approve`, the sender becomes `Active` on the receiver's `nowPlaying`, and `PlayQueue`/`Play`/`Pause`/`SeekTo`/
   `SetVolume`/`Next`/`Previous`/`Stop` arrive at `FakeRemotePlaybackHub` as the matching `RemoteCommand`s with equal
-  values. After `deny` (the receiver rotates its identity) the sender ends in `Lost` once the §3.3 offline rule fires (virtual time), and it does not re-pair on its own.
+  values. After `deny` (the receiver rotates its identity) the screen leaves the lounge
+  (`screenOnline = false`) and the sender ends in `Lost(ScreenOffline)` once the §3.3 10-min rule fires (virtual
+  time), and it does not re-pair on its own.
 - AC-S18 Approval state: no state for 60 s → `NoResponse`; at most one `getNowPlaying` per 15 s while waiting;
   commands while not `Active` return `Failed(NotConnected)` and send nothing.
 - AC-S19 Rate limits: 50 `Play` in 1 s send at most 10 + 5/s; 10 `PlayQueue` in 1 s send at most 3; 100 volume
@@ -937,7 +958,7 @@ validation, rate limiter, `AppVisibility`, `FakeLoungeServer`), `features-public
 | `:data:remote-api` | `tv.telvy.data.remote.api.sender` (§3.1) |
 | `:data:remote` | Sender package, `DialDiscovery`, two `LanSockets` factory methods + `LanSocketKind` entries (§3.2–§3.4) |
 | `:data:remote-testing` | Remote-side `FakeLoungeServer` API, `FakeRemoteSender`, `FakeDialScreen`, sender fixtures (§3.10) |
-| `:tools:detekt-rules` | `LanSocketApi` also reports `java.net.Socket` construction outside `LanSockets.kt` in `:data:remote` (AC-S9) |
+| `:tools:detekt-rules` | `LanSocketApi` also reports `java.net.Socket` construction outside `LanSockets.kt` in the main source sets of `:data:remote` (AC-S9; test helpers that talk to the receiver's server are not covered) |
 | `:feature:remote` | Sender UI (§3.7); depends on `:data:youtube-api` for the now-playing title lookup (§3.5) |
 | `:feature:player-ui`, `:feature:video`, `:feature:home`, `:feature:search`, `:feature:playlist`, `:feature:library` | Optional slots / menu actions (§3.8) |
 | `:feature:settings` | `SettingsSection.LinkedTvs`, slot, `Confirmation.ForgetAllTvs` (§3.11) |
