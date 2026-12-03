@@ -78,6 +78,7 @@ import tv.telvy.core.ui.component.TelvyToggleRow
 import tv.telvy.core.ui.component.TelvyTone
 
 /** The rows of [section]. The first focusable row carries [PaneController.first] (D-pad Right from the list). */
+@Suppress("LongParameterList") // One optional slot per app-provided section.
 @Composable
 internal fun SectionContent(
     section: SettingsSection,
@@ -85,6 +86,7 @@ internal fun SectionContent(
     viewModel: SettingsViewModel,
     controller: PaneController,
     remoteControlSection: (@Composable () -> Unit)? = null,
+    linkedTvsSection: (@Composable () -> Unit)? = null,
 ) {
     when (section) {
         SettingsSection.Accounts -> AccountsSection(state.accounts, viewModel, controller)
@@ -97,6 +99,12 @@ internal fun SectionContent(
                 Modifier.focusRequester(controller.first).dpadFocusGroup(),
                 verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
             ) { remoteControlSection() }
+        }
+        SettingsSection.LinkedTvs -> if (linkedTvsSection != null) {
+            Column(
+                Modifier.focusRequester(controller.first).dpadFocusGroup(),
+                verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
+            ) { linkedTvsSection() }
         }
         SettingsSection.Language -> LanguageSection(state.language, viewModel, controller)
         SettingsSection.Backup -> BackupSection(state.backup, viewModel, controller)

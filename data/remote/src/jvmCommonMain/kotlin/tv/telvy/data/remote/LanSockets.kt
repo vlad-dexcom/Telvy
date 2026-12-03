@@ -13,6 +13,7 @@ import java.net.Socket
 import java.net.SocketAddress
 import java.net.StandardProtocolFamily
 import java.net.StandardSocketOptions
+import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
 
 /** Every socket [LanSockets] creates, with its local address (the test harness records them, AC-68). */
@@ -77,7 +78,7 @@ internal class LanSockets(private val observer: LanSocketObserver?) {
             throw e
         }
         observer?.created(LanSocketKind.SsdpSearch, channel.localAddress)
-        return LanDatagramSocket(channel.socket(), multicastTtl = 1)
+        return LanDatagramSocket(channel.socket(), multicastTtl = 1, channel = channel)
     }
 
     /** Sender: one DIAL HTTP request, bound to [address] before it connects (remote-sender §3.4). */
@@ -160,6 +161,8 @@ public class LanDatagramSocket internal constructor(
     private val socket: DatagramSocket,
     /** The multicast TTL this socket was configured with (search sockets: 1), for tests. */
     internal val multicastTtl: Int? = null,
+    /** The channel behind [socket] (search sockets), used directly for [send]. */
+    private val channel: DatagramChannel? = null,
 ) : Closeable {
     public val isClosed: Boolean get() = socket.isClosed
     public val localAddress: SocketAddress get() = socket.localSocketAddress
@@ -168,8 +171,18 @@ public class LanDatagramSocket internal constructor(
         socket.receive(packet)
     }
 
+    /**
+     * A channel-backed socket sends through the channel: Android's channel socket adaptor switches the channel to
+     * non-blocking for a timed [receive], and its `send` then fails with `IllegalBlockingModeException` (found in the
+     * remote-sender PR-S2 emulator check); `DatagramChannel.send` works in either mode.
+     */
     public fun send(packet: DatagramPacket) {
-        socket.send(packet)
+        val target = channel
+        if (target == null) {
+            socket.send(packet)
+        } else {
+            target.send(ByteBuffer.wrap(packet.data, packet.offset, packet.length), packet.socketAddress)
+        }
     }
 
     public fun setTimeout(millis: Int) {

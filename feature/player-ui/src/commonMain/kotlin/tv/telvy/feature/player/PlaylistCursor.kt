@@ -18,15 +18,22 @@ internal class PlaylistCursor(
     private val source: YouTubeSource,
     private val playlistId: PlaylistId,
 ) {
+    private val entries = mutableListOf<VideoId>()
+
+    /** The entries loaded so far by [nextAfter], in playlist order (remote-sender §3.8: sent to a TV, ≤ 200). */
+    val loaded: List<VideoId> get() = entries.toList()
+
     /**
      * The video after [current]; null at the end of the playlist, when [current] is not in it (within [MaxPages]
      * pages) or when a page fails to load: the player then has no "next" (it does not fall back to related).
      */
     suspend fun nextAfter(current: VideoId): Video? {
         var found = false
+        entries.clear()
         var page = firstPage()
         var pages = 1
         while (page != null) {
+            entries += page.items.map { it.id }
             for (video in page.items) {
                 if (found && video.id != current) return video
                 if (video.id == current) found = true

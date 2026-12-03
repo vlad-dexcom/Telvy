@@ -69,6 +69,10 @@ recomputed. Reviewed for secrets before commit.
 | `lounge/sender-poll.txt` | `GET bc/bind?…&RID=rpc&CI=0&TYPE=xmlhttp` | The screen's `nowPlaying` reaches the remote after Allow; the Lounge adds `listId` = the lounge `queueId` (not a playlist) |
 | `lounge/sender-seen-by-screen.txt` | Screen-side poll of the same session | `remoteConnected` for the sender (`app=youtube-desktop`, `name=Telvy (Android)`), the Lounge's own `getSubtitlesTrack`/`getPartyGamesMode` queries, and the sender's commands as the screen receives them: the Lounge rewrites `setPlaylist` (adds `listId`, `eventDetails`, `sourceDeviceType`, and sends `currentTime` as an integer) |
 
+Note on `sender-seen-by-screen.txt`: `eventDetails` and `sourceDeviceType` in the screen's `setPlaylist` are added by
+the Lounge when it relays the command; Telvy's sender never sends them (its `setPlaylist` carries exactly the fields of
+remote-sender §3.5, see `sender-bind-open.txt` requests and `SenderCommandTest`).
+
 Request constants confirmed by the recording (`LoungeRemoteApi`): `device=REMOTE_CONTROL`, `app=youtube-desktop`,
 `mdx-version=3`, `capabilities=que,mus`, `theme=cl`, `VER=8`, `v=2`, all bind parameters in the **query** (the form
 carries only `count`/`ofs`/`req<N>_*`, or `TYPE=terminate`). The screen's prompt showed "Telvy (Android)" (kind Desktop,

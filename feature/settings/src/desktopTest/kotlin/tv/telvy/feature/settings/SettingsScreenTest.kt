@@ -56,7 +56,7 @@ class SettingsScreenTest {
 
     private val sectionTitles = listOf("Accounts", "Playback", "Search", "Privacy", "Language", "Backup", "About")
 
-    private val withoutRemote = SettingsSection.entries - SettingsSection.RemoteControl
+    private val withoutRemote = SettingsSection.entries - SettingsSection.RemoteControl - SettingsSection.LinkedTvs
 
     private fun ComposeUiTest.sectionTitlesInOrder(): List<String> =
         withoutRemote.map { section ->
@@ -78,6 +78,7 @@ class SettingsScreenTest {
                 assertEquals(sectionTitles, sectionTitlesInOrder(), device.name)
                 val tops = withoutRemote.map { onNodeWithTag(SettingsTags.section(it)).getBoundsInRoot().top }
                 onNodeWithTag(SettingsTags.section(SettingsSection.RemoteControl)).assertDoesNotExist()
+                onNodeWithTag(SettingsTags.section(SettingsSection.LinkedTvs)).assertDoesNotExist()
                 assertEquals(tops.sorted(), tops, device.name)
             }
         }
@@ -602,5 +603,24 @@ class SettingsScreenTest {
         onNodeWithTag("slot_first").assertIsFocused()
         press(Key.Back)
         onNodeWithTag(SettingsTags.section(SettingsSection.RemoteControl)).assertIsFocused()
+    }
+
+    /** remote-sender AC-S41: "Linked TVs" is listed after Privacy only with its slot, and shows the slot's content. */
+    @Test
+    fun senderAcS41LinkedTvsSlotSectionAfterPrivacy() = runComposeUiTest {
+        val fixture = UiFixture()
+        fixture.viewModel.selectSection(SettingsSection.LinkedTvs)
+        showSettings(fixture, TestDevice.Desktop) {
+            SettingsScreen(
+                fixture.viewModel,
+                onNavigate = {},
+                linkedTvsSection = { tv.telvy.core.designsystem.component.TelvyText("Linked slot") },
+            )
+        }
+        val tops = listOf(SettingsSection.Privacy, SettingsSection.LinkedTvs, SettingsSection.Language)
+            .map { onNodeWithTag(SettingsTags.section(it)).getBoundsInRoot().top }
+        assertEquals(tops.sorted(), tops)
+        onNodeWithText("Linked TVs").assertExists()
+        onNodeWithText("Linked slot").assertExists()
     }
 }

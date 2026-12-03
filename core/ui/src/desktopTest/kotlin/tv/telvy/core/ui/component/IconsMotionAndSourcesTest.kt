@@ -77,6 +77,8 @@ class IconsMotionAndSourcesTest {
         assertEquals(
             before + added + listOf(
                 "SkipPrevious", "AccountCircle", "PersonAdd", "FastForward", "FastRewind", "AccountBox", "Delete",
+                // remote-sender §3.7: cast button, remote screen and mini-controller.
+                "Cast", "CastConnected", "Stop", "VolumeUp", "VolumeOff", "MoreVert", "Tv",
             ),
             TelvyIcon.entries.map { it.name },
         )

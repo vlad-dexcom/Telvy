@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ import tv.telvy.core.designsystem.focus.scrollerChrome
 import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.Video
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.search_did_you_mean
@@ -84,6 +86,9 @@ import tv.telvy.core.ui.TelvyIcon
 import tv.telvy.core.ui.VideoCard
 import tv.telvy.core.ui.component.CardMenu
 import tv.telvy.core.ui.component.ChannelMenuHost
+import tv.telvy.core.ui.component.ItemMenuAction
+import tv.telvy.core.ui.component.LocalVideoMenuActions
+import tv.telvy.core.ui.component.NoVideoMenuActions
 import tv.telvy.core.ui.component.TelvyNotice
 import tv.telvy.core.ui.component.TelvyTone
 import tv.telvy.core.ui.component.VideoCardMenuOverlay
@@ -108,6 +113,7 @@ private val FieldHeightTv = 56.dp
  * failure. Back on the panel cancels/dismisses it first. Requests posted to [SearchRequests] are handled while the
  * screen is shown; leaving it cancels a running voice session.
  */
+@Suppress("LongParameterList") // features-public §3.5 signature plus the remote-sender §3.8 menu slot.
 @Composable
 public fun SearchScreen(
     viewModel: SearchViewModel,
@@ -115,7 +121,9 @@ public fun SearchScreen(
     onOpenChannel: (ChannelId) -> Unit,
     onOpenPlaylist: (PlaylistId) -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** remote-sender §3.8: extra video card menu entries (Play on TV, Add to TV queue); phones only. */
+    videoMenuActions: (Video) -> List<ItemMenuAction> = NoVideoMenuActions,
+): Unit = CompositionLocalProvider(LocalVideoMenuActions provides videoMenuActions) {
     val state by viewModel.state.collectAsState()
     val info = LocalAdaptiveInfo.current
     val compact = info.windowSizeClass.width == WindowWidthSizeClass.Compact

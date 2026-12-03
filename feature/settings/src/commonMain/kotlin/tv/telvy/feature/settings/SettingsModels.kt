@@ -3,8 +3,21 @@ package tv.telvy.feature.settings
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.player.api.SegmentAction
 
-/** [RemoteControl] (remote-control §3.11) is listed only when the app passes a `remoteControlSection` slot. */
-public enum class SettingsSection { Accounts, Playback, Search, Privacy, RemoteControl, Language, Backup, About }
+/**
+ * [RemoteControl] (remote-control §3.11) is listed only when the app passes a `remoteControlSection` slot, [LinkedTvs]
+ * (remote-sender §3.11, phones) only with a `linkedTvsSection` slot.
+ */
+public enum class SettingsSection {
+    Accounts,
+    Playback,
+    Search,
+    Privacy,
+    LinkedTvs,
+    RemoteControl,
+    Language,
+    Backup,
+    About,
+}
 
 /** Platform and build facts that the feature cannot learn itself. Bound by :app:shared (§6). */
 public data class SettingsEnvironment(
@@ -44,6 +57,14 @@ public interface CrashLogActions {
  */
 public fun interface RemotePairingResetter {
     public suspend fun reset()
+}
+
+/**
+ * Forgets every remembered TV after [Confirmation.ForgetAllTvs] (remote-sender §3.11). :app:shared binds it to the
+ * phone's `RemoteSender`; null elsewhere.
+ */
+public fun interface LinkedTvsForgetter {
+    public suspend fun forgetAll()
 }
 
 /** Applies a UI language change. Android recreates the activity; Desktop asks for a restart (§3.7). */
@@ -164,6 +185,9 @@ public sealed interface Confirmation {
 
     /** remote-control §3.11: "Reset pairing" (P10). */
     public data object ResetRemotePairing : Confirmation
+
+    /** remote-sender §3.11: "Forget all TVs". */
+    public data object ForgetAllTvs : Confirmation
 }
 
 public enum class SettingsMessage {

@@ -67,6 +67,7 @@ private val SectionListWidth = 280.dp
  * Settings (§3.5). TV, Desktop and expanded phones: the section list on the left and the selected section's rows on
  * the right; compact phones: only the section list, a tap pushes [SettingsSectionRoute]. Navigation requests of
  * [viewModel] (SignInRoute, UpdateRoute, LicensesRoute) and section routes go to [onNavigate].
+ * [linkedTvsSection] is the content of [SettingsSection.LinkedTvs] (remote-sender §3.11, phones); null hides it.
  * [remoteControlSection] is the content of [SettingsSection.RemoteControl] (remote-control §3.11); null hides the
  * section. A non-null [requestedSection] is selected once, then [onRequestedSectionShown] is called
  * (account-switcher §3.3).
@@ -79,6 +80,7 @@ public fun SettingsScreen(
     modifier: Modifier = Modifier,
     requestedSection: SettingsSection? = null,
     onRequestedSectionShown: () -> Unit = {},
+    linkedTvsSection: (@Composable () -> Unit)? = null,
     remoteControlSection: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
@@ -92,13 +94,13 @@ public fun SettingsScreen(
     }
     val info = LocalAdaptiveInfo.current
     val compact = info.deviceType == DeviceType.Phone && info.windowSizeClass.width == WindowWidthSizeClass.Compact
-    val sections = visibleSections(remoteControlSection != null)
+    val sections = visibleSections(remoteControlSection != null, linkedTvsSection != null)
     SettingsEffects(viewModel, onNavigate)
     Box(modifier.fillMaxSize().testTag(SettingsTags.SCREEN)) {
         if (compact) {
             CompactSectionList(sections, state.selectedSection, viewModel, onNavigate)
         } else {
-            TwoPanes(sections, state, viewModel, remoteControlSection)
+            TwoPanes(sections, state, viewModel, remoteControlSection, linkedTvsSection)
         }
         MessageBar(state.message, viewModel, Modifier.align(Alignment.BottomCenter))
     }
@@ -111,6 +113,7 @@ public fun SettingsSectionScreen(
     viewModel: SettingsViewModel,
     onNavigate: (Any) -> Unit,
     onBack: () -> Unit,
+    linkedTvsSection: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     SettingsEffects(viewModel, onNavigate)
@@ -130,7 +133,14 @@ public fun SettingsSectionScreen(
                 }
                 TelvyText(stringResource(section.title), style = TelvyTheme.typography.titleMedium)
             }
-            Pane(section, state, viewModel, sectionRequester = null, modifier = Modifier.weight(1f))
+            Pane(
+                section,
+                state,
+                viewModel,
+                sectionRequester = null,
+                modifier = Modifier.weight(1f),
+                linkedTvsSection = linkedTvsSection,
+            )
         }
         state.confirmation?.let { ConfirmationDialog(it, viewModel) }
         MessageBar(state.message, viewModel, Modifier.align(Alignment.BottomCenter))
@@ -146,8 +156,10 @@ private fun SettingsEffects(viewModel: SettingsViewModel, onNavigate: (Any) -> U
     DisposableEffect(viewModel) { onDispose { viewModel.cancelBackup() } }
 }
 
-private fun visibleSections(remoteControl: Boolean): List<SettingsSection> =
-    SettingsSection.entries.filter { remoteControl || it != SettingsSection.RemoteControl }
+private fun visibleSections(remoteControl: Boolean, linkedTvs: Boolean): List<SettingsSection> =
+    SettingsSection.entries.filter {
+        (remoteControl || it != SettingsSection.RemoteControl) && (linkedTvs || it != SettingsSection.LinkedTvs)
+    }
 
 @Composable
 private fun CompactSectionList(
@@ -191,6 +203,7 @@ private fun TwoPanes(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     remoteControlSection: (@Composable () -> Unit)?,
+    linkedTvsSection: (@Composable () -> Unit)?,
 ) {
     val info = LocalAdaptiveInfo.current
     val requesters = remember { SettingsSection.entries.associateWith { FocusRequester() } }
@@ -244,6 +257,7 @@ private fun TwoPanes(
             controller = controller,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             remoteControlSection = remoteControlSection,
+            linkedTvsSection = linkedTvsSection,
             contentPadding = PaddingValues(top = top, end = safe.calculateEndPadding(direction), bottom = bottom),
         )
     }
@@ -263,6 +277,7 @@ private fun Pane(
     modifier: Modifier = Modifier,
     controller: PaneController = remember(section) { PaneController() },
     remoteControlSection: (@Composable () -> Unit)? = null,
+    linkedTvsSection: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val choice = controller.choice
@@ -312,7 +327,7 @@ private fun Pane(
                 .dpadFocusGroup(),
             verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
         ) {
-            SectionContent(section, state, viewModel, controller, remoteControlSection)
+            SectionContent(section, state, viewModel, controller, remoteControlSection, linkedTvsSection)
         }
         when {
             // Compact phones show the confirmation full screen (SettingsSectionScreen); two panes inside the pane.
@@ -330,7 +345,9 @@ private fun SectionIcon(section: SettingsSection) {
         SettingsSection.Playback -> TelvyIcon.Play
         SettingsSection.Search -> TelvyIcon.Search
         SettingsSection.About -> TelvyIcon.Info
-        SettingsSection.Privacy, SettingsSection.RemoteControl, SettingsSection.Language, SettingsSection.Backup -> null
+        SettingsSection.Privacy, SettingsSection.RemoteControl, SettingsSection.LinkedTvs, SettingsSection.Language,
+        SettingsSection.Backup,
+        -> null
     }
     if (icon == null) {
         Spacer(Modifier.size(SectionIconSize))

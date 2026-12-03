@@ -237,6 +237,31 @@ class StringsTest {
         used.forEach { assertTrue("string/$it" in en, "missing $it") }
     }
 
+    /**
+     * remote-sender AC-S43: the `remote_sender_*` strings exist in en and ru with the same keys and non-empty values;
+     * the waiting copy tells the user to check the TV; the sender name is a code constant, never a resource.
+     */
+    @Test
+    fun senderAcS43StringsInEnAndRu() {
+        val en = keys(File(resourcesDir, "values/strings.xml")).filter { it.startsWith("string/remote_sender_") }
+        val ru = keys(File(resourcesDir, "values-ru/strings.xml")).filter { it.startsWith("string/remote_sender_") }
+        assertTrue(en.size >= 70, "remote_sender_* strings: ${en.size}")
+        assertEquals(en.toSet(), ru.toSet())
+        val enText = File(resourcesDir, "values/strings.xml").readText()
+        val ruText = File(resourcesDir, "values-ru/strings.xml").readText()
+        assertTrue("Confirm on the TV" in enText)
+        assertTrue("Подтвердите на телевизоре" in ruText)
+        assertTrue("Telvy (Android)" !in enText && "Telvy (Android)" !in ruText)
+        assertEquals(
+            "Allow Pixel on the TV",
+            withLocale(Locale.ENGLISH) { getString(Res.string.remote_sender_waiting_title, "Pixel") },
+        )
+        assertEquals(
+            "Разрешите Pixel на телевизоре",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.remote_sender_waiting_title, "Pixel") },
+        )
+    }
+
     /** player-overlay-restyle AC-20: the TV key-hint strings (§3.11) exist in en and ru with the spec's texts. */
     @Test
     fun overlayRestyleAc20KeyHintStringsInEnAndRu() { // also progressive-seek AC-14

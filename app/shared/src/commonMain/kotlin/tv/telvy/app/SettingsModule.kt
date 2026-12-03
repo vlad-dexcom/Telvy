@@ -91,6 +91,8 @@ public val settingsModule: Module = module {
             dispatchers = get(),
             // remote-control §3.11: bound on receivers only (remoteModule).
             remotePairing = getOrNull(),
+            // remote-sender §3.11: bound on phones only (remoteSenderModule).
+            linkedTvs = getOrNull(),
         )
     }
 }

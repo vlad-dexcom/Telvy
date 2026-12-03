@@ -45,6 +45,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 class VideoScreenTest {
     private val previousLocale = Locale.getDefault()
     private val source = FakeYouTubeSource()
@@ -72,7 +73,12 @@ class VideoScreenTest {
         Locale.setDefault(previousLocale)
     }
 
-    private fun ComposeUiTest.show(deviceType: DeviceType, width: Int, height: Int) {
+    private fun ComposeUiTest.show(
+        deviceType: DeviceType,
+        width: Int,
+        height: Int,
+        onPlayOnTv: ((VideoId) -> Unit)? = null,
+    ) {
         val viewModel = VideoViewModel(Fixtures.video.id, source)
         setContent {
             Box(Modifier.requiredSize(width.dp, height.dp)) {
@@ -90,6 +96,7 @@ class VideoScreenTest {
                             onOpenVideo = { id: VideoId -> events += "video(${id.value})" },
                             onOpenChannel = { id: ChannelId -> events += "channel(${id.value})" },
                             onOpenPlaylist = { id: PlaylistId -> events += "playlist(${id.value})" },
+                            onPlayOnTv = onPlayOnTv,
                         )
                     }
                 }
@@ -132,6 +139,24 @@ class VideoScreenTest {
             ),
             events,
         )
+    }
+
+    /** remote-sender AC-S38: "Play on TV" next to Play on Phone only; it hands over the video's ID. */
+    @Test
+    fun senderAcS38PlayOnTvOnPhoneOnly() {
+        runComposeUiTest {
+            show(DeviceType.Phone, 400, 800, onPlayOnTv = { events += "tv(${it.value})" })
+            onNodeWithTag(VideoTags.PLAY_ON_TV).performSemanticsAction(SemanticsActions.OnClick)
+            waitForIdle()
+            assertEquals(listOf("tv(dQw4w9WgXcQ)"), events)
+        }
+        listOf(DeviceType.Tv to (1920 to 1080), DeviceType.Desktop to (1280 to 800)).forEach { (device, size) ->
+            runComposeUiTest {
+                show(device, size.first, size.second, onPlayOnTv = { events += "tv" })
+                onNodeWithTag(VideoTags.PLAY).assertExists()
+                onNodeWithTag(VideoTags.PLAY_ON_TV).assertDoesNotExist()
+            }
+        }
     }
 
     /** AC-25: Desktop also focuses Play first. */

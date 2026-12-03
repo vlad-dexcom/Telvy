@@ -57,6 +57,7 @@ public class SettingsViewModel(
     internal val files: BackupFileGateway,
     private val dispatchers: DispatcherProvider,
     private val remotePairing: RemotePairingResetter? = null,
+    private val linkedTvs: LinkedTvsForgetter? = null,
 ) : ViewModel() {
     /**
      * viewModelScope, on [DispatcherProvider.main] when that is not the platform Main (tests control propagation);
@@ -291,6 +292,11 @@ public class SettingsViewModel(
         if (remotePairing != null) confirmWith(Confirmation.ResetRemotePairing)
     }
 
+    /** remote-sender §3.11: asks [Confirmation.ForgetAllTvs]; a no-op where the sender is not wired. */
+    public fun requestForgetAllTvs() {
+        if (linkedTvs != null) confirmWith(Confirmation.ForgetAllTvs)
+    }
+
     public fun checkForUpdates() {
         if (environment.updatesSupported) navigationChannel.trySend(UpdateRoute)
     }
@@ -321,6 +327,7 @@ public class SettingsViewModel(
             Confirmation.ResetSponsorBlockCategories -> launchIo { sponsorBlockCategories.resetToDefaults() }
             Confirmation.ResetSettings -> launchIo { resetSettings() }
             Confirmation.ResetRemotePairing -> launchIo { remotePairing?.reset() }
+            Confirmation.ForgetAllTvs -> launchIo { linkedTvs?.forgetAll() }
             is Confirmation.ApplyImport -> applyImport()
         }
     }

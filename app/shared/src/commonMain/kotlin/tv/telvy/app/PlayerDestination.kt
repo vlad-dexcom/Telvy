@@ -68,5 +68,7 @@ private fun PlayerWithEngine(navController: NavController, route: PlayerRoute, i
         },
         pictureInPicture = engine.pictureInPicture,
         fullscreen = engine.fullscreen,
+        // remote-sender §3.8: the phone's cast button (null on TV and Desktop).
+        castButton = senderCastButton(LocalSenderUi.current, navController, pause = viewModel::pause),
     )
 }

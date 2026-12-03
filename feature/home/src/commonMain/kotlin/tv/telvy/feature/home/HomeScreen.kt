@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -94,7 +95,10 @@ import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.VideoCard
+import tv.telvy.core.ui.component.ItemMenuAction
 import tv.telvy.core.ui.component.LocalNavigationFocus
+import tv.telvy.core.ui.component.LocalVideoMenuActions
+import tv.telvy.core.ui.component.NoVideoMenuActions
 import tv.telvy.core.ui.component.videoCardMenu
 import tv.telvy.core.ui.contentGroupGap
 import tv.telvy.data.youtube.api.ContentItem
@@ -126,7 +130,9 @@ public fun HomeScreen(
     onOpenPlaylist: (PlaylistId) -> Unit,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
-) {
+    /** remote-sender §3.8: extra video card menu entries (Play on TV, Add to TV queue); phones only. */
+    videoMenuActions: (Video) -> List<ItemMenuAction> = NoVideoMenuActions,
+): Unit = CompositionLocalProvider(LocalVideoMenuActions provides videoMenuActions) {
     val state by viewModel.state.collectAsState()
     val personal = state.personal
     val info = LocalAdaptiveInfo.current

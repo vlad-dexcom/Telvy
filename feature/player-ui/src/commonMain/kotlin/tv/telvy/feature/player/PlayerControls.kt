@@ -113,7 +113,10 @@ internal fun BoxScope.Overlay(
                 ) { TelvyText(channel.name, style = TelvyTheme.typography.labelLarge) }
             }
         }
-        if (phone) SettingsButton(actions)
+        if (phone) {
+            hooks.castButton?.let { cast -> Box(Modifier.testTag(PlayerTags.CAST)) { cast() } }
+            SettingsButton(actions)
+        }
     }
     if (phone) {
         PhoneCentreControls(state, actions, playPauseFocus, Modifier.align(Alignment.Center))
