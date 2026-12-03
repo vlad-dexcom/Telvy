@@ -80,8 +80,8 @@ public fun SettingsScreen(
     modifier: Modifier = Modifier,
     requestedSection: SettingsSection? = null,
     onRequestedSectionShown: () -> Unit = {},
-    remoteControlSection: (@Composable () -> Unit)? = null,
     linkedTvsSection: (@Composable () -> Unit)? = null,
+    remoteControlSection: (@Composable () -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsState()
     // account-switcher §3.3: "Manage accounts" opens Settings at Accounts once; without a request nothing changes.
