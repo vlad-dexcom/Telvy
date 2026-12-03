@@ -345,7 +345,9 @@ private fun SectionIcon(section: SettingsSection) {
         SettingsSection.Playback -> TelvyIcon.Play
         SettingsSection.Search -> TelvyIcon.Search
         SettingsSection.About -> TelvyIcon.Info
-        SettingsSection.Privacy, SettingsSection.RemoteControl, SettingsSection.LinkedTvs, SettingsSection.Language, SettingsSection.Backup -> null
+        SettingsSection.Privacy, SettingsSection.RemoteControl, SettingsSection.LinkedTvs, SettingsSection.Language,
+        SettingsSection.Backup,
+        -> null
     }
     if (icon == null) {
         Spacer(Modifier.size(SectionIconSize))

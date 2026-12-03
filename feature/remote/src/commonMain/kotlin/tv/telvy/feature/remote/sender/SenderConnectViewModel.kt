@@ -57,16 +57,17 @@ public data class SenderConnectUiState(
     val phoneName: String,
 ) {
     /** Connect for the code is enabled with exactly 12 digits. */
-    val codeComplete: Boolean get() = code.length == CODE_LENGTH
+    val codeComplete: Boolean get() = code.length == CodeLength
 }
 
-private const val CODE_LENGTH = 12
+private const val CodeLength = 12
 
 /**
  * The Connect to TV screen (remote-sender §3.7): saved TVs, Wi-Fi discovery while the screen is shown, code entry,
  * "Remember this TV" and the waiting state after pairing. It never approves anything: the TV's prompt decides
  * (§3.3); "Try again" repeats the user's last attempt, so the TV prompts again.
  */
+@Suppress("TooManyFunctions") // The screen's user actions (§3.7).
 public class SenderConnectViewModel(
     private val sender: RemoteSender,
     phoneName: String,
@@ -118,6 +119,7 @@ public class SenderConnectViewModel(
         ),
     )
 
+    @Suppress("ReturnCount")
     private fun phase(l: Local, s: SenderState): ConnectPhase {
         if (!l.attempting) return ConnectPhase.Browsing
         if (!l.bound) return ConnectPhase.Connecting((s as? SenderState.Connecting)?.screen?.name)
@@ -157,7 +159,7 @@ public class SenderConnectViewModel(
 
     /** Keeps only the digits of [text] (paste with spaces accepted), at most 12; clears an inline error. */
     public fun setCode(text: String) {
-        val digits = text.filter { it in '0'..'9' }.take(CODE_LENGTH)
+        val digits = text.filter { it in '0'..'9' }.take(CodeLength)
         local.update { Local(digits, null, it.remember, it.discovery, it.attempting, it.bound) }
     }
 

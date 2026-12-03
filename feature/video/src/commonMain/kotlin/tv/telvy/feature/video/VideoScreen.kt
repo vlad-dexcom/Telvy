@@ -44,11 +44,11 @@ import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.format_separated
+import tv.telvy.core.resources.remote_sender_play_on_tv
 import tv.telvy.core.resources.video_chapters
 import tv.telvy.core.resources.video_dislikes
 import tv.telvy.core.resources.video_dislikes_estimate
 import tv.telvy.core.resources.video_likes
-import tv.telvy.core.resources.remote_sender_play_on_tv
 import tv.telvy.core.resources.video_play
 import tv.telvy.core.resources.video_premieres_soon
 import tv.telvy.core.resources.video_related
@@ -101,6 +101,7 @@ public fun VideoScreen(
     }
 }
 
+@Suppress("LongParameterList")
 internal class VideoActions(
     val onPlay: (VideoId, Duration) -> Unit,
     val onPlayOnTv: ((VideoId) -> Unit)? = null,
@@ -177,6 +178,7 @@ internal fun VideoContent(state: VideoUiState.Content, actions: VideoActions, mo
 /** Header texts resolved in composition: the displayed (possibly DeArrow) title and the formatted dislikes. */
 private class Header(val title: String, val dislikes: String?)
 
+@Suppress("LongMethod") // The details column, item by item (§3.6).
 private fun LazyListScope.details(state: VideoUiState.Content, header: Header, actions: VideoActions) {
     val details = state.details
     val video = details.video
@@ -200,7 +202,10 @@ private fun LazyListScope.details(state: VideoUiState.Content, header: Header, a
                     modifier = Modifier.testTag(VideoTags.PLAY_ON_TV),
                 ) {
                     TelvyIcon(TelvyIcon.Cast, contentDescription = null)
-                    TelvyText(stringResource(Res.string.remote_sender_play_on_tv), style = TelvyTheme.typography.labelLarge)
+                    TelvyText(
+                        stringResource(Res.string.remote_sender_play_on_tv),
+                        style = TelvyTheme.typography.labelLarge
+                    )
                 }
             }
         }

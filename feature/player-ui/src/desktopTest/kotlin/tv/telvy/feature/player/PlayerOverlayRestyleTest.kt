@@ -2,8 +2,6 @@
 
 package tv.telvy.feature.player
 
-import tv.telvy.core.ui.TelvyIcon
-import tv.telvy.core.ui.TelvyIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -63,6 +61,8 @@ import tv.telvy.core.designsystem.theme.darkTelvyColors
 import tv.telvy.core.model.Segment
 import tv.telvy.core.model.SegmentCategory
 import tv.telvy.core.model.SubtitleTrack
+import tv.telvy.core.ui.TelvyIcon
+import tv.telvy.core.ui.TelvyIconButton
 import tv.telvy.data.youtube.api.Chapter
 import tv.telvy.data.youtube.testing.FakePlaybackHistory
 import tv.telvy.player.api.PlayerController

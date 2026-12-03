@@ -97,9 +97,17 @@ public data class SenderControlUiState(
  * clamped to the duration (the progress bar moves locally, §3.7).
  */
 public fun TvPlayback.positionAt(now: Instant): Duration {
-    val moved = if (state == TvPlayState.Playing) position + (now - positionAt).coerceAtLeast(Duration.ZERO) else position
+    val elapsed = if (state == TvPlayState.Playing) (now - positionAt).coerceAtLeast(Duration.ZERO) else Duration.ZERO
+    val moved = position + elapsed
     val end = duration
-    return if (end != null && end > Duration.ZERO) moved.coerceIn(Duration.ZERO, end) else moved.coerceAtLeast(Duration.ZERO)
+    return if (end != null && end > Duration.ZERO) {
+        moved.coerceIn(
+            Duration.ZERO,
+            end
+        )
+    } else {
+        moved.coerceAtLeast(Duration.ZERO)
+    }
 }
 
 /**
@@ -169,6 +177,7 @@ public class SenderControlViewModel(
         lookups.update { it + (video.id to Lookup(video.title, video.channel.name, video.thumbnails)) }
     }
 
+    @Suppress("CyclomaticComplexMethod") // One branch per SenderState and approval case.
     private fun uiState(s: SenderState, known: Map<VideoId, Lookup>, sheet: TakeBackSheet?): SenderControlUiState {
         val connected = s as? SenderState.Connected
         val playback = connected?.playback

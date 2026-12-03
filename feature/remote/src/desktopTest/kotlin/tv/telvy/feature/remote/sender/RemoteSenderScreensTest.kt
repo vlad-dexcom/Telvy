@@ -19,10 +19,10 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -68,6 +68,7 @@ import kotlin.time.Instant
  * remote-sender PR-S2 phone UI with [FakeRemoteSender]: AC-S31–AC-S35 (Connect and remote screens), AC-S45
  * (accessibility), AC-S50/AC-S52 (Watch on phone sheet and the mini-controller entry).
  */
+@Suppress("TooManyFunctions")
 class RemoteSenderScreensTest {
     /** Paused: while Playing the progress ticks every 500 ms, so only the tests with a manual clock use Playing. */
     private fun paused(
@@ -223,8 +224,13 @@ class RemoteSenderScreensTest {
         sender.state.value = paused(ApprovalState.WaitingForTv)
         control()
         val controls = listOf(
-            RemoteSenderTags.PLAY_PAUSE, RemoteSenderTags.BACK_10, RemoteSenderTags.FORWARD_10,
-            RemoteSenderTags.SEEK_BAR, RemoteSenderTags.VOLUME, RemoteSenderTags.MUTE, RemoteSenderTags.STOP,
+            RemoteSenderTags.PLAY_PAUSE,
+            RemoteSenderTags.BACK_10,
+            RemoteSenderTags.FORWARD_10,
+            RemoteSenderTags.SEEK_BAR,
+            RemoteSenderTags.VOLUME,
+            RemoteSenderTags.MUTE,
+            RemoteSenderTags.STOP,
         )
         controls.forEach { onNodeWithTag(it).assertIsNotEnabled() }
         sender.state.value = paused(online = false)
@@ -239,11 +245,18 @@ class RemoteSenderScreensTest {
         controls.forEach { onNodeWithTag(it).assertIsEnabled() }
         onNodeWithTag(RemoteSenderTags.STATUS).assertTextContains("Connected")
         listOf(
-            RemoteSenderTags.PLAY_PAUSE, RemoteSenderTags.BACK_10, RemoteSenderTags.FORWARD_10,
-            RemoteSenderTags.PREVIOUS, RemoteSenderTags.NEXT, RemoteSenderTags.MUTE, RemoteSenderTags.STOP,
+            RemoteSenderTags.PLAY_PAUSE,
+            RemoteSenderTags.BACK_10,
+            RemoteSenderTags.FORWARD_10,
+            RemoteSenderTags.PREVIOUS,
+            RemoteSenderTags.NEXT,
+            RemoteSenderTags.MUTE,
+            RemoteSenderTags.STOP,
             RemoteSenderTags.queueItem(1),
         ).forEach { onNodeWithTag(it).performScrollTo().performClick() }
-        onNodeWithTag(RemoteSenderTags.SEEK_BAR).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) {
+        onNodeWithTag(
+            RemoteSenderTags.SEEK_BAR
+        ).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) {
             it(0.8f)
         }
         onNodeWithTag(RemoteSenderTags.VOLUME).performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
@@ -310,8 +323,13 @@ class RemoteSenderScreensTest {
         sender.state.value = paused(hasPrevious = true, hasNext = true)
         control()
         listOf(
-            RemoteSenderTags.PLAY_PAUSE, RemoteSenderTags.BACK_10, RemoteSenderTags.FORWARD_10,
-            RemoteSenderTags.PREVIOUS, RemoteSenderTags.NEXT, RemoteSenderTags.MUTE, RemoteSenderTags.SEEK_BAR,
+            RemoteSenderTags.PLAY_PAUSE,
+            RemoteSenderTags.BACK_10,
+            RemoteSenderTags.FORWARD_10,
+            RemoteSenderTags.PREVIOUS,
+            RemoteSenderTags.NEXT,
+            RemoteSenderTags.MUTE,
+            RemoteSenderTags.SEEK_BAR,
             RemoteSenderTags.VOLUME,
         ).forEach { tag ->
             val node = onNodeWithTag(tag).fetchSemanticsNode()

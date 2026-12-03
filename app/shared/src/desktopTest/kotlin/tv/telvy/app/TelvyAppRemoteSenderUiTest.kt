@@ -61,12 +61,12 @@ import tv.telvy.data.youtube.api.PlaylistPage
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
 import tv.telvy.data.youtube.testing.FakeYouTubeSource
+import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.feature.player.PlayerEngine
 import tv.telvy.feature.remote.sender.RemoteSenderTags
 import tv.telvy.feature.remote.sender.SenderControlViewModel
 import tv.telvy.player.api.FrameRateController
 import tv.telvy.player.api.NoOpFrameRateController
-import tv.telvy.feature.player.PlaybackDefaults
 import tv.telvy.player.api.PlayerController
 import tv.telvy.player.api.ui.ScaleMode
 import tv.telvy.player.api.ui.VideoSurfaceRenderer
@@ -89,11 +89,16 @@ import kotlin.time.Instant
  * menus), AC-S41 (Linked TVs), AC-S50 (Watch on phone opens one PlayerRoute). TV and Desktop show nothing of it.
  */
 @OptIn(ExperimentalTestApi::class)
+@Suppress("TooManyFunctions")
 class TelvyAppRemoteSenderUiTest : TelvyAppUiTest() {
     private val previousLocale = Locale.getDefault()
     private val sender = FakeRemoteSender()
     private val tv = ScreenInfo(SavedScreenId("local1"), "Living room", ScreenKind.Telvy)
-    private val video = Fixtures.video.copy(id = PlayerFixtures.videoId, title = "Trending clip", thumbnails = emptyList())
+    private val video = Fixtures.video.copy(
+        id = PlayerFixtures.videoId,
+        title = "Trending clip",
+        thumbnails = emptyList()
+    )
     private val controllers = Collections.synchronizedList(mutableListOf<FakePlayerController>())
     private val source = FakeYouTubeSource().apply {
         videoDetailsResult = AppResult.Success(
@@ -165,7 +170,9 @@ class TelvyAppRemoteSenderUiTest : TelvyAppUiTest() {
         assertTrue(condition(), message)
     }
 
-    private fun ComposeUiTest.exists(tag: String): Boolean = onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+    private fun ComposeUiTest.exists(tag: String): Boolean = onAllNodes(
+        hasTestTag(tag)
+    ).fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.on(route: kotlin.reflect.KClass<*>): Boolean =
         runOnIdle { nav.currentDestination?.hasRoute(route) == true }
@@ -235,7 +242,9 @@ class TelvyAppRemoteSenderUiTest : TelvyAppUiTest() {
         sender.state.value = connected()
         app(DeviceType.Phone, 400.dp, 800.dp)
         runOnIdle { nav.navigate(PlayerRoute(PlayerFixtures.videoId.value)) }
-        awaitReal("player loaded") { controllers.isNotEmpty() && controllers.last().commands.any { it.startsWith("load(") } }
+        awaitReal(
+            "player loaded"
+        ) { controllers.isNotEmpty() && controllers.last().commands.any { it.startsWith("load(") } }
         runOnIdle { controllers.last().becomeReady() }
         awaitReal("cast button") { exists(RemoteSenderTags.BUTTON) }
         onNodeWithTag(RemoteSenderTags.BUTTON).performSemanticsAction(SemanticsActions.OnClick)

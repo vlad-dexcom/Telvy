@@ -87,6 +87,7 @@ private const val NoticeMillis = 4_000L
  * Disconnect, drawn by [RemoteSenderOverlays]); a tap elsewhere opens the remote screen ([onOpen]). Nothing while
  * Idle.
  */
+@Suppress("LongMethod")
 @Composable
 public fun RemoteSenderMiniController(
     viewModel: SenderControlViewModel,
@@ -179,6 +180,7 @@ public fun RemoteSenderButton(state: SenderState, onClick: () -> Unit, modifier:
  * mini-controller's overflow menu (AC-S52) and the transient notices. [onOpenPlayer] runs only after the user chose
  * in the sheet; the video is the one whose title the sheet showed (AC-S51).
  */
+@Suppress("LongMethod") // Three layers: menu, sheet, notice.
 @Composable
 public fun BoxScope.RemoteSenderOverlays(
     viewModel: SenderControlViewModel,
@@ -194,9 +196,19 @@ public fun BoxScope.RemoteSenderOverlays(
     if (menuOpen && state.hasTv) {
         val actions = buildList {
             if (state.canWatchOnPhone) {
-                add(ItemMenuAction(stringResource(Res.string.remote_sender_watch_on_phone)) { viewModel.requestWatchOnPhone() })
+                add(
+                    ItemMenuAction(
+                        stringResource(Res.string.remote_sender_watch_on_phone)
+                    ) { viewModel.requestWatchOnPhone() }
+                )
             }
-            add(ItemMenuAction(stringResource(Res.string.remote_sender_connect_other), TelvyIcon.Cast, onClick = onConnectOther))
+            add(
+                ItemMenuAction(
+                    stringResource(Res.string.remote_sender_connect_other),
+                    TelvyIcon.Cast,
+                    onClick = onConnectOther
+                )
+            )
             add(ItemMenuAction(stringResource(Res.string.remote_sender_disconnect), onClick = viewModel::disconnect))
         }
         ItemMenu(title = state.screenName.orEmpty(), actions = actions, onDismissRequest = viewModel::closeMenu)
@@ -239,7 +251,9 @@ public fun BoxScope.RemoteSenderOverlays(
                     SenderNotice.NothingPlaying -> Res.string.remote_sender_nothing_playing
                 },
             ),
-            modifier = Modifier.align(Alignment.TopCenter).padding(TelvyTheme.spacing.l).testTag(RemoteSenderTags.NOTICE),
+            modifier = Modifier.align(
+                Alignment.TopCenter
+            ).padding(TelvyTheme.spacing.l).testTag(RemoteSenderTags.NOTICE),
             tone = if (current == SenderNotice.AddedToQueue) TelvyTone.Info else TelvyTone.Warning,
             liveRegion = true,
         )

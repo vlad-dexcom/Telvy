@@ -85,7 +85,11 @@ private const val MaxVolume = 100
  * [RemoteSenderOverlays].
  */
 @Composable
-public fun RemoteSenderControlScreen(viewModel: SenderControlViewModel, onBack: () -> Unit, onConnectOther: () -> Unit) {
+public fun RemoteSenderControlScreen(
+    viewModel: SenderControlViewModel,
+    onBack: () -> Unit,
+    onConnectOther: () -> Unit
+) {
     val state by viewModel.state.collectAsState()
     val spacing = TelvyTheme.spacing
     Column(
@@ -178,7 +182,13 @@ private fun ColumnScope.Remote(
         fraction = fraction,
         enabled = enabled && duration != null,
         label = stringResource(Res.string.remote_sender_seek),
-        onRelease = { value -> duration?.let { viewModel.seekTo((it.inWholeMilliseconds * value).toLong().milliseconds) } },
+        onRelease = { value ->
+            duration?.let {
+                viewModel.seekTo(
+                    (it.inWholeMilliseconds * value).toLong().milliseconds
+                )
+            }
+        },
         modifier = Modifier.testTag(RemoteSenderTags.SEEK_BAR),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -190,8 +200,13 @@ private fun ColumnScope.Remote(
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Control(TelvyIcon.SkipPrevious, Res.string.remote_sender_previous, RemoteSenderTags.PREVIOUS,
-            enabled && playback?.hasPrevious == true, viewModel::previous)
+        Control(
+            TelvyIcon.SkipPrevious,
+            Res.string.remote_sender_previous,
+            RemoteSenderTags.PREVIOUS,
+            enabled && playback?.hasPrevious == true,
+            viewModel::previous
+        )
         Control(TelvyIcon.Replay10, Res.string.remote_sender_back_10, RemoteSenderTags.BACK_10, enabled) {
             viewModel.seekBy(-SenderControlViewModel.SeekStep)
         }
@@ -206,8 +221,13 @@ private fun ColumnScope.Remote(
         Control(TelvyIcon.Forward10, Res.string.remote_sender_forward_10, RemoteSenderTags.FORWARD_10, enabled) {
             viewModel.seekBy(SenderControlViewModel.SeekStep)
         }
-        Control(TelvyIcon.SkipNext, Res.string.remote_sender_next, RemoteSenderTags.NEXT,
-            enabled && playback?.hasNext == true, viewModel::next)
+        Control(
+            TelvyIcon.SkipNext,
+            Res.string.remote_sender_next,
+            RemoteSenderTags.NEXT,
+            enabled && playback?.hasNext == true,
+            viewModel::next
+        )
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
         val muted = playback?.muted == true
@@ -266,7 +286,10 @@ private fun NowPlaying(state: SenderControlUiState) {
         verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s),
     ) {
         if (video == null) {
-            TelvyText(stringResource(Res.string.remote_sender_nothing_playing), style = TelvyTheme.typography.titleMedium)
+            TelvyText(
+                stringResource(Res.string.remote_sender_nothing_playing),
+                style = TelvyTheme.typography.titleMedium
+            )
             return@Column
         }
         if (video.thumbnails.isNotEmpty()) {

@@ -78,6 +78,7 @@ import tv.telvy.core.ui.component.TelvyToggleRow
 import tv.telvy.core.ui.component.TelvyTone
 
 /** The rows of [section]. The first focusable row carries [PaneController.first] (D-pad Right from the list). */
+@Suppress("LongParameterList") // One optional slot per app-provided section.
 @Composable
 internal fun SectionContent(
     section: SettingsSection,

@@ -45,6 +45,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("TooManyFunctions")
 class VideoScreenTest {
     private val previousLocale = Locale.getDefault()
     private val source = FakeYouTubeSource()

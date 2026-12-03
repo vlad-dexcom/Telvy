@@ -78,7 +78,10 @@ class SenderLifecycleTest {
         val sender = DefaultRemoteSender(
             secureStorage = InMemorySecureStorage(),
             keepAlive = VisibilityKeepAlive(visibility),
-            httpClient = createLoungeHttpClient(NetworkConfig(userAgent = "Telvy/test", maxRetries = 0), server.remoteEngine),
+            httpClient = createLoungeHttpClient(
+                NetworkConfig(userAgent = "Telvy/test", maxRetries = 0),
+                server.remoteEngine
+            ),
             discovery = SenderDiscovery.None,
             dispatchers = TestDispatcherProvider(dispatcher),
             clock = clock,

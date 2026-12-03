@@ -35,7 +35,10 @@ public fun LinkedTvsSettingsContent(
     val saved by viewModel.saved.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
         if (saved.isEmpty()) {
-            TelvyRowNote(stringResource(Res.string.remote_sender_settings_none), Modifier.testTag(RemoteSenderTags.LINKED_NONE))
+            TelvyRowNote(
+                stringResource(Res.string.remote_sender_settings_none),
+                Modifier.testTag(RemoteSenderTags.LINKED_NONE)
+            )
         }
         saved.forEachIndexed { index, screen ->
             TelvyActionRow(

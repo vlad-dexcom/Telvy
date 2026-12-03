@@ -382,7 +382,10 @@ public class PlayerViewModel(
         val index = entries.indexOf(args.videoId)
         val position = controller.progress.value.position.coerceAtLeast(Duration.ZERO)
         if (playlist == null || index < 0) return CastContext(args.videoId, playlist, listOf(args.videoId), 0, position)
-        val from = (index - CastContext.MAX_VIDEOS / 2).coerceIn(0, (entries.size - CastContext.MAX_VIDEOS).coerceAtLeast(0))
+        val from = (index - CastContext.MAX_VIDEOS / 2).coerceIn(
+            0,
+            (entries.size - CastContext.MAX_VIDEOS).coerceAtLeast(0)
+        )
         val window = entries.subList(from, minOf(entries.size, from + CastContext.MAX_VIDEOS))
         return CastContext(args.videoId, playlist, window, index - from, position)
     }

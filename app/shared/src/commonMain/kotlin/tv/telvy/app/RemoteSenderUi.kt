@@ -96,6 +96,7 @@ internal val LocalSenderUi: ProvidableCompositionLocal<SenderUi?> = staticCompos
  * The window's [SenderUi] on phones where `remoteSenderModule` is loaded; null elsewhere and until the sender was
  * created (off the main thread; creating it starts nothing on the network).
  */
+@Suppress("ReturnCount") // Each early return is one platform/creation case.
 @Composable
 internal fun rememberSenderUi(deviceType: DeviceType): SenderUi? {
     if (deviceType != DeviceType.Phone) return null
@@ -173,7 +174,13 @@ internal fun SenderOverlays(navController: NavController) {
             val context = remember(request) { request.context() }
             PlayOnTvSheet(
                 position = context.position,
-                onPlayFromPosition = { ui.playOnTv(navController, context.toCommand(context.position), request.onPlayed) },
+                onPlayFromPosition = {
+                    ui.playOnTv(
+                        navController,
+                        context.toCommand(context.position),
+                        request.onPlayed
+                    )
+                },
                 onPlayFromStart = { ui.playOnTv(navController, context.toCommand(Duration.ZERO), request.onPlayed) },
                 onAddToQueue = { ui.scope.launch { ui.control.addToQueue(context.videoId) } },
                 onDismissRequest = { ui.playRequest = null },
@@ -194,7 +201,8 @@ internal fun senderCastButton(
     navController: NavController,
     pause: () -> Unit,
 ): (@Composable (() -> CastContext) -> Unit)? = ui?.let {
-    { context ->
+    {
+            context ->
         val state by ui.control.state.collectAsState()
         RemoteSenderButton(state.sender, onClick = {
             ui.whenConnected(navController) { ui.playRequest = PlayRequest(context, onPlayed = pause) }
@@ -204,7 +212,8 @@ internal fun senderCastButton(
 
 /** The Video screen's "Play on TV" (§3.8): `PlayQueue` of one video from 0 (after Connect when needed). */
 internal fun senderPlayVideo(ui: SenderUi?, navController: NavController): ((VideoId) -> Unit)? = ui?.let {
-    { id ->
+    {
+            id ->
         ui.whenConnected(navController) {
             ui.playOnTv(navController, SenderCommand.PlayQueue(listOf(id), 0, null, Duration.ZERO))
         }
@@ -212,6 +221,7 @@ internal fun senderPlayVideo(ui: SenderUi?, navController: NavController): ((Vid
 }
 
 /** Video card menu entries (§3.8): "Play on TV" and "Add to TV queue", only while a TV is connected and `Active`. */
+@Suppress("ReturnCount")
 @Composable
 internal fun senderMenuActions(navController: NavController): (Video) -> List<ItemMenuAction> {
     val ui = LocalSenderUi.current ?: return NoVideoMenuActions
@@ -220,7 +230,8 @@ internal fun senderMenuActions(navController: NavController): (Video) -> List<It
     val play = stringResource(Res.string.remote_sender_play_on_tv)
     val queue = stringResource(Res.string.remote_sender_add_to_queue)
     return remember(ui, navController, play, queue) {
-        { video ->
+        {
+                video ->
             listOf(
                 ItemMenuAction(play, TelvyIcon.Cast) {
                     ui.control.remember(video)
