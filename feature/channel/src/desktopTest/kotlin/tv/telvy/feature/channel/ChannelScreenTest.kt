@@ -175,14 +175,21 @@ class ChannelScreenTest {
         assertFalse(insideGrid(ChannelTags.Header))
     }
 
-    /** AC-49 (Phone compact): collapsing header — header and chips scroll with the grid (screens-restyle AC-37). */
+    /**
+     * AC-49 (Phone compact): collapsing header — the header and the pinned tabs sit above the grid; scrolling collapses
+     * the header (screens-restyle AC-37, §3.7; collapse in [ChannelCollapsingHeaderTest]).
+     */
     @Test
     fun ac49PhoneLayout() = windowTest(TestWindow.Phone) {
         setContent(content(TestWindow.Phone))
-        awaitTag(ChannelTags.Header)
-        assertTrue(insideGrid(ChannelTags.Header))
-        assertTrue(insideGrid(ChannelTags.Tabs))
+        awaitNode(card("Video 0"))
+        assertFalse(insideGrid(ChannelTags.Header))
+        assertFalse(insideGrid(ChannelTags.Tabs))
         assertEquals(0.dp, onNodeWithTag(ChannelTags.Header).getBoundsInRoot().left)
+        assertTrue(
+            onNodeWithTag(ChannelTags.grid(ChannelTab.Videos)).getBoundsInRoot().top >=
+                onNodeWithTag(ChannelTags.Tabs).getBoundsInRoot().bottom,
+        )
     }
 
     /** AC-49 (Desktop): as TV, without overscan padding (screens-restyle AC-37). */
