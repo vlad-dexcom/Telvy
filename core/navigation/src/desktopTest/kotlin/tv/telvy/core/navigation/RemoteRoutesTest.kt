@@ -13,7 +13,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** remote-control AC-42: `PlayerRoute.remoteQueue` through navigation; routes without the field decode as false. */
+/**
+ * remote-control AC-42: `PlayerRoute.remoteQueue` through navigation; routes without the field decode as false.
+ * remote-sender AC-S42: the sender routes round-trip (no deep link: TelvyAppRemoteSenderUiTest).
+ */
 @OptIn(ExperimentalTestApi::class)
 class RemoteRoutesTest {
     private lateinit var nav: NavHostController
@@ -46,5 +49,30 @@ class RemoteRoutesTest {
         runOnIdle { nav.navigate(RemoteLinkCodeRoute) }
         waitForIdle()
         assertTrue(runOnIdle { nav.currentBackStackEntry!!.destination.route!!.endsWith("RemoteLinkCodeRoute") })
+    }
+
+    @Test
+    fun senderAcS42SenderRoutesRoundTripWithoutDeepLinks() = runComposeUiTest {
+        setContent {
+            nav = rememberNavController()
+            NavHost(nav, startDestination = HomeRoute) {
+                composable<HomeRoute> { BasicText("home") }
+                composable<RemoteSenderConnectRoute> { BasicText("connect") }
+                composable<RemoteSenderControlRoute> { BasicText("control") }
+            }
+        }
+        waitForIdle()
+        runOnIdle { nav.navigate(RemoteSenderConnectRoute) }
+        waitForIdle()
+        assertEquals(
+            RemoteSenderConnectRoute,
+            runOnIdle { nav.currentBackStackEntry!!.toRoute<RemoteSenderConnectRoute>() },
+        )
+        runOnIdle { nav.navigate(RemoteSenderControlRoute) }
+        waitForIdle()
+        assertEquals(
+            RemoteSenderControlRoute,
+            runOnIdle { nav.currentBackStackEntry!!.toRoute<RemoteSenderControlRoute>() },
+        )
     }
 }

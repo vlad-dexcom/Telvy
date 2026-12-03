@@ -438,7 +438,8 @@ Incoming messages are **display-only**: they never navigate the phone, never sta
 never change a setting or the account, and never cause the phone to send a command by themselves (except the
 `getNowPlaying` rule of §3.3). Title and thumbnail of `TvPlayback.videoId` come from the phone's own
 `YouTubeSource.videoDetails` (the request the Video screen makes), cached per video, at most one lookup per 2 s; a
-failed lookup shows "Video on TV" without a title.
+failed lookup shows "Video on TV" without a title. An account switch on the phone (the same `resets` flow) clears this
+cache too, since titles were looked up with the previous account (PR-S2).
 
 ### 3.6 Storage (`SenderStore`, SecureStorage only)
 
@@ -465,10 +466,14 @@ failed lookup shows "Video on TV" without a title.
 /** Cast icon button: "Connect to TV" when idle, "Connected to ‹name›" (filled) when connected. */
 @Composable public fun RemoteSenderButton(state: SenderState, onClick: () -> Unit, modifier: Modifier = Modifier)
 /** Content of the Settings "Linked TVs" section (§3.11). */
-@Composable public fun LinkedTvsSettingsContent(viewModel: SenderSettingsViewModel)
+@Composable public fun LinkedTvsSettingsContent(viewModel: SenderSettingsViewModel, onConnectToTv: () -> Unit, onForgetAll: () -> Unit)
+/** PR-S2: the full-window layers placed once by :app:shared: Watch-on-phone sheet, mini-controller menu, notices. */
+@Composable public fun BoxScope.RemoteSenderOverlays(viewModel: SenderControlViewModel, onOpenPlayer: (TakeBackOpen) -> Unit, onConnectOther: () -> Unit)
+/** PR-S2: the player's "Play on TV" sheet (§3.8). */
+@Composable public fun BoxScope.PlayOnTvSheet(position: Duration, onPlayFromPosition: () -> Unit, onPlayFromStart: () -> Unit, onAddToQueue: () -> Unit, onDismissRequest: () -> Unit)
 
-public class SenderConnectViewModel(sender: RemoteSender) : ViewModel()
-public class SenderControlViewModel(sender: RemoteSender, source: YouTubeSource, clock: Clock) : ViewModel()
+public class SenderConnectViewModel(sender: RemoteSender, phoneName: String) : ViewModel()   // phoneName = "Telvy (Android)"
+public class SenderControlViewModel(sender: RemoteSender, source: YouTubeSource, clock: Clock, titleResets: Flow<Unit> = emptyFlow()) : ViewModel()
 public class SenderSettingsViewModel(sender: RemoteSender) : ViewModel()
 ```
 
@@ -494,7 +499,8 @@ remembered); **Watch on phone** (§3.12). `Lost` shows the two explanations of �
 
 **Mini-controller**: 64 dp bar above the phone bottom bar (navigation-restyle §3.3) on top-level destinations only,
 with thumbnail, title, play/pause and a tap target that opens the remote screen; hidden while Idle/Unavailable;
-reserves its height in the screen's `safeContentPadding` like the bottom bar does (no content under it).
+takes its height out of the destination's area like the bottom bar does (PR-S2: laid out below the NavHost, so no
+content, sheet or menu of the destination is drawn under it).
 
 All controls are disabled (not hidden) while `approval != Active` or `!screenOnline`. Every string is a resource
 (`remote_sender_*`, en + ru); TV/device names are plain text. Accessibility: buttons have content descriptions; the
@@ -504,7 +510,8 @@ status line is a polite live region.
 
 Feature modules get **slots**, not a dependency on the sender API (`:app:shared` fills them; null hides the entry):
 
-- `:feature:player-ui` — `PlayerScreen(…, castButton: (@Composable (CastContext) -> Unit)? = null)`; on Phone the
+- `:feature:player-ui` — `PlayerScreen(…, castButton: (@Composable (castContext: () -> CastContext) -> Unit)? = null)`
+  (PR-S2: the slot reads the context when pressed, so the position is current); on Phone the
   button sits in `OVERLAY_TOP` before `SETTINGS` (player-overlay-restyle §3.3.2, AC-6 still holds at 360×640 dp).
   `CastContext(videoId, playlistId, playlistVideoIds (≤ 200, the loaded `PlaylistCursor` entries), currentIndex,
   position)`. Tapping it when connected and `Active` opens a sheet: **Play on TV from ‹position›** (default focus),
@@ -514,7 +521,9 @@ Feature modules get **slots**, not a dependency on the sender API (`:app:shared`
 - `:feature:video` — `VideoScreen(…, onPlayOnTv: ((VideoId) -> Unit)? = null)`: a secondary "Play on TV" button next
   to Play (Phone only; TV and Desktop pass null).
 - Video card item menus (video-card-menu §3.3: Home, Search, Playlist, Library) — `:app:shared` passes extra
-  `ItemMenuAction`s through each screen's existing menu-actions slot (PR-S2 adds that slot where missing): **Play on
+  `ItemMenuAction`s through each screen's menu-actions slot (PR-S2: `videoMenuActions: (Video) -> List<ItemMenuAction>`
+  on `HomeScreen`, `SearchScreen`, `PlaylistScreen` and `LibraryScreen`, provided to every `videoCardMenu` and
+  `VideoCardMenuOverlay` below the screen through `LocalVideoMenuActions` in `:core:ui`): **Play on
   TV** and **Add to TV queue**, shown only while a TV is connected and `Active`; "Go to channel" stays first.
 - Settings: "Linked TVs" (§3.11).
 
@@ -964,6 +973,7 @@ validation, rate limiter, `AppVisibility`, `FakeLoungeServer`), `features-public
 | `:feature:settings` | `SettingsSection.LinkedTvs`, slot, `Confirmation.ForgetAllTvs` (§3.11) |
 | `:core:navigation` | Two routes (§3.9) |
 | `:core:resources` | `remote_sender_*` strings |
+| `:core:ui` | PR-S2: `LocalVideoMenuActions` (extra video card menu entries, §3.8) and the icons Cast, CastConnected, Stop, VolumeUp, VolumeOff, MoreVert, Tv (Material Symbols) |
 | `:core:common` | `Redactor` params if missing (§3.9) |
 | `:app:shared`, `:app:android` | `remoteSenderModule`, `AppVisibility`/`SenderKeepAlive`, slots, mini-controller, Watch on phone navigation (PR-S2); `RemoteSenderService`, `RemoteTvSession`/`RemoteTvPlayer`, notification channel, `OPEN_TV_REMOTE` handling, `media3-session` dependency in `:app:shared` `androidMain` (existing catalog entry), manifest additions (PR-S3) |
 | `build-logic` `ManifestSecurityRules` | Three `AllowedPermissions` entries with justifications (PR-S3) |

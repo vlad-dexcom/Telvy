@@ -64,7 +64,7 @@ private val appVisibilityModule: Module = module {
 }
 
 /** ON_START → true, ON_STOP → false; observed on the main thread (the flow is collected there). */
-private fun Lifecycle.startedChanges(): Flow<Boolean> = callbackFlow {
+internal fun Lifecycle.startedChanges(): Flow<Boolean> = callbackFlow {
     val observer = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
             trySend(true)

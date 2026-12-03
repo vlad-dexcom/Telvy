@@ -1,6 +1,7 @@
 package tv.telvy.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -49,7 +49,6 @@ import tv.telvy.core.navigation.topLevelDestination
 import tv.telvy.core.ui.component.LocalModalOpen
 import tv.telvy.core.ui.component.LocalNavigationFocus
 import tv.telvy.feature.remote.sender.RemoteSenderMiniController
-import tv.telvy.feature.remote.sender.RemoteSenderMiniControllerHeight
 
 // The parts of TelvyAppContent (TelvyApp.kt): NavHost, chrome and root key handlers.
 
@@ -161,8 +160,8 @@ internal fun AppChrome(
 
 /**
  * remote-sender §3.7 (decision Q9): the mini-controller above the phone bottom bar on top-level destinations while a
- * TV is connected. Its height (plus a gap) is added to the destination's bottom safe padding, so no content stays
- * under it; nothing changes while Idle.
+ * TV is connected. Like the bottom bar it takes layout space below the destination (the NavHost keeps one stable slot,
+ * it is movable content), so no content, sheet or menu of the destination is ever drawn under it.
  */
 @Composable
 private fun WithMiniController(
@@ -174,28 +173,19 @@ private fun WithMiniController(
     val state by ui.control.state.collectAsState()
     val direction = LocalLayoutDirection.current
     val spacing = TelvyTheme.spacing
-    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) { navHost(padding) }
         if (state.hasTv) {
-            navHost(
-                PaddingValues(
-                    start = padding.calculateStartPadding(direction),
-                    top = padding.calculateTopPadding(),
-                    end = padding.calculateEndPadding(direction),
-                    bottom = padding.calculateBottomPadding() + RemoteSenderMiniControllerHeight + spacing.s * 2,
-                ),
-            )
             RemoteSenderMiniController(
                 viewModel = ui.control,
                 onOpen = { navController.navigate(RemoteSenderControlRoute) { launchSingleTop = true } },
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(
-                        start = padding.calculateStartPadding(direction) + spacing.s,
-                        end = padding.calculateEndPadding(direction) + spacing.s,
-                        bottom = padding.calculateBottomPadding() + spacing.s,
-                    ),
+                modifier = Modifier.padding(
+                    start = padding.calculateStartPadding(direction) + spacing.s,
+                    end = padding.calculateEndPadding(direction) + spacing.s,
+                    top = spacing.s,
+                    bottom = spacing.s,
+                ),
             )
-        } else {
-            navHost(padding)
         }
     }
 }
