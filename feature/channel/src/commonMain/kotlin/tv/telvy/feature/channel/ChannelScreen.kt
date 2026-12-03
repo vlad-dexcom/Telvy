@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,8 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,6 +75,7 @@ import tv.telvy.data.youtube.api.ContentItem
 private const val BannerAspect = 6.2f
 private val BannerHeight = 120.dp
 private val AvatarSize = 72.dp
+private val CompactAvatarSize = 40.dp
 private const val DescriptionLines = 2
 private const val PlaceholderNameWidth = 0.4f
 private const val PlaceholderMetaWidth = 0.25f
@@ -80,7 +85,8 @@ private const val PlaceholderMetaWidth = 0.25f
  * chips, each tab a paged grid (features-public §3.8, §3.9). Shorts are ordinary videos ([onOpenVideo]). There is no
  * subscribe control (signed-out, §2). Restyle (screens-restyle §3.7): banner with one bottom gradient into the
  * background, outlined circular avatar, [TelvyTabs] that select on Enter/click, skeletons and a static header
- * placeholder while loading.
+ * placeholder while loading. The header collapses into a compact bar (small avatar + name) above or beside the pinned
+ * tabs once the grid is scrolled or, on TV, focused ([CollapsingChrome]).
  */
 @Composable
 public fun ChannelScreen(
@@ -106,7 +112,7 @@ public fun ChannelScreen(
     }
 }
 
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 private fun ChannelContent(
     details: ChannelDetails,
@@ -119,62 +125,91 @@ private fun ChannelContent(
     modifier: Modifier,
 ) {
     val info = LocalAdaptiveInfo.current
-    // Phone compact: the header and chips scroll away with the grid (collapsing header); elsewhere they stay on top.
+    val tv = info.deviceType == DeviceType.Tv
+    // Phone compact: the compact bar sits above the tabs; elsewhere it shares the tabs' line (§3.7).
     val compact = info.deviceType == DeviceType.Phone && info.windowSizeClass.width == WindowWidthSizeClass.Compact
+    val collapse = rememberHeaderCollapse()
     val tabs: @Composable () -> Unit = {
         TelvyTabs(
             tabs = details.tabs,
             selected = state.selectedTab,
             onSelect = onSelectTab,
             label = { stringResource(it.label) },
-            modifier = Modifier.testTag(ChannelTags.Tabs),
+            modifier = Modifier.testTag(ChannelTags.Tabs).onFocusChanged {
+                if (it.hasFocus) collapse.focusInGrid = false
+            },
             tabModifier = { Modifier.testTag(ChannelTags.tab(it)) },
             focusSelectedOnStart = info.deviceType != DeviceType.Phone,
         )
-    }
-    val header: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m)) {
-            ChannelHeader(details, compact)
-            tabs()
-        }
     }
     // One saveable scope per tab: switching tabs keeps each tab's scroll position (AC-44).
     val holder = rememberSaveableStateHolder()
     val selected = state.selectedTab
     // Safe area once (designsystem-v2 §3.5a): the grid scrolls up to the screen edges with it as contentPadding; the
-    // header above a non-compact grid is padded.
+    // chrome above it is padded.
     val safe = safeContentPadding
-    val below = safe.withoutTop()
+    val spacing = TelvyTheme.spacing
     Box(modifier.fillMaxSize()) {
         if (selected == null) {
-            Column(Modifier.padding(safe)) {
-                header()
+            Column(Modifier.padding(safe), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+                ChannelHeader(details, compact)
+                tabs()
                 EmptyState(stringResource(Res.string.channel_no_tabs))
             }
             return@Box
         }
         val paged = state.tabs[selected] ?: PagedList.initial()
-        val grid: @Composable (Modifier, (@Composable () -> Unit)?, PaddingValues) -> Unit =
-            { gridModifier, gridHeader, gridPadding ->
-                holder.SaveableStateProvider(selected.name) {
-                    TabGrid(
-                        selected, paged, onLoadMore, onRetry, onOpenVideo, onOpenPlaylist, gridModifier, gridHeader,
-                        gridPadding,
-                    )
-                }
+        // Collapsing header (§3.7): TV by focus/scroll position (CollapseDriver), Phone/Desktop also by drags/wheel.
+        val scroll = if (tv) Modifier else Modifier.nestedScroll(collapse.nestedScroll)
+        val top = safe.calculateTopPadding()
+        Column(Modifier.fillMaxSize().padding(top = top).then(collapse.pointerObserver).then(scroll)) {
+            // Above the grid on an opaque backing: the grid scrolls under the header and tabs, never over them.
+            CollapsingChrome(
+                collapse = collapse,
+                inline = !compact,
+                header = { ChannelHeader(details, compact) },
+                identity = { CompactIdentity(details) },
+                tabs = tabs,
+                modifier = Modifier.scrollerChrome().padding(safe.horizontalOnly()).testTag(ChannelTags.Chrome),
+            )
+            Box(Modifier.chromeGap(collapse, expanded = spacing.m, collapsed = spacing.s))
+            val gridModifier = Modifier.fillMaxWidth().weight(1f).onFocusChanged {
+                if (it.hasFocus) collapse.focusInGrid = true
             }
-        if (compact) {
-            grid(Modifier.fillMaxSize(), header, safe)
-        } else {
-            Column(
-                Modifier.fillMaxSize().padding(top = safe.calculateTopPadding()),
-                verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.m),
-            ) {
-                // Above the grid on an opaque backing: the grid scrolls under the header and tabs, never over them.
-                Box(Modifier.scrollerChrome().padding(safe.horizontalOnly())) { header() }
-                grid(Modifier.fillMaxWidth().weight(1f), null, below)
+            holder.SaveableStateProvider(selected.name) {
+                val gridState = rememberLazyGridState()
+                CollapseDriver(collapse, gridState, tv)
+                TabGrid(
+                    selected, paged, onLoadMore, onRetry, onOpenVideo, onOpenPlaylist, gridModifier, gridState,
+                    safe.withoutTop(),
+                )
             }
         }
+    }
+}
+
+/** The collapsed bar's identity (§3.7): a small outlined avatar and the name; the full header keeps the semantics. */
+@Composable
+private fun CompactIdentity(details: ChannelDetails) {
+    Row(
+        Modifier.testTag(ChannelTags.CompactBar).clearAndSetSemantics { },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TelvyImage(
+            details.channel.avatar,
+            contentDescription = null,
+            modifier = Modifier
+                .size(CompactAvatarSize)
+                .border(TelvyTheme.strokes.hairline, TelvyTheme.colors.outline, CircleShape),
+            shape = CircleShape,
+        )
+        Spacer(Modifier.width(TelvyTheme.spacing.s))
+        TelvyText(
+            details.channel.name,
+            style = TelvyTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -318,14 +353,13 @@ private fun TabGrid(
     onOpenVideo: (VideoId) -> Unit,
     onOpenPlaylist: (PlaylistId) -> Unit,
     modifier: Modifier,
-    header: (@Composable () -> Unit)?,
+    gridState: LazyGridState,
     contentPadding: PaddingValues,
 ) {
     // Channel items cannot be opened from a channel tab (no onOpenChannel), so they are not shown.
     val shown = remember(paged) { paged.copy(items = paged.items.filterNot { it is ContentItem.ChannelItem }) }
     if (shown.items.isEmpty() && paged.endReached && paged.error == null) {
         Column(modifier.padding(contentPadding)) {
-            header?.invoke()
             EmptyState(stringResource(Res.string.channel_tab_empty))
         }
         return
@@ -336,9 +370,9 @@ private fun TabGrid(
         onLoadMore = onLoadMore,
         onRetry = onRetry,
         modifier = modifier.testTag(ChannelTags.grid(tab)),
-        header = header,
         skeleton = if (tab == ChannelTab.Playlists) CardKind.Playlist else CardKind.Video,
         contentPadding = contentPadding,
+        gridState = gridState,
     ) { item ->
         when (item) {
             is ContentItem.VideoItem -> VideoCard(item.video, onClick = { onOpenVideo(item.video.id) })

@@ -13,6 +13,8 @@ internal object ChannelTags {
     const val Name: String = "channel:name"
     const val Meta: String = "channel:meta"
     const val Tabs: String = "channel:tabs"
+    const val Chrome: String = "channel:chrome"
+    const val CompactBar: String = "channel:compact-bar"
 
     fun tab(tab: ChannelTab): String = "channel:tab:$tab"
 

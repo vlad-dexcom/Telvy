@@ -19,9 +19,13 @@ import androidx.compose.ui.unit.dp
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.theme.TelvyRoot
 
-/** The §4.0 test windows: TV 1920×1080, Phone 360×640, Desktop 1280×800 dp. */
+/**
+ * The §4.0 test windows: TV 1920×1080, Phone 360×640, Desktop 1280×800 dp; TvReal is a 1080p TV at density 2
+ * (960×540dp) minus the 72dp collapsed rail.
+ */
 internal enum class TestWindow(val deviceType: DeviceType, val width: Int, val height: Int) {
     Tv(DeviceType.Tv, 1920, 1080),
+    TvReal(DeviceType.Tv, 888, 540),
     Phone(DeviceType.Phone, 360, 640),
     Desktop(DeviceType.Desktop, 1280, 800),
 }

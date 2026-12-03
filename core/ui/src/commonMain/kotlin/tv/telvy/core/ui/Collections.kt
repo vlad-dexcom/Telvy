@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -196,7 +197,8 @@ private fun <T> LazyListScope.rowItems(
  * axes spaced by LocalAdaptiveInfo.gutter (R1). It fills its area edge to edge (designsystem-v2 §3.5a): [contentPadding]
  * (default: the safe area) insets the cells, and `focusBleed` with `containerFocusBleed` keeps the ring and glow
  * unclipped where the padding is smaller (§3.7.1). On TV a focused cell's line is pinned at the top padding
- * ([TvPivot]). Same paging/error/focus rules; loading shows [skeleton] cells (§3.4 S4).
+ * ([TvPivot]). Same paging/error/focus rules; loading shows [skeleton] cells (§3.4 S4). [gridState] lets a caller
+ * observe the scroll position (the Channel collapsing header, screens-restyle §3.7).
  */
 @Suppress("LongParameterList", "LongMethod") // Signature fixed by the spec (cards-and-rows-restyle §3.3).
 @Composable
@@ -209,9 +211,9 @@ public fun <T> ContentGrid(
     header: (@Composable () -> Unit)? = null,
     skeleton: CardKind = CardKind.Video,
     contentPadding: PaddingValues = safeContentPadding,
+    gridState: LazyGridState = rememberLazyGridState(),
     item: @Composable (T) -> Unit,
 ) {
-    val gridState = rememberLazyGridState()
     val memory = rememberFocusMemory()
     val info = LocalAdaptiveInfo.current
     val tv = info.deviceType == DeviceType.Tv
