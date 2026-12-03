@@ -483,6 +483,32 @@ keeps that and the §3.9 adaptive structure of features-public:
 - **Channel tabs:** `TabChips` becomes `TelvyTabs` (selection on Enter/click, not focus — a behaviour alignment with
   Library; AC-44's "tab chips are a `dpadFocusGroup`" still holds). Tags `ChannelTags.tab(tab)` kept via
   `tabModifier`.
+- **Collapsing header** (*amendment*, Channel bugfix): on a 1080p TV (960×540dp at density 2, 888dp wide next to
+  the rail) the fixed header (banner, avatar, name, meta, description ≈ 229dp) plus the tabs left a 196dp grid for
+  238dp cards, so the only line was cut at the bottom. The header and tabs are now one `CollapsingChrome`
+  (`scrollerChrome()`, above the grid as before) that collapses to a **compact bar**: a 40dp outlined avatar and the
+  name (`titleMedium`, one line), with the tabs pinned. TV, Desktop and Phone expanded put the bar and the tabs on
+  one line (the compact identity takes ≤ 40% of the width; the tabs slide right next to it); Phone compact stacks
+  the bar above the tabs. The full header slides up under a clip at the chrome's top edge and fades out; the compact
+  identity fades in (it has no semantics; the full header keeps them). The gap above the grid goes from `spacing.m`
+  to `spacing.s`.
+  - *TV:* collapsed while focus is in the grid (set when the grid gains focus, cleared when the tabs do; leaving to
+    the rail keeps it) or while the grid is scrolled from its top; expanded when focus is back on the tabs (the
+    pivot keeps line 1 at scroll 0). Because the grid sits below the chrome, the pivot keep-out is the collapsed
+    height without any extra wiring: the focused line is pinned at the grid top (91dp on the 1080p TV) and never
+    under the chrome; the glow and the 1.04 focus scale may reach into the 8dp gap and pass under the chrome (S7).
+    *Fit:* two full 238dp lines plus the 40dp gutter (516dp) cannot fit a 540dp screen with any chrome, so on the
+    1080p TV the focused line is fully visible and the next line's thumbnails show below it; at larger dp heights
+    (the 1920×1080dp test window) two full lines are visible.
+  - *Phone / Desktop:* standard exit-until-collapsed nested scroll (drags and the wheel collapse the header before the
+    grid scrolls, and expand it once the grid is back at its top); scrolls that bypass nested scroll (keyboard
+    bring-into-view, restored positions) collapse it when the grid leaves its top and expand it on return.
+  - While a pointer is down, changes wait for its release, so a clicked tab or card does not move under the pointer.
+  - *Performance (tv-performance):* one `fraction` (saved across navigation) read only in the chrome's measure/place
+    and the gap's measure; the grid is re-measured each animation frame (`motion.mediumMillis`, `standard`) but its
+    items are not recomposed. `ContentGrid` gained an optional `gridState` so the screen can observe the scroll.
+  - Focus, Back and initial focus on the selected tab are unchanged; the empty-tab and no-tabs layouts keep the
+    static header.
 - **Playlist header:** thumbnail `shapes.medium`, title, owner row (focusable, `Role.Button`, same tag), item count in
   `onSurfaceMuted`, **Play all** as `TelvyButton(Primary)` (pill) with a leading `Play` icon (keeps
   `initialFocus` on TV/Desktop).
@@ -705,6 +731,11 @@ re-implemented.
   gradient layer and no blur modifier (semantics/structure test on test tags).
 - AC-34 (UI) Channel loading shows the header placeholder and `SkeletonCard`s (one progress node); a header failure shows `ErrorState` with Retry; a tab
   failure shows inline `ErrorState` and other tabs are unaffected (features-public AC-43 UI side).
+- AC-34a (UI, *amendment*) Collapsing header (§3.7): on TV, focus in line 2 collapses the chrome to the tabs' height
+  with the compact bar beside the tabs, and two lines are fully visible below it (1920×1080dp); at the 1080p TV size
+  (888×540dp) the focused line is unclipped and the next line's thumbnails are visible; Up to the tabs expands it;
+  during the animation the chrome passes through intermediate heights and no already composed card recomposes. On
+  Phone, swiping the grid up collapses it to the bar above the pinned tabs and swiping down expands it.
 - AC-35 (UI) Playlist: **Play all** is the Primary pill with the play icon and has initial focus on TV/Desktop; it
   calls `onPlay(firstVideo, playlistId)`; the owner row calls `onOpenChannel`; items call `onPlay(item, playlistId)`
   (features-public AC-46 unchanged).
