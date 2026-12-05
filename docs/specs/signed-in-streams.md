@@ -10,7 +10,8 @@ builds on `youtube-newpipe` ([spec](youtube-newpipe.md): `YouTubeSource`, Rhino 
 `potoken` ([spec](potoken.md): isolated BotGuard runner, §2 and §7 decision 11), `auth` ([spec](auth.md)) and
 `player-api` ([spec](player-api.md): `StreamInfo` M1–M4, `SourceExpired` refresh).
 
-Status: **draft, blocked on two prerequisites** (§7 Q1, Q2). The live check (§8) answered the original open
+Status: **accepted, implementation blocked on two gates** (§4.0: G1 upstream `n` fix, G2 TV PoToken spike). The user
+decided Q1, Q3 and Q4 (2026-12-06); decisions are in §7. The live check (§8) answered the original open
 questions: the signed-in TV response carries direct stream URLs (no SABR), but those URLs **need a TV PoToken** and
 **a working `n` deobfuscator**. Telvy has neither today. The implementation PRs start only after both gates pass
 (§4.0). They must reference the `AC-n` IDs below in test names or KDoc and in their descriptions.
@@ -23,9 +24,9 @@ it. Signed-out users keep today's behaviour, with no authenticated request.
 
 | Identity | Anonymous result | What Telvy does |
 |---|---|---|
-| Guest | `Unavailable(AgeRestricted)` | Shows the age-restricted error as today. Sign-in hint per Q4. No authenticated request (AC-2). |
+| Guest | `Unavailable(AgeRestricted)` | Shows "This content is age-restricted. Sign in to watch it." (§3.7, decision Q4b). No authenticated request (AC-2). |
 | Signed-in account, age-verified on YouTube | `Unavailable(AgeRestricted)` | One authenticated TV `player` call. Details and streams are built from it and playback starts (AC-1). |
-| Signed-in account, not age-verified | `Unavailable(AgeRestricted)` | One authenticated call. YouTube still refuses, and Telvy shows the "verify your age" error (Q4, AC-12). |
+| Signed-in account, not age-verified | `Unavailable(AgeRestricted)` | One authenticated call. YouTube still refuses, and Telvy shows "Confirm your age in your Google account…" (decision Q4a, AC-12). |
 | Any identity | anything else (success, `NotFound`, `Private`, `GeoRestricted`, …) | Unchanged: no fallback (§2). |
 
 | Module | Change |
@@ -36,7 +37,7 @@ it. Signed-out users keep today's behaviour, with no authenticated request.
 | `:data:potoken` | TV token: TV BotGuard challenge, token bound to the `/tv` page's `livingRoomPoTokenId` (separate spec amendment, §3.4, §6). |
 | `:data:youtube-testing` | Fakes and synthetic fixtures (§3.5). |
 | `:app:shared` | `SignedInFallbackYouTubeSource` wraps the NewPipe source (§3.6). |
-| `:core:common`, `:core:ui`, `:core:resources` | `UnavailableReason.AgeVerificationRequired` and its en/ru string (Q4, §3.7). |
+| `:core:common`, `:core:ui`, `:core:resources` | `UnavailableReason.AgeVerificationRequired` and `AgeRestrictedSignedOut` with en/ru strings (decision Q4, §3.7). |
 
 `PlayerViewModel`, the video screen and the player engines don't change. They keep calling `YouTubeSource`.
 
@@ -51,7 +52,8 @@ it. Signed-out users keep today's behaviour, with no authenticated request.
   (AC-11).
 - Signed-in fallback for `related()`, `channel*`, `playlist*`, search. Related items of an age-restricted video stay
   empty when NewPipe fails, as today.
-- Fixing the `n` deobfuscation upstream in NewPipeExtractor (Q1 tracks it), and the general NewPipe path.
+- Fixing the `n` deobfuscation in Telvy: no Telvy-maintained `n` extractor and no other JS engine (decision Q1). The
+  fix comes from an upstream NewPipeExtractor release (G1).
 - Persisting anything: the fallback result lives in memory only.
 
 ## 3. Public interfaces
@@ -117,7 +119,7 @@ check, `KeyedMutex` keyed by `("ageGated", account, video)`):
    plus:
    - `context.client.visitorData` = `PoTokenResult.visitorData`;
    - `context.client.tvAppInfo.livingRoomPoTokenId` = `PoTokenResult.bindingId`;
-   - `playbackContext.contentPlaybackContext.signatureTimestamp` = the value from step 2 (not the day number, Q3);
+   - `playbackContext.contentPlaybackContext.signatureTimestamp` = the value from step 2 (not the day number, decision Q3);
    - `contentCheckOk = true`, `racyCheckOk = true`.
    The Cobalt identity isn't used: it answers `UNPLAYABLE` "The page needs to be reloaded" (§8).
 4. Map `playabilityStatus` (AC-10, AC-12):
@@ -126,7 +128,7 @@ check, `KeyedMutex` keyed by `("ageGated", account, video)`):
    |---|---|
    | `OK` with `streamingData` | continue |
    | `LOGIN_REQUIRED` with bot-check reason (`TvParser.isBotCheck`) | `Unavailable(BotCheck)` |
-   | `LOGIN_REQUIRED`, `AGE_CHECK_REQUIRED`, `AGE_VERIFICATION_REQUIRED` | `Unavailable(AgeVerificationRequired)` (Q4) |
+   | `LOGIN_REQUIRED`, `AGE_CHECK_REQUIRED`, `AGE_VERIFICATION_REQUIRED` | `Unavailable(AgeVerificationRequired)` (decision Q4a) |
    | `UNPLAYABLE`, `ERROR`, missing | `Unavailable(AgeRestricted)` (keeps the anonymous meaning; never `NotFound`) |
    | HTTP 401 / auth failures | as the innertube lifecycle maps them today (`AuthRequired`) |
 
@@ -204,7 +206,7 @@ place of the `LazyYouTubeSource` it wraps. All methods except `videoDetails` and
 `videoDetails(id)` and `streams(id, refresh)`:
 
 1. Call `anonymous`. Return its result unless it is `Failure(Unavailable(AgeRestricted))`.
-2. No active account: return the anonymous failure (AC-2).
+2. No active account: return `Failure(Unavailable(AgeRestrictedSignedOut))` with the anonymous message (AC-2).
 3. Otherwise, `authenticated.ageGatedPlayback(id, deobfuscator)` runs **once** per (account, video). The player
    calls `videoDetails` and `streams` concurrently, so both share one in-flight call: single-flight by
    `(accountId, id)`.
@@ -217,15 +219,19 @@ place of the `LazyYouTubeSource` it wraps. All methods except `videoDetails` and
    through, and anything else (network, parsing, deobfuscation) is returned as is. **Never** `NotFound` (AC-5).
    Each fallback failure logs one line: `Age-gated fallback failed: <ErrorClass>` (AC-4).
 
-### 3.7 Strings and errors (Q4)
+### 3.7 Strings and errors (decision Q4)
 
-`UnavailableReason.AgeVerificationRequired` (additive, `:core:common`), mapped in `core/ui` `Errors.kt` to:
+Two additive `UnavailableReason` values (`:core:common`), mapped in `core/ui` `Errors.kt`:
 
-- en: "Confirm your age in your Google account to watch this video."
-- ru: «Подтвердите возраст в аккаунте Google, чтобы смотреть это видео.»
+| Reason | When | en | ru |
+|---|---|---|---|
+| `AgeVerificationRequired` | the signed-in fallback is refused for an account YouTube hasn't age-verified (§3.2 step 4) | "Confirm your age in your Google account to watch this video." | «Подтвердите возраст в аккаунте Google, чтобы смотреть это видео.» |
+| `AgeRestrictedSignedOut` | a guest gets the anonymous age gate (§3.6 step 2) | "This content is age-restricted. Sign in to watch it." | «У этого контента возрастные ограничения. Войдите в аккаунт, чтобы смотреть его.» |
 
-For a guest on an age-restricted video, the existing text stays: "This content is age-restricted." Whether it adds
-"Sign in to watch it" is Q4b.
+These are text only: no new button. `AgeRestricted` keeps "This content is age-restricted." for a signed-in user
+whose fallback fails for another reason (§3.2 step 4), where signing in wouldn't help. The guest hint ships only
+with the fallback (PR-S3). Before that, signing in wouldn't make the video play, so `:data:youtube-newpipe` keeps
+returning `AgeRestricted` as PR #119 does.
 
 ## 4. Acceptance criteria
 
@@ -233,8 +239,8 @@ For a guest on an age-restricted video, the existing text stays: "This content i
 
 - **G1 (`n` deobfuscation):** NewPipeExtractor's `getUrlWithThrottlingParameterDeobfuscated` works on the live player
   JS inside Telvy's Rhino sandbox. Today it fails with `TypeError: Cannot find function set` (§8;
-  TeamNewPipe/NewPipeExtractor#1339 is open). The gate passes with a NewPipe release that fixes it, or with a plan
-  §3.7 change the user approves (Q1).
+  TeamNewPipe/NewPipeExtractor#1339 is open). The gate passes only with a NewPipe release that fixes it
+  (decision Q1); the upgrade follows youtube-newpipe AC-37.
 - **G2 (TV PoToken):** a manual spike with a signed-in, age-verified account shows Range GETs that return `206`. It
   uses a TV token minted per §3.4, an `n` solved per G1, and a request ≤ 1080p plus audio of `eEJ0fZ11P9c`. The
   result goes in the potoken amendment PR (Q2).
@@ -248,7 +254,8 @@ For a guest on an age-restricted video, the existing text stays: "This content i
   signed-in fake account, `videoDetails` and `streams` succeed from **exactly one** `ageGatedPlayback` call, even
   when both are called concurrently. Manual (PR-S3): `eEJ0fZ11P9c` plays on the TV emulator and on Desktop with an
   age-verified account, video ≤ 1080p and audio, including a seek past the middle.
-- **AC-2** Guest. The same anonymous failure without an account returns `Unavailable(AgeRestricted)`, with zero
+- **AC-2** Guest. The same anonymous failure without an account returns `Unavailable(AgeRestrictedSignedOut)`
+  (player text per §3.7, en/ru resource test), with zero
   `ageGatedPlayback`, `poToken` and deobfuscator calls. `ageGatedPlayback` called directly as a guest returns
   `AuthRequired(NotSignedIn)` with no HTTP request.
 - **AC-3** No auth on streams. In PR-S1 tests, no request issued through the NewPipe downloader, and no URL or header
@@ -277,7 +284,8 @@ For a guest on an age-restricted video, the existing text stays: "This content i
   missing status).
 - **AC-11** SABR only. `age-gated-sabr-only` → `Unavailable(Unsupported)`. No URL of it reaches `StreamInfo`.
 - **AC-12** Not age-verified. `age-gated-verify` → `Unavailable(AgeVerificationRequired)`. The player shows the
-  §3.7 text (en/ru resource test).
+  §3.7 text (en/ru resource test). A signed-in fallback that fails with `AgeRestricted` never shows the guest
+  "Sign in to watch it." text.
 - **AC-13** No regressions. All existing `YouTubeSourceContract` cases pass for `SignedInFallbackYouTubeSource` over
   the fake. Non-age-gated videos make no authenticated request (counted on the fakes). `PlayerViewModel` tests pass
   unchanged.
@@ -299,7 +307,7 @@ For a guest on an age-restricted video, the existing text stays: "This content i
 | 3.4 Backups | Yes | Nothing is written to disk. |
 | 3.5 Android components | No | — |
 | 3.6 Updates | No | — |
-| 3.7 Remote JS | Yes | Player JS runs only in NewPipe's Rhino sandbox (G1, §3.3). BotGuard runs only in the isolated runner (§3.4). No other JS engine is added; if G1 can only be met another way, that is a plan change for the user (Q1). |
+| 3.7 Remote JS | Yes | Player JS runs only in NewPipe's Rhino sandbox (G1, §3.3). BotGuard runs only in the isolated runner (§3.4). No other JS engine and no Telvy-maintained `n` extractor is added (decision Q1). |
 | 3.8 Logs | Yes | No stream URLs, `n`/`s`/`sig`/`pot`, `visitorData`, `livingRoomPoTokenId`, tokens or bodies. One error-class line per failure (AC-4). |
 | 3.9 Privacy | Yes | The fallback runs only for the signed-in user's own request to play a video that YouTube age-gates. It sends the anonymous `/tv` `visitorData` with the account's request, which links that throw-away visitor to the account at YouTube only. Guests send nothing new (AC-2). |
 | 3.10 Supply chain | Yes | No new dependencies in PR-S1/S3. A NewPipe upgrade for G1 follows youtube-newpipe AC-37 (pinned tag, verification metadata). |
@@ -313,36 +321,34 @@ For a guest on an age-restricted video, the existing text stays: "This content i
 - **Gates**: G1 (NewPipe `n` fix, TeamNewPipe/NewPipeExtractor#1339) and G2 (TV PoToken spike), §4.0.
 - **Spec amendments**: `potoken` §2 and §7 decision 11 (TV token, own PR, §3.4); `youtube-newpipe` §3.4
   (deobfuscator exposed by the factory); `innertube` §3.2 (`ageGatedPlayback`); `core-modules`
-  (`UnavailableReason.AgeVerificationRequired`); `telvy-plan.md` §7 (task row, this PR).
+  (`UnavailableReason.AgeVerificationRequired`, `AgeRestrictedSignedOut`); `telvy-plan.md` §7 (task row, this PR).
 - **Shared files**: `AuthenticatedYouTube.kt`, `PoToken.kt`, `InnerTubeAuthenticatedYouTube.kt`, `TvParser.kt`,
   `NewPipeYouTubeSourceFactory.kt`, `YouTubeModule.kt`, `AppResult.kt`, `Errors.kt`, `strings.xml` (en/ru).
 - **Plan §8**: SmartTube is a behavioural reference only (client order, TV token binding); no code is copied.
 
-## 7. Open questions
+## 7. Decisions and open questions
 
-1. **Q1 — `n` deobfuscation (G1).** NewPipeExtractor v0.27.1 (latest) can't run the current player's `n` function
-   (§8), and plan §3.7 allows player JS only through NewPipe's Rhino. Options:
-   - (a) wait for a NewPipe release that fixes it, then upgrade (recommended; keeps §3.7);
-   - (b) a Telvy-maintained `n` extractor running in the same Rhino sandbox (more code to maintain);
-   - (c) a different JS engine, which is a plan change and isn't recommended.
-   *Needs a user decision* if (a) doesn't land in reasonable time.
-2. **Q2 — TV PoToken (G2).** The §8 checks show that TV-client stream URLs without `pot` return 403 for every format
-   ≤ 1080p and for audio. The anonymous `tv_samsung` control returned 206 only for itags 271, 313, 400 and 401. It's
-   unverified whether a TV token per §3.4 unlocks the **signed-in** URLs. The spike (G2) answers it. If it doesn't,
-   this task stops, and the age-restricted message (PR #119) stays the final behaviour.
-3. **Q3 — `signatureTimestamp`.** innertube §7 decision 9 sends the UTC day number so that nothing is fetched at
-   runtime. Stream deobfuscation needs the `sts` of the player JS that's used (§3.2 step 3), and NewPipe already
-   fetches that JS. Proposal: use the deobfuscator's value for `ageGatedPlayback` only; `startWatchSession` keeps the
-   day number. *Coordinator/user confirmation.*
-4. **Q4 — Messages.**
-   - (a) An account that isn't age-verified gets the new "Confirm your age in your Google account…" text (§3.7).
-     Proposed: yes.
-   - (b) Guests on an age-restricted video: keep "This content is age-restricted." or add "Sign in to watch it."
-     (text only, no new button). Proposed: add the sentence.
-   *Needs a user decision.*
-5. **Q5 — Scope of the composite source.** The proposal (§3.6) wraps `YouTubeSource` in `:app:shared` (option b of
-   the draft). Option (a), a fallback inside `PlayerViewModel`, was rejected: the video screen calls `videoDetails`
-   too, and it fails the same way for age-gated videos (PR #119 AC-20).
+The question numbers are kept from the draft so references stay valid.
+
+1. **Q1 — `n` deobfuscation (G1). Decided (user, 2026-12-06):** wait for the upstream NewPipeExtractor fix
+   (TeamNewPipe/NewPipeExtractor#1339) and upgrade. Telvy maintains no `n` extractor of its own and adds no other JS
+   engine; plan §3.7 is unchanged. NewPipeExtractor v0.27.1 (latest) can't run the current player's `n` function
+   (§8). Until a release fixes it, the task stays blocked.
+2. **Q2 — TV PoToken (G2). Open.** The §8 checks show that TV-client stream URLs without `pot` return 403 for every
+   format ≤ 1080p and for audio. The anonymous `tv_samsung` control returned 206 only for itags 271, 313, 400 and 401.
+   It's unverified whether a TV token per §3.4 unlocks the **signed-in** URLs. The spike (G2) answers it. If it
+   doesn't, this task stops, and the age-restricted message (PR #119) stays the final behaviour.
+3. **Q3 — `signatureTimestamp`. Decided (user, 2026-12-06):** `ageGatedPlayback` sends the `signatureTimestamp` of
+   the player JS that NewPipe deobfuscates with (`StreamDeobfuscator.signatureTimestamp`, §3.2 step 3), for this call
+   only. `startWatchSession` keeps the UTC day number (innertube §7 decision 9 is unchanged for it). NewPipe already
+   fetches the player JS for the anonymous path, so nothing new is fetched for the `sts`.
+4. **Q4 — Messages. Decided (user, 2026-12-06):** both proposals are accepted (§3.7).
+   - (a) An account YouTube hasn't age-verified gets "Confirm your age in your Google account to watch this video."
+   - (b) Guests on an age-restricted video get "This content is age-restricted. Sign in to watch it." (text only, no
+     new button, shipped with the fallback).
+5. **Q5 — Scope of the composite source. Design choice.** The fallback wraps `YouTubeSource` in `:app:shared`
+   (§3.6, option b of the draft). Option (a), a fallback inside `PlayerViewModel`, was rejected: the video screen
+   calls `videoDetails` too, and it fails the same way for age-gated videos (PR #119 AC-20).
 
 ## 8. Live check (2026-12-05, structural facts only)
 
@@ -368,6 +374,11 @@ Stream fetches (Range GET, no `Authorization`/`Cookie`):
 - NewPipeExtractor v0.27.1 `getUrlWithThrottlingParameterDeobfuscated` on the live player, both with NewPipe's own
   Rhino and with Telvy's `TelvyRhinoContextFactory` + `TelvyJavaScriptInterpreter`: `ParsingException` caused by
   `TypeError: Cannot find function set` (TeamNewPipe/NewPipeExtractor#1339).
+
+- The anonymous path isn't affected (2026-12-06, Telvy's `NewPipeYouTubeSource`, live). For a 3-minute, a
+  10-minute and a 10-hour video, the visionOS stream URLs carry no `n` parameter. Range GETs at the start, the
+  middle and 90 % of the 1080p, 144p and audio streams all returned 206 at about 2–9 MB/s, and the HLS manifests
+  returned 200. So #1339 matters only for this task's TV-client URLs.
 
 Conclusions:
 
