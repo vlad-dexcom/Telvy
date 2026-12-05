@@ -1,5 +1,9 @@
 version: 2
 updates:
+  # "/" and "/build-logic" share gradle/libs.versions.toml (build-logic/settings.gradle.kts reads ../gradle). A
+  # dependency belongs to the first group whose patterns match it: the named groups below each give one PR across
+  # both directories, and `per-dependency` (last, group-by: dependency-name) gives one PR per remaining dependency
+  # across both directories instead of one per directory.
   - package-ecosystem: gradle
     directories: ["/", "/build-logic"]
     schedule:
@@ -17,6 +21,10 @@ updates:
       androidx:
         patterns:
           - "androidx.*"
+      per-dependency:
+        group-by: dependency-name
+        patterns:
+          - "*"
   # release-ci §4.2: SHA pins of the GitHub-owned actions in .github/workflows (with their version comments).
   - package-ecosystem: github-actions
     directory: "/"
