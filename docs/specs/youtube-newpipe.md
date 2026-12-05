@@ -325,7 +325,7 @@ Internal components (names informative, behaviour normative):
 
   | NewPipe / JVM exception | `AppError` |
   |---|---|
-  | `AgeRestrictedContentException` | `Unavailable(AgeRestricted)` |
+  | `AgeRestrictedContentException`; a `ContentNotAvailableException` whose first player response is the age gate (`playabilityStatus.status` `AGE_CHECK_REQUIRED`/`AGE_VERIFICATION_REQUIRED`, or `LOGIN_REQUIRED` with `desktopLegacyAgeGateReason`; NewPipe v0.27.1 does not recognise the current "Sign in to confirm your age") | `Unavailable(AgeRestricted)` |
   | `GeographicRestrictionException`, `UnsupportedContentInCountryException` | `Unavailable(GeoRestricted)` |
   | `PrivateContentException` | `Unavailable(Private)` |
   | `PaidContentException`, `YoutubeMusicPremiumContentException` | `Unavailable(Paid)` |

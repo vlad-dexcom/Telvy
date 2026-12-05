@@ -14,6 +14,7 @@ import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
+import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
@@ -90,14 +91,23 @@ internal class DefaultNewPipeGateway(private val downloader: TappingDownloader) 
 
     override fun streamInfo(id: VideoId): StreamInfo {
         var upcoming: VideoDetails? = null
+        var firstPlayerSeen = false
+        var ageGated = false
         return try {
             downloader.observing({ request, response ->
-                if (upcoming == null && request.url().contains("/youtubei/v1/player")) {
-                    upcoming = UpcomingVideoParser.parse(response.responseBody(), id)
+                if (request.url().contains("/youtubei/v1/player")) {
+                    val body = response.responseBody()
+                    if (upcoming == null) upcoming = UpcomingVideoParser.parse(body, id)
+                    // The first player response is the visionOS one whose playability status NewPipe checks.
+                    if (!firstPlayerSeen) ageGated = AgeGateParser.isAgeGated(body)
+                    firstPlayerSeen = true
                 }
             }) { StreamInfo.getInfo(service, videoUrl(id)) }
         } catch (e: ContentNotAvailableException) {
-            throw upcoming?.let { UpcomingVideoException(it, e) } ?: e
+            throw upcoming?.let { UpcomingVideoException(it, e) }
+                ?: e.takeIf { ageGated && it !is AgeRestrictedContentException }
+                    ?.let { AgeRestrictedContentException("Age-restricted video requires sign-in", it) }
+                ?: e
         }
     }
 
@@ -182,6 +192,23 @@ internal val ChannelTab.newPipeName: String
         ChannelTab.Live -> ChannelTabs.LIVESTREAMS
         ChannelTab.Playlists -> ChannelTabs.PLAYLISTS
     }
+
+/**
+ * Whether a player response is YouTube's age gate. NewPipe v0.27.1 recognises only the old "inappropriate for some
+ * users" wording and reports the current one (`LOGIN_REQUIRED` "Sign in to confirm your age") as a plain
+ * ContentNotAvailableException, so the structured fields are checked instead of the localized reason.
+ */
+internal object AgeGateParser {
+    private val AgeCheckStatuses = setOf("AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED")
+
+    fun isAgeGated(body: String): Boolean = try {
+        val status = (Json.parseToJsonElement(body) as? JsonObject)?.get("playabilityStatus") as? JsonObject
+        val value = (status?.get("status") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        value in AgeCheckStatuses || (value == "LOGIN_REQUIRED" && status.containsKey("desktopLegacyAgeGateReason"))
+    } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: RuntimeException) {
+        false // not a JSON player response
+    }
+}
 
 /** Reads the channel's `@handle` from a browse response NewPipe fetched (NewPipe does not expose it). */
 internal object ChannelHandleParser {

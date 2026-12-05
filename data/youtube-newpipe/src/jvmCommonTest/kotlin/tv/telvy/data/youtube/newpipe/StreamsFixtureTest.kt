@@ -80,4 +80,15 @@ class StreamsFixtureTest : LogCheckingTest() {
         assertEquals(UnavailableReason.NotFound, (error as AppError.Unavailable).reason)
         assertFalse("://" in error.message)
     }
+
+    @Test
+    fun ac20AgeGatedVideoIsAgeRestrictedNotNotFound() = runTest {
+        // visionOS answers LOGIN_REQUIRED "Sign in to confirm your age", which NewPipe v0.27.1 reports as a plain
+        // ContentNotAvailableException; the app showed "This content was not found" for it.
+        val fixture = FixtureSupport.source("video-age-restricted")
+        val id = VideoId("eEJ0fZ11P9c")
+        listOf(fixture.source.videoDetails(id).failure(), fixture.source.streams(id).failure()).forEach { error ->
+            assertEquals(UnavailableReason.AgeRestricted, (error as AppError.Unavailable).reason, "$error")
+        }
+    }
 }
