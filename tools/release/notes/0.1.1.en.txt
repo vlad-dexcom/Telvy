@@ -1,0 +1,36 @@
+Telvy 0.1.1 - fixes and a phone remote for your TV.
+
+Important for Android users of 0.1.0
+Telvy 0.1.0 on Android cannot update itself: "Download and install" closes the app. Install 0.1.1 manually once, the same way you installed 0.1.0 (see below). It installs over 0.1.0 and keeps your accounts and settings. From 0.1.1 on, built-in updates work again. The Mac app is not affected.
+
+New: use your phone as a remote for the TV
+- On an Android phone, tap Connect to TV (in the player, Play on TV on a video page, or Settings > Linked TVs), then pick your TV from Saved TVs or On this Wi-Fi, or enter the TV code. To show the code on the TV: Telvy > Settings > Remote control > Link with TV code. Allow the phone on the TV once; turn on Remember this TV to connect faster next time.
+- While connected: play, pause, seek 10 seconds back or forward, previous and next, volume and mute, Stop, and the TV queue. Video menus get Play on TV and Add to TV queue.
+- Watch on phone moves the video from the TV to the phone at the same position; you choose whether to stop the TV or leave it paused.
+- Manage or forget saved TVs in Settings > Linked TVs.
+
+Improvements
+- Channel page: the header collapses into a compact bar while you browse the videos, and the tabs stay in place, so more videos fit on the screen. Moving back to the tabs expands it.
+- Home rows scroll more smoothly on TV.
+
+Fixes
+- Android: some videos that failed with "Content not found" now play.
+- Android: checking free space for an update no longer crashes the app.
+- Any unexpected problem while downloading or installing an update now shows an error with Retry instead of closing the app.
+- Phone control on TV and Mac: the TV kept answering "Watch on TV" and Cast searches only for about 30 seconds after Remote control was turned on. It now stays visible on the network.
+- TV: when a dialog is shown, for example the prompt to allow a new phone, the remote keys stay inside it. Before, focus could jump to the screen behind it, so Allow could not be reached.
+
+Releases are now built and signed automatically on GitHub Actions; the signing keys are unchanged.
+
+Install or update on Android TV (no computer needed)
+- Downloader app: enter the direct link to telvy-0.1.1.apk from the release page (github.com/vlad-dexcom/Telvy/releases), then choose Install.
+- Send Files to TV: download the APK on your phone, send it to the TV and open it there.
+- USB stick: copy the APK and open it with a file manager on the TV.
+
+Android asks once to allow "Install unknown apps" for the app that opens the APK. On Google TV it is under Settings > Privacy > Security & Restrictions > Unknown sources.
+
+On a phone: open the APK link in the browser, download it and tap the file.
+
+On a Mac: use Settings > About > Check for updates, or open the DMG and drag Telvy into Applications. A new install from the DMG is not notarized by Apple: on the first launch click Done, open System Settings > Privacy & Security, click Open Anyway and confirm.
+
+Check a download with the SHA256SUMS file from the release page: shasum -a 256 -c SHA256SUMS --ignore-missing
