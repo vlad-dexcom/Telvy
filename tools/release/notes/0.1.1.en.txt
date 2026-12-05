@@ -14,7 +14,7 @@ Improvements
 - Home rows scroll more smoothly on TV.
 
 Fixes
-- Android: playback retries short-lived player errors, so some videos that failed with "Content not found" now play. Age-restricted videos now say they are age-restricted instead of "Content not found" (playing them comes in a later version).
+- Android: age-restricted videos now show a message that they are age-restricted instead of "Content not found". They still do not play; support is planned for a later version.
 - Android: checking free space for an update no longer crashes the app.
 - Any unexpected problem while downloading or installing an update now shows an error with Retry instead of closing the app.
 - Phone control on TV and Mac: the TV kept answering "Watch on TV" and Cast searches only for about 30 seconds after Remote control was turned on. It now stays visible on the network.
