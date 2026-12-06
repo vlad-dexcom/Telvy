@@ -61,7 +61,8 @@ class YouTubeWiringTest {
                 },
             ),
         )
-        assertIs<LazyYouTubeSource>(koin.get<YouTubeSource>())
+        // signed-in-streams §3.6: the lazy NewPipe source, wrapped by the signed-in fallback.
+        assertIs<SignedInFallbackYouTubeSource>(koin.get<YouTubeSource>())
         assertNull(received, "resolving the binding creates nothing")
         val result = runBlocking { koin.get<YouTubeSource>().trending(TrendingCategory.Live) }
         assertEquals(fake.trendingResult, result)

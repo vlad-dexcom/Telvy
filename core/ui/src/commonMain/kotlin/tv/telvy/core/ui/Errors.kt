@@ -38,6 +38,7 @@ import tv.telvy.core.resources.error_security
 import tv.telvy.core.resources.error_storage
 import tv.telvy.core.resources.error_unavailable_account_terminated
 import tv.telvy.core.resources.error_unavailable_age_restricted
+import tv.telvy.core.resources.error_unavailable_age_restricted_signed_out
 import tv.telvy.core.resources.error_unavailable_age_verification_required
 import tv.telvy.core.resources.error_unavailable_bot_check
 import tv.telvy.core.resources.error_unavailable_geo_restricted
@@ -205,4 +206,5 @@ private fun UnavailableReason.messageResource(): StringResource = when (this) {
     UnavailableReason.BotCheck -> Res.string.error_unavailable_bot_check
     UnavailableReason.Unsupported -> Res.string.error_unavailable_unsupported
     UnavailableReason.AgeVerificationRequired -> Res.string.error_unavailable_age_verification_required
+    UnavailableReason.AgeRestrictedSignedOut -> Res.string.error_unavailable_age_restricted_signed_out
 }

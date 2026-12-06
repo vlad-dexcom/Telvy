@@ -320,14 +320,17 @@ named failure, not as silent `403`s:
   - `age-gated-verify`: `LOGIN_REQUIRED` for an account that isn't age-verified.
   - `age-gated-bot-check`.
   - `age-gated-foreign-host`: a non-googlevideo URL.
-  The fixtures are generated like the `innertube` ones: no real tokens, URLs, account or personal data.
+  The fixtures are generated like the `innertube` ones, by the same script into `:data:youtube-innertube`'s test
+  resources (where the replay harness lives): no real tokens, URLs, account or personal data.
 
 ### 3.6 `:app:shared` — `SignedInFallbackYouTubeSource`
 
-`internal class SignedInFallbackYouTubeSource(anonymous: YouTubeSource, authenticated: AuthenticatedYouTube,
-deobfuscator: StreamDeobfuscator, auth: AuthRepository, clock: Clock) : YouTubeSource`
-(identity = `auth.activeAccount`). It is bound in Koin in place of the `LazyYouTubeSource` it wraps. All methods
-except `videoDetails` and `streams` delegate unchanged.
+`internal class SignedInFallbackYouTubeSource(anonymous: YouTubeSource, authenticated: suspend () -> AuthenticatedYouTube,
+deobfuscator: suspend () -> StreamDeobfuscator, auth: suspend () -> AuthRepository, clock: Clock, scope: CoroutineScope)
+: YouTubeSource` (identity = `auth.activeAccount`). The dependencies are providers resolved on the IO dispatcher only
+when the anonymous source reports `AgeRestricted`, so Koin start and other videos create none of them (app-shells
+AC-11); `scope` (the app scope) runs the shared in-flight call. It is bound in Koin in place of the `LazyYouTubeSource`
+it wraps. All methods except `videoDetails` and `streams` delegate unchanged.
 
 `videoDetails(id)` and `streams(id, refresh)`:
 
@@ -339,7 +342,7 @@ except `videoDetails` and `streams` delegate unchanged.
 4. The result is cached in memory per `(accountId, id)` until `streams.expiresAt` (max 32 entries, LRU). The cache
    is dropped when the active account changes (AC-7).
 5. `streams(id, refresh = true)` evicts the entry and resolves again. It doesn't re-ask `anonymous` for an id already
-   known to be age-gated in this session (AC-5).
+   known to be age-gated in this session (AC-5); neither do later `videoDetails`/`streams` calls for that id.
 6. Fallback failure: return it. `AuthRequired` and `Unavailable(AgeVerificationRequired|BotCheck|Unsupported)` pass
    through, and anything else (network, parsing, deobfuscation) is returned as is. **Never** `NotFound` (AC-5).
    Each fallback failure logs one line: `Age-gated fallback failed: <ErrorClass>` plus, for deobfuscation failures,
