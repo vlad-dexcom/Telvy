@@ -130,6 +130,13 @@ public interface AuthenticatedYouTube {
      * the account has no playback-tracking URLs for the video. The session is bound to the account snapshotted here.
      */
     public suspend fun startWatchSession(video: VideoId): AppResult<WatchSession>
+
+    /**
+     * Added by [signed-in-streams](signed-in-streams.md) §3.2: an age-gated [video] resolved for the active account
+     * through the TV `player` response, with that player's `signatureTimestamp`; URLs deobfuscated and checked by
+     * [deobfuscator]. Failure(AuthRequired(NotSignedIn)) for a guest, before any request.
+     */
+    public suspend fun ageGatedPlayback(video: VideoId, deobfuscator: StreamDeobfuscator): AppResult<AgeGatedPlayback>
 }
 
 public interface WatchSession {
@@ -292,6 +299,7 @@ YouTube needs a different browse ID.
 | `videoState` | `next` | `videoId` |
 | `setRating` | `like/like`, `like/dislike`, `like/removelike` | `target: {videoId}` |
 | `subscribe` / `unsubscribe` | `subscription/subscribe`, `subscription/unsubscribe` | `channelIds: [id]` |
+| `ageGatedPlayback` | `player` | `videoId`, `contentCheckOk`/`racyCheckOk: true`, `signatureTimestamp` of the deobfuscator's player JS, as `TvClient.Player` ([signed-in-streams](signed-in-streams.md) §3.2) |
 | `startWatchSession` | `player` | `videoId`, `playbackContext.contentPlaybackContext.signatureTimestamp`, as `TvClient.Player` (see above); only `playbackTracking` is read |
 | `removeFromHistory` | `feedback` | `feedbackTokens: [token]`, `isFeedbackTokenUnencrypted: false`, `shouldMerge: false` ([continue-watching](continue-watching.md) §3.2) |
 

@@ -63,6 +63,7 @@ public sealed interface AppError {
 }
 public enum class UnavailableReason {
     NotFound, Private, AgeRestricted, GeoRestricted, Paid, AccountTerminated, BotCheck, Unsupported,
+    AgeVerificationRequired, // signed-in-streams §3.7: the signed-in account isn't age-verified on YouTube
 }
 public enum class AuthRequiredReason { NotSignedIn, ReauthRequired, SecureStorageUnavailable }
 

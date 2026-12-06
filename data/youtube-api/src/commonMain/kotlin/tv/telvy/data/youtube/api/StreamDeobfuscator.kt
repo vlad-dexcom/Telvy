@@ -1,6 +1,7 @@
 package tv.telvy.data.youtube.api
 
 import tv.telvy.core.common.AppResult
+import tv.telvy.core.model.StreamInfo
 
 /**
  * Telvy's own `n`/signature deobfuscation (signed-in-streams §3.3). Implementations run the player JS only in the
@@ -42,4 +43,14 @@ public class CipheredUrl(public val url: String, public val s: String?, public v
     override fun hashCode(): Int = listOf(url, s, sp).hashCode()
 
     override fun toString(): String = "CipheredUrl([REDACTED])"
+}
+
+/** Details and streams of one age-gated video, resolved for the account active at the call (signed-in-streams §3.2). */
+public class AgeGatedPlayback(
+    public val details: VideoDetails,
+    public val streams: StreamInfo,
+    /** The account the result belongs to; never used across accounts (AC-7). */
+    public val accountId: String,
+) {
+    override fun toString(): String = "AgeGatedPlayback(video=${streams.videoId}, account=[REDACTED])"
 }

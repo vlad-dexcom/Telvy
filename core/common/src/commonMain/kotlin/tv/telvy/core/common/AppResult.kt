@@ -46,6 +46,9 @@ public enum class UnavailableReason {
     AccountTerminated,
     BotCheck,
     Unsupported,
+
+    /** The signed-in account isn't age-verified on YouTube, so an age-restricted video stays refused. */
+    AgeVerificationRequired,
 }
 
 public sealed interface AppResult<out T> {

@@ -59,6 +59,7 @@ class HomeFeedTest {
                 "subscribedChannels", "myPlaylists", "playlistEntries", "saveTargets", "addToPlaylist",
                 "removeFromPlaylist", "videoState", "setRating", "subscribe", "unsubscribe", "startWatchSession",
                 "removeFromHistory", // continue-watching §3.1
+                "ageGatedPlayback", // signed-in-streams §3.1
             ),
             methods,
         )

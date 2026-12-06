@@ -85,6 +85,7 @@
     <string name="error_unavailable_not_found">Контент не найден.</string>
     <string name="error_unavailable_private">Это закрытый контент.</string>
     <string name="error_unavailable_age_restricted">У этого контента возрастные ограничения.</string>
+    <string name="error_unavailable_age_verification_required">Подтвердите возраст в аккаунте Google, чтобы смотреть это видео.</string>
     <string name="error_unavailable_geo_restricted">Этот контент недоступен в вашей стране.</string>
     <string name="error_unavailable_paid">Этот контент доступен только по платной подписке.</string>
     <string name="error_unavailable_account_terminated">Аккаунт этого канала удалён.</string>

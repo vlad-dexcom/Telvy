@@ -181,6 +181,14 @@ check, `KeyedMutex` keyed by `("ageGated", account, video)`):
    `shortDescription` (plain text), `thumbnail.thumbnails`, `keywords` → `tags`, `isLiveContent`. `likeCount`,
    `channel`, `category` are null; `chapters` empty; `isUpcoming = false`. A missing `videoId`/`title`, or a
    `videoId` other than the requested one, is `Parsing` (AC-8).
+
+   Amendment (implementation, 2026-12-06, §8.3): the signed-in `tv_samsung` response's `videoDetails` has **no**
+   `title`, `author`, `viewCount`, `shortDescription` or `keywords` (only `videoId`, `lengthSeconds`, `channelId`,
+   `thumbnail`, `isLiveContent` and flags). When `title` is missing, one more call of the same account and lifecycle
+   is made after a playable `player` response: `POST /youtubei/v1/next` with the `videoId` (the request `videoState`
+   already sends). Its `videoMetadataRenderer` gives the title and the owner's name (and `channelId` if absent); a
+   `videoMetadataRenderer.videoId` other than the requested one, or no title in either response, is `Parsing`. A
+   failed `next` is returned as the innertube lifecycle maps it. `next` writes no history.
 7. The response is never logged and never kept beyond building the result. `playbackTracking` is ignored here:
    `startWatchSession` keeps making its own call, unchanged.
 
