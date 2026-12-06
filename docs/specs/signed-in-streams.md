@@ -487,7 +487,7 @@ The question numbers are kept from the draft so references stay valid.
    only strings in and out. TeamNewPipe/NewPipeExtractor#1339 is still open, and v0.27.1 is still the latest
    release. The earlier wait-for-upstream decision and its "no Telvy-maintained extractor" rule are withdrawn. No
    other JS engine is added, so plan §3 item 7 keeps Rhino as the only engine for player JS.
-2. **Q2 — TV PoToken (G2). Answered by the spike (§8.2); proposed with this amendment:** no PoToken in this task.
+2. **Q2 — TV PoToken (G2). Decided (user, 2026-12-06), after the spike (§8.2):** no PoToken in this task.
    The TV token per SmartTube (`/tv` `LIVING_ROOM_PO_TOKEN_ID` + `tv_config` request key + BotGuard) can be minted
    and works: it unlocks the anonymous control's ≥ 360p formats. The signed-in URLs play without it. Building it
    would mean implementing `:data:potoken` (an isolated WebView/JCEF runner) for no current gain. If YouTube starts
@@ -505,11 +505,11 @@ The question numbers are kept from the draft so references stay valid.
 5. **Q5 — Scope of the composite source. Design choice.** The fallback wraps `YouTubeSource` in `:app:shared`
    (§3.6, option b of the draft). Option (a), a fallback inside `PlayerViewModel`, was rejected: the video screen
    calls `videoDetails` too, and it fails the same way for age-gated videos (PR #119 AC-20).
-6. **Q6 — Recorded player fixtures. Proposed with this amendment.** Recorded players are pinned by id and SHA-256
+6. **Q6 — Recorded player fixtures. Decided (user, 2026-12-06):** recorded players are pinned by id and SHA-256
    with recorded vectors, and downloaded on demand by the opt-in `playerJsCheck` (§3.4 item 2). They aren't
    committed: the JS is Google's (not ours to relicense under GPL-3.0) and ~0.85 MB gzip per player. Offline
-   regression coverage in `prePr` comes from Telvy-written synthetic players (§3.4 item 1). Alternative: commit the
-   recorded players gzip-compressed as test-only resources.
+   regression coverage in `prePr` comes from Telvy-written synthetic players (§3.4 item 1). Committing the recorded
+   players, even gzip-compressed as test-only resources, was rejected.
 7. **Q7 — Anonymous path. Design choice:** the anonymous path keeps NewPipe's deobfuscation (§2). visionOS URLs
    carry no `n`, so #1339 doesn't affect it (§8.1).
 
