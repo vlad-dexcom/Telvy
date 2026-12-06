@@ -60,6 +60,9 @@ kotlin {
             // screens-restyle §3.1: BackHandler for modals (platform Back on Android 16+).
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.lifecycle.process)
+            // remote-sender §3.13 (PR-S3): RemoteTvSession and the MediaStyle notification of RemoteSenderService.
+            implementation(libs.media3.session)
+            implementation(libs.androidx.core.ktx)
         }
         // screens-restyle §3.1: platform Back (OnBackPressedDispatcher) while a modal is shown.
         getByName("androidHostTest").dependencies {
@@ -69,6 +72,7 @@ kotlin {
             implementation(projects.core.testing)
             implementation(projects.data.youtubeTesting)
             implementation(projects.player.testing)
+            implementation(libs.androidx.test.core)
         }
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)

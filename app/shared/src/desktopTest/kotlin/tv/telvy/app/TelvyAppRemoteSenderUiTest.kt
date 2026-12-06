@@ -132,8 +132,25 @@ class TelvyAppRemoteSenderUiTest : TelvyAppUiTest() {
     @AfterTest
     fun restoreLocale() = Locale.setDefault(previousLocale)
 
+    private val openRequests = SenderOpenRequests()
+    private val gate = object : NotificationPermissionGate {
+        var asked = false
+        var requests = 0
+        override fun shouldAsk(): Boolean = !asked
+        override fun denied(): Boolean = asked
+        override suspend fun request() {
+            asked = true
+            requests++
+        }
+        override fun decline() {
+            asked = true
+        }
+    }
+
     private val senderModule: Module = module {
         single<RemoteSender> { sender }
+        single { openRequests }
+        single<NotificationPermissionGate> { gate }
         includes(remoteSenderUiModule)
     }
 
@@ -383,6 +400,63 @@ class TelvyAppRemoteSenderUiTest : TelvyAppUiTest() {
             runOnIdle { nav.currentBackStackEntry!!.toRoute<PlayerRoute>() },
         )
         assertEquals("takeBack:Stop", sender.calls.last())
+    }
+
+    /** AC-S59: the notification's OPEN_TV_REMOTE opens the remote screen only while a TV is connected. */
+    @Test
+    fun senderAcS59OpenTvRemoteOnlyWhileConnected() = runDesktopComposeUiTest(400, 800) {
+        startPhone()
+        gate.asked = true
+        app(DeviceType.Phone, 400.dp, 800.dp)
+        awaitReal("sender ready") { senderReady() }
+        openRequests.post()
+        waitForIdle()
+        Thread.sleep(REAL_WAIT_STEP_MS)
+        waitForIdle()
+        assertTrue(on(HomeRoute::class), "Idle: just shows the app")
+        sender.state.value = connected(ApprovalState.WaitingForTv)
+        openRequests.post()
+        awaitReal("remote screen") { on(RemoteSenderControlRoute::class) }
+    }
+
+    /**
+     * AC-S62: at the first Active connection a one-line rationale, then the system request on Continue; asked once
+     * (Not now ends the prompts as well).
+     */
+    @Test
+    fun senderAcS62NotificationRationaleOnceAtTheFirstActiveConnection() = runDesktopComposeUiTest(400, 800) {
+        startPhone()
+        sender.state.value = connected(ApprovalState.WaitingForTv)
+        app(DeviceType.Phone, 400.dp, 800.dp)
+        awaitReal("sender ready") { senderReady() }
+        assertTrue(!exists(SenderPromptTags.NOTIFICATIONS), "not before Active")
+        sender.state.value = connected()
+        awaitReal("rationale") { exists(SenderPromptTags.NOTIFICATIONS) }
+        val rationale = hasText("Show TV controls in notifications and on the lock screen")
+        assertTrue(onAllNodes(rationale).fetchSemanticsNodes().isNotEmpty())
+        onNodeWithTag(SenderPromptTags.CONTINUE).performSemanticsAction(SemanticsActions.OnClick)
+        awaitReal("requested") { gate.requests == 1 }
+        assertTrue(!exists(SenderPromptTags.NOTIFICATIONS))
+        sender.state.value = SenderState.Idle
+        waitForIdle()
+        sender.state.value = connected()
+        waitForIdle()
+        Thread.sleep(REAL_WAIT_STEP_MS)
+        waitForIdle()
+        assertTrue(!exists(SenderPromptTags.NOTIFICATIONS), "asked once")
+        assertEquals(1, gate.requests)
+    }
+
+    @Test
+    fun senderAcS62NotNowNeverAsksAgain() = runDesktopComposeUiTest(400, 800) {
+        startPhone()
+        sender.state.value = connected()
+        app(DeviceType.Phone, 400.dp, 800.dp)
+        awaitReal("rationale") { exists(SenderPromptTags.NOTIFICATIONS) }
+        onNodeWithTag(SenderPromptTags.NOT_NOW).performSemanticsAction(SemanticsActions.OnClick)
+        awaitReal("dismissed") { !exists(SenderPromptTags.NOTIFICATIONS) }
+        assertEquals(0, gate.requests)
+        assertTrue(!gate.shouldAsk())
     }
 
     /**

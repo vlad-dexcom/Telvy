@@ -2,22 +2,15 @@ package tv.telvy.feature.remote.sender
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import tv.telvy.core.common.AppResult
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.Thumbnail
 import tv.telvy.core.model.Video
@@ -113,25 +106,32 @@ public fun TvPlayback.positionAt(now: Instant): Duration {
 /**
  * Remote screen, mini-controller and "Watch on phone" (remote-sender §3.7, §3.12). Incoming TV state is
  * display-only: nothing here navigates or plays on its own; only [watchOnPhone] (after the user's tap in the sheet)
- * returns a video to open, and it is the one whose title the sheet showed (AC-S51). Titles come from
- * [YouTubeSource.videoDetails]: one lookup per new video, at most one per [LookupInterval], cached; [titleResets]
- * (account switches on the phone) clears the cache. Logs nothing about videos or the TV.
+ * returns a video to open, and it is the one whose title the sheet showed (AC-S51). Titles come from [videos]
+ * ([SenderVideoLookup], §3.5): the app passes its process-wide instance (shared with the background notification,
+ * §3.13); the `source` constructor owns a private one (tests). Logs nothing about videos or the TV.
  */
 @Suppress("TooManyFunctions")
-public class SenderControlViewModel(
+public class SenderControlViewModel private constructor(
     private val sender: RemoteSender,
-    private val source: YouTubeSource,
+    private val videos: SenderVideoLookup,
     public val clock: Clock,
-    titleResets: Flow<Unit> = emptyFlow(),
+    ownsLookup: Boolean,
 ) : ViewModel() {
-    private class Lookup(val title: String?, val channel: String?, val thumbnails: List<Thumbnail>)
+    /** PR-S3: the app's shared lookup, run by its owner. */
+    public constructor(sender: RemoteSender, videos: SenderVideoLookup, clock: Clock) :
+        this(sender, videos, clock, ownsLookup = false)
 
-    private val lookups = MutableStateFlow<Map<VideoId, Lookup>>(emptyMap())
+    /** A private lookup run in this view model's scope (PR-S2 signature). */
+    public constructor(
+        sender: RemoteSender,
+        source: YouTubeSource,
+        clock: Clock,
+        titleResets: Flow<Unit> = emptyFlow(),
+    ) : this(sender, SenderVideoLookup(sender, source, clock, titleResets), clock, ownsLookup = true)
+
     private val sheet = MutableStateFlow<TakeBackSheet?>(null)
     private val mutableNotice = MutableStateFlow<SenderNotice?>(null)
     private val mutableMenuOpen = MutableStateFlow(false)
-    private val requests = Channel<VideoId>(Channel.CONFLATED)
-    private var lastLookup: Instant? = null
 
     /** The mini-controller's overflow menu is open (§3.7, AC-S52). */
     public val menuOpen: StateFlow<Boolean> = mutableMenuOpen.asStateFlow()
@@ -139,49 +139,24 @@ public class SenderControlViewModel(
     /** The latest one-shot message; [clearNotice] after showing it. */
     public val notice: StateFlow<SenderNotice?> = mutableNotice.asStateFlow()
 
-    public val state: StateFlow<SenderControlUiState> = combine(sender.state, lookups, sheet) { s, known, sheet ->
+    public val state: StateFlow<SenderControlUiState> = combine(sender.state, videos.known, sheet) { s, known, sheet ->
         uiState(s, known, sheet)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, uiState(sender.state.value, emptyMap(), null))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, uiState(sender.state.value, videos.known.value, null))
 
     init {
-        viewModelScope.launch {
-            sender.state.map { (it as? SenderState.Connected)?.playback?.videoId }
-                .distinctUntilChanged()
-                .filterNotNull()
-                .collect { requests.trySend(it) }
-        }
-        viewModelScope.launch { for (id in requests) lookup(id) }
-        viewModelScope.launch {
-            titleResets.collect {
-                lookups.value = emptyMap()
-                (sender.state.value as? SenderState.Connected)?.playback?.videoId?.let { requests.trySend(it) }
-            }
-        }
-    }
-
-    private suspend fun lookup(id: VideoId) {
-        if (id in lookups.value) return
-        val wait = lastLookup?.let { LookupInterval - (clock.now() - it) }
-        if (wait != null && wait > Duration.ZERO) delay(wait)
-        if (id in lookups.value) return
-        lastLookup = clock.now()
-        val found = when (val result = source.videoDetails(id)) {
-            is AppResult.Success -> result.value.video.let { Lookup(it.title, it.channel.name, it.thumbnails) }
-            is AppResult.Failure -> Lookup(null, null, emptyList())
-        }
-        lookups.update { it + (id to found) }
+        if (ownsLookup) viewModelScope.launch { videos.run() }
     }
 
     /** Videos the phone already knows (cards, player) need no lookup. */
     public fun remember(video: Video) {
-        lookups.update { it + (video.id to Lookup(video.title, video.channel.name, video.thumbnails)) }
+        videos.remember(video)
     }
 
     @Suppress("CyclomaticComplexMethod") // One branch per SenderState and approval case.
-    private fun uiState(s: SenderState, known: Map<VideoId, Lookup>, sheet: TakeBackSheet?): SenderControlUiState {
+    private fun uiState(s: SenderState, known: Map<VideoId, SenderVideo>, sheet: TakeBackSheet?): SenderControlUiState {
         val connected = s as? SenderState.Connected
         val playback = connected?.playback
-        val nowPlaying = playback?.videoId?.let { id -> known[id].toVideo(id) }
+        val nowPlaying = playback?.videoId?.let { id -> known[id] ?: SenderVideo(id, null, null, emptyList()) }
         val queue = connected?.queue
         val (status, name, savedId) = when (s) {
             SenderState.Idle, is SenderState.Unavailable -> Triple(SenderStatus.Idle, null, null)
@@ -214,8 +189,6 @@ public class SenderControlViewModel(
             takeBackSheet = sheet.takeIf { enabled },
         )
     }
-
-    private fun Lookup?.toVideo(id: VideoId) = SenderVideo(id, this?.title, this?.channel, this?.thumbnails.orEmpty())
 
     private fun send(command: SenderCommand) {
         if (!state.value.controlsEnabled) return
@@ -349,7 +322,7 @@ public class SenderControlViewModel(
 
     public companion object {
         /** At most one title lookup per this interval (§3.5). */
-        public val LookupInterval: Duration = 2.seconds
+        public val LookupInterval: Duration = SenderVideoLookup.LookupInterval
 
         /** ±10 s, the player's step (features-public decision 16). */
         public val SeekStep: Duration = 10.seconds

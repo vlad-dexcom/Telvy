@@ -3,6 +3,7 @@ package tv.telvy
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import app.cash.sqldelight.db.SqlDriver
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -17,6 +18,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tv.telvy.app.Distribution
+import tv.telvy.app.RemoteSenderService
+import tv.telvy.app.SenderNotificationIcon
+import tv.telvy.app.SenderOpenRequests
+import tv.telvy.app.SenderServiceState
 import tv.telvy.app.appModules
 import tv.telvy.app.remoteModule
 import tv.telvy.app.remoteSenderModule
@@ -82,6 +87,10 @@ class RemoteWiringTest {
         assertNotNull(koin.get<RemoteControl>())
         assertNull(koin.getOrNull<RemoteSender>())
         assertNull(koin.getOrNull<DefaultRemoteSender>())
+        // remote-sender AC-S53: nothing on a receiver can start the background service.
+        assertNull(koin.getOrNull<SenderServiceState>())
+        assertNull(koin.getOrNull<SenderOpenRequests>())
+        assertNull(koin.getOrNull<SenderNotificationIcon>())
     }
 
     @OptIn(KoinExperimentalAPI::class)
@@ -133,11 +142,16 @@ class RemoteWiringTest {
             Random::class,
             // DefaultRemoteSender: default sender name and the account-switch flow.
             kotlinx.coroutines.flow.Flow::class,
+            // remote-sender PR-S3: AndroidSenderBackground (the not-debounced started state, test hooks).
+            kotlinx.coroutines.flow.StateFlow::class,
+            kotlin.jvm.functions.Function2::class,
         ) + flavorVerifyExtraTypes
 
     /**
-     * remote-control AC-57 (merged manifest of this variant): the three normal-level permissions, no foreground
-     * service, wake lock or boot permission, and no component from the remote-control modules. The full allow-list is
+     * remote-control AC-57 as amended by remote-sender AC-S57 (merged manifest of this variant): the three remote
+     * control permissions plus exactly FOREGROUND_SERVICE, FOREGROUND_SERVICE_CONNECTED_DEVICE and POST_NOTIFICATIONS;
+     * one non-exported `RemoteSenderService` of type connectedDevice; no wake lock, boot permission, other
+     * foreground-service type, receiver or MediaSessionService from the remote modules. The full allow-list is
      * enforced on every variant's merged manifest by the build's manifest check (ManifestSecurityRules).
      */
     @Test
@@ -153,13 +167,33 @@ class RemoteWiringTest {
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.ACCESS_WIFI_STATE",
             "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+            "android.permission.POST_NOTIFICATIONS",
         ).forEach { assert(it in permissions) { "$it not in $permissions" } }
         listOf("android.permission.WAKE_LOCK", "android.permission.RECEIVE_BOOT_COMPLETED").forEach {
             assert(it !in permissions) { it }
         }
-        assert(permissions.none { it.startsWith("android.permission.FOREGROUND_SERVICE") })
-        val components = listOfNotNull(info.services, info.receivers, info.providers, info.activities)
+        assertEquals(
+            setOf("android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"),
+            permissions.filter { it.startsWith("android.permission.FOREGROUND_SERVICE") }.toSet(),
+        )
+        val services = info.services.orEmpty()
+        val sender = services.single { it.name == "tv.telvy.app.RemoteSenderService" }
+        assertEquals(false, sender.exported)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE, sender.foregroundServiceType)
+        assert(services.none { it.name != sender.name && it.foregroundServiceType != 0 }) { "another FGS" }
+        assert(services.none { "MediaSessionService" in it.name || "MediaLibraryService" in it.name })
+        val receivers = info.receivers.orEmpty().map { it.name }
+        assert(receivers.none { ".remote." in it || "MediaButtonReceiver" in it }) { receivers.toString() }
+        val components = listOfNotNull(info.receivers, info.providers, info.activities)
             .flatMap { it.toList() }.map { it.name }
         assert(components.none { ".remote." in it }) { components.toString() }
+        // No intent filter for the service: nothing outside the app resolves it.
+        val resolved = context.packageManager.queryIntentServices(
+            android.content.Intent(RemoteSenderService.ACTION_TOGGLE).setPackage(context.packageName),
+            0,
+        )
+        assert(resolved.isEmpty()) { resolved.toString() }
     }
 }

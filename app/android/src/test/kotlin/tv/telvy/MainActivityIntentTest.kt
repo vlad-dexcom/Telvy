@@ -19,7 +19,9 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import tv.telvy.app.ExternalNavigation
+import tv.telvy.app.OpenTvRemoteAction
 import tv.telvy.app.PlayerActivityHolder
+import tv.telvy.app.SenderOpenRequests
 import tv.telvy.core.navigation.HomeRoute
 import tv.telvy.core.navigation.SearchRoute
 import tv.telvy.core.ui.VideoBrandingProvider
@@ -59,10 +61,14 @@ class MainActivityIntentTest {
                     // voice-search §3.5: the in-memory hand-offs TelvyApp observes (nothing is posted here).
                     single { ExternalNavigation() }
                     single { SearchRequests() }
+                    // remote-sender §3.13: the notification's OPEN_TV_REMOTE hand-off.
+                    single { openRequests }
                 },
             )
         }
     }
+
+    private val openRequests = SenderOpenRequests()
 
     @AfterTest
     fun stopUpdateUi() {
@@ -90,6 +96,23 @@ class MainActivityIntentTest {
 
         val activity = Robolectric.buildActivity(MainActivity::class.java, Intent(hostile)).setup().get()
         assertTrue(startDestinationFor(activity).hasRoute(HomeRoute::class))
+    }
+
+    /**
+     * remote-sender AC-S59: OPEN_TV_REMOTE posts one in-memory request (the app opens the remote only while a TV is
+     * connected); with extras or data it behaves the same and the intent is still replaced; other actions post none.
+     */
+    @Test
+    fun senderAcS59OpenTvRemoteReadsOnlyTheAction() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(OpenTvRemoteAction)).setup()
+        assertEquals(1, openRequests.pending.value)
+        controller.newIntent(
+            Intent(OpenTvRemoteAction, Uri.parse(DEEP_LINK)).putExtra("videoId", "aaaaaaaaaaa"),
+        )
+        assertEquals(2, openRequests.pending.value)
+        assertClean(controller.get().intent)
+        controller.newIntent(Intent(hostile))
+        assertEquals(2, openRequests.pending.value)
     }
 
     /** What a NavController bound to [activity] shows after setting a graph that has a deep link to Search. */

@@ -603,4 +603,19 @@
     <string name="remote_sender_queue_item">Видео %1$d</string>
     <string name="remote_sender_notice_added">Добавлено в очередь телевизора</string>
     <string name="remote_sender_notice_send_failed">Не удалось отправить на телевизор</string>
+    <!-- remote-sender §3.13 (PR-S3): background control notification, lock screen and the permission rationale. -->
+    <string name="remote_sender_notification_channel">Пульт телевизора</string>
+    <string name="remote_sender_notification_on_tv">На «%1$s»</string>
+    <string name="remote_sender_notification_connected">Подключено к «%1$s»</string>
+    <string name="remote_sender_notification_reconnecting">Переподключение…</string>
+    <string name="remote_sender_notification_public">Telvy · Подключено к телевизору</string>
+    <string name="remote_sender_notification_seek_back">Назад на 10 секунд</string>
+    <string name="remote_sender_notification_seek_forward">Вперёд на 10 секунд</string>
+    <string name="remote_sender_notification_play">Воспроизвести</string>
+    <string name="remote_sender_notification_pause">Пауза</string>
+    <string name="remote_sender_notification_disconnect">Отключиться</string>
+    <string name="remote_sender_notifications_rationale">Показывать управление телевизором в уведомлениях и на экране блокировки</string>
+    <string name="remote_sender_notifications_continue">Продолжить</string>
+    <string name="remote_sender_notifications_not_now">Не сейчас</string>
+    <string name="remote_sender_notifications_denied_hint">Управление телевизором в уведомлениях выключено. Чтобы включить его, разрешите Telvy уведомления в настройках системы.</string>
 </resources>

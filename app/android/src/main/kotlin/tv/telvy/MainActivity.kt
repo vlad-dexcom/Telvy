@@ -10,7 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
+import tv.telvy.app.OpenTvRemoteAction
 import tv.telvy.app.PlayerActivityHolder
+import tv.telvy.app.SenderOpenRequests
 import tv.telvy.app.TelvyApp
 import tv.telvy.app.UiLanguageCache
 import tv.telvy.app.voice.VoiceActivityHolder
@@ -20,7 +22,9 @@ import tv.telvy.feature.search.SearchRequests
 /**
  * The only exported component (LAUNCHER + LEANBACK_LAUNCHER). Security §3.5: it accepts no extras or data. The
  * incoming intent is replaced with a clean launcher intent before composition, because NavHost's NavController reads
- * `activity.intent` for deep links (`deepLinkIds` extras, `data`); new intents are never forwarded.
+ * `activity.intent` for deep links (`deepLinkIds` extras, `data`); new intents are never forwarded. Only the action
+ * [OpenTvRemoteAction] (the sender notification's content intent, remote-sender §3.13) is read first: it carries
+ * nothing, and the app opens the TV remote only while a TV is connected.
  */
 public class MainActivity : ComponentActivity() {
     /** Window (AFR), MediaSession and PiP for the Media3 player (features-public §7 decision 18). */
@@ -35,6 +39,7 @@ public class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) postOpenTvRemote(intent)
         intent = launcherIntent()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -75,11 +80,17 @@ public class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        postOpenTvRemote(intent)
         super.onNewIntent(launcherIntent())
     }
 
     private fun launcherIntent(): Intent =
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClass(this, MainActivity::class.java)
+}
+
+/** remote-sender §3.13 (AC-S59): only the action is read; extras and data are ignored. */
+private fun MainActivity.postOpenTvRemote(intent: Intent?) {
+    if (intent?.action == OpenTvRemoteAction) getKoin().getOrNull<SenderOpenRequests>()?.post()
 }
 
 /** voice-search §3.4: hands the remote search key to TelvyApp (optional in test graphs); always handled. */

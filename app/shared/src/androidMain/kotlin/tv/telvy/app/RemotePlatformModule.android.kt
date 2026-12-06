@@ -8,8 +8,10 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -42,11 +44,33 @@ internal actual fun remotePlatformModule(): Module = module {
     single { RemoteReceiver(discoverySupported = true) }
 }
 
-/** Phones and tablets (remote-sender §3.9): DIAL discovery client with the network callback; same visibility. */
+/**
+ * Phones and tablets (remote-sender §3.9): DIAL discovery client with the network callback; same visibility.
+ * PR-S3 (§3.13): the background service starter and the notification permission gate.
+ */
 internal actual fun senderPlatformModule(): Module = module {
     includes(appVisibilityModule)
     single<SenderDiscovery> {
         DialDiscovery(dispatchers = get(), networkChanges = androidNetworkChanges(androidContext()))
+    }
+    single {
+        val dispatchers = get<DispatcherProvider>()
+        val scope = get<CoroutineScope>(AppScope)
+        AndroidSenderBackground(
+            context = androidContext(),
+            serviceState = get(),
+            // Not debounced: a start is allowed only while an activity is really started.
+            activityStarted = ProcessLifecycleOwner.get().lifecycle.startedChanges().flowOn(dispatchers.main)
+                .stateIn(scope, SharingStarted.Eagerly, false),
+            scope = scope,
+        )
+    }
+    single<SenderBackground> { get<AndroidSenderBackground>() }
+    single<NotificationPermissionGate> {
+        val koin = getKoin()
+        AndroidNotificationPermissionGate(androidContext(), get(), onResult = {
+            koin.get<AndroidSenderBackground>().onPermissionResult()
+        })
     }
 }
 

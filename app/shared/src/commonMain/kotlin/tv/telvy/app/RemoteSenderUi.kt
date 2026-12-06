@@ -153,7 +153,9 @@ internal fun NavGraphBuilder.remoteSenderDestinations(navController: NavControll
 @Composable
 internal fun SenderOverlays(navController: NavController) {
     val ui = LocalSenderUi.current ?: return
+    SenderOpenRequestsEffect(ui, navController)
     Box(Modifier.fillMaxSize()) {
+        SenderNotificationPrompt(ui)
         RemoteSenderOverlays(
             viewModel = ui.control,
             onOpenPlayer = { open ->
@@ -262,6 +264,8 @@ internal fun linkedTvsSection(settings: SettingsViewModel, navController: NavCon
                 viewModel = koinViewModel<SenderSettingsViewModel>(),
                 onConnectToTv = { navController.navigate(RemoteSenderConnectRoute) { launchSingleTop = true } },
                 onForgetAll = settings::requestForgetAllTvs,
+                notificationsDenied = remember { KoinPlatform.getKoin().getOrNull<NotificationPermissionGate>() }
+                    ?.denied() == true,
             )
         }
     }

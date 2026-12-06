@@ -43,6 +43,13 @@ public interface RemoteSender {
     public suspend fun send(command: SenderCommand): SenderResult
 
     /**
+     * A command from the notification or the lock screen (§3.13, PR-S3): like [send], but when the channel is not
+     * bound (Doze cut the poll, a failed POST) it reconnects at once and sends the command once `Active` again,
+     * waiting at most 10 s. Only the latest command per kind (play/pause, seek) is kept; a failed reconnect drops it.
+     */
+    public suspend fun sendFromBackground(command: SenderCommand): SenderResult = send(command)
+
+    /**
      * "Watch on phone" (§3.12): refreshes the TV state, computes the position, sends `stopVideo` or `pause` per
      * [tvAfter], and returns what the phone should open. Never navigates by itself.
      */

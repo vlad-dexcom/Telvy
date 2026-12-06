@@ -274,6 +274,36 @@ class StringsTest {
         )
     }
 
+    /**
+     * remote-sender AC-S66: the background notification strings, the permission rationale and the channel name exist
+     * in en and ru; the public (lock screen) version names no TV and no video.
+     */
+    @Test
+    fun senderAcS66NotificationStringsInEnAndRu() {
+        val expected = setOf(
+            "notification_channel", "notification_on_tv", "notification_connected", "notification_reconnecting",
+            "notification_public", "notification_seek_back", "notification_seek_forward", "notification_play",
+            "notification_pause", "notification_disconnect", "notifications_rationale", "notifications_continue",
+            "notifications_not_now", "notifications_denied_hint",
+        ).map { "string/remote_sender_$it" }.toSet()
+        listOf("values", "values-ru").forEach { dir ->
+            val keys = keys(File(resourcesDir, "$dir/strings.xml")).toSet()
+            assertTrue(keys.containsAll(expected), "$dir: ${expected - keys}")
+        }
+        assertEquals(
+            "Show TV controls in notifications and on the lock screen",
+            withLocale(Locale.ENGLISH) { getString(Res.string.remote_sender_notifications_rationale) },
+        )
+        assertEquals(
+            "On Living room",
+            withLocale(Locale.ENGLISH) { getString(Res.string.remote_sender_notification_on_tv, "Living room") },
+        )
+        assertEquals(
+            "Telvy · Подключено к телевизору",
+            withLocale(Locale.forLanguageTag("ru")) { getString(Res.string.remote_sender_notification_public) },
+        )
+    }
+
     /** player-overlay-restyle AC-20: the TV key-hint strings (§3.11) exist in en and ru with the spec's texts. */
     @Test
     fun overlayRestyleAc20KeyHintStringsInEnAndRu() { // also progressive-seek AC-14

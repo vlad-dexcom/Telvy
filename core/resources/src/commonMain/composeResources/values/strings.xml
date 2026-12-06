@@ -586,4 +586,19 @@
     <string name="remote_sender_queue_item">Video %1$d</string>
     <string name="remote_sender_notice_added">Added to TV queue</string>
     <string name="remote_sender_notice_send_failed">Couldn't send to the TV</string>
+    <!-- remote-sender §3.13 (PR-S3): background control notification, lock screen and the permission rationale. -->
+    <string name="remote_sender_notification_channel">TV remote</string>
+    <string name="remote_sender_notification_on_tv">On %1$s</string>
+    <string name="remote_sender_notification_connected">Connected to %1$s</string>
+    <string name="remote_sender_notification_reconnecting">Reconnecting…</string>
+    <string name="remote_sender_notification_public">Telvy · Connected to a TV</string>
+    <string name="remote_sender_notification_seek_back">Back 10 seconds</string>
+    <string name="remote_sender_notification_seek_forward">Forward 10 seconds</string>
+    <string name="remote_sender_notification_play">Play</string>
+    <string name="remote_sender_notification_pause">Pause</string>
+    <string name="remote_sender_notification_disconnect">Disconnect</string>
+    <string name="remote_sender_notifications_rationale">Show TV controls in notifications and on the lock screen</string>
+    <string name="remote_sender_notifications_continue">Continue</string>
+    <string name="remote_sender_notifications_not_now">Not now</string>
+    <string name="remote_sender_notifications_denied_hint">TV controls in notifications are off. To turn them on, allow notifications for Telvy in the system settings.</string>
 </resources>
