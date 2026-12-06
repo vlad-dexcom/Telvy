@@ -589,3 +589,30 @@ effects.
   for audio 140 and 249 and video 18, 299, 303, 136, 247, 135, 244, 243, 133, 242, 160, 278 (≤ 1080p, mp4 and webm).
   The result was the same in three variants: with `visitorData` + `tvAppInfo.livingRoomPoTokenId` +
   `serviceIntegrityDimensions.poToken` and `pot` on the URL, without `pot`, and with none of them.
+
+### 8.3 In-app measurements (implementation, 2026-12-06)
+
+`Telvy_TV_34` emulator (API 34, 2 GB RAM, `dalvik.vm.heapgrowthlimit` 192m, no `largeHeap`, no Rhino memory cap),
+`fossBenchmarkRelease` (R8, not debuggable, `speed-profile` compiled), signed in with the user's age-verified account,
+`eEJ0fZ11P9c`. Only timings and sizes were recorded.
+
+- **Pass criterion (AC-18).** The current player (`05692067`, `tv-player-ias`, 13 849 top-level statements, 915
+  dropped as side effects, 2 solver candidates) prepares without `OutOfMemoryError` within the default heap; the Rhino execution, the
+  part under `scriptTimeout`, stays below 5 s; the transient heap peak stays below `heapgrowthlimit`; and the video
+  plays. **Result: passed.**
+- Preparation (fetch + preprocess + compile + execute + self-check): 1.06–1.2 s on a quiet host, 3.6–7.8 s while the
+  host was loaded (macOS endpoint-security agents and parallel builds, load average 5–80). Of that: fetch + preprocess
+  0.44–1.1 s, Rhino compile 0.35–4.5 s, execution 0.16–2.4 s. The Rhino compile (parsing 2.6 MB) isn't under `scriptTimeout`. So the
+  "preparation < `scriptTimeout`" target of AC-18 holds on a quiet host only; on a loaded emulator it doesn't.
+  Rhino's parser, compiler and interpreter are added to the app's Baseline Profile so the first preparation after an
+  install doesn't run them in ART's interpreter.
+- Heap: the app's used heap rises from 17–32 MiB to a peak of 131–138 MiB during evaluation (≈ 105–120 MiB
+  transient) and falls back after GC. `NewPipeConfig.playerJsHeapHeadroom` defaults to 128 MiB: with less free heap
+  (after one GC) the deobfuscator fails fast with `Unavailable(Unsupported, "player js <id>: heap")` instead of risking
+  an OOM.
+- A debuggable build is 4–5× slower (22 s for the first preparation, once over `scriptTimeout` → `Security`). Debug
+  builds aren't representative for this path.
+- End to end: the video screen shows the title from `next` (§3.2 step 6 amendment), playback starts at ≤ 1080p
+  with audio, and a seek to 4:56:18 of 9:24:45 keeps playing. The guest sees "This content is age-restricted. Sign in
+  to watch it." (AC-2). Related items stay "age-restricted" as before (§2).
+

@@ -76,3 +76,19 @@ tasks.register<Test>("liveSmokeTest") {
     filter { includeTestsMatching("*.NewPipeYouTubeSourceContractTest") }
     outputs.upToDateWhen { false }
 }
+
+// signed-in-streams §3.4 item 2, AC-18: downloads the players pinned in player-fixtures.json (SHA-256-checked, into
+// build/playerjs, never committed), asserts their recorded n/sig vectors and prepares the live player. Needs network;
+// run for PRs touching the extractor and for releases, and record the result in the PR description.
+tasks.register<Test>("playerJsCheck") {
+    group = "verification"
+    description = "Checks Telvy's n/sig extractor against the pinned and the live YouTube TV player JS (network)."
+    testClassesDirs = desktopTestClasses
+    classpath = desktopTestClasspath
+    systemProperty("telvy.playerJsCheck", "true")
+    systemProperty("telvy.playerJsCache", layout.buildDirectory.dir("playerjs").get().asFile.absolutePath)
+    providers.gradleProperty("telvy.playerJsDir").orNull?.let { systemProperty("telvy.playerJsDir", it) }
+    filter { includeTestsMatching("*.PlayerJsCheckTest") }
+    testLogging { showStandardStreams = true }
+    outputs.upToDateWhen { false }
+}
