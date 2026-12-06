@@ -17,12 +17,14 @@ class BuildConfigurationTest {
         val apiSources = File(root, "data/youtube-api/src/commonMain/kotlin/tv/telvy/data/youtube/api").list().orEmpty()
         // PlaybackHistory.kt: the playback-history contract added by library §3.1 (pure Kotlin, no new dependency).
         // ContinueWatching.kt: the Continue watching contract added by continue-watching §3.1.
+        // StreamDeobfuscator.kt: the n/sig deobfuscation contract added by signed-in-streams §3.1.
         assertEquals(
             setOf(
                 "AuthenticatedYouTube.kt",
                 "ContinueWatching.kt",
                 "PlaybackHistory.kt",
                 "PoToken.kt",
+                "StreamDeobfuscator.kt",
                 "YouTubeSource.kt",
             ),
             apiSources.toSet(),

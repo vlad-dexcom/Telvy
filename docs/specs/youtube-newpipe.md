@@ -228,6 +228,8 @@ public data class NewPipeConfig(
     val cacheSize: Int = 16,
     val maxResponseBytes: Long = 16L * 1024 * 1024,
     val scriptTimeout: Duration = 5.seconds,  // Rhino wall-clock budget per JS call
+    val playerIdTtl: Duration = 1.hours,      // signed-in-streams §3.3: iframe_api player id / remembered failures
+    val playerJsHeapHeadroom: Long = …,       // signed-in-streams §3.3 "Budgets": free heap needed to evaluate
 )
 
 public object NewPipeYouTubeSourceFactory {
@@ -244,12 +246,19 @@ public object NewPipeYouTubeSourceFactory {
         poTokenProvider: PoTokenProvider = UnavailablePoTokenProvider,
         dispatchers: DispatcherProvider = DefaultDispatcherProvider,
         clock: Clock = Clock.System,
+        streamUserAgent: String = BrowserUserAgent, // User-Agent of streamDeobfuscator.verify (signed-in-streams)
     ): NewPipeYouTubeSource
 }
 
 public class NewPipeYouTubeSource internal constructor(/* … */) : YouTubeSource {
     /** Changes NewPipe Localization/ContentCountry for subsequent requests and clears the cache. */
     public fun updateLocale(languageTag: String, country: String)
+
+    /**
+     * Telvy's own n/sig extractor (`PlayerJsDeobfuscator`, signed-in-streams §3.3) on this source's downloader and
+     * Rhino factory. Used only by the signed-in age-gated path; the anonymous path never prepares a player.
+     */
+    public val streamDeobfuscator: StreamDeobfuscator
 }
 ```
 

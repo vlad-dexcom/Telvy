@@ -1,0 +1,27 @@
+# signed-in-streams §3.3 (AC-18): Telvy's n/sig extractor parses, compiles and runs a ~2.6 MB player JS in Rhino.
+# Without AOT, the first preparation after install runs Rhino in ART's interpreter (~5 s on the TV emulator instead of
+# ~1.2 s warmed), close to the 5 s scriptTimeout. Hand-written rules, merged with the generated profile.
+HSPLorg/mozilla/javascript/Parser;->**(**)**
+HSPLorg/mozilla/javascript/TokenStream;->**(**)**
+HSPLorg/mozilla/javascript/IRFactory;->**(**)**
+HSPLorg/mozilla/javascript/Node;->**(**)**
+HSPLorg/mozilla/javascript/NodeTransformer;->**(**)**
+HSPLorg/mozilla/javascript/CodeGenerator;->**(**)**
+HSPLorg/mozilla/javascript/Interpreter;->**(**)**
+HSPLorg/mozilla/javascript/InterpretedFunction;->**(**)**
+HSPLorg/mozilla/javascript/ScriptRuntime;->**(**)**
+HSPLorg/mozilla/javascript/ScriptableObject;->**(**)**
+HSPLorg/mozilla/javascript/NativeObject;->**(**)**
+HSPLorg/mozilla/javascript/NativeArray;->**(**)**
+HSPLorg/mozilla/javascript/NativeString;->**(**)**
+HSPLorg/mozilla/javascript/NativeFunction;->**(**)**
+HSPLorg/mozilla/javascript/BaseFunction;->**(**)**
+HSPLorg/mozilla/javascript/IdScriptableObject;->**(**)**
+HSPLorg/mozilla/javascript/ObjToIntMap;->**(**)**
+HSPLorg/mozilla/javascript/UintMap;->**(**)**
+HSPLorg/mozilla/javascript/ObjArray;->**(**)**
+HSPLorg/mozilla/javascript/Kit;->**(**)**
+HSPLorg/mozilla/javascript/ast/**;->**(**)**
+HSPLorg/mozilla/javascript/optimizer/**;->**(**)**
+HSPLorg/mozilla/javascript/Context;->**(**)**
+HSPLorg/mozilla/javascript/regexp/**;->**(**)**

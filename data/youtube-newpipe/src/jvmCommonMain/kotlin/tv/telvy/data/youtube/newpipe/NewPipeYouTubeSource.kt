@@ -22,13 +22,14 @@ import tv.telvy.data.youtube.api.PlaylistPage
 import tv.telvy.data.youtube.api.PoTokenProvider
 import tv.telvy.data.youtube.api.SearchFilter
 import tv.telvy.data.youtube.api.SearchResult
+import tv.telvy.data.youtube.api.StreamDeobfuscator
 import tv.telvy.data.youtube.api.TrendingCategory
 import tv.telvy.data.youtube.api.VideoDetails
 import tv.telvy.data.youtube.api.YouTubeSource
 import kotlin.time.Clock
 
 /** [YouTubeSource] on NewPipeExtractor. Created once per process by [NewPipeYouTubeSourceFactory.create]. */
-@Suppress("TooManyFunctions") // the YouTubeSource methods
+@Suppress("TooManyFunctions", "LongParameterList") // the YouTubeSource methods; constructor injection
 public class NewPipeYouTubeSource internal constructor(
     private val gateway: NewPipeGateway,
     private val bridge: PoTokenBridge,
@@ -36,6 +37,12 @@ public class NewPipeYouTubeSource internal constructor(
     config: NewPipeConfig,
     private val dispatchers: DispatcherProvider,
     private val clock: Clock,
+    /**
+     * Telvy's own `n`/sig extractor ([PlayerJsDeobfuscator], signed-in-streams §3.3) on this source's cookie-less
+     * downloader and Rhino sandbox. Only the signed-in age-gated path uses it; the anonymous path never prepares a
+     * player.
+     */
+    public val streamDeobfuscator: StreamDeobfuscator,
 ) : YouTubeSource {
     private val cache = StreamInfoCache(clock, config.cacheTtl, config.cacheSize)
 

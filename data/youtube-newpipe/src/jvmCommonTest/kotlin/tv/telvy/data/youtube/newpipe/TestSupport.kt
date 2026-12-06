@@ -25,6 +25,7 @@ import tv.telvy.data.youtube.api.PoTokenClient
 import tv.telvy.data.youtube.api.PoTokenProvider
 import tv.telvy.data.youtube.api.PoTokenResult
 import tv.telvy.data.youtube.api.SearchFilter
+import tv.telvy.data.youtube.testing.FakeStreamDeobfuscator
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -303,4 +304,4 @@ internal fun sourceWith(
     clock: Clock,
     config: NewPipeConfig = FixtureSupport.defaultConfig,
     bridge: PoTokenBridge = PoTokenBridge(provider, config.poTokenTimeout),
-) = NewPipeYouTubeSource(gateway, bridge, provider, config, dispatchers, clock)
+) = NewPipeYouTubeSource(gateway, bridge, provider, config, dispatchers, clock, FakeStreamDeobfuscator())

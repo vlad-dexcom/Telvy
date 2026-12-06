@@ -39,7 +39,8 @@ import java.io.InterruptedIOException
  * The `User-Agent` is NewPipe's when it sets one, else [BrowserUserAgent], never the client's default.
  */
 internal class KtorDownloader(httpClient: HttpClient, private val maxResponseBytes: Long) : Downloader() {
-    private val client = httpClient.config { install(AllowListPlugin) }
+    /** The cookie-less client with the allow-list plugin; also used by [HttpStreamChecker]. */
+    internal val client: HttpClient = httpClient.config { install(AllowListPlugin) }
 
     override fun execute(request: Request): Response {
         // A cancelled extraction (runInterruptible interrupts this thread) must not send further requests, even if
@@ -124,13 +125,13 @@ internal class ResponseTooLargeException(limit: Long) : IOException("Response bo
 
 private const val TAG = "YouTube"
 
-private fun parseUrl(raw: String): Url = try {
+internal fun parseUrl(raw: String): Url = try {
     Url(raw)
 } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
     throw IOException("Malformed request URL", e)
 }
 
-private fun checkAllowed(url: Url) {
+internal fun checkAllowed(url: Url) {
     if (url.protocol != URLProtocol.HTTPS) throw CleartextRequestException(url.toString())
     if (!HostAllowList.isAllowed(url)) {
         Log.w(TAG) { "Blocked request to a host outside the allow-list: ${url.host}" }
@@ -146,7 +147,7 @@ private fun checkAllowed(url: Url) {
 internal const val BrowserUserAgent =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
-private val UserAgentOverride = AttributeKey<String>("TelvyNewPipeUserAgent")
+internal val UserAgentOverride: AttributeKey<String> = AttributeKey<String>("TelvyNewPipeUserAgent")
 
 // Installed after the client's own plugins: replaces the default User-Agent with NewPipe's (or the browser one), and
 // re-checks every attempt actually sent, including redirect hops, against the allow-list.
