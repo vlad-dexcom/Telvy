@@ -22,24 +22,28 @@ internal suspend fun cachedThumbnail(
     thumbnails: List<Thumbnail>,
     io: CoroutineDispatcher,
 ): Bitmap? {
-    imageLoader ?: return null
     val urls = thumbnails.sortedByDescending { it.width }.map { it.url }.distinct()
-    if (urls.isEmpty()) return null
-    imageLoader.memoryCache?.let { cache ->
-        val keys = cache.keys.filter { it.key in urls }.sortedBy { urls.indexOf(it.key) }
-        keys.firstNotNullOfOrNull { cache[it]?.image?.toBitmap() }?.let { return it }
-    }
-    val disk = imageLoader.diskCache ?: return null
-    return withContext(io) {
-        urls.firstNotNullOfOrNull { url ->
-            try {
-                disk.openSnapshot(url)?.use { snapshot ->
-                    disk.fileSystem.read(snapshot.data) { decodeDownsampled(readByteArray()) }
-                }
-            } catch (e: IOException) {
-                Log.d(TAG) { "Cached thumbnail unreadable: ${e::class.simpleName}" }
-                null
+    if (imageLoader == null || urls.isEmpty()) return null
+    return imageLoader.fromMemory(urls) ?: withContext(io) { imageLoader.fromDisk(urls) }
+}
+
+private fun ImageLoader.fromMemory(urls: List<String>): Bitmap? {
+    val cache = memoryCache ?: return null
+    return cache.keys.filter { it.key in urls }
+        .sortedBy { urls.indexOf(it.key) }
+        .firstNotNullOfOrNull { cache[it]?.image?.toBitmap() }
+}
+
+private fun ImageLoader.fromDisk(urls: List<String>): Bitmap? {
+    val disk = diskCache ?: return null
+    return urls.firstNotNullOfOrNull { url ->
+        try {
+            disk.openSnapshot(url)?.use { snapshot ->
+                disk.fileSystem.read(snapshot.data) { decodeDownsampled(readByteArray()) }
             }
+        } catch (e: IOException) {
+            Log.d(TAG) { "Cached thumbnail unreadable: ${e::class.simpleName}" }
+            null
         }
     }
 }

@@ -11,7 +11,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okio.Path.Companion.toOkioPath
 import org.junit.runner.RunWith
@@ -61,7 +61,7 @@ class SenderArtworkTest {
 
     @Test
     fun senderAcS56MissShowsNoIconAndMakesNoRequest() = runTest {
-        assertNull(cachedThumbnail(loader, thumbnails, Dispatchers.IO))
+        assertNull(cachedThumbnail(loader, thumbnails, StandardTestDispatcher(testScheduler)))
         assertEquals(0, requests)
     }
 
@@ -71,7 +71,8 @@ class SenderArtworkTest {
         loader.execute(ImageRequest.Builder(context).data(SMALL).build())
         assertEquals(1, requests)
         loader.memoryCache?.clear()
-        assertNotNull(cachedThumbnail(loader, thumbnails, Dispatchers.IO), "the smaller one from the disk cache")
+        val bitmap = cachedThumbnail(loader, thumbnails, StandardTestDispatcher(testScheduler))
+        assertNotNull(bitmap, "the smaller one from the disk cache")
         assertEquals(1, requests, "no request for the larger, never loaded thumbnail")
     }
 
@@ -81,7 +82,7 @@ class SenderArtworkTest {
         val editor = assertNotNull(disk.openEditor(LARGE))
         disk.fileSystem.write(editor.data) { write(png) }
         editor.commit()
-        assertNotNull(cachedThumbnail(loader, thumbnails, Dispatchers.IO))
+        assertNotNull(cachedThumbnail(loader, thumbnails, StandardTestDispatcher(testScheduler)))
         assertEquals(0, requests)
     }
 
