@@ -26,6 +26,11 @@ public data class NewPipeConfig(
      * the 2.6 MB player, signed-in-streams §8.3) with some margin; no `largeHeap`, no Rhino memory cap.
      */
     val playerJsHeapHeadroom: Long = DefaultPlayerJsHeapHeadroom,
+    /**
+     * Size cap of the player JS download (signed-in-streams §3.3 step 2), below [maxResponseBytes]: the current
+     * `tv-player-ias` is ~2.6 MB, and Rhino's compile time and transient heap grow with the input.
+     */
+    val maxPlayerJsBytes: Long = DefaultMaxPlayerJsBytes,
 ) {
     init {
         require(languageTag.isNotBlank()) { "languageTag must not be blank" }
@@ -39,8 +44,10 @@ public data class NewPipeConfig(
         require(cacheSize > 0) { "cacheSize must be positive" }
         require(maxResponseBytes > 0) { "maxResponseBytes must be positive" }
         require(playerJsHeapHeadroom >= 0) { "playerJsHeapHeadroom must not be negative" }
+        require(maxPlayerJsBytes > 0) { "maxPlayerJsBytes must be positive" }
     }
 }
 
 private const val DefaultMaxResponseBytes = 16L * 1024 * 1024
+private const val DefaultMaxPlayerJsBytes = 6L * 1024 * 1024
 private const val DefaultPlayerJsHeapHeadroom = 128L * 1024 * 1024

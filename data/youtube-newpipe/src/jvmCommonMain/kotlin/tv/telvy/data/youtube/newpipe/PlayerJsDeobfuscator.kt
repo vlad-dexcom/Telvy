@@ -110,12 +110,25 @@ public class PlayerJsDeobfuscator internal constructor(
         }
     }
 
-    private suspend fun fetchAndPreprocess(id: String): AppResult<PreparedPlayerScript> =
-        when (val fetched = fetch(playerJsUrl(id), "player js $id: fetch")) {
-            is AppResult.Failure -> fetched
-            is AppResult.Success ->
-                AppResult.Success(withContext(dispatchers.io) { PlayerJsPreprocessor.preprocess(fetched.value, id) })
+    /**
+     * The player JS, capped at `maxPlayerJsBytes` (the downloader of the factory aborts there; the length is checked
+     * again for any other downloader). Too large: [PlayerJsFailure.Size], remembered like a structural failure.
+     */
+    private suspend fun fetchAndPreprocess(id: String): AppResult<PreparedPlayerScript> {
+        val fetched = try {
+            fetch(playerJsUrl(id), "player js $id: fetch", rethrowTooLarge = true)
+        } catch (@Suppress("SwallowedException") e: ResponseTooLargeException) {
+            throw PlayerJsException(PlayerJsFailure.Size, id)
         }
+        return when (fetched) {
+            is AppResult.Failure -> fetched
+            is AppResult.Success -> {
+                // UTF-16 length ≤ UTF-8 byte length, so this never rejects a body the byte cap let through.
+                if (fetched.value.length > config.maxPlayerJsBytes) throw PlayerJsException(PlayerJsFailure.Size, id)
+                AppResult.Success(withContext(dispatchers.io) { PlayerJsPreprocessor.preprocess(fetched.value, id) })
+            }
+        }
+    }
 
     private suspend fun evaluate(id: String, script: PreparedPlayerScript): Prepared = jsMutex.withLock {
         withContext(dispatchers.io) {
@@ -133,7 +146,11 @@ public class PlayerJsDeobfuscator internal constructor(
     }
 
     /** GET [url] through the downloader; non-200 → `Http(status, [statusMessage])`, exceptions as ErrorMapper maps. */
-    private suspend fun fetch(url: String, statusMessage: String): AppResult<String> = try {
+    private suspend fun fetch(
+        url: String,
+        statusMessage: String,
+        rethrowTooLarge: Boolean = false,
+    ): AppResult<String> = try {
         val response = runInterruptible(dispatchers.io) { downloader.get(url) }
         if (response.responseCode() == HTTP_OK) {
             AppResult.Success(response.responseBody())
@@ -142,6 +159,9 @@ public class PlayerJsDeobfuscator internal constructor(
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
+    } catch (e: ResponseTooLargeException) {
+        if (rethrowTooLarge) throw e
+        failed(ErrorMapper.map(e))
     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         failed(ErrorMapper.map(e))
     }
@@ -260,6 +280,7 @@ public class PlayerJsDeobfuscator internal constructor(
         private val SigFormat = Regex("[A-Za-z0-9_=.-]{1,512}")
         private val SpFormat = Regex("[A-Za-z0-9_]{1,32}")
         private val RememberedKinds = setOf(
+            PlayerJsFailure.Size,
             PlayerJsFailure.Structure,
             PlayerJsFailure.NoSolver,
             PlayerJsFailure.Evaluation,

@@ -3,7 +3,7 @@
 Usage: python3 tools/generate_synthetic_fixtures.py src/jvmCommonTest/resources/fixtures
 Replaced by `./gradlew :data:youtube-innertube:recordFixtures` once a dedicated test account records real ones.
 """
-import gzip, json, os, shutil, sys
+import gzip, json, os, shutil, sys, urllib.parse
 
 ROOT = sys.argv[1]
 CH1, CH2, CH3 = "UCx1Synthetic0Channel001", "UCx1Synthetic0Channel002", "UCx1Synthetic0Channel003"
@@ -251,6 +251,93 @@ S["player-no-tracking"] = [ex("player", v(2), dict(RC, playabilityStatus={"statu
     videoDetails={"videoId": v(2), "lengthSeconds": "60"}))]
 S["player-bot-check"] = [ex("player", v(3), dict(RC, playabilityStatus={"status": "LOGIN_REQUIRED",
     "reason": "Sign in to confirm you\u2019re not a bot"}))]
+
+
+# ---- signed-in-streams §3.5: age-gated player responses (synthetic; URLs carry no real signatures or IPs).
+AG = "synthAge001"
+GV = "https://rr1---sn-synthetic.googlevideo.com/videoplayback?expire=1800021600&itag=%d&source=youtube&n=synthN%d&sig=SYNTHSIG"
+def ag_details(vid=AG, title="Synthetic age-gated video"):
+    d = {"videoId": vid, "lengthSeconds": "5400", "channelId": CH1, "author": "Synthetic Channel One",
+         "viewCount": "12345", "shortDescription": "Synthetic description\nline two", "isLiveContent": False,
+         "keywords": ["synthetic", "age"], "thumbnail": thumbs(vid)}
+    if title is not None:
+        d["title"] = title
+    return d
+def fmt(itag, mime, cipher=False, url=None, **kw):
+    u = url or GV % (itag, itag)
+    f = dict({"itag": itag, "mimeType": mime, "bitrate": 1000 * itag, "lastModified": "1700000000000000",
+              "contentLength": str(100000 * itag), "approxDurationMs": "5400000"}, **kw)
+    if cipher:
+        base = u.replace("&sig=SYNTHSIG", "")
+        f["signatureCipher"] = "s=SYNTHS%d&sp=sig&url=%s" % (itag, urllib.parse.quote(base, safe=""))
+    else:
+        f["url"] = u
+    return f
+def rng(a, b): return {"start": str(a), "end": str(b)}
+def ag_formats(cipher=False):
+    return {"expiresInSeconds": "21540",
+        "formats": [fmt(18, 'video/mp4; codecs="avc1.42001E, mp4a.40.2"', cipher, width=640, height=360, fps=30)],
+        "adaptiveFormats": [
+            fmt(137, 'video/mp4; codecs="avc1.640028"', cipher, width=1920, height=1080, fps=30,
+                initRange=rng(0, 740), indexRange=rng(741, 1500)),
+            fmt(248, 'video/webm; codecs="vp9"', cipher, width=1920, height=1080, fps=30,
+                initRange=rng(0, 219), indexRange=rng(220, 900)),
+            fmt(337, 'video/webm; codecs="vp09.02.51.10.01.09.16.09.00"', cipher, width=3840, height=2160, fps=60,
+                colorInfo={"primaries": "COLOR_PRIMARIES_BT2020",
+                           "transferCharacteristics": "COLOR_TRANSFER_CHARACTERISTICS_SMPTEST2084"}),
+            fmt(136, 'video/mp4; codecs="avc1.4d401f"', cipher, width=1280, height=720, fps=60,
+                initRange=rng(0, 739), indexRange=rng(740, 1400)),
+            fmt(140, 'audio/mp4; codecs="mp4a.40.2"', cipher, audioQuality="AUDIO_QUALITY_MEDIUM",
+                initRange=rng(0, 631), indexRange=rng(632, 1200), averageBitrate=129000,
+                audioTrack={"displayName": "English original", "id": "en.4", "audioIsDefault": True},
+                url=None if cipher else (GV % (140, 140)) + "&xtags=acont%3Doriginal%3Alang%3Den"),
+            fmt(251, 'audio/webm; codecs="opus"', cipher, audioQuality="AUDIO_QUALITY_MEDIUM",
+                initRange=rng(0, 265), indexRange=rng(266, 900),
+                audioTrack={"displayName": "Deutsch", "id": "de.3", "audioIsDefault": False},
+                url=None if cipher else (GV % (251, 251)) + "&xtags=acont%3Ddubbed%3Alang%3Dde"),
+            fmt(399, 'video/mp4; codecs="av01.0.08M.08"', cipher, width=1920, height=1080, fps=30,
+                type="FORMAT_STREAM_TYPE_OTF"),
+        ]}
+def ag_player(status="OK", sd=None, details=True, reason=None, **extra):
+    ps = {"status": status}
+    if reason:
+        ps["reason"] = reason
+    body = dict(RC, playabilityStatus=ps, **extra)
+    if details:
+        body["videoDetails"] = ag_details() if details is True else details
+    if sd is not None:
+        body["streamingData"] = sd
+    return body
+# The shape YouTube actually returns to the signed-in TV player (2026-12-06, emulator): videoDetails without title,
+# author, viewCount, shortDescription or keywords; those come from the TV `next` response.
+AG_TV_DETAILS = {"videoId": AG, "lengthSeconds": "5400", "channelId": CH1, "isOwnerViewing": False,
+                 "isCrawlable": True, "thumbnail": thumbs(AG), "allowRatings": True, "isPrivate": False,
+                 "isLiveContent": False}
+AG_NEXT = dict(RC, contents={"singleColumnWatchNextResults": {"results": {"results": {"contents": [
+    {"itemSectionRenderer": {"contents": [{"videoMetadataRenderer": {
+        "videoId": AG, "title": {"runs": [{"text": "Synthetic age-gated video"}]},
+        "viewCount": {"videoViewCountRenderer": {"viewCount": text("12,345 views")}},
+        "owner": {"videoOwnerRenderer": {"title": {"runs": [{"text": "Synthetic Channel One"}]},
+                  "navigationEndpoint": {"browseEndpoint": {"browseId": CH1}}}}}}]}}]}}}})
+S["age-gated-tv-shape"] = [ex("player", AG, ag_player(sd=ag_formats(), details=AG_TV_DETAILS)), ex("next", AG, AG_NEXT)]
+S["age-gated-ok-url"] = [ex("player", AG, ag_player(sd=ag_formats()))]
+S["age-gated-ok-cipher"] = [ex("player", AG, ag_player(sd=ag_formats(cipher=True)))]
+S["age-gated-sabr-only"] = [ex("player", AG, ag_player(sd={"expiresInSeconds": "21540",
+    "serverAbrStreamingUrl": "https://rr1---sn-synthetic.googlevideo.com/videoplayback?sabr=1&n=synthN0",
+    "adaptiveFormats": [{"itag": 137, "mimeType": 'video/mp4; codecs="avc1.640028"', "width": 1920, "height": 1080}]}))]
+S["age-gated-verify"] = [ex("player", AG, ag_player(status="LOGIN_REQUIRED", details=False,
+    reason="Sign in to confirm your age"))]
+S["age-gated-bot-check"] = [ex("player", AG, ag_player(status="LOGIN_REQUIRED", details=False,
+    reason="Sign in to confirm you\u2019re not a bot"))]
+S["age-gated-foreign-host"] = [ex("player", AG, ag_player(sd={"expiresInSeconds": "21540", "adaptiveFormats": [
+    fmt(137, 'video/mp4; codecs="avc1.640028"', width=1920, height=1080, fps=30,
+        url="https://evil.example.com/videoplayback?itag=137&n=synthN137"),
+    fmt(136, 'video/mp4; codecs="avc1.4d401f"', width=1280, height=720, fps=30,
+        url="http://rr1---sn-synthetic.googlevideo.com/videoplayback?itag=136&n=synthN136"),
+    fmt(135, 'video/mp4; codecs="avc1.4d401e"', width=854, height=480, fps=30,
+        url="https://rr1---sn-synthetic.googlevideo.com.evil.example/videoplayback?itag=135"),
+    fmt(140, 'audio/mp4; codecs="mp4a.40.2"'),
+]}))]
 
 
 # ---- home-personalized: shapes of the 2025 TV home (§1.1), all synthetic.

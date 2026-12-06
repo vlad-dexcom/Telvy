@@ -76,6 +76,14 @@ public interface AuthenticatedYouTube {
      * with it (continue-watching §3.2). Success only when YouTube confirms it. Never retried automatically.
      */
     public suspend fun removeFromHistory(video: VideoId, removal: HistoryRemoval): AppResult<Unit>
+
+    // Age-gated playback
+
+    /**
+     * Resolves an age-gated [video] for the active account through the TV `player` response (signed-in-streams §3.2).
+     * Failure(AuthRequired(NotSignedIn)) for a guest, before any request.
+     */
+    public suspend fun ageGatedPlayback(video: VideoId, deobfuscator: StreamDeobfuscator): AppResult<AgeGatedPlayback>
 }
 
 /**

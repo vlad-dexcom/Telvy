@@ -51,6 +51,8 @@ public object NewPipeYouTubeSourceFactory {
             dispatchers,
             clock,
             HttpStreamChecker(downloader.client, streamUserAgent),
+            // The extractor's own downloader stops reading at the player JS cap instead of maxResponseBytes.
+            KtorDownloader(httpClient, minOf(config.maxResponseBytes, config.maxPlayerJsBytes)),
         )
         created = true
         return source
@@ -66,6 +68,7 @@ public object NewPipeYouTubeSourceFactory {
         dispatchers: DispatcherProvider,
         clock: Clock,
         streamChecker: StreamChecker = UnavailableStreamChecker,
+        playerJsDownloader: Downloader = downloader,
     ): NewPipeYouTubeSource {
         // Rhino first: no NewPipe state is touched if a foreign global factory is installed (AC-34).
         val rhino = TelvyRhinoContextFactory.installGlobal(config.scriptTimeout)
@@ -76,7 +79,7 @@ public object NewPipeYouTubeSourceFactory {
         YoutubeStreamExtractor.setPoTokenProvider(bridge)
         installedPoTokenBridge = bridge
         val deobfuscator =
-            PlayerJsDeobfuscator(downloader, PlayerJsRuntime(rhino), streamChecker, config, dispatchers, clock)
+            PlayerJsDeobfuscator(playerJsDownloader, PlayerJsRuntime(rhino), streamChecker, config, dispatchers, clock)
         return NewPipeYouTubeSource(
             DefaultNewPipeGateway(tapping),
             bridge,

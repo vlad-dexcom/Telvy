@@ -84,6 +84,7 @@
     <string name="error_unavailable_not_found">This content was not found.</string>
     <string name="error_unavailable_private">This content is private.</string>
     <string name="error_unavailable_age_restricted">This content is age-restricted.</string>
+    <string name="error_unavailable_age_verification_required">Confirm your age in your Google account to watch this video.</string>
     <string name="error_unavailable_geo_restricted">This content is not available in your country.</string>
     <string name="error_unavailable_paid">This content requires a paid membership.</string>
     <string name="error_unavailable_account_terminated">This channel’s account has been terminated.</string>

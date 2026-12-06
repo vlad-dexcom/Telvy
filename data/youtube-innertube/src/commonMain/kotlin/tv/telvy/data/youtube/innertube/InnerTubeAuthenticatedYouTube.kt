@@ -21,9 +21,12 @@ import tv.telvy.core.model.Channel
 import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.PlaylistId
+import tv.telvy.core.model.StreamInfo
 import tv.telvy.core.model.VideoId
+import tv.telvy.data.youtube.api.AgeGatedPlayback
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.ContentItem
+import tv.telvy.data.youtube.api.DeobfuscatingPlayer
 import tv.telvy.data.youtube.api.FeedChip
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
@@ -34,12 +37,14 @@ import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.PlaylistMembership
 import tv.telvy.data.youtube.api.Rating
+import tv.telvy.data.youtube.api.StreamDeobfuscator
 import tv.telvy.data.youtube.api.VideoAccountState
 import tv.telvy.data.youtube.api.WatchSession
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * [AuthenticatedYouTube] over authenticated InnerTube requests as the YouTube TV client (innertube spec §3.3).
@@ -221,6 +226,103 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
             )
             AppResult.Success(session)
         }
+    }
+
+    // ---- Age-gated playback (signed-in-streams §3.2)
+
+    override suspend fun ageGatedPlayback(
+        video: VideoId,
+        deobfuscator: StreamDeobfuscator,
+    ): AppResult<AgeGatedPlayback> {
+        val accountId = accounts.activeAccountId() ?: return notSignedIn()
+        return locks.withLock(listOf("ageGated", accountId, video.value)) {
+            call(Endpoint.Player.path, pinnedAccount = accountId) {
+                when (val prepared = deobfuscator.player()) {
+                    is AppResult.Failure -> prepared
+                    is AppResult.Success -> ageGatedPlayer(video, deobfuscator, prepared.value)
+                }
+            }
+        }
+    }
+
+    private suspend fun AccountScope.ageGatedPlayer(
+        video: VideoId,
+        deobfuscator: StreamDeobfuscator,
+        player: DeobfuscatingPlayer,
+    ): AppResult<AgeGatedPlayback> {
+        val payload = body(player = true) {
+            put("videoId", video.value)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") { put("signatureTimestamp", player.signatureTimestamp) }
+            }
+        }
+        return post(Endpoint.Player, payload).flatMap { root ->
+            AgeGatedParser.playabilityError(root)?.let { return@flatMap AppResult.Failure(it) }
+            val metadata = if (AgeGatedParser.needsMetadata(root)) {
+                when (val next = post(Endpoint.Next, body { put("videoId", video.value) })) {
+                    is AppResult.Failure -> return@flatMap next
+                    is AppResult.Success -> AgeGatedParser.metadata(next.value)
+                }
+            } else {
+                null
+            }
+            val details = AgeGatedParser.details(root, video, metadata)
+                ?: return@flatMap AppResult.Failure(AppError.Parsing("player: unexpected video details"))
+            val streams = AgeGatedParser.streams(checkNotNull(root.obj("streamingData")))
+            ageGatedStreams(video, root, streams, player, deobfuscator).flatMap { info ->
+                AppResult.Success(AgeGatedPlayback(details, info, accountId))
+            }
+        }
+    }
+
+    /** §3.2 step 5: deobfuscate every kept URL in one batch, then check one audio and one video URL. */
+    @Suppress("ReturnCount")
+    private suspend fun ageGatedStreams(
+        video: VideoId,
+        root: JsonObject,
+        parsed: AgeGatedParser.Streams,
+        player: DeobfuscatingPlayer,
+        deobfuscator: StreamDeobfuscator,
+    ): AppResult<StreamInfo> {
+        if (parsed.formats.isEmpty()) {
+            return AppResult.Failure(AppError.Unavailable(UnavailableReason.Unsupported, "player: no direct formats"))
+        }
+        val urls = when (val result = player.deobfuscate(parsed.formats.map { it.url })) {
+            is AppResult.Failure -> return result
+            is AppResult.Success -> result.value
+        }
+        if (urls.size != parsed.formats.size || !urls.all(AgeGatedParser::isStreamHost)) {
+            return AppResult.Failure(AppError.Parsing("player: deobfuscation changed the stream host"))
+        }
+        val videoStreams = parsed.formats.zip(urls).mapNotNull { (format, url) -> format.video?.copy(url = url) }
+        val audioStreams = parsed.formats.zip(urls).mapNotNull { (format, url) -> format.audio?.copy(url = url) }
+        val checked = listOfNotNull(
+            audioStreams.firstOrNull()?.url,
+            videoStreams.filter { it.height <= MAX_CHECKED_HEIGHT }.maxByOrNull { it.height }?.url,
+        )
+        checked.forEach { url ->
+            val verified = deobfuscator.verify(url)
+            if (verified is AppResult.Failure) return verified
+        }
+        val now = clock.now()
+        val live = AgeGatedParser.isLive(root)
+        return AppResult.Success(
+            StreamInfo(
+                videoId = video,
+                video = videoStreams,
+                audio = audioStreams,
+                subtitles = emptyList(),
+                hlsUrl = parsed.hlsUrl,
+                dashUrl = parsed.dashUrl,
+                expiresAt = parsed.expiresIn?.let { now + it.seconds },
+                requestHeaders = mapOf("User-Agent" to TvClient.Player.USER_AGENT),
+                isLive = live,
+                duration = if (live) null else AgeGatedParser.lengthSeconds(root)?.seconds,
+                storyboard = null,
+            ),
+        )
     }
 
     @Suppress("ReturnCount")
@@ -472,5 +574,6 @@ public class InnerTubeAuthenticatedYouTube internal constructor(
         const val BROWSE_PLAYLISTS = "FEplaylist_aggregation"
         const val LIKED = "LL"
         const val STATUS_SUCCEEDED = "STATUS_SUCCEEDED"
+        const val MAX_CHECKED_HEIGHT = 1080
     }
 }

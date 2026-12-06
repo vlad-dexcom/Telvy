@@ -181,6 +181,14 @@ check, `KeyedMutex` keyed by `("ageGated", account, video)`):
    `shortDescription` (plain text), `thumbnail.thumbnails`, `keywords` → `tags`, `isLiveContent`. `likeCount`,
    `channel`, `category` are null; `chapters` empty; `isUpcoming = false`. A missing `videoId`/`title`, or a
    `videoId` other than the requested one, is `Parsing` (AC-8).
+
+   Amendment (implementation, 2026-12-06, §8.3): the signed-in `tv_samsung` response's `videoDetails` has **no**
+   `title`, `author`, `viewCount`, `shortDescription` or `keywords` (only `videoId`, `lengthSeconds`, `channelId`,
+   `thumbnail`, `isLiveContent` and flags). When `title` is missing, one more call of the same account and lifecycle
+   is made after a playable `player` response: `POST /youtubei/v1/next` with the `videoId` (the request `videoState`
+   already sends). Its `videoMetadataRenderer` gives the title and the owner's name (and `channelId` if absent); a
+   `videoMetadataRenderer.videoId` other than the requested one, or no title in either response, is `Parsing`. A
+   failed `next` is returned as the innertube lifecycle maps it. `next` writes no history.
 7. The response is never logged and never kept beyond building the result. `playbackTracking` is ignored here:
    `startWatchSession` keeps making its own call, unchanged.
 
@@ -204,7 +212,8 @@ player's declarations, drops its top-level side effects, and evaluates the rest 
    (`NewPipeConfig`, default 1 h).
 2. **Player JS.** `GET https://www.youtube.com/s/player/<id>/tv-player-ias.vflset/tv-player-ias.js`: the ES5 build
    of the TV player for that version. The id is validated (`[0-9a-f]{8}`) before it goes into the URL. The size is
-   capped by `maxResponseBytes`. The JS is never written to disk, and the source string is dropped after step 4.
+   capped by `maxPlayerJsBytes` (`NewPipeConfig`, default 6 MiB, below `maxResponseBytes`; amendment from the PR-S1
+   review): the current player is ~2.6 MB, and Rhino's compile time and transient heap grow with the input. The JS is never written to disk, and the source string is dropped after step 4.
 3. **Preprocess** (`PlayerJsPreprocessor`, pure Kotlin, linear time, no backtracking regex over the whole file):
    1. A lexer that knows strings, template literals, comments, regex literals (regex vs. division by the previous
       significant token) and bracket depth.
@@ -261,6 +270,7 @@ transient peak during evaluation needs a 128–192 MB heap on the JVM; the emula
 |---|---|---|
 | fetch | `iframe_api` or player JS: transport failure, size cap, host/cleartext rule | as `ErrorMapper` maps these downloader exceptions today (`Network`/`Security`) |
 | fetch status | `iframe_api` or player JS answers other than `200` (the downloader returns it as a response) | `Http(status, "player js <id>: fetch")`, classified before preprocessing |
+| `Size` | player JS above `maxPlayerJsBytes` | `Unavailable(Unsupported, "player js <id>: size")` |
 | `Structure` | no wrapper, unbalanced lexer, no or implausible `signatureTimestamp` | `Unavailable(Unsupported, "player js <id>: structure")` |
 | `NoSolver` | no candidate | `Unavailable(Unsupported, "player js <id>: no solver")` |
 | `Evaluation` | the prepared script throws | `Unavailable(Unsupported, "player js <id>: evaluation")` |
@@ -274,7 +284,7 @@ transient peak during evaluation needs a 128–192 MB heap on the JVM; the emula
 Only a successful preparation is kept as the prepared player. Failures are handled by kind:
 
 - fetch and fetch-status failures aren't remembered: the next call tries again.
-- `Structure`, `NoSolver`, `Evaluation` and `SelfCheck` failures are remembered for that player id until
+- `Size`, `Structure`, `NoSolver`, `Evaluation` and `SelfCheck` failures are remembered for that player id until
   `playerIdTtl` ends. During that time, `player()` returns the same failure without fetching or evaluating again, so
   a broken player causes no download loop. A new player id from `iframe_api` clears the record.
 

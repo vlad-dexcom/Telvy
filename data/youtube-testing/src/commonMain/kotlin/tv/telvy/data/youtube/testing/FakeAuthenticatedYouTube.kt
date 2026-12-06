@@ -10,6 +10,7 @@ import tv.telvy.core.model.ChannelId
 import tv.telvy.core.model.Playlist
 import tv.telvy.core.model.PlaylistId
 import tv.telvy.core.model.VideoId
+import tv.telvy.data.youtube.api.AgeGatedPlayback
 import tv.telvy.data.youtube.api.AuthenticatedYouTube
 import tv.telvy.data.youtube.api.FeedEntry
 import tv.telvy.data.youtube.api.FeedSection
@@ -20,6 +21,7 @@ import tv.telvy.data.youtube.api.Page
 import tv.telvy.data.youtube.api.PageToken
 import tv.telvy.data.youtube.api.PlaylistMembership
 import tv.telvy.data.youtube.api.Rating
+import tv.telvy.data.youtube.api.StreamDeobfuscator
 import tv.telvy.data.youtube.api.VideoAccountState
 import tv.telvy.data.youtube.api.WatchSession
 import kotlin.concurrent.atomics.AtomicReference
@@ -90,6 +92,15 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
     /** `Success` → a recording [WatchSession]; a `Failure` is returned as is. */
     public var startWatchSessionResult: AppResult<Unit> = done
 
+    /** Result of [ageGatedPlayback] (signed-in-streams §3.5); recorded as `ageGatedPlayback(<video>)`. */
+    public var ageGatedPlaybackResult: (VideoId) -> AppResult<AgeGatedPlayback> = { notConfigured }
+
+    /** When non-null, [ageGatedPlayback] suspends after recording until it completes (concurrency tests). */
+    public var ageGatedPlaybackGate: CompletableDeferred<Unit>? = null
+
+    /** Number of [ageGatedPlayback] calls. */
+    public val ageGatedPlaybackCalls: Int get() = calls.count { it.startsWith("ageGatedPlayback(") }
+
     override suspend fun subscriptionsFeed(page: PageToken?): AppResult<Page<FeedEntry>> =
         record("subscriptionsFeed(${page != null})", subscriptionsFeedResult)
 
@@ -146,6 +157,15 @@ public class FakeAuthenticatedYouTube : AuthenticatedYouTube {
     override suspend fun removeFromHistory(video: VideoId, removal: HistoryRemoval): AppResult<Unit> {
         removalsSeen.update { it + removal }
         return record("removeFromHistory($video)", removeFromHistoryResult)
+    }
+
+    override suspend fun ageGatedPlayback(
+        video: VideoId,
+        deobfuscator: StreamDeobfuscator,
+    ): AppResult<AgeGatedPlayback> {
+        recorded.update { it + "ageGatedPlayback($video)" }
+        ageGatedPlaybackGate?.await()
+        return if (signedIn) ageGatedPlaybackResult(video) else signedOut
     }
 
     private fun <T> record(call: String, result: AppResult<T>): AppResult<T> {
