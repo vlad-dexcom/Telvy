@@ -174,7 +174,9 @@ public class LanDatagramSocket internal constructor(
     /**
      * A channel-backed socket sends through the channel: Android's channel socket adaptor switches the channel to
      * non-blocking for a timed [receive], and its `send` then fails with `IllegalBlockingModeException` (found in the
-     * remote-sender PR-S2 emulator check); `DatagramChannel.send` works in either mode.
+     * remote-sender PR-S2 emulator check); `DatagramChannel.send` works in either mode. In non-blocking mode it may
+     * send nothing (no room in the socket buffer). That is accepted: the sender sends every M-SEARCH 3 times
+     * (`DialDiscovery.SEARCHES`) and each one gets its own reply.
      */
     public fun send(packet: DatagramPacket) {
         val target = channel

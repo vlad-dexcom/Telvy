@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# release-ci §3.2 / §4.2: before any job runs ./gradlew, checks gradle/wrapper/gradle-wrapper.jar against the official
-# SHA-256 published by services.gradle.org for the Gradle version pinned in gradle-wrapper.properties. The distribution
-# itself is checked by Gradle through distributionSha256Sum (required here).
+# release-ci §3.2 / §4.2: before any job runs ./gradlew, checks gradle/wrapper/gradle-wrapper.jar against the SHA-256
+# pinned in the repository (gradle/wrapper/gradle-wrapper.jar.sha256, updated together with a Gradle bump) and against
+# the official SHA-256 published by services.gradle.org for the Gradle version pinned in gradle-wrapper.properties, so
+# neither the network nor the repository alone decides. The distribution itself is checked by Gradle through
+# distributionSha256Sum (required here).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
@@ -26,4 +28,8 @@ else
   actual="$(shasum -a 256 gradle/wrapper/gradle-wrapper.jar | cut -d' ' -f1)"
 fi
 [[ "$actual" == "$expected" ]] || die "gradle-wrapper.jar is not the official Gradle $version wrapper"
+pinned_file=gradle/wrapper/gradle-wrapper.jar.sha256
+pinned="$(tr -d '[:space:]' < "$pinned_file")"
+[[ "$actual" == "$pinned" ]] ||
+  die "gradle-wrapper.jar does not match $pinned_file (after a Gradle bump, update it to the official SHA-256)"
 echo "gradle-wrapper.jar OK: official Gradle $version wrapper ($actual)"

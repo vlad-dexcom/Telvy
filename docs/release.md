@@ -36,7 +36,7 @@ password; `checkNoPrivateKeys` (part of `prePr`) refuses tracked keystores and p
 | `tools/release/publish.sh [--dry-run] <v>` | refuses unless `update-signer verify --embedded --artifacts dist` and `SHA256SUMS` pass, and if `v<v>` is already published; draft → artifacts → `SHA256SUMS` → manifest → signature (last) → published as latest → `release-tool verify-public` |
 | `release-tool` (`./gradlew :tools:release:installDist`, then `tools/release/build/install/release-tool/bin/release-tool`) | `preflight [--ci]`, `check-apk`, `check-dmg`, `checksums`, `verify-public [--repo <owner>/<name>]`; reads only public files |
 | `tools/release/manifest.sh --prebuilt <v>` | CI: the same manifest without running Gradle (tools from `RELEASE_TOOL`/`UPDATE_SIGNER`) |
-| `tools/release/ci/check-gradle-wrapper.sh` | CI: `gradle-wrapper.jar` against the official SHA-256 of the pinned Gradle version |
+| `tools/release/ci/check-gradle-wrapper.sh` | CI: `gradle-wrapper.jar` against the official SHA-256 of the pinned Gradle version and the repository's `gradle/wrapper/gradle-wrapper.jar.sha256` (update it with a Gradle bump) |
 | `tools/release/ci/verify-inputs.sh <file> <sha256> …` | CI: the `sign`/`publish` jobs refuse any input artifact whose hash differs from the producing job's output |
 | `update-signer sign --passphrase-stdin` | CI only: the passphrase from a piped, non-terminal stdin (release-ci §3.3); locally it is always typed |
 

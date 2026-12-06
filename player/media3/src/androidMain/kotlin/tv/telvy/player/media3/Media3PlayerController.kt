@@ -264,6 +264,8 @@ public class Media3PlayerController internal constructor(
         mainHandler.removeCallbacksAndMessages(null)
         probeExecutor.shutdownNow()
         publish()
+        // publish() let the screen sleep; dropping the view no longer depends on onRelease's clearVideoSurfaceView.
+        surfaceView = null
         sessions.toList().forEach { it.close() }
         sessions.clear()
         releaseListeners.toList().forEach { it() }

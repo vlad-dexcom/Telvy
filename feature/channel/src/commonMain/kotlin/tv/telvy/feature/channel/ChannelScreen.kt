@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import tv.telvy.core.ui.ContentGrid
 import tv.telvy.core.ui.EmptyState
 import tv.telvy.core.ui.ErrorState
 import tv.telvy.core.ui.LoadState
+import tv.telvy.core.ui.LocalRowProbe
 import tv.telvy.core.ui.PagedList
 import tv.telvy.core.ui.PlaylistCard
 import tv.telvy.core.ui.TelvyImage
@@ -124,6 +126,9 @@ private fun ChannelContent(
     onOpenPlaylist: (PlaylistId) -> Unit,
     modifier: Modifier,
 ) {
+    LocalRowProbe.current?.let { probe ->
+        SideEffect { probe.rows[ProbeContent] = (probe.rows[ProbeContent] ?: 0) + 1 }
+    }
     val info = LocalAdaptiveInfo.current
     val tv = info.deviceType == DeviceType.Tv
     // Phone compact: the compact bar sits above the tabs; elsewhere it shares the tabs' line (§3.7).
@@ -356,6 +361,8 @@ private fun TabGrid(
     gridState: LazyGridState,
     contentPadding: PaddingValues,
 ) {
+    val probeKey = probeGrid(tab)
+    LocalRowProbe.current?.let { probe -> SideEffect { probe.rows[probeKey] = (probe.rows[probeKey] ?: 0) + 1 } }
     // Channel items cannot be opened from a channel tab (no onOpenChannel), so they are not shown.
     val shown = remember(paged) { paged.copy(items = paged.items.filterNot { it is ContentItem.ChannelItem }) }
     if (shown.items.isEmpty() && paged.endReached && paged.error == null) {
@@ -389,3 +396,8 @@ private val ChannelTab.label: StringResource
         ChannelTab.Live -> Res.string.channel_tab_live
         ChannelTab.Playlists -> Res.string.channel_tab_playlists
     }
+
+/** [LocalRowProbe] keys (tests only): compositions of [ChannelContent] and of each tab's [TabGrid]. */
+internal const val ProbeContent = "channel:content"
+
+internal fun probeGrid(tab: ChannelTab): String = "channel:grid:${tab.name}"

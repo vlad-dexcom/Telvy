@@ -196,15 +196,15 @@
     <!-- voice-search PR-V1: voice input in Search -->
     <string name="search_voice_button">Voice search</string>
     <string name="search_voice_listening">Listening…</string>
-    <string name="search_voice_rationale">Telvy needs the microphone to hear your search. Audio goes to your device\'s speech service and is used only for this search.</string>
+    <string name="search_voice_rationale">Telvy needs the microphone to hear your search. Audio goes to your device's speech service and is used only for this search.</string>
     <string name="search_voice_continue">Continue</string>
     <string name="search_voice_permission_denied">Voice search needs microphone access</string>
     <string name="search_voice_permission_blocked">Microphone access is off for Telvy. You can turn it on in system settings.</string>
     <string name="search_voice_open_settings">Open settings</string>
-    <string name="search_voice_no_match">Didn\'t catch that. Try again.</string>
+    <string name="search_voice_no_match">Didn't catch that. Try again.</string>
     <string name="search_voice_error_network">Speech service is unreachable. Check the connection.</string>
     <string name="search_voice_error_busy">Speech service is busy. Try again.</string>
-    <string name="search_voice_error_audio">Couldn\'t use the microphone</string>
+    <string name="search_voice_error_audio">Couldn't use the microphone</string>
     <string name="search_voice_error_other">Voice search failed</string>
     <!-- features-public PR-C: video details -->
     <string name="video_play">Play</string>
@@ -398,7 +398,7 @@
     <string name="settings_dearrow">DeArrow</string>
     <string name="settings_dearrow_thumbnails">Thumbnails</string>
     <string name="settings_botguard">BotGuard (PoToken)</string>
-    <string name="settings_botguard_desc">Runs Google\'s BotGuard check in an isolated sandbox. Turning it off can break playback.</string>
+    <string name="settings_botguard_desc">Runs Google's BotGuard check in an isolated sandbox. Turning it off can break playback.</string>
     <string name="settings_record_watch_history">Record watch history</string>
     <string name="settings_record_watch_history_desc">When off, Telvy keeps no local history on this device and sends nothing to your YouTube account history</string>
     <string name="settings_crash_remote">Send crash reports</string>
