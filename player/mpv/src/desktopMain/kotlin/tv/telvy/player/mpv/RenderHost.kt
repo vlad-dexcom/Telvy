@@ -13,18 +13,14 @@ internal interface RenderHost {
     fun onRendererChanged(renderer: MpvRenderer?, path: RenderPath?)
 
     /** Creates a renderer the host knows about (it must be closed before the mpv handle is destroyed). */
-    fun createRenderer(onFrame: () -> Unit): MpvRenderer {
-        lateinit var created: MpvRenderer
-        created = MpvRenderer(
-            handle = handle,
-            mode = renderMode,
-            glFactory = glContextFactory,
-            onPath = { path -> onRendererChanged(created.takeIf { path != null }, path) },
-            onFrame = onFrame,
-            videoSize = { videoSize },
-        )
-        return created
-    }
+    fun createRenderer(onFrame: () -> Unit): MpvRenderer = MpvRenderer(
+        handle = handle,
+        mode = renderMode,
+        glFactory = glContextFactory,
+        onPath = { renderer, path -> onRendererChanged(renderer.takeIf { path != null }, path) },
+        onFrame = onFrame,
+        videoSize = { videoSize },
+    )
 
     /** Leaving composition: stop using [renderer], then close it (frees its render context). */
     fun detachRenderer(renderer: MpvRenderer) {

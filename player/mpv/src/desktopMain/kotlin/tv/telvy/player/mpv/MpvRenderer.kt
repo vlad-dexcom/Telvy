@@ -27,7 +27,11 @@ internal class MpvRenderer(
     private val handle: MpvHandle,
     private val mode: RenderMode,
     private val glFactory: GlContextFactory = GlContextFactory.Default,
-    private val onPath: (RenderPath?) -> Unit,
+    /**
+     * Render thread: a context was created (its path) or freed (null). Gets the renderer itself, because the thread
+     * starts in the constructor and may call this before the caller has the constructed instance.
+     */
+    private val onPath: (renderer: MpvRenderer, path: RenderPath?) -> Unit,
     private val onFrame: () -> Unit,
     private val renderApi: RenderApi = LibRenderApi(handle.lib),
     /** Display size of the video (`dwidth`×`dheight`), observed on the event thread; never queried here. */
@@ -92,16 +96,17 @@ internal class MpvRenderer(
     private fun run() {
         // Closed before it started (or the handle is already being destroyed): never create a context.
         var ctx: Pointer = (if (lock.withLock { closed }) null else createContext()) ?: run {
-            onPath(null)
+            onPath(this, null)
             return
         }
         // The context the finally block must free (null once it was freed by a failed GL→software switch).
         var owned: Pointer? = ctx
-        onPath(path)
-        renderApi.setUpdateCallback(ctx, updateCallback)
         var fpsWindowStart = System.nanoTime()
         var fpsFrames = 0
         try {
+            // Inside the try: if the callback throws, the context is still freed, so MpvHandle.destroy never waits.
+            onPath(this, path)
+            renderApi.setUpdateCallback(ctx, updateCallback)
             while (true) {
                 val request = lock.withLock {
                     if (!closed && !pendingUpdate) wake.await(IDLE_WAIT_MS, TimeUnit.MILLISECONDS)
@@ -142,7 +147,7 @@ internal class MpvRenderer(
             releaseGl()
             frames.clear()
             path = null
-            onPath(null)
+            onPath(this, null)
         }
     }
 
@@ -153,11 +158,11 @@ internal class MpvRenderer(
         path = null
         val sw = handle.createRenderContext(::requestClose) { renderApi.create(it, apiType = "sw", glInit = null) }
         if (sw == null) {
-            onPath(null)
+            onPath(this, null)
             return null
         }
         path = RenderPath.Software
-        onPath(path)
+        onPath(this, path)
         renderApi.setUpdateCallback(sw, updateCallback)
         lock.withLock { pendingUpdate = true }
         return sw

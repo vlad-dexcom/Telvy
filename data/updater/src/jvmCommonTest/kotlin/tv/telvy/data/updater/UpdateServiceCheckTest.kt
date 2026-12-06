@@ -7,7 +7,9 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
 import tv.telvy.core.network.HttpLogLevel
@@ -83,23 +85,26 @@ class UpdateServiceCheckTest {
     fun ac5StreamedManifestIsCapped() = runTest {
         val h = UpdaterHarness()
         val produced = AtomicLong()
+        val total = 100L * 1024 * 1024
+        var producer: Job? = null
         h.overrides[UpdateEndpoints.MANIFEST_URL] = {
             val chunk = ByteArray(8 * 1024) { ' '.code.toByte() }
-            respond(
-                writer(Dispatchers.IO) {
-                    repeat(100 * 128) {
-                        channel.writeFully(chunk, 0, chunk.size)
-                        produced.addAndGet(chunk.size.toLong())
-                        channel.flush()
-                    }
-                }.channel,
-                HttpStatusCode.OK,
-            )
+            val job = writer(Dispatchers.IO) {
+                repeat((total / chunk.size).toInt()) {
+                    channel.writeFully(chunk, 0, chunk.size)
+                    produced.addAndGet(chunk.size.toLong())
+                    channel.flush()
+                }
+            }
+            producer = job.job
+            respond(job.channel, HttpStatusCode.OK)
         }
         h.service.check(userInitiated = true)
         assertEquals(UpdateState.Failed(UpdateError.ManifestTooLarge), h.service.state.value)
-        // 100 MiB were available; the reader stopped after cap + 1 (plus at most the channel's buffering).
-        assertTrue(produced.get() < ManifestVerifier.MAX_MANIFEST_BYTES + 2L * 1024 * 1024, "${produced.get()}")
+        // The producer only ends early if the reader cancelled the stream. How far it got before that depends on
+        // scheduling, but it is bounded by the client's channel buffers (about 1 MiB each), not by the 100 MiB.
+        withContext(Dispatchers.IO) { producer!!.join() }
+        assertTrue(produced.get() < MaxBufferedBytes, "${produced.get()}")
         assertFalse(UpdateEndpoints.SIGNATURE_URL in h.requests.map { "${it.url}" })
 
         val h2 = UpdaterHarness()
@@ -306,3 +311,6 @@ class UpdateServiceCheckTest {
         assertFalse("Bug fixes" in warning.message || "telvy-1.3.0" in warning.message)
     }
 }
+
+/** Upper bound for what a cancelled 100 MiB manifest stream can have produced: a few Ktor channel buffers. */
+private const val MaxBufferedBytes = 16L * 1024 * 1024

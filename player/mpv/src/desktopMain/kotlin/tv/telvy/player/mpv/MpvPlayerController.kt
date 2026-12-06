@@ -535,20 +535,19 @@ public class MpvPlayerController internal constructor(
 
     /** Creates a tracked renderer (VideoSurface, or headless in tests); all are closed before the handle dies. */
     internal fun attachRenderer(onFrame: () -> Unit = {}): MpvRenderer {
-        lateinit var created: MpvRenderer
         synchronized(lock) {
             check(!released) { "PlayerController was released" }
-            created = MpvRenderer(
+            val created = MpvRenderer(
                 handle = handle,
                 mode = renderMode,
                 glFactory = glContextFactory,
-                onPath = { path -> onRendererChanged(created.takeIf { path != null }, path) },
+                onPath = { renderer, path -> onRendererChanged(renderer.takeIf { path != null }, path) },
                 onFrame = onFrame,
                 videoSize = { videoSize },
             )
             renderers += created
+            return created
         }
-        return created
     }
 
     // --- mpv events (event thread) ---

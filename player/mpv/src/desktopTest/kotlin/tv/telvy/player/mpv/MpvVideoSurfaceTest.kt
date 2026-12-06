@@ -133,15 +133,15 @@ class MpvVideoSurfaceTest {
         val c = controller(RenderMode.Software)
         val spy = SpyRenderApi(LibRenderApi(c.handle.lib))
         val host = object : RenderHost by c.renderHost {
-            override fun createRenderer(onFrame: () -> Unit): MpvRenderer {
-                lateinit var created: MpvRenderer
-                created = MpvRenderer(
-                    handle = handle, mode = renderMode, glFactory = glContextFactory,
-                    onPath = { path -> onRendererChanged(created.takeIf { path != null }, path) },
-                    onFrame = onFrame, renderApi = spy, videoSize = { videoSize },
-                )
-                return created
-            }
+            override fun createRenderer(onFrame: () -> Unit): MpvRenderer = MpvRenderer(
+                handle = handle,
+                mode = renderMode,
+                glFactory = glContextFactory,
+                onPath = { renderer, path -> onRendererChanged(renderer.takeIf { path != null }, path) },
+                onFrame = onFrame,
+                renderApi = spy,
+                videoSize = { videoSize },
+            )
         }
         var shown by mutableStateOf(true)
         setContent { if (shown) MpvVideoSurface(host, Modifier.size(160.dp, 90.dp), ScaleMode.Fit) }
@@ -180,13 +180,12 @@ class MpvVideoSurfaceTest {
         // Loaded first: the untracked renderer then enables video when it attaches (vid=auto).
         c.load(FixtureServer.item(), prefs, playWhenReady = true)
         val paths = java.util.concurrent.CopyOnWriteArrayList<RenderPath?>()
-        lateinit var renderer: MpvRenderer
-        renderer = MpvRenderer(
+        val renderer = MpvRenderer(
             handle = c.handle,
             mode = RenderMode.Auto,
-            onPath = { path ->
+            onPath = { self, path ->
                 paths += path
-                c.renderHost.onRendererChanged(renderer.takeIf { path != null }, path)
+                c.renderHost.onRendererChanged(self.takeIf { path != null }, path)
             },
             onFrame = {},
             renderApi = failing,

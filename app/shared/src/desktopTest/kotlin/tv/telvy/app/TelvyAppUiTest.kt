@@ -29,7 +29,14 @@ import kotlin.test.AfterTest
 @OptIn(ExperimentalTestApi::class)
 @Suppress("UnnecessaryAbstractClass") // Base for the TelvyApp UI test classes; never run on its own.
 abstract class TelvyAppUiTest {
-    private val dir = Files.createTempDirectory("telvy-ui").toFile()
+    /**
+     * Deleted at JVM exit, not after each test: SQLDelight's JdbcSqliteDriver opens a connection per query and its
+     * close() is a no-op, so a query still running in a cancelled screen scope after tearDown would recreate an empty
+     * telvy.db in a deleted-but-not-yet-removed dir and fail with "no such table".
+     */
+    private val dir = Files.createTempDirectory("telvy-ui").toFile().also { dir ->
+        Runtime.getRuntime().addShutdownHook(Thread { dir.deleteRecursively() })
+    }
     protected lateinit var nav: NavHostController
 
     protected fun start(vararg extra: Module, fakeYouTube: Boolean = true) {
@@ -48,7 +55,6 @@ abstract class TelvyAppUiTest {
     @AfterTest
     fun tearDown() {
         stopKoin()
-        dir.deleteRecursively()
     }
 
     protected fun ComposeUiTest.app(deviceType: DeviceType, width: Dp, height: Dp) {
