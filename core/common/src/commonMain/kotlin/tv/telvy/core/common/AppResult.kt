@@ -49,6 +49,9 @@ public enum class UnavailableReason {
 
     /** The signed-in account isn't age-verified on YouTube, so an age-restricted video stays refused. */
     AgeVerificationRequired,
+
+    /** A guest opened an age-restricted video; signing in can make it play (signed-in-streams §3.6). */
+    AgeRestrictedSignedOut,
 }
 
 public sealed interface AppResult<out T> {

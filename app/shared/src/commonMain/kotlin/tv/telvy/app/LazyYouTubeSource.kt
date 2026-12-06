@@ -42,6 +42,9 @@ internal class LazyYouTubeSource(
     @Volatile
     private var created: YouTubeSource? = null
 
+    /** The created source (creating it on first use); throws if creation fails. */
+    suspend fun created(): YouTubeSource = source()
+
     private suspend fun source(): YouTubeSource =
         created ?: mutex.withLock { created ?: withContext(io) { create() }.also { created = it } }
 

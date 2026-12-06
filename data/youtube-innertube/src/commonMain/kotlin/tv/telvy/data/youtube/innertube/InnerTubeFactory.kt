@@ -32,6 +32,12 @@ private const val DefaultMaxResponseBytes: Long = 8L * 1024 * 1024
 
 public object InnerTubeFactory {
     /**
+     * `User-Agent` of the TV `player` identity, sent with its stream URLs (`StreamInfo.requestHeaders`); the app passes
+     * it to the NewPipe source's stream check (signed-in-streams §3.3 step 7).
+     */
+    public const val PLAYER_USER_AGENT: String = TvClient.Player.USER_AGENT
+
+    /**
      * Builds the module's own HttpClient with auth's createGoogleApiClient(engine, networkConfig, tokenProvider,
      * defaultAccountId = { null }). Every request sets AuthAccountKey explicitly, so the default is never used.
      * [engine] = null selects the production OkHttp engine; tests pass a MockEngine.

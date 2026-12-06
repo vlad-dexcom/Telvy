@@ -2,9 +2,12 @@ package tv.telvy.app
 
 import io.ktor.client.HttpClient
 import tv.telvy.data.youtube.api.PoTokenProvider
+import tv.telvy.data.youtube.api.StreamDeobfuscator
 import tv.telvy.data.youtube.api.YouTubeSource
 import tv.telvy.data.youtube.innertube.InnerTubeConfig
+import tv.telvy.data.youtube.innertube.InnerTubeFactory
 import tv.telvy.data.youtube.newpipe.NewPipeConfig
+import tv.telvy.data.youtube.newpipe.NewPipeYouTubeSource
 import tv.telvy.data.youtube.newpipe.NewPipeYouTubeSourceFactory
 import java.util.Locale
 
@@ -15,7 +18,15 @@ internal class NewPipeSourceFactory(locale: ContentLocale) : YouTubeSourceFactor
     val config: NewPipeConfig = newPipeConfig(locale)
 
     override fun create(httpClient: HttpClient, poTokenProvider: PoTokenProvider): YouTubeSource =
-        NewPipeYouTubeSourceFactory.create(httpClient, config, poTokenProvider)
+        NewPipeYouTubeSourceFactory.create(
+            httpClient,
+            config,
+            poTokenProvider,
+            streamUserAgent = InnerTubeFactory.PLAYER_USER_AGENT,
+        )
+
+    override fun deobfuscator(source: YouTubeSource): StreamDeobfuscator =
+        (source as? NewPipeYouTubeSource)?.streamDeobfuscator ?: UnavailableStreamDeobfuscator
 }
 
 /** [newPipeConfig] of the [ContentLocale] language and country. */
