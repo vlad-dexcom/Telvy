@@ -12,6 +12,7 @@ import tv.telvy.core.designsystem.theme.TelvyTheme
 import tv.telvy.core.resources.Res
 import tv.telvy.core.resources.remote_sender_button_idle
 import tv.telvy.core.resources.remote_sender_forget_named
+import tv.telvy.core.resources.remote_sender_notifications_denied_hint
 import tv.telvy.core.resources.remote_sender_settings_forget_all
 import tv.telvy.core.resources.remote_sender_settings_forget_all_desc
 import tv.telvy.core.resources.remote_sender_settings_none
@@ -24,13 +25,15 @@ import tv.telvy.core.ui.component.TelvyTone
 /**
  * Content of the Settings "Linked TVs" section (remote-sender §3.11, phones only): the remembered TVs with Forget,
  * Connect to TV ([onConnectToTv]) and Forget all TVs ([onForgetAll] asks `Confirmation.ForgetAllTvs` first, then
- * calls [SenderSettingsViewModel.forgetAll]).
+ * calls [SenderSettingsViewModel.forgetAll]). [notificationsDenied] (PR-S3, §3.13): the user denied
+ * `POST_NOTIFICATIONS`, so a hint explains how to turn the TV controls in notifications on.
  */
 @Composable
 public fun LinkedTvsSettingsContent(
     viewModel: SenderSettingsViewModel,
     onConnectToTv: () -> Unit,
     onForgetAll: () -> Unit,
+    notificationsDenied: Boolean = false,
 ) {
     val saved by viewModel.saved.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(TelvyTheme.spacing.s)) {
@@ -62,6 +65,12 @@ public fun LinkedTvsSettingsContent(
             leading = { TelvyIcon(TelvyIcon.Cast, contentDescription = null) },
             modifier = Modifier.testTag(RemoteSenderTags.LINKED_CONNECT),
         )
+        if (notificationsDenied) {
+            TelvyRowNote(
+                stringResource(Res.string.remote_sender_notifications_denied_hint),
+                Modifier.testTag(RemoteSenderTags.LINKED_NOTIFICATIONS_HINT),
+            )
+        }
         if (saved.isNotEmpty()) {
             TelvyActionRow(
                 label = stringResource(Res.string.remote_sender_settings_forget_all),

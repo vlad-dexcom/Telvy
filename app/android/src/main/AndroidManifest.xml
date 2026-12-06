@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- remote-sender §3.13 (PR-S3, AC-S57): the phone's background control of a connected TV. RemoteSenderService is
+         a connectedDevice foreground service (prerequisite: CHANGE_WIFI_MULTICAST_STATE above); the notification
+         permission is asked once at the first connection (API 33+). Android TV never starts the service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Merged from Media3; Telvy never sets an ExoPlayer wake mode (the SurfaceView keeps the screen on). -->
     <uses-permission
         android:name="android.permission.WAKE_LOCK"
@@ -109,6 +115,14 @@
             per variant by the telvy.android.application plugin (tv-performance §5); a tools:node="remove" here
             would also strip it from the generation build. checkManifestSecurity asserts its absence per variant.
         -->
+        <!--
+            remote-sender §3.13: non-exported, no intent filter; started only by the app from the foreground while a
+            TV is connected, and by the explicit immutable PendingIntents of its own notification.
+        -->
+        <service
+            android:name="tv.telvy.app.RemoteSenderService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
         <!--
             features-public PR-C: media3-session exports this activity for Bluetooth media-button validation of a
             MediaSessionService. Telvy's MediaSession is activity-scoped without a service (player-media3 §7 decision 7),

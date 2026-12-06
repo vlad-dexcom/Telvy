@@ -51,6 +51,7 @@ public object RemoteSenderTags {
     public const val LINKED_FORGET_ALL: String = "sender_linked_forget_all"
     public const val LINKED_CONNECT: String = "sender_linked_connect"
     public const val LINKED_NONE: String = "sender_linked_none"
+    public const val LINKED_NOTIFICATIONS_HINT: String = "sender_linked_notifications_hint"
     public const val NOTICE: String = "sender_notice"
 
     public fun saved(index: Int): String = "sender_saved_$index"

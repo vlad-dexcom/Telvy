@@ -1,9 +1,13 @@
 package tv.telvy.data.remote.sender
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import tv.telvy.core.common.Log
 import tv.telvy.data.remote.BindSession
@@ -64,8 +68,24 @@ internal class LoungeRemoteChannel(
     private var ofs = 0L
     private var pendingSid: String? = null
     private var pendingGsid: String? = null
+    private val wakeups = Channel<Unit>(Channel.CONFLATED)
+    private var attempt: Job? = null
+    private var restart = false
 
     val isBound: Boolean get() = session != null
+
+    /**
+     * remote-sender §3.13: a background command found the channel unusable. Skips the current backoff, or drops a
+     * bound session whose POST failed (a poll cut by Doze may hang until its timeout), and binds again at once.
+     * Called on the sender's lane, like [run].
+     */
+    fun reconnectNow() {
+        wakeups.trySend(Unit)
+        if (session != null) {
+            restart = true
+            attempt?.cancel()
+        }
+    }
 
     /** Posts [messages] in the current session. False when there is none or the request failed. */
     suspend fun send(messages: List<OutgoingMessage>): Boolean = sendMutex.withLock {
@@ -106,13 +126,21 @@ internal class LoungeRemoteChannel(
         var failures = 0
         var refreshedAfterAuthError = false
         while (true) {
+            wakeups.tryReceive()
+            restart = false
             val outcome = try {
-                connectAndPoll(onHealthy = {
-                    protocolErrors = 0
-                    failures = 0
-                    refreshedAfterAuthError = false
-                })
-                Outcome.Reconnect
+                coroutineScope {
+                    val job = launch {
+                        connectAndPoll(onHealthy = {
+                            protocolErrors = 0
+                            failures = 0
+                            refreshedAfterAuthError = false
+                        })
+                    }
+                    attempt = job
+                    job.join()
+                }
+                if (restart) Outcome.Restart else Outcome.Reconnect
             } catch (e: CancellationException) {
                 throw e
             } catch (_: LinkRevokedException) {
@@ -129,11 +157,13 @@ internal class LoungeRemoteChannel(
                 Log.d(TAG) { "Bind failed: ${e::class.simpleName}" }
                 Outcome.Backoff
             }
+            attempt = null
             sendMutex.withLock { session = null }
             when (outcome) {
                 Outcome.Revoked -> return onEvent(ChannelEvent.Lost(LostReason.LinkRevoked))
                 Outcome.Protocol -> return onEvent(ChannelEvent.Lost(LostReason.Protocol))
                 Outcome.Reconnect -> Unit
+                Outcome.Restart -> onEvent(ChannelEvent.Reconnecting(1))
                 Outcome.RefreshToken -> {
                     refreshedAfterAuthError = true
                     onEvent(ChannelEvent.Reconnecting(failures + 1))
@@ -141,7 +171,7 @@ internal class LoungeRemoteChannel(
                 }
                 Outcome.NewSession, Outcome.Backoff -> {
                     onEvent(ChannelEvent.Reconnecting(failures + 1))
-                    delay(backoff(failures++))
+                    withTimeoutOrNull(backoff(failures++)) { wakeups.receive() }
                 }
             }
         }
@@ -208,7 +238,7 @@ internal class LoungeRemoteChannel(
         return base * (1.0 - JITTER + random.nextDouble() * 2 * JITTER)
     }
 
-    private enum class Outcome { Revoked, Protocol, NewSession, RefreshToken, Backoff, Reconnect }
+    private enum class Outcome { Revoked, Protocol, NewSession, RefreshToken, Backoff, Reconnect, Restart }
 
     companion object {
         const val MAX_PROTOCOL_ERRORS: Int = 5

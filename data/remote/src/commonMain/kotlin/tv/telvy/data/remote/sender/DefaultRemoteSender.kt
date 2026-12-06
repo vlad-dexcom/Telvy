@@ -204,6 +204,37 @@ public class DefaultRemoteSender(
         }
     }
 
+    /**
+     * §3.13 "Network while the screen is off": an unbound (or stale) channel is reconnected at once, and the
+     * command is sent once `Active` again, within [BACKGROUND_RECONNECT_WAIT]. Only the latest command per kind is
+     * kept; on timeout or loss it is dropped. Bound but not `Active` (waiting for the TV, screen offline): nothing.
+     */
+    @Suppress("ReturnCount")
+    override suspend fun sendFromBackground(command: SenderCommand): SenderResult = onLane {
+        val s = session?.takeIf { it.lost == null } ?: return@onLane SenderResult.Failed(SenderError.NotConnected)
+        if (s.isActive) {
+            val result = send(command)
+            if (result != SenderResult.Failed(SenderError.Network)) return@onLane result
+        } else if (s.bound && s.reconnecting == null) {
+            return@onLane SenderResult.Failed(SenderError.NotConnected)
+        }
+        val kind = BackgroundKind.of(command)
+        s.pendingBackground[kind] = command
+        Log.d(TAG) { "Background command waits for a reconnect" }
+        s.channel.reconnectNow()
+        withTimeoutOrNull(BACKGROUND_RECONNECT_WAIT) {
+            mutableState.first { session !== s || s.lost != null || s.isActive }
+        }
+        if (session === s && s.isActive) {
+            val latest = s.pendingBackground.remove(kind) ?: return@onLane SenderResult.Ok
+            send(latest)
+        } else {
+            if (s.pendingBackground[kind] === command) s.pendingBackground.remove(kind)
+            Log.d(TAG) { "Background command dropped" }
+            SenderResult.Failed(SenderError.Network)
+        }
+    }
+
     override suspend fun takeBack(tvAfter: TvAfterTakeBack): TakeBackResult = onLane {
         val s = session?.takeIf { it.isActive } ?: return@onLane TakeBackResult.Failed(SenderError.NotConnected)
         if (s.playback?.videoId == null) return@onLane TakeBackResult.Failed(SenderError.NothingPlaying)
@@ -483,6 +514,7 @@ public class DefaultRemoteSender(
         var queue: SenderQueue? = null
         var pendingVolume: SenderCommand.SetVolume? = null
         var volumeJob: Job? = null
+        val pendingBackground = mutableMapOf<BackgroundKind, SenderCommand>()
         val stateVersion = MutableStateFlow(0)
         private var approvalJob: Job? = null
         private var refreshed: LoungeToken? = null
@@ -689,6 +721,7 @@ public class DefaultRemoteSender(
         internal val DIAL_POLL_INTERVAL: Duration = 1.seconds
         internal val DIAL_PAIRING_TIMEOUT: Duration = 15.seconds
         internal val TAKE_BACK_WAIT: Duration = 2.seconds
+        internal val BACKGROUND_RECONNECT_WAIT: Duration = 10.seconds
         private val TERMINATE_TIMEOUT = 3.seconds
         private val END_MARGIN = 5.seconds
         private const val ID_BYTES = 16
@@ -708,6 +741,19 @@ public class DefaultRemoteSender(
             val hex = b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
             return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-" +
                 "${hex.substring(16, 20)}-${hex.substring(20)}"
+        }
+    }
+}
+
+/** "Latest command per kind" for background commands (§3.13): play/pause is one kind, seeks another. */
+internal enum class BackgroundKind {
+    PlayPause, Seek, Other;
+
+    companion object {
+        fun of(command: SenderCommand): BackgroundKind = when (command) {
+            SenderCommand.Play, SenderCommand.Pause -> PlayPause
+            is SenderCommand.SeekBy, is SenderCommand.SeekTo -> Seek
+            else -> Other
         }
     }
 }

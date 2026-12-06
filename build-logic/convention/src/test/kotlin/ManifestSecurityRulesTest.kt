@@ -172,6 +172,9 @@ class ManifestSecurityRulesTest {
                 "android.permission.ACCESS_NETWORK_STATE",
                 "android.permission.ACCESS_WIFI_STATE",
                 "android.permission.CHANGE_WIFI_MULTICAST_STATE",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+                "android.permission.POST_NOTIFICATIONS",
             ),
             ManifestSecurityRules.allowedPermissions("tv.telvy"),
         )
@@ -447,8 +450,9 @@ class ManifestSecurityRulesTest {
     }
 
     /**
-     * remote-control AC-57: the three normal-level permissions pass in every variant; a foreground service, wake
-     * lock or boot receiver permission still fails.
+     * remote-control AC-57 as amended by remote-sender AC-S57: the three remote-control permissions and the sender's
+     * FOREGROUND_SERVICE, FOREGROUND_SERVICE_CONNECTED_DEVICE and POST_NOTIFICATIONS pass in every variant; another
+     * foreground service type, a wake lock or a boot receiver permission still fails.
      */
     @Test
     fun remoteControlAc57RemotePermissionsOnly() {
@@ -465,11 +469,47 @@ class ManifestSecurityRulesTest {
         assertEquals(emptyList(), rules(with(remote)))
         assertEquals(emptyList(), rules(with(remote), isRelease = false))
         listOf(
-            "android.permission.FOREGROUND_SERVICE",
-            "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
             "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+            "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
             "android.permission.WAKE_LOCK",
             "android.permission.RECEIVE_BOOT_COMPLETED",
         ).forEach { assertEquals(listOf("permissions"), rules(with(remote + it)), it) }
+    }
+
+    /** remote-sender AC-S57: RemoteSenderService only non-exported, without filter, of type connectedDevice. */
+    @Test
+    fun senderAcS57ForegroundServiceShape() {
+        val service = "android:foregroundServiceType=\"connectedDevice\" />"
+        assertEquals(
+            listOf("service"),
+            rules(valid.replacing(service, "android:foregroundServiceType=\"mediaPlayback\" />")),
+        )
+        assertEquals(
+            listOf("service"),
+            rules(valid.replacing(service, "android:foregroundServiceType=\"connectedDevice|mediaPlayback\" />")),
+        )
+        assertEquals(
+            listOf("service"),
+            rules(
+                valid.replacing(
+                    service,
+                    "android:foregroundServiceType=\"connectedDevice\">" +
+                        "<intent-filter><action android:name=\"x.y\" /></intent-filter></service>",
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("exported", "service"),
+            rules(valid.replacing("android:exported=\"false\"\n            android:foregroundServiceType", "android:exported=\"true\"\n            android:foregroundServiceType")),
+        )
+        assertEquals(
+            listOf("service"),
+            rules(
+                valid.addToApplication(
+                    "<service android:name=\"com.example.Other\" android:exported=\"false\" " +
+                        "android:foregroundServiceType=\"dataSync\" />",
+                ),
+            ),
+        )
     }
 }

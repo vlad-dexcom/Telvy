@@ -120,6 +120,11 @@ public class FakeRemoteSender : RemoteSender {
         return record("send")
     }
 
+    override suspend fun sendFromBackground(command: SenderCommand): SenderResult {
+        commands += command
+        return record("background")
+    }
+
     override suspend fun takeBack(tvAfter: TvAfterTakeBack): TakeBackResult {
         calls += "takeBack:$tvAfter"
         return takeBackResult

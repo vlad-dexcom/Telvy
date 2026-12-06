@@ -31,6 +31,12 @@ object ManifestSecurityRules {
         "android.permission.ACCESS_WIFI_STATE" to "remote control: Wi-Fi multicast lock (remote-control §3.6)",
         "android.permission.CHANGE_WIFI_MULTICAST_STATE" to
             "remote control: SSDP multicast while DIAL discovery runs (remote-control §3.6)",
+        // remote-sender §3.13, AC-S57 (remote-control AC-57 as amended): the phone sender's background control.
+        "android.permission.FOREGROUND_SERVICE" to "phone remote: RemoteSenderService (normal, remote-sender §3.13)",
+        "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" to
+            "phone remote: connectedDevice type of RemoteSenderService (normal, remote-sender §3.13)",
+        "android.permission.POST_NOTIFICATIONS" to
+            "phone remote: TV controls in a notification, asked once at the first connection (remote-sender §3.13)",
     )
 
     /**
@@ -80,6 +86,13 @@ object ManifestSecurityRules {
     const val NETWORK_SECURITY_CONFIG = "@xml/network_security_config"
 
     /**
+     * remote-sender §3.13 (AC-S57): the only foreground service, non-exported (`exported` rule), without intent
+     * filter, of type [SENDER_SERVICE_TYPE] only.
+     */
+    const val SENDER_SERVICE = "tv.telvy.app.RemoteSenderService"
+    const val SENDER_SERVICE_TYPE = "connectedDevice"
+
+    /**
      * voice-search §3.7: the searchable activity, a display-less trampoline. The only exported activity besides the
      * launcher, and only with exactly one `SEARCH` + `DEFAULT` intent filter (no `<data>`, not `BROWSABLE`) and
      * [NO_DISPLAY_THEME].
@@ -120,6 +133,7 @@ object ManifestSecurityRules {
             checkExported(application, isProfileGeneration)
             checkProviders(application, applicationId)
             checkRemoved(application, isProfileGeneration)
+            checkForegroundServices(application)
             checkPermissions(manifest, applicationId)
             checkFeatures(manifest)
             if (applicationId == FULL_APPLICATION_ID) checkCrashlyticsOptIn(application)
@@ -249,6 +263,24 @@ object ManifestSecurityRules {
             .mapNotNull { it.android("name") }
             .filter { it in RemovedComponents }
             .forEach { add(Violation("removed", "$it must be removed: ${RemovedComponents.getValue(it)}")) }
+    }
+
+    private fun MutableList<Violation>.checkForegroundServices(application: Element) {
+        val services = application.children("service")
+        services.filter { it.android("foregroundServiceType") != null && it.android("name") != SENDER_SERVICE }
+            .forEach { add(Violation("service", "service ${it.android("name")} declares a foreground service type")) }
+        val sender = services.filter { it.android("name") == SENDER_SERVICE }
+        if (sender.size > 1) add(Violation("service", "$SENDER_SERVICE is declared twice"))
+        sender.forEach { service ->
+            when {
+                service.android("foregroundServiceType") != SENDER_SERVICE_TYPE ->
+                    add(Violation("service", "$SENDER_SERVICE must have foregroundServiceType=$SENDER_SERVICE_TYPE"))
+                service.children("intent-filter").isNotEmpty() ->
+                    add(Violation("service", "$SENDER_SERVICE must not have an intent filter"))
+                service.android("exported") != "false" ->
+                    add(Violation("service", "$SENDER_SERVICE must set exported=\"false\""))
+            }
+        }
     }
 
     private fun MutableList<Violation>.checkPermissions(manifest: Element, applicationId: String) {

@@ -150,6 +150,13 @@ public interface RemoteSender {
     public suspend fun send(command: SenderCommand): SenderResult
 
     /**
+     * PR-S3 (§3.13 "Network while the screen is off"): a notification/lock-screen command. Like [send]; when the
+     * channel is not bound (or the POST fails on a stale one) it rebinds at once and sends once `Active` again,
+     * within 10 s; latest command per kind; dropped on failure. Bound but not `Active` → `Failed(NotConnected)`.
+     */
+    public suspend fun sendFromBackground(command: SenderCommand): SenderResult = send(command)
+
+    /**
      * "Watch on phone" (§3.12): refreshes the TV state, computes the position, sends `stopVideo` or `pause` per
      * [tvAfter], and returns what the phone should open. Never navigates by itself.
      */
@@ -466,7 +473,7 @@ cache too, since titles were looked up with the previous account (PR-S2).
 /** Cast icon button: "Connect to TV" when idle, "Connected to ‹name›" (filled) when connected. */
 @Composable public fun RemoteSenderButton(state: SenderState, onClick: () -> Unit, modifier: Modifier = Modifier)
 /** Content of the Settings "Linked TVs" section (§3.11). */
-@Composable public fun LinkedTvsSettingsContent(viewModel: SenderSettingsViewModel, onConnectToTv: () -> Unit, onForgetAll: () -> Unit)
+@Composable public fun LinkedTvsSettingsContent(viewModel: SenderSettingsViewModel, onConnectToTv: () -> Unit, onForgetAll: () -> Unit, notificationsDenied: Boolean = false)  // PR-S3: §3.13 hint
 /** PR-S2: the full-window layers placed once by :app:shared: Watch-on-phone sheet, mini-controller menu, notices. */
 @Composable public fun BoxScope.RemoteSenderOverlays(viewModel: SenderControlViewModel, onOpenPlayer: (TakeBackOpen) -> Unit, onConnectOther: () -> Unit)
 /** PR-S2: the player's "Play on TV" sheet (§3.8). */
@@ -474,6 +481,10 @@ cache too, since titles were looked up with the previous account (PR-S2).
 
 public class SenderConnectViewModel(sender: RemoteSender, phoneName: String) : ViewModel()   // phoneName = "Telvy (Android)"
 public class SenderControlViewModel(sender: RemoteSender, source: YouTubeSource, clock: Clock, titleResets: Flow<Unit> = emptyFlow()) : ViewModel()
+// PR-S3: the title/thumbnail lookup of §3.5 is the process-wide `SenderVideoLookup(sender, source, clock, titleResets)`
+// (run in the app scope), shared with the notification (§3.13); the app uses the second constructor, the first one
+// owns a private lookup (tests).
+//   public constructor(sender: RemoteSender, videos: SenderVideoLookup, clock: Clock)
 public class SenderSettingsViewModel(sender: RemoteSender) : ViewModel()
 ```
 
@@ -700,6 +711,42 @@ kept, latest per kind; it is dropped if the reconnect fails, and the notificatio
   (§7 decision 6); the notification's Disconnect ends it.
 Process death ends everything; the service is `START_NOT_STICKY` and is never restarted by the system. Stopping the
 service does not disconnect while a Telvy activity is started (the activity lifecycle then applies).
+
+**PR-S3 implementation notes and amendments** (made in the PR-S3 PR; none widens what the phone can do):
+- *Lock-screen/System UI actions (amendment).* On Android 13+ System UI draws the media notification from the session,
+  not from the notification's actions, and shows no rewind/fast-forward. The session therefore sets **media button
+  preferences** with three *player-command* buttons — −10 s (`COMMAND_SEEK_BACK`), +10 s (`COMMAND_SEEK_FORWARD`) and
+  Disconnect (`COMMAND_STOP`) — so the same actions appear there. They are not custom commands; the session still
+  has none (available session commands are empty).
+- *Background commands (amendment, §3.1).* `RemoteSender.sendFromBackground` implements "Network while the screen is
+  off": notification and session commands use it; a stale bound channel whose POST fails is rebound at once too
+  (a poll cut by Doze can hang until its timeout). While rebinding the state is `Reconnecting`, so the notification
+  shows "Reconnecting…".
+- *Shared lookup (amendment, §3.7).* The title, channel and thumbnail list come from the process-wide
+  `SenderVideoLookup`; the large icon is read directly from Coil's memory cache, then its disk cache (no image request
+  is executed: Coil's `networkCachePolicy = DISABLED` would still send one on a disk miss, since Telvy's Ktor client
+  has no HTTP cache to enforce `only-if-cached`); nothing cached → no large icon (test with a request-counting
+  MockEngine).
+- *Content.* Nothing playing → title "Connected to ‹TV›", text "Nothing is playing on the TV" (the remote screen's
+  string; System UI shows the literal "null" when a media notification has neither text nor artist); `Reconnecting` → title "Reconnecting…", text = the
+  TV name; the public version has only "Telvy · Connected to a TV". **Disconnect stays in the notification while the
+  controls are disabled** (the other actions are omitted), so a reconnecting or waiting connection can always be ended.
+  The status-bar icon is the app's monochrome launcher icon.
+- *Start (clarification).* The app asks for the start whenever `Connected(Active)` ∧ an activity is started (the
+  process lifecycle, not the 10 s debounce) ∧ the service is not running — also when the activity starts while
+  already `Active`. The start intent carries the internal action `tv.telvy.remote.sender.START` and is never put in a
+  PendingIntent; any other intent reaching a service that is not yet in the foreground stops it at once. The action
+  intents are `tv.telvy.remote.sender.SEEK_BACK|TOGGLE|SEEK_FORWARD|DISCONNECT`; extras and data are never read
+  (AC-S58 "with extras changes nothing" = the extras change nothing; the mapping is by action only).
+- *Stop (clarification).* Both timers run only while no activity is started and are independent: 10 min without the
+  TV `Playing`/`Buffering` (any of the listed states, no state — `Connected` while waiting for the TV counts as no
+  state — or the connection being down), and 5 min of `Reconnecting`/`!screenOnline` without a break. So a connection
+  that flaps between reconnecting and waiting (seen on the emulators) still ends after 10 min. `Connecting` (another
+  TV) stops it at once. A started activity restarts both.
+- *Permission.* "Asked once" is a private `SharedPreferences` flag (`remote_sender`, no setting, nothing exported);
+  the rationale is a `TelvyDialog` with **Continue** (then the system dialog) and **Not now**; both end the prompts.
+- *Manifest check.* `ManifestSecurityRules` also pins the service: only `tv.telvy.app.RemoteSenderService` may declare
+  a `foregroundServiceType`, exactly `connectedDevice`, `exported="false"`, no intent filter.
 
 ## 4. Acceptance criteria
 

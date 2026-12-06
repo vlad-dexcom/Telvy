@@ -8,6 +8,8 @@ import org.koin.core.Koin
 import org.koin.core.context.startKoin
 import org.koin.core.logger.EmptyLogger
 import org.koin.core.module.Module
+import org.koin.dsl.module
+import tv.telvy.app.SenderNotificationIcon
 import tv.telvy.app.appModules
 import tv.telvy.app.configureLogging
 import tv.telvy.app.isRemoteControlReceiver
@@ -15,6 +17,12 @@ import tv.telvy.app.remoteModule
 import tv.telvy.app.remoteSenderModule
 import tv.telvy.core.crash.CrashReporting
 import tv.telvy.core.crash.installRedactingUncaughtExceptionHandler
+
+/** remote-sender §3.13: the sender plus the notification's status-bar icon (an :app:android resource). */
+private val senderAppModule: Module = module {
+    includes(remoteSenderModule)
+    single { SenderNotificationIcon(R.drawable.ic_launcher_monochrome) }
+}
 
 /** Starts Koin once; no Koin logger (EmptyLogger) to avoid leaking definitions/values into logcat (§3.8). */
 public class TelvyApplication : Application() {
@@ -36,7 +44,7 @@ internal fun startTelvy(context: Context, vararg modules: Module): Koin {
         logger(EmptyLogger())
         androidContext(context)
         // remote-control §7 decision 1: Android TV is a receiver; phones and tablets are senders (remote-sender §3.9).
-        val remote = if (context.isRemoteControlReceiver()) remoteModule else remoteSenderModule
+        val remote = if (context.isRemoteControlReceiver()) remoteModule else senderAppModule
         modules(appModules(*modules) + remote)
     }.koin
     koin.get<CrashReporting>()
