@@ -175,6 +175,25 @@ class PlayerJsDeobfuscatorTest : LogCheckingTest() {
         }
     }
 
+    /** Review of #126: a dedicated player JS cap (default 6 MiB) bounds Rhino's compile time and heap. */
+    @Test
+    fun playerJsAboveTheSizeCapIsUnsupportedAndRemembered() = runTest {
+        assertEquals(6L * 1024 * 1024, FixtureSupport.defaultConfig.maxPlayerJsBytes)
+        val js = PlayerJsTesting.synthetic("direct")
+        val config = FixtureSupport.defaultConfig.copy(maxPlayerJsBytes = js.length - 1L)
+        val downloader = downloader("direct")
+        val deobfuscator = PlayerJsTesting.deobfuscator(downloader, config = config, clock = clock)
+        assertEquals(unsupported("size"), deobfuscator.player().failure())
+        assertEquals(unsupported("size"), deobfuscator.player().failure())
+        assertEquals(1, downloader.count(js()), "remembered: no download loop")
+        // The factory's capped downloader aborts the read itself.
+        val aborting = downloader("direct").apply { fail(js()) { ResponseTooLargeException(config.maxPlayerJsBytes) } }
+        assertEquals(unsupported("size"), PlayerJsTesting.deobfuscator(aborting, config = config).player().failure())
+        // At the cap it prepares.
+        val exact = FixtureSupport.defaultConfig.copy(maxPlayerJsBytes = js.length.toLong())
+        assertEquals(ID, PlayerJsTesting.deobfuscator(downloader("direct"), config = exact).player().success().playerId)
+    }
+
     @Test
     fun heapHeadroomBelowTheBudgetIsUnsupportedWithoutDownloadingThePlayer() = runTest {
         val downloader = downloader("direct")

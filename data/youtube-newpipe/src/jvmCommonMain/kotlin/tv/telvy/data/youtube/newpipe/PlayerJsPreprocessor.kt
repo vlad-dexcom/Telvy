@@ -23,6 +23,9 @@ internal enum class PlayerJsFailure(val label: String) {
 
     /** Not enough free heap for the transient peak of an evaluation (`NewPipeConfig.playerJsHeapHeadroom`). */
     Heap("heap"),
+
+    /** The player JS is larger than `NewPipeConfig.maxPlayerJsBytes` (bounds compile time and heap). */
+    Size("size"),
 }
 
 /** Never carries a cause or any input/output value: the message is `player js <id>: <kind>` (AC-4, AC-17). */

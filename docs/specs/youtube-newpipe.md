@@ -230,6 +230,7 @@ public data class NewPipeConfig(
     val scriptTimeout: Duration = 5.seconds,  // Rhino wall-clock budget per JS call
     val playerIdTtl: Duration = 1.hours,      // signed-in-streams §3.3: iframe_api player id / remembered failures
     val playerJsHeapHeadroom: Long = …,       // signed-in-streams §3.3 "Budgets": free heap needed to evaluate
+    val maxPlayerJsBytes: Long = 6L * 1024 * 1024, // signed-in-streams §3.3 step 2: player JS download cap
 )
 
 public object NewPipeYouTubeSourceFactory {
