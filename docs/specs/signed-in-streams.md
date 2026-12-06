@@ -94,7 +94,8 @@ public interface StreamDeobfuscator {
 
     /**
      * Checks one deobfuscated stream URL with a single `Range: bytes=0-0` GET that carries no `Authorization` or
-     * `Cookie` (AC-15). Success on `200`/`206`. On `403`: Failure(Unavailable(Unsupported, "streams rejected: 403")).
+     * `Cookie` and reads at most 1 KiB of the body (AC-15). Success on `200`/`206`. `403`:
+     * Failure(Unavailable(Unsupported, "streams rejected: 403")). Any other status: Failure(Http(status, …)).
      */
     public suspend fun verify(url: String): AppResult<Unit>
 }
@@ -165,8 +166,10 @@ check, `KeyedMutex` keyed by `("ageGated", account, video)`):
      `.googlevideo.com`. Others are dropped silently (AC-6).
    - `serverAbrStreamingUrl` is ignored. No kept format → `Unavailable(Unsupported, "player: no direct formats")` (AC-11).
    - Every kept URL goes through `player.deobfuscate` (the handle from step 2) in one batch. No `pot` is added.
-   - `deobfuscator.verify` runs once on the first kept audio URL (the first kept URL if there's no audio). Its
-     failure is returned (AC-15). This turns a wrong `n` or a new YouTube requirement into a clear error before
+   - `deobfuscator.verify` runs on two URLs: the first kept audio format and the kept video format with the largest
+     height ≤ 1080 (one of them if the other kind is missing). The first failure is returned (AC-15). Other
+     formats aren't checked: they share the `n`/sig transform and the request, so a rejection of only some itags
+     still ends in the player's `SourceExpired` path. This turns a wrong `n` or a new YouTube requirement into a clear error before
      playback, instead of `403`s in the player that look like an expired link.
    - Mapping to `VideoStream`/`AudioStream` follows the NewPipe mapper's rules for `mimeType`/codecs, `width`,
      `height`, `fps`, `bitrate`, HDR (`colorInfo`), `audioTrack`, `initRange`/`indexRange`, `contentLength`, `itag`,
@@ -235,7 +238,12 @@ player's declarations, drops its top-level side effects, and evaluates the rest 
 6. **Solve.** Each input goes through every candidate. At least one must succeed, and all successes must agree
    (otherwise `Solve`). Outputs must be JS strings: `n` matching `[A-Za-z0-9_-]{1,128}`, the signature matching
    `[A-Za-z0-9_=.-]{1,512}`. Otherwise: `InvalidOutput`. Outputs are URL-encoded into the query.
-7. **Concurrency and memory.** Preparation is single-flight per player id. At most one prepared player is kept, and
+7. **`verify`.** It uses the `HttpClient` that backs the source's `KtorDownloader` (same cookie-less client, same
+   `HostAllowList`, `https` only), not `KtorDownloader` itself, which reads whole bodies. The request is a streaming
+   `GET` with `Range: bytes=0-0` and the `TvClient.Player` `User-Agent`. The status is read, at most 1 KiB of the
+   body is consumed, and the connection is closed, so a server that ignores `Range` and answers `200` with the full
+   stream costs no more than that.
+8. **Concurrency and memory.** Preparation is single-flight per player id. At most one prepared player is kept, and
    a new id replaces it. All Rhino work (evaluation and solves) is serialized by one mutex on the extractor's IO
    dispatcher.
 
@@ -251,7 +259,8 @@ transient peak during evaluation needs a 128–192 MB heap on the JVM; the emula
 
 | Kind | When | `AppError` |
 |---|---|---|
-| fetch | `iframe_api` or player JS download fails or exceeds the size cap | as `ErrorMapper` maps downloader failures today (`Network`/`Http`/`Security`) |
+| fetch | `iframe_api` or player JS: transport failure, size cap, host/cleartext rule | as `ErrorMapper` maps these downloader exceptions today (`Network`/`Security`) |
+| fetch status | `iframe_api` or player JS answers other than `200` (the downloader returns it as a response) | `Http(status, "player js <id>: fetch")`, classified before preprocessing |
 | `Structure` | no wrapper, unbalanced lexer, no or implausible `signatureTimestamp` | `Unavailable(Unsupported, "player js <id>: structure")` |
 | `NoSolver` | no candidate | `Unavailable(Unsupported, "player js <id>: no solver")` |
 | `Evaluation` | the prepared script throws | `Unavailable(Unsupported, "player js <id>: evaluation")` |
@@ -260,9 +269,14 @@ transient peak during evaluation needs a 128–192 MB heap on the JVM; the emula
 | `InvalidOutput` | an output breaks the step 6 rules | `Unavailable(Unsupported, "player js <id>: output")` |
 | timeout | `ScriptTimeoutError` | `Security` (as youtube-newpipe AC-33/34 map it today) |
 | `StreamRejected` | `verify` gets `403` | `Unavailable(Unsupported, "streams rejected: 403")` |
+| stream status | `verify` gets any status other than `200`/`206`/`403` | `Http(status, "streams check")` |
 
-A failed preparation isn't cached. The next call fetches and prepares again, at most once per `playerIdTtl` for the
-same id, so a broken player doesn't cause a download loop.
+Only a successful preparation is kept as the prepared player. Failures are handled by kind:
+
+- fetch and fetch-status failures aren't remembered: the next call tries again.
+- `Structure`, `NoSolver`, `Evaluation` and `SelfCheck` failures are remembered for that player id until
+  `playerIdTtl` ends. During that time, `player()` returns the same failure without fetching or evaluating again, so
+  a broken player causes no download loop. A new player id from `iframe_api` clears the record.
 
 ### 3.4 Breakage detection
 
@@ -288,7 +302,7 @@ named failure, not as silent `403`s:
 
 - `FakeAuthenticatedYouTube.ageGatedPlayback` returns a configured result and counts calls.
 - `FakeStreamDeobfuscator`: `player()` returns a configured `signatureTimestamp`. Its `deobfuscate` appends
-  `&n=done` and applies `sp`. Both `player()` and `verify` can be set to fail. Calls and inputs are recorded.
+  `&n=done` and applies `sp`. `verify` returns a configured result per URL. Both `player()` and `verify` can be set to fail. Calls and inputs are recorded.
 - Synthetic `player` fixtures:
   - `age-gated-ok-url`: direct `url`s, `sig` present.
   - `age-gated-ok-cipher`: `signatureCipher` only.
@@ -348,7 +362,8 @@ keeps returning `AgeRestricted` as PR #119 does.
   `FakeStreamDeobfuscator` (AC-3 deobfuscator part, AC-4, AC-14…AC-19).
 - PR-S2: `:data:youtube-innertube` `ageGatedPlayback` and the `:data:youtube-testing` fakes and fixtures (AC-2 direct
   call, AC-3, AC-4, AC-6, AC-8…AC-11, AC-15 call site). Needs PR-S1.
-- PR-S3: `:app:shared` wiring, `:core:*` reasons and strings (AC-1, AC-2, AC-5, AC-7, AC-12, AC-13, §4.2). Needs
+- PR-S3: `:app:shared` wiring, `:core:*` reasons and strings (AC-1, AC-2, AC-5, AC-7, AC-12, AC-13, manual checks
+  §4.3). Needs
   PR-S2.
 
 ### 4.1 Behaviour
@@ -399,10 +414,11 @@ keeps returning `AgeRestricted` as PR #119 does.
   Regex literals, strings and comments containing brackets don't break statement splitting. No wrapper →
   `Structure`. No candidate → `NoSolver`. A missing or implausible `signatureTimestamp` → `Structure`. A 10 MB
   synthetic input is processed without `StackOverflowError`, in time linear in its size.
-- **AC-15** Stream check. Against a fake downloader: `206`/`200` → `Success`; `403` →
-  `Unavailable(Unsupported, "streams rejected: 403")`. The request is one `GET` with `Range: bytes=0-0` and
-  `User-Agent` only. In PR-S2, `ageGatedPlayback` calls `verify` exactly once per resolution, on the first kept
-  audio URL, and returns its failure.
+- **AC-15** Stream check. Against a fake HTTP engine: `206` and `200` → `Success`; `403` →
+  `Unavailable(Unsupported, "streams rejected: 403")`; `404`, `410`, `429` and `503` → `Http(status, …)`. The request
+  is one `GET` with `Range: bytes=0-0` and `User-Agent` only. A `200` with a large `Content-Length`, and one with
+  an endless body, consume at most 1 KiB and complete. In PR-S2, `ageGatedPlayback` calls `verify` once for the
+  chosen audio URL and once for the chosen video URL (§3.2 step 5) per resolution, and returns the first failure.
 - **AC-16** Sandbox. The prepared script runs only in a `TelvyRhinoContextFactory` context. A synthetic player that
   touches `java`, `Packages`, `getClass` or a Java object fails as `Evaluation` and reaches no Java class. A
   non-terminating player is aborted after `scriptTimeout` (+1 s) as `Security`. `fetch` and a usable
@@ -415,9 +431,11 @@ keeps returning `AgeRestricted` as PR #119 does.
   `tv-player-ias`) and for the live current player. The PR-S1, PR-S2 and release descriptions record the result.
   PR-S1 also records preparation time and heap use on the TV emulator (`Telvy_TV_*`, never a physical device).
   Preparation must take less than `scriptTimeout`.
-- **AC-19** Caching. Concurrent `player()` calls prepare once (single-flight). A new player id from `iframe_api`
-  leads to a new preparation, and the old scope is dropped. The id is re-fetched only after `playerIdTtl`. A failed
-  preparation is retried at most once per `playerIdTtl` for the same id.
+- **AC-19** Caching (fake clock). Concurrent `player()` calls prepare once (single-flight). A new player id from
+  `iframe_api` leads to a new preparation, and the old scope is dropped. The id is re-fetched only after
+  `playerIdTtl`. A `Structure`/`NoSolver`/`Evaluation`/`SelfCheck` failure is returned again without any download
+  or evaluation until `playerIdTtl` ends, including for concurrent callers. A fetch failure is retried on the next
+  call.
 
 ### 4.3 Manual checks (PR-S3 description; need the user's own age-verified account)
 
@@ -431,7 +449,7 @@ keeps returning `AgeRestricted` as PR #119 does.
 
 | § | Applies | How it is satisfied |
 |---|---|---|
-| 3.1 Network | Yes | One more call to an existing endpoint (`/youtubei/v1/player`) through the existing InnerTube client. Through the existing cookie-less NewPipe downloader and its host allow-list: `GET www.youtube.com/iframe_api` and the player JS (`/s/player/<8 hex>/tv-player-ias…`), both capped by `maxResponseBytes`; one `Range: bytes=0-0` GET per resolution to `*.googlevideo.com` (`verify`). Stream URLs are accepted only as `https` on `*.googlevideo.com` (AC-6). No `/tv`, `tv_config`, BotGuard or PoToken requests. |
+| 3.1 Network | Yes | One more call to an existing endpoint (`/youtubei/v1/player`) through the existing InnerTube client. Through the existing cookie-less NewPipe downloader and its host allow-list: `GET www.youtube.com/iframe_api` and the player JS (`/s/player/<8 hex>/tv-player-ias…`), both capped by `maxResponseBytes`. Two `Range: bytes=0-0` GETs per resolution to `*.googlevideo.com` (`verify`), through the same cookie-less client and allow-list, reading at most 1 KiB each. Stream URLs are accepted only as `https` on `*.googlevideo.com` (AC-6). No `/tv`, `tv_config`, BotGuard or PoToken requests. |
 | 3.2 Tokens | Yes | No new OAuth handling: `GoogleAuth` attaches the active account's token. No PoTokens are involved. |
 | 3.3 Auth header isolation | Yes | `Authorization` goes only to `www.youtube.com` through the existing allow-list. The deobfuscator and the NewPipe downloader never see the authenticated client. Player JS, `iframe_api` and stream-check requests carry no `Authorization`/`Cookie`, and `StreamInfo` forbids them by construction (AC-3). Per-account pinning and cache reset (AC-7). |
 | 3.4 Backups | Yes | Nothing is written to disk: player JS and the prepared scope stay in memory. |
