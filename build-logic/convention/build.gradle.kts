@@ -26,6 +26,14 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
 }
 
+// Tests read repository files outside this build (gradle.properties, .gitignore, the workflows); declare them as
+// inputs so a cached test result cannot hide a change to them (a 0.1.1 version bump passed prePr from the cache).
+tasks.test {
+    inputs.file(rootProject.file("../gradle.properties")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file("../.gitignore")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("../.github/workflows")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 gradlePlugin {
     plugins {
         register("kmpLibrary") {
