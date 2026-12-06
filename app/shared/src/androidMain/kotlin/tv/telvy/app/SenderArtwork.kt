@@ -17,6 +17,7 @@ import java.io.IOException
  * Telvy's Ktor client does not enforce). A miss means no icon. Larger thumbnails are preferred; the decoded bitmap
  * is downsampled to at most [MaxWidthPx] wide.
  */
+@Suppress("RedundantSuspendModifier") // withContext; a false positive of the per-source-set analysis.
 internal suspend fun cachedThumbnail(
     imageLoader: ImageLoader?,
     thumbnails: List<Thumbnail>,
