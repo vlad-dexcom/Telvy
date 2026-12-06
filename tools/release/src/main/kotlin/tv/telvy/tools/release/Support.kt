@@ -101,7 +101,13 @@ internal fun exec(
         .apply { workingDir?.let { directory(it.toFile()) } }
         .apply { environment().putAll(environment) }
         .start()
-    process.outputStream.use { it.write(input.toByteArray()) }
+    try {
+        process.outputStream.use { it.write(input.toByteArray()) }
+    } catch (ignored: java.io.IOException) {
+        // The process exited (or closed stdin) before reading all of [input], e.g. hdiutil failing fast with
+        // "Resource temporarily unavailable" under load: a broken pipe here, not a failure; its exit code and output
+        // below decide, so callers can still retry on the output.
+    }
     val output = process.inputStream.readBytes().toString(Charsets.UTF_8)
     if (!process.waitFor(timeoutMinutes, TimeUnit.MINUTES)) {
         process.destroyForcibly()

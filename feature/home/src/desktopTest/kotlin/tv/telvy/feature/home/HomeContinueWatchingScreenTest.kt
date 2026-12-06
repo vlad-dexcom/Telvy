@@ -141,7 +141,7 @@ class HomeContinueWatchingScreenTest {
                 }
             }
         }
-        if (await != null) waitUntil(timeoutMillis = 5_000) { exists(await) }
+        if (await != null) waitUntil(timeoutMillis = HangGuard) { exists(await) }
         waitForIdle()
     }
 
@@ -181,7 +181,7 @@ class HomeContinueWatchingScreenTest {
         cw(n).performSemanticsAction(SemanticsActions.OnLongClick)
         waitForIdle()
         onNode(menuEntry).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { dialogOpen() }
         mainClock.advanceTimeBy(ConfirmGuard.inWholeMilliseconds + 100)
         waitForIdle()
     }
@@ -364,7 +364,7 @@ class HomeContinueWatchingScreenTest {
         holdOk()
         press(Key.DirectionDown)
         press(Key.DirectionCenter)
-        waitUntil { dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { dialogOpen() }
         assertFalse(menuOpen())
         onNode(hasText("Remove from watch history?")).assertExists()
         onNode(hasText("\"${video(1, "cw").title}\" will be removed from the watch history on this device."))
@@ -384,12 +384,12 @@ class HomeContinueWatchingScreenTest {
 
         // Cancel and Back close without a call; focus returns to the invoking card (AC-21).
         onNodeWithTag(HomeTags.REMOVAL_CANCEL).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { !dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { !dialogOpen() }
         waitForIdle()
         cw(1).assertIsFocused()
         openDialogFor(1)
         press(Key.Back)
-        waitUntil { !dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { !dialogOpen() }
         waitForIdle()
         assertTrue(rows.removals.isEmpty())
         cw(1).assertIsFocused()
@@ -400,8 +400,8 @@ class HomeContinueWatchingScreenTest {
         rows.removeResult = AppResult.Failure(AppError.Network("offline"))
         openDialogFor(1)
         onNodeWithTag(HomeTags.REMOVAL_CONFIRM).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { rows.removals.size == 1 }
-        waitUntil { onAllNodes(hasText("Removing…")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = HangGuard) { rows.removals.size == 1 }
+        waitUntil(timeoutMillis = HangGuard) { onAllNodes(hasText("Removing…")).fetchSemanticsNodes().isNotEmpty() }
         onNode(hasText("Removing…")).assertExists()
         onNodeWithTag(HomeTags.REMOVAL_CONFIRM).assertIsNotEnabled()
         onNodeWithTag(HomeTags.REMOVAL_CANCEL).assertIsNotEnabled()
@@ -409,7 +409,7 @@ class HomeContinueWatchingScreenTest {
         waitForIdle()
         assertTrue(dialogOpen())
         gate.complete(Unit)
-        waitUntil { exists(HomeTags.REMOVAL_ERROR) }
+        waitUntil(timeoutMillis = HangGuard) { exists(HomeTags.REMOVAL_ERROR) }
         val notice = onNodeWithTag(HomeTags.REMOVAL_ERROR).fetchSemanticsNode()
         assertTrue(notice.config.getOrNull(SemanticsProperties.LiveRegion) != null)
         onNode(hasText("Retry") and hasAnyAncestor(hasTestTag(HomeTags.REMOVAL_CONFIRM)), useUnmergedTree = true)
@@ -428,7 +428,7 @@ class HomeContinueWatchingScreenTest {
             hasText("\"${video(2, "cw").title}\" will be removed from your YouTube watch history on all your devices."),
         ).assertExists()
         onNodeWithTag(HomeTags.REMOVAL_CONFIRM).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { !dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { !dialogOpen() }
         waitForIdle()
         assertEquals(listOf(accountA.id to item(2)), rows.removals)
         assertFalse(exists(cwTag(2)))
@@ -448,7 +448,7 @@ class HomeContinueWatchingScreenTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertTrue(layouts.single().lineCount <= 2 && layouts.single().hasVisualOverflow)
         onNode(menuEntry).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { dialogOpen() }
         val body = "\"${long.ellipsized(80)}\" will be removed from the watch history on this device."
         onNode(hasText(body)).assertExists()
         assertTrue(long.ellipsized(80).length == 80 && long.ellipsized(80).endsWith("…"))
@@ -498,7 +498,7 @@ class HomeContinueWatchingScreenTest {
         mainClock.advanceTimeBy(ConfirmGuard.inWholeMilliseconds + 100)
         waitForIdle()
         onNodeWithTag(HomeTags.REMOVAL_CONFIRM).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntil { !dialogOpen() }
+        waitUntil(timeoutMillis = HangGuard) { !dialogOpen() }
         mainClock.advanceTimeBy(200)
         waitForIdle()
     }
@@ -514,7 +514,7 @@ class HomeContinueWatchingScreenTest {
             assertTrue(node.config.getOrNull(SemanticsProperties.Focused) != true)
         }
         rows.state.value = ready(null, 1..2)
-        waitUntil { exists(cwTag(1)) }
+        waitUntil(timeoutMillis = HangGuard) { exists(cwTag(1)) }
         waitForIdle()
         cw(1).assertIsFocused()
     }
@@ -528,7 +528,7 @@ class HomeContinueWatchingScreenTest {
         waitForIdle()
         onNodeWithTag(HomeTags.card(video(1, "l").id)).assertIsFocused()
         rows.state.value = ready(null, 1..2)
-        waitUntil { exists(cwTag(1)) }
+        waitUntil(timeoutMillis = HangGuard) { exists(cwTag(1)) }
         waitForIdle()
         onNodeWithTag(HomeTags.card(video(1, "l").id)).assertIsFocused()
         assertTrue(top(HomeTags.CONTINUE_WATCHING) >= top(HomeTags.LIST))
@@ -545,7 +545,7 @@ class HomeContinueWatchingScreenTest {
         holdOk()
         assertTrue(menuOpen())
         auth.activeAccount.value = accountB
-        waitUntil { !menuOpen() }
+        waitUntil(timeoutMillis = HangGuard) { !menuOpen() }
         assertFalse(stack.isOpen)
     }
 
@@ -579,7 +579,7 @@ class HomeContinueWatchingScreenTest {
         assertTrue(dialogOpen())
         mainClock.advanceTimeBy(ConfirmGuard.inWholeMilliseconds)
         assertTrue(stack.handleBack())
-        waitUntil { !stack.isOpen }
+        waitUntil(timeoutMillis = HangGuard) { !stack.isOpen }
         assertFalse(stack.handleBack())
         val private = listOf(SecretToken, video(1, "cw").title, video(1, "cw").id.value)
         logs.entries.forEach { entry -> private.forEach { assertFalse(it in entry.message, entry.message) } }
@@ -587,5 +587,11 @@ class HomeContinueWatchingScreenTest {
 
     private companion object {
         const val LongPress = 600L
+
+        /**
+         * HomeViewModel runs on the real Main (Swing) dispatcher, not on the test clock, so these waits take wall time
+         * that grows with host load (cold JVM, parallel Gradle workers). Only a hang guard, not a speed budget.
+         */
+        const val HangGuard = 60_000L
     }
 }

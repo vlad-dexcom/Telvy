@@ -84,7 +84,7 @@ class MpvTeardownTest {
     }
 
     private fun renderer(handle: MpvHandle, api: RenderApi) =
-        MpvRenderer(handle, RenderMode.Software, onPath = {}, onFrame = {}, renderApi = api)
+        MpvRenderer(handle, RenderMode.Software, onPath = { _, _ -> }, onFrame = {}, renderApi = api)
             .apply { setViewport(16, 16, fit = true) }
 
     @Test
@@ -128,6 +128,32 @@ class MpvTeardownTest {
         assertEquals("terminate", mpv.calls.last())
     }
 
+    /**
+     * The render thread starts in the constructor, so its first callback can run before the owner has the instance
+     * (the old `lateinit` capture threw there). A throwing callback must still free the context, or destroy waits
+     * forever.
+     */
+    @Test
+    fun aThrowingPathCallbackStillFreesTheContext() {
+        val mpv = FakeMpv()
+        val handle = mpv.handle()
+        val api = BlockingRenderApi(mpv.calls).apply { unblock.countDown() }
+        val created = CountDownLatch(1)
+        val renderer = MpvRenderer(
+            handle,
+            RenderMode.Software,
+            onPath = { _, path -> if (path != null) created.countDown().also { error("owner not ready") } },
+            onFrame = {},
+            renderApi = api,
+        )
+        created.await()
+        val destroyer = thread { handle.destroy() }
+        destroyer.join(DESTROY_TIMEOUT_MS)
+        assertFalse(destroyer.isAlive, "destroy waits for a context the dead render thread never freed")
+        assertEquals(listOf("create", "free", "terminate"), mpv.calls.toList())
+        renderer.close()
+    }
+
     @Test
     fun noRenderContextIsCreatedOnceDestroyStarted() {
         val mpv = FakeMpv()
@@ -153,12 +179,13 @@ class MpvTeardownTest {
         repeat(STRESS_CYCLES) { cycle ->
             val c = testController(server)
             val untracked = cycle % 2 == 1
-            lateinit var r: MpvRenderer
-            r = if (untracked) {
+            val r = if (untracked) {
                 MpvRenderer(
                     handle = c.handle,
                     mode = RenderMode.Software,
-                    onPath = { path -> c.renderHost.onRendererChanged(r.takeIf { path != null }, path) },
+                    onPath = { renderer, path ->
+                        c.renderHost.onRendererChanged(renderer.takeIf { path != null }, path)
+                    },
                     onFrame = {},
                 ).apply { setViewport(320, 180, fit = true) }
             } else {
@@ -191,6 +218,7 @@ class MpvTeardownTest {
     private companion object {
         const val EVENT_SIZE = 64L
         const val BLOCKED_CHECK_MS = 300L
+        const val DESTROY_TIMEOUT_MS = 30_000L
         const val STRESS_CYCLES = 20
     }
 }

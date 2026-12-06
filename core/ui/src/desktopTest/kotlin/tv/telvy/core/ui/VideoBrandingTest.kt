@@ -58,6 +58,9 @@ import kotlin.time.Duration.Companion.minutes
 class VideoBrandingTest {
     private val previous = Locale.getDefault()
     private val requests: MutableList<HttpRequestData> = Collections.synchronizedList(mutableListOf())
+
+    /** Snapshot of the requested hosts; iterating [requests] races Coil's fetcher threads without its lock. */
+    private fun requestedHosts(): List<String> = synchronized(requests) { requests.map { it.url.host } }
     private val png: ByteArray = ByteArrayOutputStream().also {
         ImageIO.write(BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", it)
     }.toByteArray()
@@ -138,21 +141,21 @@ class VideoBrandingTest {
     @Test
     fun ac28LoaderFollowsTheToggleAndChecksEveryRedirectHop() {
         assertIs<ErrorResult>(execute(thumbUrl))
-        assertTrue(requests.isEmpty())
+        assertTrue(requestedHosts().isEmpty())
 
         thumbnailsOn = true
         deArrowStatus = HttpStatusCode.TemporaryRedirect
         val result = execute(thumbUrl)
         assertIs<SuccessResult>(result, (result as? ErrorResult)?.throwable?.toString())
-        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requests.map { it.url.host }.distinct())
+        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requestedHosts().distinct())
 
         requests.clear()
         assertIs<ErrorResult>(execute("$thumbUrl&to=https%3A%2F%2Fevil.com%2Fx.png"))
-        assertEquals(listOf("dearrow-thumb.ajay.app"), requests.map { it.url.host })
+        assertEquals(listOf("dearrow-thumb.ajay.app"), requestedHosts())
 
         requests.clear()
         assertIs<ErrorResult>(execute("https://dearrow-thumb.ajay.app/api/v2/getThumbnail?videoID=aaaaaaaaaaa"))
-        assertTrue(requests.isEmpty())
+        assertTrue(requestedHosts().isEmpty())
     }
 
     /** AC-27: the card shows the branded title (also in its content description); with None, the YouTube title. */
@@ -193,8 +196,8 @@ class VideoBrandingTest {
                 )
             }
         }
-        waitUntil(timeoutMillis = 10_000) { requests.any { it.url.host == "i.ytimg.com" } }
-        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requests.map { it.url.host }.distinct())
+        waitUntil(timeoutMillis = 10_000) { "i.ytimg.com" in requestedHosts() }
+        assertEquals(listOf("dearrow-thumb.ajay.app", "i.ytimg.com"), requestedHosts().distinct())
     }
 
     /** AC-27: the card asks for the branded Frame thumbnail once the branding arrives. */
@@ -214,7 +217,7 @@ class VideoBrandingTest {
                 }
             }
         }
-        waitUntil(timeoutMillis = 10_000) { requests.any { it.url.host == "dearrow-thumb.ajay.app" } }
+        waitUntil(timeoutMillis = 10_000) { "dearrow-thumb.ajay.app" in requestedHosts() }
         onAllNodes(hasText("YouTube title")).fetchSemanticsNodes().let { assertEquals(1, it.size) }
     }
 }
