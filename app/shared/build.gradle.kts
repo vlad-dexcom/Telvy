@@ -73,6 +73,8 @@ kotlin {
             implementation(projects.data.youtubeTesting)
             implementation(projects.player.testing)
             implementation(libs.androidx.test.core)
+            // remote-sender §3.13: the notification artwork reads Coil's caches without any request (MockEngine).
+            implementation(libs.ktor.client.mock)
         }
         getByName("desktopTest").dependencies {
             implementation(projects.core.testing)

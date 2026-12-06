@@ -213,11 +213,10 @@ private const val SystemUi = "com.android.systemui"
 internal fun controllerPolicy(context: Context): (MediaSession, MediaSession.ControllerInfo) -> Boolean {
     val ownUid = Process.myUid()
     val packageManager = context.packageManager
-    return { session, controller ->
+    return { _, controller ->
         isAllowedController(
             uid = controller.uid,
             packageName = controller.packageName,
-            isNotificationController = session.isMediaNotificationController(controller),
             ownUid = ownUid,
             isSystemUi = { uid -> packageManager.isSystemUi(uid) },
         )
@@ -227,12 +226,11 @@ internal fun controllerPolicy(context: Context): (MediaSession, MediaSession.Con
 internal fun isAllowedController(
     uid: Int,
     packageName: String,
-    isNotificationController: Boolean,
     ownUid: Int,
     isSystemUi: (Int) -> Boolean,
 ): Boolean = when {
+    // Telvy itself, which includes the media notification controller (created in this process).
     uid == ownUid -> true
-    isNotificationController -> uid == ownUid
     uid == Process.SYSTEM_UID -> true
     packageName == SystemUi -> isSystemUi(uid)
     else -> false

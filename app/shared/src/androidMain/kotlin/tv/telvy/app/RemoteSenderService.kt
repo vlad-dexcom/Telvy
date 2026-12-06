@@ -9,11 +9,6 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.ServiceCompat
 import coil3.ImageLoader
-import coil3.request.CachePolicy
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,7 +116,8 @@ public class RemoteSenderService : Service(), KoinComponent {
             .map { (content, _) -> content to content?.thumbnails }
             .collectLatest { (content, thumbnails) ->
                 if (thumbnails != artworkFor) {
-                    val bitmap = thumbnails?.takeIf { it.isNotEmpty() }?.let { cachedBitmap(imageLoader, it) }
+                    val io = get<DispatcherProvider>().io
+                    val bitmap = thumbnails?.takeIf { it.isNotEmpty() }?.let { cachedThumbnail(imageLoader, it, io) }
                     artwork = bitmap?.let { it to png(it) }
                     artworkFor = thumbnails
                 }
@@ -134,19 +130,6 @@ public class RemoteSenderService : Service(), KoinComponent {
                     SenderNotifications.post(this, notification)
                 }
             }
-    }
-
-    /** The thumbnail the remote screen already loaded: memory/disk cache only, never a network request (§3.13). */
-    private suspend fun cachedBitmap(imageLoader: ImageLoader?, thumbnails: List<Thumbnail>): Bitmap? {
-        imageLoader ?: return null
-        return thumbnails.sortedByDescending { it.width }.firstNotNullOfOrNull { thumbnail ->
-            val request = ImageRequest.Builder(this)
-                .data(thumbnail.url)
-                .networkCachePolicy(CachePolicy.DISABLED)
-                .allowHardware(false)
-                .build()
-            (imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
-        }
     }
 
     @Suppress("RedundantSuspendModifier") // withContext; a false positive of the per-source-set analysis.

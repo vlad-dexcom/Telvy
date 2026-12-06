@@ -723,8 +723,10 @@ service does not disconnect while a Telvy activity is started (the activity life
   (a poll cut by Doze can hang until its timeout). While rebinding the state is `Reconnecting`, so the notification
   shows "Reconnecting…".
 - *Shared lookup (amendment, §3.7).* The title, channel and thumbnail list come from the process-wide
-  `SenderVideoLookup`; the large icon is read from Coil's memory/disk cache only (`networkCachePolicy = DISABLED`), so
-  no request is made for it; nothing cached → no large icon.
+  `SenderVideoLookup`; the large icon is read directly from Coil's memory cache, then its disk cache (no image request
+  is executed: Coil's `networkCachePolicy = DISABLED` would still send one on a disk miss, since Telvy's Ktor client
+  has no HTTP cache to enforce `only-if-cached`); nothing cached → no large icon (test with a request-counting
+  MockEngine).
 - *Content.* Nothing playing → title "Connected to ‹TV›", text "Nothing is playing on the TV" (the remote screen's
   string; System UI shows the literal "null" when a media notification has neither text nor artist); `Reconnecting` → title "Reconnecting…", text = the
   TV name; the public version has only "Telvy · Connected to a TV". **Disconnect stays in the notification while the

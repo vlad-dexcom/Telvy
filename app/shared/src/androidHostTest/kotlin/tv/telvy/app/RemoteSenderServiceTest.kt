@@ -31,6 +31,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
+import tv.telvy.core.common.DefaultDispatcherProvider
+import tv.telvy.core.common.DispatcherProvider
 import tv.telvy.core.common.Log
 import tv.telvy.core.common.LogLevel
 import tv.telvy.core.model.VideoId
@@ -103,6 +105,7 @@ class RemoteSenderServiceTest {
                     single<RemoteSender> { sender }
                     single { lookup }
                     single<Clock> { clock }
+                    single<DispatcherProvider> { DefaultDispatcherProvider }
                 },
             )
         }
@@ -486,7 +489,7 @@ class RemoteSenderServiceTest {
         assertTrue(policy(session, info(context.packageName, Process.myUid())), "Telvy itself")
         assertTrue(policy(session, info("android", Process.SYSTEM_UID)), "the system")
         assertTrue(
-            isAllowedController(OTHER_UID, "com.android.systemui", false, Process.myUid()) { it == OTHER_UID },
+            isAllowedController(OTHER_UID, "com.android.systemui", Process.myUid()) { it == OTHER_UID },
             "System UI as a system app",
         )
         tvSession.release()
