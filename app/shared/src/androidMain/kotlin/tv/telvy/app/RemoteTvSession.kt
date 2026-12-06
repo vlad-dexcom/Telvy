@@ -113,6 +113,7 @@ internal class RemoteTvPlayer(
         when (seekCommand) {
             COMMAND_SEEK_BACK -> onAction(SenderAction.SeekBack)
             COMMAND_SEEK_FORWARD -> onAction(SenderAction.SeekForward)
+            else -> Unit // Seek to a position, next/previous: unavailable (§3.13).
         }
         return Futures.immediateVoidFuture()
     }

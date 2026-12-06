@@ -78,7 +78,11 @@ public class RemoteSenderService : Service(), KoinComponent {
                 this,
                 SenderNotifications.NOTIFICATION_ID,
                 SenderNotifications.build(this, icon, null, texts, null, null),
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) FOREGROUND_TYPE else 0,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                } else {
+                    0
+                },
             )
         } catch (e: RuntimeException) {
             // Not allowed now (background start, missing permission): the sender keeps working in the foreground.
@@ -178,7 +182,6 @@ public class RemoteSenderService : Service(), KoinComponent {
 
         private const val TAG = "RemoteSender"
         private const val PNG_QUALITY = 100
-        private val FOREGROUND_TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 
         /** AC-S58: the four notification actions; anything else is ignored. Extras are never read. */
         internal fun actionOf(action: String?): SenderAction? = when (action) {

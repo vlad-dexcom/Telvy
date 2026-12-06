@@ -12,8 +12,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaStyleNotificationHelper
@@ -79,6 +81,7 @@ public data class SenderNotificationTexts(
  * remote screen shows; a private lock-screen version; actions −10 s, Play/Pause, +10 s and Disconnect as explicit
  * immutable service intents; the content intent opens the remote screen through `MainActivity`.
  */
+@OptIn(UnstableApi::class)
 internal object SenderNotifications {
     const val CHANNEL_ID = "remote_sender"
     const val NOTIFICATION_ID = 0x7e1f

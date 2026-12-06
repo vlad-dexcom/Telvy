@@ -1,6 +1,7 @@
 package tv.telvy.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -92,6 +93,7 @@ internal class AndroidNotificationPermissionGate(
 
     private val asked: Boolean get() = prefs.getBoolean(KEY_ASKED, false)
 
+    @SuppressLint("InlinedApi") // Read only on API 33+ (sdk check first).
     private fun granted(): Boolean = sdk < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
@@ -100,6 +102,7 @@ internal class AndroidNotificationPermissionGate(
 
     override fun denied(): Boolean = sdk >= Build.VERSION_CODES.TIRAMISU && asked && !granted()
 
+    @SuppressLint("InlinedApi") // Only on API 33+.
     override suspend fun request() {
         markAsked()
         if (sdk < Build.VERSION_CODES.TIRAMISU) return
