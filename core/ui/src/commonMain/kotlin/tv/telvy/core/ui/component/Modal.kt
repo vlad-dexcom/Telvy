@@ -98,11 +98,13 @@ public class ModalStack {
     public fun guardKey(event: KeyEvent): Boolean {
         val layer = top()
         val back = event.key in BackKeys
+        // A guarded Back belongs to the layer that saw its KeyDown; a new top layer never acts on its KeyUp.
+        if (layer !== guardedLayer) {
+            guardedBack.clear()
+            guardedLayer = layer
+        }
         return when {
-            layer == null -> {
-                guardedBack.clear()
-                false
-            }
+            layer == null -> false
             // A Back whose KeyDown arrived here acts on its KeyUp, even if focus returned to the layer in between.
             back && event.type == KeyEventType.KeyUp && guardedBack.remove(event.key) -> {
                 layer.onBack?.invoke()
@@ -123,6 +125,9 @@ public class ModalStack {
     public fun focusTop(): Boolean = top()?.takeFocus?.invoke() ?: false
 
     private val guardedBack = mutableSetOf<Key>()
+
+    /** The top layer when [guardedBack] was last valid; see [guardKey]. */
+    private var guardedLayer: ModalLayerToken? = null
 
     private fun top(): ModalLayerToken? = layers.lastOrNull { it.alwaysOnTop } ?: layers.lastOrNull()
 

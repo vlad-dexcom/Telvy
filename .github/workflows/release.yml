@@ -133,6 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # Accepts every SDK license unread; acceptable on this ephemeral runner, which installs only pinned packages.
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" --install "$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" > /dev/null
           "$sdkmanager" --list_installed | grep -E "platforms;|build-tools;"
@@ -281,6 +282,7 @@ jobs:
           set -euo pipefail
           tar -xf inputs/tools/tools.tar
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # Accepts every SDK license unread; acceptable on this ephemeral runner, which installs only pinned packages.
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" --install "build-tools;$ANDROID_BUILD_TOOLS" > /dev/null
           echo "BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" >> "$GITHUB_ENV"

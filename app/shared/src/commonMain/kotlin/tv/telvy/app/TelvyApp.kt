@@ -48,6 +48,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.mp.KoinPlatform
+import tv.telvy.core.common.Log
 import tv.telvy.core.designsystem.adaptive.DeviceType
 import tv.telvy.core.designsystem.adaptive.LocalAdaptiveInfo
 import tv.telvy.core.designsystem.adaptive.rememberDeviceType
@@ -281,7 +282,13 @@ internal class RootFocus(private val leftToNavigation: Boolean = false) {
     }
 
     private fun FocusRequester.tryFocus(direction: FocusDirection): Boolean =
-        runCatching { requestFocus(direction) }.getOrDefault(false)
+        runCatching { requestFocus(direction) }
+            .onFailure { e -> Log.d(TAG) { "Safety net: requestFocus($direction) failed: ${e::class.simpleName}" } }
+            .getOrDefault(false)
+
+    private companion object {
+        const val TAG = "RootFocus"
+    }
 }
 
 internal const val FallbackFocusFrames = 2

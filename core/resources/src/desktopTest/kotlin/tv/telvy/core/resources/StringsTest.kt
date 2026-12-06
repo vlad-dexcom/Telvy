@@ -43,6 +43,18 @@ class StringsTest {
         }
     }
 
+    /** Compose resources show Android escapes literally: values use a plain `'`, never `\'` (search_voice_no_match). */
+    @Test
+    fun noValueHasAnEscapedApostrophe() {
+        val files = resourcesDir.listFiles { file -> file.isDirectory && file.name.startsWith("values") }.orEmpty()
+            .map { File(it, "strings.xml") }
+        assertTrue(files.isNotEmpty())
+        files.forEach { file ->
+            val escaped = file.readLines().filter { "\\'" in it }
+            assertEquals(emptyList(), escaped, "escaped apostrophes in ${file.parentFile.name}")
+        }
+    }
+
     private fun <T> withLocale(locale: Locale, block: suspend () -> T): T {
         val previous = Locale.getDefault()
         Locale.setDefault(locale)

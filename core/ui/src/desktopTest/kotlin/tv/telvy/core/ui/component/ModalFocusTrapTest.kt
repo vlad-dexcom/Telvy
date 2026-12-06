@@ -8,11 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -169,6 +172,26 @@ class ModalFocusTrapTest {
         }
         assertTrue(focusedLabel() != null, "focus is in the layer")
         assertTrue(below.none { focused(it) })
+    }
+
+    /** A guarded Back's KeyUp acts only on the layer that saw its KeyDown, not on the next one after it closes. */
+    @OptIn(InternalComposeUiApi::class)
+    @Test
+    fun guardedBackDoesNotCarryOverToTheNextLayer() {
+        val stack = ModalStack()
+        val backs = mutableListOf<String>()
+        val lower = ModalLayerToken(alwaysOnTop = false).apply { onBack = { backs += "lower" } }
+        val upper = ModalLayerToken(alwaysOnTop = false).apply { onBack = { backs += "upper" } }
+        stack.push(lower)
+        stack.push(upper)
+        assertTrue(stack.guardKey(KeyEvent(Key.Back, KeyEventType.KeyDown)))
+        stack.remove(upper)
+        assertTrue(stack.guardKey(KeyEvent(Key.Back, KeyEventType.KeyUp)), "still consumed")
+        assertEquals(emptyList(), backs)
+
+        stack.guardKey(KeyEvent(Key.Back, KeyEventType.KeyDown))
+        stack.guardKey(KeyEvent(Key.Back, KeyEventType.KeyUp))
+        assertEquals(listOf("lower"), backs)
     }
 
     private companion object {

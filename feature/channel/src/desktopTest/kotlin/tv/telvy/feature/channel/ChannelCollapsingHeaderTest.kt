@@ -148,6 +148,9 @@ class ChannelCollapsingHeaderTest {
         onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         mainClock.advanceTimeByFrame()
         val before = probe.cards.toMap()
+        val containers = listOf(ProbeContent, probeGrid(ChannelTab.Videos))
+        val containersBefore = containers.associateWith { probe.rows[it] }
+        assertTrue(containersBefore.values.all { it != null }, "probed: $containersBefore")
         val heights = mutableListOf<Dp>()
         repeat(FRAMES) {
             mainClock.advanceTimeByFrame()
@@ -159,6 +162,8 @@ class ChannelCollapsingHeaderTest {
         assertEquals(collapsed, bounds(ChannelTags.Chrome).height)
         assertTrue(heights.any { it < expanded && it > collapsed }, "animated through intermediate heights: $heights")
         before.forEach { (id, count) -> assertEquals(count, probe.cards[id], "card $id recomposed") }
+        // A composition-time read of the fraction would recompose these on every frame even when the cards skip.
+        assertEquals(containersBefore, containers.associateWith { probe.rows[it] }, "ChannelContent/TabGrid recomposed")
     }
 
     /** Phone: swiping the grid up collapses the header into the compact bar above the pinned tabs; down expands. */
