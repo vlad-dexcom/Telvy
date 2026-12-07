@@ -140,7 +140,7 @@ class ReleaseSigningRulesTest {
     fun packagingAc2RepositoryVersionIsValid() {
         val properties = LocalSigningRules.parseProperties(File("../../gradle.properties").readText())
         val version = TelvyVersion.parse(properties.getValue(TelvyVersion.PROPERTY))
-        assertEquals("0.1.1", version.versionName)
-        assertEquals(101, version.versionCode)
+        assertEquals("0.1.2", version.versionName)
+        assertEquals(102, version.versionCode)
     }
 }
