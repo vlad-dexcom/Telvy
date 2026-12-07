@@ -1,0 +1,31 @@
+Telvy 0.1.2 - age-restricted videos and a phone remote that keeps working in the background.
+
+New: age-restricted videos
+- Age-restricted videos now play when you are signed in with an age-verified Google account.
+- If you are not signed in, Telvy shows "This content is age-restricted. Sign in to watch it."
+- If your account is not age-verified yet, Telvy shows "Confirm your age in your Google account to watch this video."
+
+Improved: phone remote in the background
+- While your Android phone is connected to a TV, you can control the TV from the notification and the lock screen: 10 seconds back, play or pause, 10 seconds forward, and Disconnect. The notification shows the video title and the TV name.
+- The remote keeps working when you switch to another app or lock the phone.
+- It stops on its own after 10 minutes with nothing playing, or after 5 minutes without a connection to the TV.
+- On Android 13 and later, Telvy asks once to allow notifications. If you do not allow them, the remote still works in the background, and Settings > Linked TVs shows how to turn them on.
+
+Fixes
+- Stability fixes, including a rare hang when closing the player on the Mac.
+
+Still on 0.1.0 on Android?
+Telvy 0.1.0 on Android cannot update itself. Install 0.1.2 manually once (see below). It installs over the old version and keeps your accounts and settings. Users of 0.1.1 can update from Settings as usual.
+
+Install or update on Android TV (no computer needed)
+- Downloader app: enter the direct link to telvy-0.1.2.apk from the release page (github.com/vlad-dexcom/Telvy/releases), then choose Install.
+- Send Files to TV: download the APK on your phone, send it to the TV and open it there.
+- USB stick: copy the APK and open it with a file manager on the TV.
+
+Android asks once to allow "Install unknown apps" for the app that opens the APK. On Google TV it is under Settings > Privacy > Security & Restrictions > Unknown sources.
+
+On a phone: open the APK link in the browser, download it and tap the file.
+
+On a Mac: use Settings > About > Check for updates, or open the DMG and drag Telvy into Applications. A new install from the DMG is not notarized by Apple: on the first launch click Done, open System Settings > Privacy & Security, click Open Anyway and confirm.
+
+Check a download with the SHA256SUMS file from the release page: shasum -a 256 -c SHA256SUMS --ignore-missing
