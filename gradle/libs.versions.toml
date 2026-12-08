@@ -56,7 +56,7 @@ androidx-lifecycle = "2.11.0"
 zxing = "3.5.4"
 newpipe-extractor = "v0.27.1"
 # Pinned to the version NewPipeExtractor is built against.
-rhino = "1.8.1"
+rhino = "1.9.2"
 jsoup = "1.24.1"
 desugar-jdk-libs = "2.1.5"
 coil = "3.6.3"
