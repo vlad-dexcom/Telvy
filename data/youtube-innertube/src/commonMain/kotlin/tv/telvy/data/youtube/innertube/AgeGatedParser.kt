@@ -102,7 +102,8 @@ internal object AgeGatedParser {
             viewCount = details.str("viewCount")?.toLongOrNull(),
             publishedAt = null,
             thumbnails = thumbnails(details.obj("thumbnail")),
-            isLive = details.bool("isLiveContent") == true,
+            // isLiveContent stays true after a stream ends; such a video is VOD (NewPipe: POST_LIVE_STREAM).
+            isLive = live,
         )
         val tags = (details["keywords"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.takeIf(String::isNotBlank) }

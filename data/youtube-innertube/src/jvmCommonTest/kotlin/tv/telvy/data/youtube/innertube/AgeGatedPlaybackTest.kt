@@ -170,6 +170,20 @@ class AgeGatedPlaybackTest {
         )
     }
 
+    /**
+     * A finished live stream (e.g. eEJ0fZ11P9c) keeps `isLiveContent = true` with `isLive` false or absent. It is a
+     * VOD like NewPipe's POST_LIVE_STREAM: the player only resumes and records history for a non-live video.
+     */
+    @Test
+    fun ac8FinishedLiveStreamIsNotLive() = envTest {
+        signIn("a")
+        answerPlayer(okWith { details(it)["isLiveContent"] = JsonPrimitive(true) })
+        val result = youtube().ageGatedPlayback(video, deobfuscator).success()
+        assertFalse(result.details.video.isLive)
+        assertEquals(5400.seconds, result.details.video.duration)
+        assertFalse(result.streams.isLive)
+    }
+
     /** The real TV `player` omits title/author/description; they come from one `next` call of the same account. */
     @Test
     fun ac8TvShapeTakesTheMissingDetailsFromNext() = envTest {
