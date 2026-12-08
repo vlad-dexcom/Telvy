@@ -1,0 +1,22 @@
+Telvy 0.1.3 - a fix for TVs that rebooted after standby and for age-restricted live recordings.
+
+Fixes
+- Some TVs (seen on Philips TVs with a MediaTek chip) could freeze and reboot when you pressed Play on a paused video after the TV woke from standby. The player now releases the video decoder while the screen is off and resumes at the same position.
+- Age-restricted videos that were finished live streams always started from the beginning and were not saved to history or Continue watching. They now resume where you stopped and appear in Continue watching.
+- On a phone, leaving the app now pauses the video.
+
+Still on 0.1.0 on Android?
+Telvy 0.1.0 on Android cannot update itself. Install 0.1.3 manually once (see below). It installs over the old version and keeps your accounts and settings. Users of 0.1.1 and 0.1.2 can update from Settings as usual.
+
+Install or update on Android TV (no computer needed)
+- Downloader app: enter the direct link to telvy-0.1.3.apk from the release page (github.com/vlad-dexcom/Telvy/releases), then choose Install.
+- Send Files to TV: download the APK on your phone, send it to the TV and open it there.
+- USB stick: copy the APK and open it with a file manager on the TV.
+
+Android asks once to allow "Install unknown apps" for the app that opens the APK. On Google TV it is under Settings > Privacy > Security & Restrictions > Unknown sources.
+
+On a phone: open the APK link in the browser, download it and tap the file.
+
+On a Mac: use Settings > About > Check for updates, or open the DMG and drag Telvy into Applications. A new install from the DMG is not notarized by Apple: on the first launch click Done, open System Settings > Privacy & Security, click Open Anyway and confirm.
+
+Check a download with the SHA256SUMS file from the release page: shasum -a 256 -c SHA256SUMS --ignore-missing
