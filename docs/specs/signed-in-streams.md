@@ -178,7 +178,8 @@ check, `KeyedMutex` keyed by `("ageGated", account, video)`):
      `TvClient.Player` only. `duration` from `videoDetails.lengthSeconds`. `isLive` from
      `videoDetails.isLiveContent` && `isLive`. `subtitles`, `storyboard` empty.
 6. Details from `videoDetails`: `title`, `author` + `channelId` → `ChannelRef`, `lengthSeconds`, `viewCount`,
-   `shortDescription` (plain text), `thumbnail.thumbnails`, `keywords` → `tags`, `isLiveContent`. `likeCount`,
+   `shortDescription` (plain text), `thumbnail.thumbnails`, `keywords` → `tags`, `isLiveContent` && `isLive` → `isLive` (a finished stream keeps
+   `isLiveContent` and is VOD, as NewPipe's `POST_LIVE_STREAM`). `likeCount`,
    `channel`, `category` are null; `chapters` empty; `isUpcoming = false`. A missing `videoId`/`title`, or a
    `videoId` other than the requested one, is `Parsing` (AC-8).
 
