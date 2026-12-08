@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.media.MediaCodecInfo
 import android.os.Looper
+import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.C
@@ -122,6 +123,19 @@ public class Media3PlayerController internal constructor(
 
     /** The attached video view; its keepScreenOn follows [PlayerState.keepsScreenOn] (no screensaver while playing). */
     private var surfaceView: SurfaceView? = null
+
+    /**
+     * Decoders released because the video surface went away (activity stopped: TV standby, app in background); the
+     * item, position and selection are kept and the player is prepared again when a surface returns or on [play].
+     */
+    private var parked = false
+    private val surfaceCallback = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) = unpark()
+
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+        override fun surfaceDestroyed(holder: SurfaceHolder) = park()
+    }
     private val recovery = DecoderRecovery()
     private val sessions = mutableListOf<AutoCloseable>()
     private val releaseListeners = mutableListOf<() -> Unit>()
@@ -196,6 +210,7 @@ public class Media3PlayerController internal constructor(
 
     override fun play() {
         checkUsable()
+        unpark()
         exoPlayer.play()
         publish()
     }
@@ -308,14 +323,19 @@ public class Media3PlayerController internal constructor(
         checkMainThread()
         if (released) return
         exoPlayer.setVideoSurfaceView(view)
-        surfaceView?.takeIf { it !== view }?.keepScreenOn = false
+        surfaceView?.takeIf { it !== view }?.let {
+            it.keepScreenOn = false
+            it.holder.removeCallback(surfaceCallback)
+        }
         surfaceView = view
+        view.holder.addCallback(surfaceCallback)
         view.keepScreenOn = stateFlow.value.keepsScreenOn
     }
 
     internal fun clearVideoSurfaceView(view: SurfaceView) {
         checkMainThread()
         view.keepScreenOn = false
+        view.holder.removeCallback(surfaceCallback)
         if (surfaceView === view) surfaceView = null
         if (!released) exoPlayer.clearVideoSurfaceView(view)
     }
@@ -359,6 +379,7 @@ public class Media3PlayerController internal constructor(
         val item = checkNotNull(item)
         val prefs = checkNotNull(preferences)
         cancelProbe()
+        parked = false
         when (val result = hooks.selector(item, prefs, recovery.decoders(decoders))) {
             is SelectionResult.Success -> {
                 val selection = result.selection
@@ -379,6 +400,33 @@ public class Media3PlayerController internal constructor(
                 error = PlayerError.UnsupportedFormat("No playable stream: $result")
             }
         }
+    }
+
+    /**
+     * The video surface was destroyed (the activity stopped, e.g. TV standby): pause and release every decoder.
+     * Hardware decoders kept across a TV's suspend can fail on resume; on a Philips/MediaTek TV, decoding again after
+     * DDR standby panicked the kernel (`miup_hit_panic`) and rebooted the TV. Position, item and selection are kept.
+     */
+    private fun park() {
+        if (!canPark()) return
+        exoPlayer.pause()
+        exoPlayer.stop()
+        parked = true
+        publish()
+    }
+
+    /** A loaded item that may hold decoders: not released, parked, probing (no source yet), failed, idle or ended. */
+    private fun canPark(): Boolean {
+        val active = exoPlayer.playbackState.let { it != Player.STATE_IDLE && it != Player.STATE_ENDED }
+        return !released && !parked && item != null && active && !isProbing && error == null
+    }
+
+    /** Prepares a [park]ed item again at its position, keeping the pause; the decoders are created anew. */
+    private fun unpark() {
+        if (released || !parked) return
+        parked = false
+        exoPlayer.prepare()
+        publish()
     }
 
     /** Probes the MPD duration off the main thread, then prepares at [position] (or where the user seeked). */
@@ -456,6 +504,7 @@ public class Media3PlayerController internal constructor(
         .build()
 
     private fun clearItem() {
+        parked = false
         lastSeekTarget = null
         cancelProbe()
         item = null

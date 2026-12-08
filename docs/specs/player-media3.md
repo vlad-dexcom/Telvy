@@ -161,6 +161,13 @@ PiP and on phones) and lets the device sleep/start the screensaver when paused, 
 detached or released view is reset to `false`. No `setWakeMode` (CPU/Wi-Fi locks are for background playback, which
 is out of scope; they do not stop the screensaver).
 
+Surface loss: when the attached `SurfaceView`'s surface is destroyed (the activity stopped: TV standby, app in the
+background, a screen pushed over the player) while an item is loaded and not ended, the controller pauses and
+`stop()`s ExoPlayer, which releases every decoder; item, selection and position are kept. A new surface or `play()`
+prepares again at that position, still paused unless `play()` asked. Hardware decoders kept across a TV's suspend
+are unsafe: on a Philips/MediaTek TV (0.1.2), decoding again after DDR standby panicked the kernel
+(`miup_hit_panic`) and rebooted the TV (AC-32).
+
 ### 3.3 Decoder capabilities and the TV renderer guard
 
 ```kotlin
@@ -419,6 +426,9 @@ results stated in the implementation PR.
 - AC-31 Keep screen on (§3.2, `KeepScreenOnTest`, Robolectric): the attached `SurfaceView` has `keepScreenOn` while
   loading and playing with play intent, not after `pause()`, again after `play()`, not after `stop()`/`release()`; a
   replaced or detached view is reset and no longer updated.
+- AC-32 Surface loss (§3.2, `SurfaceParkingTest`, Robolectric): a destroyed surface leaves ExoPlayer `IDLE` (decoders
+  released) and paused at the same position; a new surface prepares it to `Ready`, still paused; `play()` without a
+  surface prepares and plays.
 - AC-28 `./gradlew prePr` passes with dependency verification metadata updated for every new artifact, including the
   Robolectric `android-all-instrumented` jar resolved through Gradle (§6.1).
 

@@ -5,7 +5,9 @@ package tv.telvy.app
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -113,6 +115,38 @@ class SignedInFallbackYouTubeSourceTest {
         clock.advanceBy(6.hours)
         source.streams(video).success()
         assertEquals(2, youtube.ageGatedPlaybackCalls)
+    }
+
+    /**
+     * The player calls `streams` (also the refresh after resume) on the main thread. The authenticated `player` call
+     * and the n/sig extractor (Rhino) start on the app scope, never on the caller's thread.
+     */
+    @Test
+    fun fallbackWorkNeverRunsOnTheCallersThread() {
+        succeedFor { auth.activeAccount.value?.id }
+        val main = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "fake-main") }
+        val app = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "fake-app") }
+        val threads = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val appScope = CoroutineScope(SupervisorJob() + app.asCoroutineDispatcher())
+        try {
+            val source = SignedInFallbackYouTubeSource(
+                anonymous = anonymous,
+                authenticated = { youtube.also { threads += Thread.currentThread().name.substringBefore(" @") } },
+                deobfuscator = { deobfuscator.also { threads += Thread.currentThread().name.substringBefore(" @") } },
+                auth = { auth },
+                clock = clock,
+                scope = appScope,
+            )
+            kotlinx.coroutines.runBlocking(main.asCoroutineDispatcher()) {
+                source.streams(video).success()
+                source.streams(video, refresh = true).success()
+            }
+            assertEquals(listOf("fake-app", "fake-app", "fake-app", "fake-app"), threads.toList())
+        } finally {
+            appScope.cancel()
+            main.shutdown()
+            app.shutdown()
+        }
     }
 
     /** A fallback whose callers were all cancelled is never handed out later (stale result or expired URLs). */
